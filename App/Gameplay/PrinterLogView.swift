@@ -8,13 +8,20 @@ final class GameplayPrinterLog: @unchecked Sendable {
     static let capacity = 200
     private let lock = NSLock()
     private var entries: [PrinterEvent] = []
+    private var heardPacket = false
 
     var events: [PrinterEvent] { lock.withLock { entries } }
 
-    func append(_ events: [PrinterEvent]) {
+    /// Adds the events and returns the latest problem worth announcing. Until the game sends a
+    /// complete printer packet, it is using the link port for something else, such as a link cable
+    /// session, so its traffic is logged but not announced as printer problems.
+    @discardableResult
+    func append(_ events: [PrinterEvent]) -> PrinterEvent? {
         lock.withLock {
             entries.append(contentsOf: events)
             if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
+            if events.contains(where: { $0.kind == .packet }) { heardPacket = true }
+            return heardPacket ? events.last { $0.problem != nil } : nil
         }
     }
 
