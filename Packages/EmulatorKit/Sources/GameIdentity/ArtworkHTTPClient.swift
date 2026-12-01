@@ -132,7 +132,10 @@ private final class ArtworkTransfer: NSObject, URLSessionDataDelegate, @unchecke
             finish(.success(nil))
             return
         }
-        let type = response.mimeType?.lowercased()
+        // Foundation can infer a MIME type from the body. Apply the host policy to the header.
+        let declaredType = response.value(forHTTPHeaderField: "Content-Type")
+        let type = declaredType?.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+            .first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let acceptsType = type == "image/png" || (acceptsRepositoryPlainText && type == "text/plain")
         let error: ArtworkDownloadError?
         if response.statusCode != 200 { error = .httpStatus(response.statusCode) }
