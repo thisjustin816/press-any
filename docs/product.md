@@ -1851,7 +1851,9 @@ saying why: data sent while printing, which the printer ignores without an error
 error; a checksum that didn't match; bytes more than 5 ms apart; 125 ms idle with unprinted data
 cleared; or a packet that didn't begin with 0x88. Copy puts the log on the clipboard as text. It
 keeps the newest 200 until the game closes. When the printer reports a problem, a message says what
-and the status byte, at most once every few seconds for the same problem.
+and the status byte, at most once every few seconds for the same problem. Until the game sends a
+complete printer packet, it is using the link port for something else, such as a link cable session,
+so its traffic is logged without a message.
 
 The core reports idle, receiving and printing activity for an indeterminate progress display.
 Games that print several pages go idle between them, so the banner changes to **View Print** only

@@ -118,4 +118,14 @@ final class GameplayPrinterLogTests: XCTestCase {
         XCTAssertEqual(GameplayPrinterLog.text([ignored]),
                        "   1.250 s  Data, 640 bytes → 0x0E busy, image full, unprocessed data\n           Data sent while printing was ignored.")
     }
+
+    func testLinkTrafficIsLoggedButNotAnnouncedUntilTheGameSendsAPrinterPacket() {
+        let log = GameplayPrinterLog()
+        let syncLost = PrinterEvent(time: 0.1, kind: .syncLost, command: 0, compressed: false, length: 0, status: 0xFF)
+        XCTAssertNil(log.append([syncLost]))
+        XCTAssertEqual(log.events, [syncLost])
+        let initPacket = PrinterEvent(time: 0.2, kind: .packet, command: 1, compressed: false, length: 0, status: 0)
+        XCTAssertNil(log.append([initPacket]))
+        XCTAssertEqual(log.append([syncLost]), syncLost)
+    }
 }

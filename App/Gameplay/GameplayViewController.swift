@@ -831,8 +831,7 @@ final class GameplayViewController: UIViewController {
             }
             let log = printerLog
             driver.onPrinterEvents = { [weak self] events in
-                log.append(events)
-                guard let problem = events.last(where: { $0.problem != nil }) else { return }
+                guard let problem = log.append(events) else { return }
                 DispatchQueue.main.async { self?.announcePrinterProblem(problem) }
             }
             driver.onPrinterActivity = { [weak self] activity in
