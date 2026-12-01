@@ -142,7 +142,7 @@ struct ImportArtworkSection: View {
                     Link("View Source", destination: proposal.provenance.sourceURL)
                     Text(proposal.provenance.rights).font(.footnote).foregroundStyle(.secondary)
                 } else if model.useAutomaticArtwork, let error = model.automaticArtworkError {
-                    Text("Could not find artwork: \(error)").foregroundStyle(.secondary)
+                    Text(error).foregroundStyle(.secondary)
                 } else if model.useAutomaticArtwork {
                     Text(model.replacesArtwork ? "This Game's current artwork will be kept." : "No automatic artwork proposed. You can choose an image.")
                         .font(.footnote).foregroundStyle(.secondary)

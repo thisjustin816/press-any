@@ -30,7 +30,8 @@ in App Store Connect.
 ## App Privacy
 
 Data Not Collected. Press Any keeps the library on the device and sends nothing to its
-developer; artwork lookups go to Libretro only when the player allows them ([product](../product.md)).
+developer. Optional artwork lookups use Libretro's thumbnail server and its GitHub repository
+([product](../product.md)).
 
 ## Keywords
 

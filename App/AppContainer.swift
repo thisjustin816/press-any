@@ -427,6 +427,7 @@ final class AppContainer {
         var checked = 0
         var found = 0
         var failed = 0
+        var serviceUnavailable = 0
     }
 
     struct MissingArtworkProposal: Identifiable, Sendable {
@@ -475,6 +476,9 @@ final class AppContainer {
                     }
                 } catch is CancellationError {
                     throw CancellationError()
+                } catch let error as ArtworkDownloadError where error.isServiceUnavailable {
+                    try Task.checkCancellation()
+                    progress.serviceUnavailable += 1
                 } catch {
                     try Task.checkCancellation()
                     progress.failed += 1

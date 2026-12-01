@@ -17,19 +17,36 @@ public struct LibretroArtworkProvider: ArtworkProvider {
         let system = lookup.system == .gameBoy ? "Nintendo - Game Boy" : "Nintendo - Game Boy Color"
         let reserved = CharacterSet(charactersIn: "&*/:`<>?\\|\"")
         let componentCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        guard let systemPath = system.addingPercentEncoding(withAllowedCharacters: componentCharacters) else { return nil }
+        let repository = system.replacingOccurrences(of: " ", with: "_")
+        let sources = [
+            "https://thumbnails.libretro.com/\(systemPath)",
+            "https://raw.githubusercontent.com/libretro-thumbnails/\(repository)/master",
+        ]
+        var serviceError: ArtworkDownloadError?
         for name in lookup.releaseNames {
-            try Task.checkCancellation()
             guard !name.isEmpty else { continue }
             let filename = name.unicodeScalars.map { reserved.contains($0) ? "_" : String($0) }.joined()
-            guard let path = filename.addingPercentEncoding(withAllowedCharacters: componentCharacters),
-                  let systemPath = system.addingPercentEncoding(withAllowedCharacters: componentCharacters),
-                  let url = URL(string: "https://thumbnails.libretro.com/\(systemPath)/Named_Boxarts/\(path).png") else { continue }
-            guard let data = try await client.image(at: url, maximumBytes: ImportSizeLimit.artwork.bytes) else { continue }
-            guard data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { throw ArtworkDownloadError.invalidImage }
-            return ProvidedArtwork(data: data, fileExtension: "png", provenance: ArtworkProvenance(
-                provider: "libretro", sourceURL: url, fetchedAt: now(), rights: Self.rights,
-                inheritedFrom: lookup.inherited ? name : nil))
+            guard let path = filename.addingPercentEncoding(withAllowedCharacters: componentCharacters) else { continue }
+            for source in sources {
+                try Task.checkCancellation()
+                guard let url = URL(string: "\(source)/Named_Boxarts/\(path).png") else { continue }
+                do {
+                    guard let image = try await client.image(at: url, maximumBytes: ImportSizeLimit.artwork.bytes) else { continue }
+                    guard image.data.hasPNGSignature else { throw ArtworkDownloadError.invalidImage }
+                    return ProvidedArtwork(data: image.data, fileExtension: "png", provenance: ArtworkProvenance(
+                        provider: "libretro", sourceURL: image.sourceURL, fetchedAt: now(), rights: Self.rights,
+                        inheritedFrom: lookup.inherited ? name : nil))
+                } catch let error as URLError {
+                    if error.code == .cancelled { throw CancellationError() }
+                    serviceError = .serviceUnavailable
+                } catch let error as ArtworkDownloadError where error.isServiceUnavailable {
+                    serviceError = error
+                }
+            }
         }
+        try Task.checkCancellation()
+        if let serviceError { throw serviceError }
         return nil
     }
 }

@@ -528,7 +528,7 @@ The Press Any button closes the menu into a capsule preview of itself, against a
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | done | Automatic fetch on import + setting to disable | v1.1 | Libretro lookup after import and Quick Play promotion; default on; preserves existing artwork and in-flight player choices; duplicates skip lookup |
-| partial | Provider chain: local/imported, Community Catalog, OpenVGDB (experimental), Libretro thumbnails, SteamGridDB (user key), title-screen fallback | v2.0 | pluggable provider port and Libretro box art built; chosen Photos/Files artwork wins; remaining providers missing; OpenVGDB still blocked by its data license |
+| partial | Provider chain: local/imported, Community Catalog, OpenVGDB (experimental), Libretro thumbnails, SteamGridDB (user key), title-screen fallback | v2.0 | Libretro box art checks the source repository when the thumbnail server returns 404 or is unavailable; chosen Photos/Files artwork wins; remaining providers missing; OpenVGDB still blocked by its data license |
 | partial | Priority manual -> hack-specific -> inherited base (recorded as inherited) -> generated | v2.0 | existing artwork is preserved; verified and confirmed base inheritance is recorded; hack-specific and generated priority missing |
 | missing | Automatic artwork generated from the Game's title screen | v2.0 | Detect the title screen while running the game after import; manual selection from the current frame is built |
 | missing | Build-level artwork override | v2.0 |  |

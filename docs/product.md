@@ -1906,11 +1906,14 @@ during a download win. A failed lookup leaves import intact and can be retried e
 
 The first online provider is Libretro box-art thumbnails. It uses the preferred Build's No-Intro
 release name, including region, then tries the same release without its revision/version tag if
-needed. If the preferred Build is unknown, it uses the imported Build or another recognized Build
-in that Game. A patched image or a player-confirmed base-game reference can inherit the recognized
-base's artwork, recorded as inherited. Unknown images and bad dumps get no guessed title search.
+needed. If Libretro's thumbnail server returns 404 or is unavailable, the app checks Libretro's GitHub
+repository for the same cover. If neither source supplies a cover and a request failed, artwork
+review reports the service failure. If the preferred Build is unknown, it uses the imported Build or
+another recognized Build in that Game. A patched image or a player-confirmed base-game reference
+can inherit the recognized base's artwork, recorded as inherited. Unknown images and bad dumps
+get no guessed title search.
 Requests send only the system and canonical release name, never ROM bytes, hashes or edited names.
-The provider sees the request and the player's network address, as described in the privacy policy.
+Libretro and, when the fallback is used, GitHub receive the request and the player's network address.
 Downloads are bounded by the artwork size limit, checked as images and downscaled through the
 same storage as manually chosen artwork.
 

@@ -148,6 +148,23 @@ final class FindMissingGameArtworkTests: XCTestCase {
         XCTAssertTrue(wrote)
     }
 
+    func testReviewReportsAnUnresolvedProviderFailureAndAutomaticFillContinues() async throws {
+        let fixture = try ArtworkSearchFixture()
+        defer { fixture.removeFiles() }
+        let finder = fixture.finder([TestArtworkProvider { throw URLError(.notConnectedToInternet) },
+            TestArtworkProvider { nil }])
+
+        do {
+            _ = try await finder.find(gameID: fixture.game.id, lookup: fixture.lookup, trigger: .userRequested)
+            XCTFail("Review must report the failed lookup")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+
+        let wrote = try await finder.execute(gameID: fixture.game.id, lookup: fixture.lookup)
+        XCTAssertFalse(wrote)
+    }
+
     func testRemovingAManualChoiceDuringDownloadKeepsItRemoved() async throws {
         let fixture = try ArtworkSearchFixture()
         defer { fixture.removeFiles() }
