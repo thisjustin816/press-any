@@ -1,5 +1,6 @@
 import EmulatorApplication
 import EmulatorDomain
+import GameIdentity
 import XCTest
 @testable import PressAny
 
@@ -89,6 +90,23 @@ final class MissingArtworkTests: XCTestCase {
         XCTAssertEqual(result.progress.failed, 2)
         let requests = await provider.requests
         XCTAssertEqual(requests.count, 2)
+    }
+
+    func testServiceOutageIsReportedForEachGameTheSearchCouldNotCheck() async throws {
+        let provider = RecordingArtworkProvider(error: .serviceUnavailable)
+        let library = try await ArtworkTestLibrary(provider: provider)
+        defer { library.removeFiles() }
+        _ = try library.addGame(dump: library.dumps[0], marker: 1)
+        _ = try library.addGame(dump: library.dumps[1], marker: 2)
+        let model = MissingArtworkReviewViewModel(container: library.container)
+        defer { model.discard() }
+
+        await model.search()
+
+        XCTAssertEqual(model.progress?.checked, 2)
+        XCTAssertEqual(model.progress?.serviceUnavailable, 2)
+        XCTAssertEqual(model.progress?.failed, 0)
+        XCTAssertTrue(model.items.isEmpty)
     }
 
     func testReviewSavesOnlyAcceptedImagesAndTheirProvenance() async throws {
@@ -213,13 +231,14 @@ final class MissingArtworkTests: XCTestCase {
 }
 
 private actor RecordingArtworkProvider: ArtworkProvider {
-    let result: ProvidedArtwork
+    let result: Result<ProvidedArtwork, ArtworkDownloadError>
     private(set) var requests: [ArtworkLookup] = []
 
-    init(result: ProvidedArtwork) { self.result = result }
+    init(result: ProvidedArtwork) { self.result = .success(result) }
+    init(error: ArtworkDownloadError) { result = .failure(error) }
 
     func artwork(for lookup: ArtworkLookup) async throws -> ProvidedArtwork? {
         requests.append(lookup)
-        return result
+        return try result.get()
     }
 }

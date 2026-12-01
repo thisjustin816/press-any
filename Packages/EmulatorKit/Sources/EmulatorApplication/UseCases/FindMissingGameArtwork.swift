@@ -27,17 +27,20 @@ public struct FindMissingGameArtwork: Sendable {
                         trigger: Trigger = .automatic) async throws -> Bool {
         let choice = try artwork.choiceToken(gameID: gameID)
         guard let provided = try await find(gameID: gameID, lookup: lookup,
-            expectedPreferredBuildID: expectedPreferredBuildID, trigger: trigger) else { return false }
+            expectedPreferredBuildID: expectedPreferredBuildID, trigger: trigger,
+            reportProviderFailure: false) else { return false }
         return try apply(provided, gameID: gameID, expectedPreferredBuildID: expectedPreferredBuildID,
             trigger: trigger, expectedArtworkChoice: choice)
     }
 
     /// Finds a proposal without saving artwork or recording a player choice.
+    /// Review callers can report a provider failure when the chain produces no image.
     public func find(gameID: UUID, lookup: ArtworkLookup, expectedPreferredBuildID: UUID? = nil,
-                     trigger: Trigger = .automatic) async throws -> ProvidedArtwork? {
+                     trigger: Trigger = .automatic, reportProviderFailure: Bool = true) async throws -> ProvidedArtwork? {
         let choice = try artwork.choiceToken(gameID: gameID)
         guard try canFill(gameID: gameID, expectedPreferredBuildID: expectedPreferredBuildID,
             trigger: trigger, expectedArtworkChoice: choice) else { return nil }
+        var providerFailure: (any Error)?
         for provider in providers {
             try Task.checkCancellation()
             let provided: ProvidedArtwork?
@@ -47,6 +50,7 @@ public struct FindMissingGameArtwork: Sendable {
                 throw CancellationError()
             } catch {
                 try Task.checkCancellation()
+                providerFailure = providerFailure ?? error
                 continue
             }
             guard let provided else { continue }
@@ -54,6 +58,11 @@ public struct FindMissingGameArtwork: Sendable {
             guard try canFill(gameID: gameID, expectedPreferredBuildID: expectedPreferredBuildID,
                 trigger: trigger, expectedArtworkChoice: choice) else { return nil }
             return provided
+        }
+        if reportProviderFailure, let providerFailure,
+           try canFill(gameID: gameID, expectedPreferredBuildID: expectedPreferredBuildID,
+               trigger: trigger, expectedArtworkChoice: choice) {
+            throw providerFailure
         }
         return nil
     }

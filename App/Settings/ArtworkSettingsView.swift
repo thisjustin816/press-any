@@ -24,7 +24,7 @@ struct ArtworkSettingsView: View {
                 }
             }
             Section {
-                Text("Libretro receives the recognized game's release name and your network address. ROM files, saves, and names you edit are never sent.")
+                Text("Artwork requests share the recognized game's release name and your network address with Libretro and may also go to GitHub. ROM files, saves, and names you edit are never sent.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

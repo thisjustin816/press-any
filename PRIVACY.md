@@ -49,9 +49,11 @@ camera Off in Settings or the game menu, or revoke camera permission in iPhone S
 
 After import, automatic artwork is on by default. For a recognized release, Press Any
 requests box art from Libretro's public thumbnail service at `thumbnails.libretro.com`.
+If the service returns 404 or is unavailable, the app requests the same cover from Libretro's repository
+at `raw.githubusercontent.com`.
 The request contains the system and canonical release name from the bundled No-Intro
-data, or the recognized base game for a modified Build. Libretro and its hosting
-providers receive that request and your network address. No ROM bytes, ROM hashes,
+data, or the recognized base game for a modified Build. Libretro and, when the fallback
+is used, GitHub receive the request and your network address. No ROM bytes, ROM hashes,
 saves, account information or player-edited names are sent.
 
 Import Review can show an automatic proposal before you import. It is saved only after

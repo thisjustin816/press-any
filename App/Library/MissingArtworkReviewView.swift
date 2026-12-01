@@ -17,11 +17,18 @@ struct MissingArtworkReviewView: View {
                             ProgressView(value: Double(progress.checked), total: Double(max(progress.total, 1)))
                             Text("Checked \(progress.checked) of \(progress.total) Games")
                         } else { ProgressView("Finding Artwork...") }
-                    } else if model.items.isEmpty, model.errorMessage == nil {
+                    } else if model.items.isEmpty, model.errorMessage == nil,
+                              let progress = model.progress, progress.failed == 0, progress.serviceUnavailable == 0 {
                         Text("No artwork proposals found.")
                     }
                     if let progress = model.progress {
-                        Text("Found artwork for \(progress.found) Games.")
+                        if progress.found > 0 {
+                            Text("Found artwork for \(progress.found) Games.")
+                        }
+                        if progress.serviceUnavailable > 0 {
+                            Text("The artwork service was unavailable for \(progress.serviceUnavailable) Games. Try again later.")
+                                .foregroundStyle(.red)
+                        }
                         if progress.failed > 0 {
                             Text("Could not check \(progress.failed) Games. Try again later.")
                                 .foregroundStyle(.red)
