@@ -48,6 +48,7 @@ final class AppContainer {
     let attachVariableMap: AttachVariableMap
     let saveCompatibility: AssessSaveCompatibility
     let chooseSaveForBuild: ChooseSaveForBuild
+    let pinGBStudioBuildToSave: PinGBStudioBuildToSave
     let migrateGBStudioSave: MigrateGBStudioSave
     let evictGeneratedImage: EvictGeneratedImage
     let gameArtwork: GameArtwork
@@ -277,6 +278,11 @@ final class AppContainer {
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
             assetStore: fileStore
+        )
+        pinGBStudioBuildToSave = PinGBStudioBuildToSave(
+            builds: repositories.builds,
+            profiles: repositories.saveProfiles,
+            reports: repositories.toolchainReports
         )
         evictGeneratedImage = EvictGeneratedImage(
             builds: repositories.builds,
