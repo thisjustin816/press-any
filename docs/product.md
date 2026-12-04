@@ -764,8 +764,31 @@ A Build can keep variable maps (Attach Variable Map): GB Studio's `game_globals.
 an RGBDS `.sym` or a GBDK `.noi`, stored immutably on that exact Build and listed in Technical
 Info. ZIP imports can offer a GB Studio globals file beside its ROM in Import Review. Standalone
 maps use Attach Variable Map on a chosen Build; their filenames do not identify a Build.
-They're kept for the GB Studio save migration in v2.0, which must be version gated and never
-claims reliability from just an old ROM, old save and new ROM.
+GB Studio games with a globals map on both Builds can carry a save over by name. When a launch
+would play a save another Build wrote, and both Builds have a GB Studio globals map, the prompt's
+first choice is Migrate a Copy. A GB Studio build rejects a save signed by another build and keeps
+absolute addresses in its runtime state, so the new Build runs first and the old variables move into
+its own save:
+
+- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", with no save and a pending
+  marker naming the original. The original profile and its save are never changed. The prompt says
+  the save moves once the new Build has saved, usually after leaving a scene.
+- Closing the game after that first save moves the variables. Each Build's signature is the
+  bank-start value that appears in its ROM. Variables are matched by name through the two globals
+  maps, so a variable that changed index lands at its new one. A variable only the new Build has keeps
+  its value, one only the old Build has is dropped, and the runtime state is the new Build's, so play
+  resumes where the new Build last saved, not at the old save's spot.
+- A report says how many variables moved, how many had no match and where play resumes. When the
+  new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
+  their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
+  be read, nothing moves, this Build keeps its own save and the report says why.
+- The pending marker belongs to the device and isn't kept in backups. If the game closes without
+  finishing, the next launch of the profile finishes it.
+- Play with a Copy, Start a New Save, Always Use Saves Between These Builds, Use Anyway and Cancel
+  stay as they were.
+
+Version gating: only GB Studio saves whose slots hold the signature and variable layouts above
+migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and migrate nothing.
 
 ## Save states and lifecycle
 

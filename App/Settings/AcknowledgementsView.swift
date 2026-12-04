@@ -111,6 +111,21 @@ struct AcknowledgementsView: View {
             """)
         ),
         Component(
+            name: "GB Studio save migration",
+            use: "Carrying a GB Studio save’s progress into another build",
+            license: .rightsNotice(credit: """
+            Jaboc.gb’s Save Migration Tool (https://jabocgb.itch.io/save-migration-gbstudio) is the \
+            technical reference. Its page says: “Free and open! Poke around, adapt it, build on it, \
+            package it with your game updates... Do whatever you want with it!” \(AppBrand.displayName)’s \
+            migration is its own code, built the way the tool documents: the new build writes a save, \
+            and the old save’s named variables are moved into it through each build’s globals file.
+
+            The idea was shown for GB Studio games by Playtiles’ Save Carry. The December 2025 \
+            community discussion with Gumpy Function, jmkdev and Wes of Playtiles led to the feature \
+            request. No Playtiles code is used.
+            """)
+        ),
+        Component(
             name: "No-Intro",
             use: "Recognizing known Game Boy and Game Boy Color releases",
             license: .freeData(credit: AcknowledgementsView.noIntroCredit)

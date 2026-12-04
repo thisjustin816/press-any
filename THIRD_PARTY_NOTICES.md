@@ -183,12 +183,27 @@ ported. libretro's `lcd1x`, `crt-geom`, `crt-easymode`, `crt-pi`, `crt-aperture`
   physical printer refused one without it.
 - License: the project states none. Nothing is copied; it is credited in Acknowledgements.
 
+## GB Studio save migration
+
+- Sources: the [Save Migration Tool](https://jabocgb.itch.io/save-migration-gbstudio) by Jaboc.gb
+  (itch.io user jabocgb), and the Save Carry feature of [Playtiles](https://get.playtil.es/console.html).
+- Jaboc.gb's page ships no license file. It says: "Free and open! Poke around, adapt it, build on
+  it, package it with your game updates... Do whatever you want with it!" The migration here is
+  Press Any's own Swift code (`GBStudioSaveMigration`), written against GB Studio's save format and
+  checked on real saves. It follows the tool's documented approach, a donor save from the new build
+  with named variables moved in through each build's `game_globals.i`, and credits it.
+- Playtiles demonstrated this kind of migration for PocketWare in January 2026. Its source is
+  proprietary and none of it is used, copied or ported here. The credit is for the idea.
+- The December 2025 community discussion with Gumpy Function, jmkdev and Wes of Playtiles led to
+  the feature request by Press Any's developer. Nothing here says Jaboc.gb's tool came from Playtiles.
+
 ## In the app
 
 Settings > Acknowledgements lists the code, artwork and data used in the app. SameBoy's,
 GRDB.swift's and Corporatus's notices are bundled in `App/Acknowledgements/`, as are the display
 filters' (see Display filters); gbtoolsid, which is in the public domain, No-Intro, the libretro LCD
-shaders, OKLab and the Game Boy Printer firmware research get a credit.
+shaders, OKLab, the Game Boy Printer firmware research and the GB Studio save migration sources
+get a credit.
 
 ## Updating a dependency
 

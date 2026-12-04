@@ -48,6 +48,7 @@ final class AppContainer {
     let attachVariableMap: AttachVariableMap
     let saveCompatibility: AssessSaveCompatibility
     let chooseSaveForBuild: ChooseSaveForBuild
+    let migrateGBStudioSave: MigrateGBStudioSave
     let evictGeneratedImage: EvictGeneratedImage
     let gameArtwork: GameArtwork
     private let artworkProvider: (any ArtworkProvider)?
@@ -67,6 +68,7 @@ final class AppContainer {
     let inFlightFiles = InFlightFiles()
 
     private(set) var activeSession: EmulationSession?
+    private var activeContext: LaunchContext?
 
     var storageUsage: MeasureLibraryStorage {
         MeasureLibraryStorage(assets: repositories.assets, assetStore: fileStore)
@@ -275,6 +277,17 @@ final class AppContainer {
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
             assetStore: fileStore
+        )
+        migrateGBStudioSave = MigrateGBStudioSave(
+            builds: repositories.builds,
+            profiles: repositories.saveProfiles,
+            maps: repositories.variableMaps,
+            assets: repositories.assets,
+            assetStore: fileStore,
+            images: launchImageResolver,
+            saves: PersistentSaveService(
+                profiles: repositories.saveProfiles, assets: repositories.assets, assetStore: fileStore
+            )
         )
         evictGeneratedImage = EvictGeneratedImage(
             builds: repositories.builds,
@@ -571,6 +584,7 @@ final class AppContainer {
             resumeFrom: resume ? launch.autoState : nil
         )
         activeSession = launch.session
+        activeContext = launch.context
         return restore
     }
 
@@ -896,10 +910,21 @@ final class AppContainer {
         launchSetting(AutoResumePolicy.self, .autoResumePolicy, system: system, gameID: nil, buildID: nil) ?? .always
     }
 
-    func stopActiveSession(createAutoState: Bool = true) {
-        guard let activeSession else { return }
+    /// Stops the open game, which saves it. When the game was a pending GB Studio migration, its first
+    /// save is the one the old variables move into, so the result is returned for the player to see.
+    @discardableResult
+    func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationOutcome? {
+        guard let activeSession else { return nil }
+        let context = activeContext
         try? activeSession.stop(createAutoState: createAutoState)
         self.activeSession = nil
+        activeContext = nil
+        return context.flatMap { finishPendingMigration(profileID: $0.saveProfileID) }
+    }
+
+    /// Nil when the profile isn't waiting on a migration, or when finishing it failed; it stays pending then.
+    func finishPendingMigration(profileID: UUID) -> GBStudioMigrationOutcome? {
+        (try? migrateGBStudioSave.finish(profileID: profileID)) ?? nil
     }
 }
 

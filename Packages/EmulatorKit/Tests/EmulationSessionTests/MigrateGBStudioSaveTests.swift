@@ -246,3 +246,40 @@ private struct Harness {
         )
     }
 }
+
+final class GBStudioMigrationSummaryTests: XCTestCase {
+    private func report(slots: [Int], dropped: [String] = [], added: [String] = []) -> GBStudioSaveMigrationReport {
+        GBStudioSaveMigrationReport(
+            sourceSignature: 1, destinationSignature: 2,
+            slots: slots.enumerated().map { .init(bank: $0.offset, migratedVariables: $0.element, skippedOutOfRange: 0, conflicting: 0) },
+            orphanedSourceBanks: [], droppedNames: dropped, addedNames: added
+        )
+    }
+
+    func testACarriedSaveSaysHowMuchMovedAndWherePlayResumes() {
+        let summary = GBStudioMigrationOutcome.migrated(report(slots: [691, 100], dropped: ["VAR_A", "VAR_B"])).summary
+        XCTAssertEqual(summary.title, "Progress Carried Over")
+        XCTAssertTrue(summary.message.contains("691"), "counts the main slot's variables")
+        XCTAssertTrue(summary.message.contains("2 variables"), "names how many had no match")
+        XCTAssertTrue(summary.message.contains("where this build last saved"))
+        XCTAssertTrue(summary.message.contains("original save is unchanged"))
+    }
+
+    func testAWaitingMigrationTellsThePlayerHowToFinishIt() {
+        let summary = GBStudioMigrationOutcome.waitingForFirstSave.summary
+        XCTAssertEqual(summary.title, "Waiting for This Build to Save")
+        XCTAssertTrue(summary.message.contains("leaving a scene"))
+    }
+
+    func testEachRefusalSaysWhyNothingMoved() {
+        let reasons: [GBStudioMigrationOutcome.Reason] = [
+            .layoutMismatch, .sourceUnavailable, .missingVariableMap(buildID: UUID()), .cannotMigrate(.noSourceSlots),
+        ]
+        for reason in reasons {
+            let summary = GBStudioMigrationOutcome.unavailable(reason).summary
+            XCTAssertEqual(summary.title, "Couldn’t Carry Progress Over")
+            XCTAssertTrue(summary.message.contains("original save is unchanged"), "\(reason)")
+        }
+        XCTAssertTrue(GBStudioMigrationOutcome.unavailable(.layoutMismatch).summary.message.contains("different"))
+    }
+}
