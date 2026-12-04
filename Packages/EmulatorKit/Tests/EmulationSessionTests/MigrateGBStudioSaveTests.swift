@@ -89,6 +89,48 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertNotNil(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID)?.pendingMigrationFromProfileID)
     }
 
+    // MARK: Offered at import
+
+    func testABuildThatSavesAtBootIsOfferedTheMigrationOnImport() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(offer.context, h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertEqual(try h.profiles.fetchSaveProfiles(gameID: h.game.id).count, 1, "an offer changes nothing")
+    }
+
+    func testAcceptingTheOfferMigratesWithoutProbingAgain() throws {
+        let probes = Counter()
+        let h = try Harness.make(bootSave: { _, _ in probes.increment(); return Harness.donor() })
+        defer { h.cleanUp() }
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        let start = try h.migration.begin(offer)
+        XCTAssertEqual(probes.value, 1)
+        guard case .migrated = start.outcome else { return XCTFail("expected the donor to be used") }
+        XCTAssertEqual(try h.word(h.readSave(of: start.context.saveProfileID), index: 1), 10)
+    }
+
+    func testNoOfferWhenTheBuildDoesNotSaveAtBoot() throws {
+        let h = try Harness.make(bootSave: { _, _ in nil })
+        defer { h.cleanUp() }
+        XCTAssertNil(try h.migration.offerOnImport(buildID: h.newBuild.id))
+    }
+
+    func testNoOfferWithoutBothMapsOrWhenTheSaveIsReadableAsIs() throws {
+        for h in [try Harness.make(attachOldMap: false, bootSave: { _, _ in Harness.donor() }),
+                  try Harness.make(attachNewMap: false, bootSave: { _, _ in Harness.donor() }),
+                  try Harness.make(newROMHoldsOldSignature: true, bootSave: { _, _ in Harness.donor() })] {
+            defer { h.cleanUp() }
+            XCTAssertNil(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        }
+    }
+
+    func testNoOfferForTheBuildThatWroteTheSave() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        XCTAssertNil(try h.migration.offerOnImport(buildID: h.oldBuild.id))
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
@@ -389,4 +431,11 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
         }
         XCTAssertTrue(GBStudioMigrationOutcome.unavailable(.layoutMismatch).summary.message.contains("different"))
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.lock(); count += 1; lock.unlock() }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
 }
