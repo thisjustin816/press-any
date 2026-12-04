@@ -733,6 +733,12 @@ version 1.2 that last saved. An older version may not read a newer save." Versio
 sort, with prereleases before their release; build metadata after "+" is ignored, so 1.2+2 and 1.2
 are the same release. A newer Build reading an older save is the usual upgrade and isn't flagged.
 
+A GB Studio Build is pinned to its own Save Profile the first time it launches on a profile that is
+empty or that it wrote itself, so it keeps that save when the Game's default profile moves. It is
+never pinned to a save another Build wrote: the prompt above handles that, and Migrate a Copy or
+Start a New Save pins it then. This rests on a GB Studio build rejecting any other build's save, so
+revisit it after a major GB Studio update (the code comment on `PinGBStudioBuildToSave` says the same).
+
 A different region or language adds a reason to the same prompt when both Builds have a region
 recorded. Regions differ only when their lists share no entry, so a "USA, Europe" save on a
 "USA" Build doesn't count, and World matches every region; languages compare the same way. The reason names both releases: "This save was last written by the Japan release.

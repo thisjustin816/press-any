@@ -195,7 +195,7 @@ ported. libretro's `lcd1x`, `crt-geom`, `crt-easymode`, `crt-pi`, `crt-aperture`
 - Playtiles demonstrated this kind of migration for PocketWare in January 2026. Its source is
   proprietary and none of it is used, copied or ported here. The credit is for the idea.
 - The December 2025 community discussion with Gumpy Function, jmkdev and Wes of Playtiles led to
-  the feature request by Press Any's developer. Nothing here says Jaboc.gb's tool came from Playtiles.
+  the feature request by Press Any's developer.
 
 ## In the app
 

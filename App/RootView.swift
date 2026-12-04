@@ -490,6 +490,8 @@ struct RootView: View {
             )
             return
         }
+        // A GB Studio Build keeps its own save from its first launch on; a failure only skips the pin.
+        _ = try? container.pinGBStudioBuildToSave.execute(context)
         let prepared = container.prepareLaunch(context: context)
         if launchStart == .startOver {
             start(prepared, resume: false)
