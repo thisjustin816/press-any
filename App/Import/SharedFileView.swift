@@ -31,7 +31,7 @@ struct SharedFileView: View {
                 ImportReviewView(model: review, onImported: { result in
                     NotificationCenter.default.post(name: .libraryDidChange, object: nil)
                     offerMigration(forImportedBuild: result.build.id)
-                }, onCancel: onFinished)
+                }, onCancel: onFinished, dismissesAfterImport: false)
                 .overlay { if checkingForMigration { migrationCheckOverlay } }
                 .alert("Carry Your Progress Over?", isPresented: Binding(
                     get: { migrationOffer != nil }, set: { if !$0 { dismissOffer() } }
