@@ -86,6 +86,8 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 - [Installing on an iPhone](docs/device-build.md): building from a Mac with a free Apple ID.
 - [Device checks](docs/mvp-verification.md): physical-iPhone regression checks.
 - [GB Studio builds](docs/gb-studio-builds.md): what to ship so a player's save migrates.
+- [File types and other emulators](docs/file-types.md): which types Press Any registers, and why
+  it lists other emulators' types.
 - [Library Backup format](docs/backup-format.md): what a backup or Game package contains.
 - [Naming](docs/NAMING.md): product, technical and persistent names.
 - [Test ROMs](TestROMs/README.md): the original test ROMs and how they're built.
