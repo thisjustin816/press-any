@@ -27,6 +27,12 @@ public struct GBStudioMigrationStart: Equatable, Sendable {
     public let outcome: GBStudioMigrationOutcome?
 }
 
+/// A migration an import can start at once: the save to carry over, and the save the new Build wrote at boot.
+public struct GBStudioMigrationOffer: Equatable, Sendable {
+    public let context: LaunchContext
+    let bootSave: Data
+}
+
 /// Moves a GB Studio save's named variables into a newer Build's own save.
 ///
 /// A GB Studio build rejects a save written under another build's signature, and its engine state holds
@@ -118,6 +124,33 @@ public struct MigrateGBStudioSave: Sendable {
     /// first save, unless the game writes one at boot: then that save is the donor, and the
     /// variables move at once. The profile it comes from isn't touched.
     public func begin(_ context: LaunchContext) throws -> GBStudioMigrationStart {
+        try begin(context, donor: nil)
+    }
+
+    /// Starts the migration an import offered, using the save the probe already found.
+    public func begin(_ offer: GBStudioMigrationOffer) throws -> GBStudioMigrationStart {
+        try begin(offer.context, donor: offer.bootSave)
+    }
+
+    /// Whether a Build just imported into a Game that already has a save from another Build can carry
+    /// that save over at once: both Builds have globals maps, the new one can't read the save as it
+    /// is, and it writes a save at boot. Nil otherwise. Changes nothing.
+    public func offerOnImport(buildID: UUID) throws -> GBStudioMigrationOffer? {
+        guard let build = try builds.fetchBuild(id: buildID), let bootSave else { return nil }
+        let sources = try profiles.fetchSaveProfiles(gameID: build.gameID).filter {
+            $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil
+                && $0.saveWrittenByBuildID != nil && $0.saveWrittenByBuildID != buildID
+                && !($0.copiedFromProfileID != nil && $0.displayName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix))
+        }
+        guard let source = sources.max(by: { $0.modifiedAt < $1.modifiedAt }) else { return nil }
+        let context = LaunchContext(gameID: build.gameID, buildID: buildID, saveProfileID: source.id)
+        guard try isAvailable(for: context), try !newBuildReadsSaveAsIs(context),
+              let donor = (try? bootSave(buildID, build.system)) ?? nil
+        else { return nil }
+        return GBStudioMigrationOffer(context: context, bootSave: donor)
+    }
+
+    private func begin(_ context: LaunchContext, donor cached: Data?) throws -> GBStudioMigrationStart {
         guard var build = try builds.fetchBuild(id: context.buildID) else {
             throw BuildOperationError.buildNotFound(context.buildID)
         }
@@ -140,7 +173,7 @@ public struct MigrateGBStudioSave: Sendable {
         }
         let started = LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: pending.id)
         // A probe that fails only means the migration waits for the game's own first save.
-        if let donor = (try? bootSave?(build.id, build.system)) ?? nil {
+        if let donor = cached ?? ((try? bootSave?(build.id, build.system)) ?? nil) {
             try saves.replacePersistentSaveData(donor, profileID: pending.id, writtenByBuildID: build.id)
             return GBStudioMigrationStart(context: started, outcome: try finish(profileID: pending.id))
         }

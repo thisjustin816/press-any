@@ -777,6 +777,11 @@ choices stay.
   save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
   no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
   the variables move at once and the game starts on the migrated save, with a report.
+- Import offers the same thing. When a Build is imported into a Game that already has a save another
+  Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
+  doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,
+  "Carry Your Progress Over?" offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
+  save, so the game isn't run twice. Without a boot save no offer appears; the launch prompt covers it.
 - If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
   The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
   game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
