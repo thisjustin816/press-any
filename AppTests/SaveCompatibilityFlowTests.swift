@@ -87,6 +87,19 @@ final class SaveCompatibilityFlowTests: XCTestCase {
         XCTAssertFalse(offered.message.contains("A copy keeps the original save safe"), "no copy is offered, so it isn't mentioned")
     }
 
+    func testPromptNamesTheBuildsThatNeedAVariablesFileToMigrate() throws {
+        let fixture = try Fixture()
+        defer { fixture.removeFiles() }
+        let assessment = try fixture.container.saveCompatibility.execute(context: fixture.context)
+        let prompt = RiskyLaunch(
+            context: fixture.context, assessment: assessment, profileName: "Main",
+            buildsMissingMaps: ["Old", "New"]
+        )
+        XCTAssertTrue(prompt.message.contains("Attach the game’s variables file (game_globals.i) to Old and New"))
+        XCTAssertTrue(prompt.message.contains("Attach Variable Map in Build Details"))
+        XCTAssertFalse(RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main").message.contains("game_globals.i"))
+    }
+
     func testCrossRegionPromptNamesBothReleasesAndLanguages() throws {
         let fixture = try Fixture()
         defer { fixture.removeFiles() }

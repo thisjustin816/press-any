@@ -103,6 +103,35 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         ))
     }
 
+    // MARK: Missing maps
+
+    func testNamesTheBuildsThatLackAGlobalsMapWhenTheSaveCantBeReadAsItIs() throws {
+        let both = try Harness.make()
+        defer { both.cleanUp() }
+        XCTAssertEqual(try both.migration.buildsMissingMaps(both.launch(buildID: both.newBuild.id, profileID: both.oldProfile.id)), [])
+
+        let noOld = try Harness.make(attachOldMap: false)
+        defer { noOld.cleanUp() }
+        XCTAssertEqual(
+            try noOld.migration.buildsMissingMaps(noOld.launch(buildID: noOld.newBuild.id, profileID: noOld.oldProfile.id)),
+            [noOld.oldBuild.id]
+        )
+
+        let neither = try Harness.make(attachOldMap: false, attachNewMap: false)
+        defer { neither.cleanUp() }
+        XCTAssertEqual(
+            try neither.migration.buildsMissingMaps(neither.launch(buildID: neither.newBuild.id, profileID: neither.oldProfile.id)),
+            [neither.oldBuild.id, neither.newBuild.id]
+        )
+
+        let readable = try Harness.make(attachOldMap: false, newROMHoldsOldSignature: true)
+        defer { readable.cleanUp() }
+        XCTAssertEqual(
+            try readable.migration.buildsMissingMaps(readable.launch(buildID: readable.newBuild.id, profileID: readable.oldProfile.id)),
+            [], "a save the new Build can read needs no maps"
+        )
+    }
+
     // MARK: Ready to finish
 
     func testAPendingProfileIsReadyOnceTheNewBuildHasSaved() throws {
@@ -346,7 +375,7 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
     func testAWaitingMigrationTellsThePlayerHowToFinishIt() {
         let summary = GBStudioMigrationOutcome.waitingForFirstSave.summary
         XCTAssertEqual(summary.title, "Waiting for This Build to Save")
-        XCTAssertTrue(summary.message.contains("leaving a scene"))
+        XCTAssertTrue(summary.message.contains("until the game saves"))
     }
 
     func testEachRefusalSaysWhyNothingMoved() {

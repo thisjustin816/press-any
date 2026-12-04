@@ -485,7 +485,8 @@ struct RootView: View {
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
                 context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
-                canMigrate: Self.offersMigration(for: context, container: container)
+                canMigrate: Self.offersMigration(for: context, container: container),
+                buildsMissingMaps: Self.namesOfBuildsMissingMaps(for: context, container: container)
             )
             return
         }
@@ -575,6 +576,12 @@ struct RootView: View {
     private static func offersMigration(for context: LaunchContext, container: AppContainer) -> Bool {
         guard (try? container.migrateGBStudioSave.isAvailable(for: context)) == true else { return false }
         return (try? container.migrateGBStudioSave.newBuildReadsSaveAsIs(context)) == false
+    }
+
+    /// The names of Builds that need a globals map before this save can migrate.
+    private static func namesOfBuildsMissingMaps(for context: LaunchContext, container: AppContainer) -> [String] {
+        let ids = (try? container.migrateGBStudioSave.buildsMissingMaps(context)) ?? []
+        return ids.compactMap { try? container.repositories.builds.fetchBuild(id: $0)?.displayName }
     }
 
     private func migrateCopy(for risky: RiskyLaunch) {

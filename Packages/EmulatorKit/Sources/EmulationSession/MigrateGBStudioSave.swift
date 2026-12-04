@@ -92,6 +92,21 @@ public struct MigrateGBStudioSave: Sendable {
         return GBStudioSaveMigration.isReadable(save: save, by: image)
     }
 
+    /// The Builds without a GB Studio globals map, among the one that wrote the save and the one about
+    /// to play, when the save is a GB Studio save the new Build can't read as it is: so attaching
+    /// them is what would let it migrate. Empty for any other save.
+    public func buildsMissingMaps(_ context: LaunchContext) throws -> [UUID] {
+        guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID),
+              let writerID = profile.saveWrittenByBuildID, writerID != context.buildID,
+              let save = try saves.loadPersistentSave(for: profile),
+              let writerImage = try? images.readImage(buildID: writerID),
+              let playingImage = try? images.readImage(buildID: context.buildID),
+              GBStudioSaveMigration.isReadable(save: save, by: writerImage),
+              !GBStudioSaveMigration.isReadable(save: save, by: playingImage)
+        else { return [] }
+        return try [writerID, context.buildID].filter { try globalsMap(of: $0) == nil }
+    }
+
     /// Whether a pending profile has the new Build's first save, so finishing would move variables now.
     public func isReadyToFinish(profileID: UUID) throws -> Bool {
         guard let profile = try profiles.fetchSaveProfile(id: profileID), profile.pendingMigrationFromProfileID != nil
@@ -209,7 +224,7 @@ extension GBStudioMigrationOutcome {
         case .waitingForFirstSave:
             return GBStudioMigrationSummary(
                 title: "Waiting for This Build to Save",
-                message: "Your progress carries over once this build has saved. Keep playing until it does, usually after leaving a scene, then close the game."
+                message: "Your progress carries over once this build has saved. Keep playing until the game saves, which depends on the game, then close it."
             )
         case .migrated(let report):
             let moved = report.slots.map(\.migratedVariables).max() ?? 0
