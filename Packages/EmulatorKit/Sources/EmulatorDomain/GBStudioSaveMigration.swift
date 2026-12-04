@@ -111,13 +111,17 @@ public enum GBStudioSaveMigrationError: Error, Equatable {
     /// A signature appears away from a bank start, which is how a build that packs several
     /// slots into one bank lays them out. Only one slot per bank is understood.
     case unsupportedSlotLayout
+    /// The two saves were written by engines that lay a slot out differently, so a variable's
+    /// position in one isn't its position in the other.
+    case layoutMismatch
 }
 
 /// Carries the global variables of a GB Studio battery save from one build into a save the new
 /// build wrote, matching variables by name.
 ///
 /// GB Studio's `data_save` writes each slot as a build-specific 4-byte `save_signature`, then a
-/// raw memory dump: `script_memory` first (the globals, 16-bit little-endian words indexed by
+/// raw memory dump (4.3 builds put a 5-byte header, starting with the blob's length, between the
+/// signature and the dump; see `variableOffset`): `script_memory` first (the globals, 16-bit little-endian words indexed by
 /// variable), then script contexts, the current scene, actors and other runtime state that hold
 /// addresses of the build that wrote them. The engine rejects a slot whose signature isn't its
 /// own. So the old runtime state can't move; the new build's own save (the donor) supplies a
@@ -129,6 +133,13 @@ public enum GBStudioSaveMigration {
     public static let saveSize = 0x8000
     private static let signatureSize = 4
     private static let wordSize = 2
+    /// Byte offset of the first variable in a slot: right after the signature in the layout GB
+    /// Studio 4.1 and 4.2 write, and after a 5-byte header in the 4.3 layout.
+    private static let legacyVariableOffset = 4
+    private static let sizedVariableOffset = 9
+    /// `script_memory` is 768 heap words and 16 context stacks of 64 words, so a blob's length
+    /// field is never below this plus the header.
+    private static let scriptMemoryByteCount = 3584
     private static let erased: Set<UInt32> = [0, 0xFFFF_FFFF]
 
     /// The little-endian signature at the start of a bank, or nil past the end of the save.
@@ -158,6 +169,20 @@ public enum GBStudioSaveMigration {
         return seen
     }
 
+    /// Where a slot's variables start, or nil when the slot is shaped like neither known layout.
+    /// The 4.3 layout stores the blob's length as a 16-bit value right after the signature, and
+    /// that is always more than `script_memory` alone; a variable's value in the older layout
+    /// would have to equal such a length to be mistaken for it.
+    static func variableOffset(in save: Data, bank: Int) -> (offset: Int, blobLength: Int?) {
+        let start = save.startIndex + bank * bankSize
+        guard start + sizedVariableOffset <= save.endIndex else { return (legacyVariableOffset, nil) }
+        let length = Int(save[start + 4]) | Int(save[start + 5]) << 8
+        if length >= sizedVariableOffset + scriptMemoryByteCount, length <= bankSize {
+            return (sizedVariableOffset, length)
+        }
+        return (legacyVariableOffset, nil)
+    }
+
     /// Banks whose first four bytes are `signature`.
     public static func slotBanks(in save: Data, signature value: UInt32) -> [Int] {
         (0..<slotBankCount).filter { signature(in: save, bank: $0) == value }
@@ -180,12 +205,19 @@ public enum GBStudioSaveMigration {
         try requireOneSlotPerBank(source, signature: sourceSignature)
         try requireOneSlotPerBank(destination, signature: destinationSignature)
 
+        let sourceLayout = variableOffset(in: source, bank: sourceBanks[0])
+        let destinationLayout = variableOffset(in: destination, bank: destinationBanks[0])
+        guard sourceLayout.offset == destinationLayout.offset, sourceLayout.blobLength == destinationLayout.blobLength else {
+            throw GBStudioSaveMigrationError.layoutMismatch
+        }
+        let variableStart = sourceLayout.offset
+
         let common = Set(sourceGlobals.indexByName.keys).intersection(destinationGlobals.indexByName.keys)
         var output = destination
         var slots: [GBStudioSaveMigrationReport.Slot] = []
         for bank in sourceBanks where destinationBanks.contains(bank) {
             slots.append(carry(
-                bank: bank, from: source, into: &output, names: common,
+                bank: bank, variableStart: variableStart, from: source, into: &output, names: common,
                 sourceGlobals: sourceGlobals, destinationGlobals: destinationGlobals
             ))
         }
@@ -208,6 +240,7 @@ public enum GBStudioSaveMigration {
     /// builds can't overwrite each other.
     private static func carry(
         bank: Int,
+        variableStart: Int,
         from source: Data,
         into output: inout Data,
         names: Set<String>,
@@ -223,13 +256,13 @@ public enum GBStudioSaveMigration {
                 outOfRange += 1
                 continue
             }
-            let value = word(in: source, bank: bank, index: from)
+            let value = word(in: source, bank: bank, variableStart: variableStart, index: from)
             if let existing = planned[to], existing != value { conflictingIndices.insert(to) }
             planned[to] = value
         }
         for index in conflictingIndices { planned[index] = nil }
         for (index, value) in planned {
-            let offset = output.startIndex + bank * bankSize + signatureSize + index * wordSize
+            let offset = output.startIndex + bank * bankSize + variableStart + index * wordSize
             output[offset] = UInt8(value & 0xFF)
             output[offset + 1] = UInt8(value >> 8)
         }
@@ -238,8 +271,8 @@ public enum GBStudioSaveMigration {
         )
     }
 
-    private static func word(in save: Data, bank: Int, index: Int) -> UInt16 {
-        let offset = save.startIndex + bank * bankSize + signatureSize + index * wordSize
+    private static func word(in save: Data, bank: Int, variableStart: Int, index: Int) -> UInt16 {
+        let offset = save.startIndex + bank * bankSize + variableStart + index * wordSize
         return UInt16(save[offset]) | UInt16(save[offset + 1]) << 8
     }
 
