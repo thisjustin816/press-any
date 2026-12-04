@@ -209,6 +209,12 @@ final class SharedFileTests: XCTestCase {
             XCTAssertEqual(tags["public.filename-extension"] as? [String], suffixes)
             XCTAssertTrue(type.conforms(to: .data))
         }
+        // Manic EMU types every .sav and .srm as one type shared with other systems' saves; Files gives a
+        // file that one type, so Press Any is offered for it only when it lists the type.
+        let manicSave = try XCTUnwrap(documents.first { ($0["LSItemContentTypes"] as? [String])?.contains("public.aoshuang.gamesave") == true },
+                                      "Manic EMU's save type")
+        XCTAssertEqual(manicSave["LSHandlerRank"] as? String, "Alternate", "taps on other systems' saves stay with Manic EMU")
+        XCTAssertEqual(manicSave["CFBundleTypeRole"] as? String, "Viewer")
         let zip = try XCTUnwrap(documents.first { ($0["LSItemContentTypes"] as? [String])?.contains("com.pkware.zip-archive") == true },
                                 "Files types a .zip as com.pkware.zip-archive")
         XCTAssertEqual(zip["LSHandlerRank"] as? String, "Alternate", "other zips keep opening where they did")

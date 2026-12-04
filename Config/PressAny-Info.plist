@@ -74,6 +74,22 @@
 				<string>com.thisjustin816.emulator.save</string>
 			</array>
 		</dict>
+		<!-- Alternate, not Owner: Manic EMU types .sav and .srm, among other systems' saves, as
+		     public.aoshuang.gamesave, and Files gives a file that one type. Without it listed here,
+		     Press Any left the share sheet for those saves. Alternate keeps taps on other systems'
+		     saves opening in Manic EMU. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Game Boy Save (Manic EMU type)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.aoshuang.gamesave</string>
+			</array>
+		</dict>
 		<!-- Alternate, not Owner: Press Any reads the ROMs, patches and saves in a zip, but other
 		     zips should keep opening where they did. Files types a .zip as com.pkware.zip-archive;
 		     listing only public.zip-archive left Press Any out of the share sheet. -->
