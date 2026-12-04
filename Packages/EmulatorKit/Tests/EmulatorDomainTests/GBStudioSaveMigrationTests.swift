@@ -16,7 +16,8 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         banks: [Int] = [0],
         values: [Int: UInt16],
         runtime: UInt8,
-        stale: UInt32? = nil
+        stale: UInt32? = nil,
+        blobLength: Int? = nil
     ) -> Data {
         var data = Data(repeating: 0xFF, count: GBStudioSaveMigration.saveSize)
         for bank in 0..<4 {
@@ -26,16 +27,24 @@ final class GBStudioSaveMigrationTests: XCTestCase {
             for offset in 0..<4 { data[start + offset] = UInt8((sig >> UInt32(8 * offset)) & 0xFF) }
             guard isSlot else { continue }
             for offset in 4..<GBStudioSaveMigration.bankSize { data[start + offset] = runtime }
+            if let blobLength {
+                data[start + 4] = UInt8(blobLength & 0xFF)
+                data[start + 5] = UInt8(blobLength >> 8)
+                // The three bytes the 4.3 engine writes before the variables.
+                data[start + 6] = 0x00; data[start + 7] = 0x0E; data[start + 8] = 0x00
+                for offset in 9..<(9 + GBStudioSaveMigration.bankSize / 8) { data[start + offset] = 0 }
+            }
+            let base = blobLength == nil ? 4 : 9
             for (index, value) in values {
-                data[start + 4 + index * 2] = UInt8(value & 0xFF)
-                data[start + 5 + index * 2] = UInt8(value >> 8)
+                data[start + base + index * 2] = UInt8(value & 0xFF)
+                data[start + base + 1 + index * 2] = UInt8(value >> 8)
             }
         }
         return data
     }
 
-    private func word(_ data: Data, bank: Int = 0, index: Int) -> UInt16 {
-        let offset = bank * GBStudioSaveMigration.bankSize + 4 + index * 2
+    private func word(_ data: Data, bank: Int = 0, index: Int, base: Int = 4) -> UInt16 {
+        let offset = bank * GBStudioSaveMigration.bankSize + base + index * 2
         return UInt16(data[offset]) | UInt16(data[offset + 1]) << 8
     }
 
@@ -79,6 +88,34 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         XCTAssertEqual(result.report.droppedNames, ["VAR_GONE"])
         XCTAssertEqual(result.report.addedNames, ["VAR_ADDED", "VAR_NEW"])
         XCTAssertEqual(result.report.slots, [.init(bank: 0, migratedVariables: 2, skippedOutOfRange: 0, conflicting: 0)])
+    }
+
+    func testTheGBStudio43LayoutPutsVariablesAfterItsHeader() throws {
+        let old = save(signature: oldSignature, values: [0: 0, 1: 3, 2: 1], runtime: 0x11, blobLength: 5325)
+        let donor = save(signature: newSignature, values: [0: 0, 1: 0, 2: 0, 3: 7], runtime: 0x22, blobLength: 5325)
+        let result = try migrate(
+            old, donor,
+            oldVars: ["VAR_EDITION": 0, "VAR_FIT_PARTS": 1, "VAR_GOT_PART_A": 2],
+            newVars: ["VAR_EDITION": 0, "VAR_NEW": 1, "VAR_FIT_PARTS": 2, "VAR_GOT_PART_A": 3]
+        )
+        XCTAssertEqual(word(result.save, index: 2, base: 9), 3)
+        XCTAssertEqual(word(result.save, index: 3, base: 9), 1)
+        XCTAssertEqual(word(result.save, index: 1, base: 9), 0, "a new variable keeps the donor's value")
+        XCTAssertEqual(Array(result.save[4..<9]), Array(donor[4..<9]), "the donor's header, length included, is kept")
+        XCTAssertEqual(result.save[0x1000], 0x22)
+    }
+
+    func testSavesFromEnginesThatLayASlotOutDifferentlyAreRefused() throws {
+        let sized = save(signature: oldSignature, values: [0: 1], runtime: 0, blobLength: 5325)
+        let legacy = save(signature: newSignature, values: [0: 1], runtime: 0)
+        let otherLength = save(signature: newSignature, values: [0: 1], runtime: 0, blobLength: 4000)
+        let vars = GBStudioGlobals(indexByName: ["VAR_A": 0])
+        for donor in [legacy, otherLength] {
+            XCTAssertThrowsError(try GBStudioSaveMigration.migrate(
+                source: sized, sourceSignature: oldSignature, destination: donor, destinationSignature: newSignature,
+                sourceGlobals: vars, destinationGlobals: vars
+            )) { XCTAssertEqual($0 as? GBStudioSaveMigrationError, .layoutMismatch) }
+        }
     }
 
     func testNamesThatSwapIndicesDoNotOverwriteEachOther() throws {
