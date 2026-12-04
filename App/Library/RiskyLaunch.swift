@@ -15,6 +15,8 @@ struct RiskyLaunch {
     let assessment: SaveCompatibilityAssessment
     let profileName: String
     var start: LaunchStart = .resumeGames
+    /// Both Builds have a GB Studio globals map, so Migrate a Copy can carry named variables over.
+    var canMigrate = false
 
     var canDeclareCompatibility: Bool {
         assessment.writtenBy?.gameID == context.gameID
@@ -40,6 +42,9 @@ struct RiskyLaunch {
             case .differentSaveHardware:
                 lines.append("The two Builds declare different save hardware in their cartridge headers.")
             }
+        }
+        if canMigrate {
+            lines.append("Migrate a Copy moves your saved variables into this Build by name, so progress carries over. This Build hasn’t saved yet: play until it does, usually after leaving a scene, then close the game, and your progress moves over then. Your original save isn’t changed.")
         }
         if profileName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix) {
             lines.append("A copy keeps the original save safe.")

@@ -41,6 +41,7 @@ struct RootView: View {
     @State private var pendingRecovery: PreparedLaunch?
     @State private var restoredLaunch = false
     @State private var riskyLaunch: RiskyLaunch?
+    @State private var migrationNotice: GBStudioMigrationSummary?
     @State private var damagedSave: DamagedSaveLaunch?
     /// The Quick Play session whose gameplay screen is closing, shown once the cover is gone.
     @State private var closingQuickPlayID: UUID?
@@ -263,6 +264,10 @@ struct RootView: View {
                 get: { riskyLaunch != nil },
                 set: { if !$0 { riskyLaunch = nil } }
             ), presenting: riskyLaunch) { risky in
+                if risky.canMigrate {
+                    Button("Migrate a Copy") { migrateCopy(for: risky) }
+                        .accessibilityIdentifier("launch.migrateCopy")
+                }
                 Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
                 Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
                 if risky.canDeclareCompatibility {
@@ -278,6 +283,14 @@ struct RootView: View {
                 Button("Cancel", role: .cancel) { riskyLaunch = nil }
             } message: { risky in
                 Text(risky.message)
+            }
+            .alert(migrationNotice?.title ?? "", isPresented: Binding(
+                get: { migrationNotice != nil },
+                set: { if !$0 { migrationNotice = nil } }
+            ), presenting: migrationNotice) { _ in
+                Button("OK", role: .cancel) { migrationNotice = nil }
+            } message: { notice in
+                Text(notice.message)
             }
             .alert("“\(damagedSave?.profileName ?? "")” May Be Damaged", isPresented: Binding(
                 get: { damagedSave != nil },
@@ -461,11 +474,16 @@ struct RootView: View {
         checkSave: Bool = true,
         start launchStart: LaunchStart = .resumeGames
     ) {
+        // A migration whose first save was made before an unclean exit finishes here.
+        if let finished = container.finishPendingMigration(profileID: context.saveProfileID), finished != .waitingForFirstSave {
+            migrationNotice = finished.summary
+        }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
         if checkSave, let assessment = try? container.saveCompatibility.execute(context: context), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
-                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart
+                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
+                canMigrate: (try? container.migrateGBStudioSave.isAvailable(for: context)) ?? false
             )
             return
         }
@@ -544,6 +562,17 @@ struct RootView: View {
             let context = newSave
                 ? try container.chooseSaveForBuild.playWithNewSave(risky.context)
                 : try container.chooseSaveForBuild.playWithCopy(risky.context)
+            launch(context, container: container, checkSave: false, start: risky.start)
+        } catch {
+            errorMessage = "Could not make the save: \(error.localizedDescription)"
+        }
+    }
+
+    private func migrateCopy(for risky: RiskyLaunch) {
+        riskyLaunch = nil
+        guard let container = bootstrap.container else { return }
+        do {
+            let context = try container.migrateGBStudioSave.begin(risky.context)
             launch(context, container: container, checkSave: false, start: risky.start)
         } catch {
             errorMessage = "Could not make the save: \(error.localizedDescription)"
@@ -754,7 +783,9 @@ struct RootView: View {
         showsGameplayCheats = false
         switch presentation.kind {
         case .library:
-            bootstrap.container?.stopActiveSession(createAutoState: false)
+            if let outcome = bootstrap.container?.stopActiveSession(createAutoState: false) {
+                migrationNotice = outcome.summary
+            }
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         case .quickPlay(let id):
             closingQuickPlayID = id

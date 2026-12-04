@@ -161,3 +161,48 @@ public struct MigrateGBStudioSave: Sendable {
         return try? GBStudioGlobals(parsing: text)
     }
 }
+
+/// What to tell the player when a migration finishes or can't.
+public struct GBStudioMigrationSummary: Equatable, Sendable {
+    public let title: String
+    public let message: String
+}
+
+extension GBStudioMigrationOutcome {
+    public var summary: GBStudioMigrationSummary {
+        let unchanged = "Your original save is unchanged."
+        switch self {
+        case .waitingForFirstSave:
+            return GBStudioMigrationSummary(
+                title: "Waiting for This Build to Save",
+                message: "Your progress carries over once this build has saved. Keep playing until it does, usually after leaving a scene, then close the game."
+            )
+        case .migrated(let report):
+            let moved = report.slots.map(\.migratedVariables).max() ?? 0
+            var lines = ["Moved \(moved) saved variables over by name."]
+            if !report.droppedNames.isEmpty {
+                let count = report.droppedNames.count
+                lines.append("\(count) variable\(count == 1 ? "" : "s") from the old build \(count == 1 ? "has" : "have") no match in this one.")
+            }
+            lines.append("Play resumes where this build last saved, because scenes and scripts sit at different addresses in each build.")
+            lines.append(unchanged)
+            return GBStudioMigrationSummary(title: "Progress Carried Over", message: lines.joined(separator: "\n"))
+        case .unavailable(let reason):
+            let why: String
+            switch reason {
+            case .missingVariableMap:
+                why = "A build has no variables file attached, so variables can’t be matched by name."
+            case .sourceUnavailable:
+                why = "The original save or a build’s ROM couldn’t be read."
+            case .layoutMismatch:
+                why = "The two builds store their variables in different ways, so moving values could scramble them."
+            case .cannotMigrate:
+                why = "The saves don’t have the shape a migration needs."
+            }
+            return GBStudioMigrationSummary(
+                title: "Couldn’t Carry Progress Over",
+                message: "\(why) This build keeps its own save. \(unchanged)"
+            )
+        }
+    }
+}
