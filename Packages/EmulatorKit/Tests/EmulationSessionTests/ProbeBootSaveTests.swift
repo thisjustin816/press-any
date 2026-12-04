@@ -62,6 +62,24 @@ final class ProbeBootSaveTests: XCTestCase {
         XCTAssertNil(try probe.execute(buildID: buildID))
     }
 
+    func testTheProbeDrainsAudioInBoundedChunks() throws {
+        let boot = save(signature: signature)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let build = Build(
+            id: UUID(), gameID: UUID(), system: .gameBoyColor, displayName: "New", imageAssetID: UUID(),
+            imageSHA256: String(repeating: "0", count: 64), sourceKind: .importedImage, isBase: false,
+            createdAt: now, modifiedAt: now
+        )
+        let factory = FakeCoreFactory(descriptor: .init(identifier: "sameboy", version: "1.0.0"), batteryWrittenAtFrame: (30, boot))
+        let cores = ResolveCoreForBuild(builds: InMemoryBuildRepository([build]), registry: CoreRegistry(factories: [factory]))
+        let created = CoreBox()
+        let probe = ProbeBootSave(images: Images(image: rom(signature: signature)), cores: cores, onCore: { created.core = $0 as? FakeEmulatorCore })
+        _ = try probe.execute(buildID: build.id)
+        let largest = try XCTUnwrap(created.core).largestAudioDrainRequest
+        XCTAssertGreaterThan(largest, 0, "audio is drained so the core's buffer doesn't fill")
+        XCTAssertLessThanOrEqual(largest, 1 << 16, "SameBoyAdapter allocates an array of this size on every drain")
+    }
+
     func testTheProbeStopsAsSoonAsTheSaveExists() throws {
         let boot = save(signature: signature)
         let now = Date(timeIntervalSince1970: 1_700_000_000)

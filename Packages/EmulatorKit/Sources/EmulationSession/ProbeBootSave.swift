@@ -12,6 +12,7 @@ public struct ProbeBootSave: Sendable {
     /// Emulated frames to try before deciding the game doesn't save at boot: ten seconds.
     public static let frameLimit = 600
     private static let checkInterval = 15
+    private static let audioChunk = 4096
 
     private let images: any BuildImageResolving
     private let cores: ResolveCoreForBuild
@@ -38,8 +39,10 @@ public struct ProbeBootSave: Sendable {
         _ = try (core as? any BootSkippingCapability)?.skipBootAnimation()
         for frame in 1...Self.frameLimit {
             _ = try core.runFrame(input: EmulatorInputState())
+            // Audio is drained each frame, in the same chunk the gameplay driver uses, so the
+            // core's buffer never fills. The adapter allocates a buffer as large as the request.
+            _ = core.drainAudio(maxFrames: Self.audioChunk)
             guard frame % Self.checkInterval == 0 else { continue }
-            _ = core.drainAudio(maxFrames: Int.max)
             let save = try core.persistentSaveData()
             if GBStudioSaveMigration.isReadable(save: save, by: image) { return save }
         }

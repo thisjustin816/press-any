@@ -142,7 +142,11 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         )
     }
 
+    /// The largest `maxFrames` ever asked for. A real core sizes a buffer from it.
+    public private(set) var largestAudioDrainRequest = 0
+
     public func drainAudio(maxFrames: Int) -> [StereoSample] {
+        largestAudioDrainRequest = max(largestAudioDrainRequest, maxFrames)
         guard maxFrames > 0, !pendingAudio.isEmpty else { return [] }
         let count = min(maxFrames, pendingAudio.count)
         let drained = Array(pendingAudio.prefix(count))
