@@ -386,7 +386,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
   `CFBundleTypeRole = Viewer`: opening stages a copy for play or import, so it needs no Editor
-  role. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
+  role. Manic EMU's save type (`public.aoshuang.gamesave`, one type for `.sav` and `.srm` and other systems' saves) and zip are listed at Alternate, so Press Any is offered in the share sheet for those files and taps keep opening where they did. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
   these formats and does not export their types.
 - An empty library says the app comes with no games and offers Import Files, and under "Need
   something to play?" two links that open the browser: Homebrew Hub (hh.gbdev.io) and itch.io's
