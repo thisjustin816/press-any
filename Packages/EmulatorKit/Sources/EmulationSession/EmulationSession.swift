@@ -88,6 +88,7 @@ public final class EmulationSession: @unchecked Sendable {
     private let batteryCheckIntervalNanoseconds: UInt64
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
+    private var migrationNoticeGiven = false
 
     public init(
         builds: any BuildRepository,
@@ -271,6 +272,7 @@ public final class EmulationSession: @unchecked Sendable {
                 lastCheckpointNanoseconds = 0
                 timedStateStartedAt = now()
                 lastWrittenBattery = savedBattery
+                migrationNoticeGiven = false
                 _state = .running(context)
             }
             return restore
@@ -555,6 +557,21 @@ public final class EmulationSession: @unchecked Sendable {
         )
         lock.withLock { lastWrittenBattery = battery }
         return profile
+    }
+
+    /// True once per game, the first time it's asked after the Build has saved into a profile that is
+    /// waiting for a GB Studio migration. The player can then close the game to carry progress over,
+    /// or keep playing.
+    public func migrationNoticeDue() -> Bool {
+        let (context, given) = lock.withLock { (activeContext, migrationNoticeGiven) }
+        guard let context, !given,
+              let profile = try? profiles.fetchSaveProfile(id: context.saveProfileID),
+              profile.pendingMigrationFromProfileID != nil,
+              profile.persistentSaveAssetID != nil,
+              profile.saveWrittenByBuildID == context.buildID
+        else { return false }
+        lock.withLock { migrationNoticeGiven = true }
+        return true
     }
 
     /// Writes the game's battery save if it changed, checking at most once per check interval of

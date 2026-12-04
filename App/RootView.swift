@@ -267,17 +267,19 @@ struct RootView: View {
                 if risky.canMigrate {
                     Button("Migrate a Copy") { migrateCopy(for: risky) }
                         .accessibilityIdentifier("launch.migrateCopy")
-                }
-                Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
-                Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
-                if risky.canDeclareCompatibility {
-                    Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
-                        .accessibilityIdentifier("launch.alwaysUseSaves")
-                }
-                Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
-                    riskyLaunch = nil
-                    if let container = bootstrap.container {
-                        launch(risky.context, container: container, checkSave: false, start: risky.start)
+                    Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
+                } else {
+                    Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
+                    Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
+                    if risky.canDeclareCompatibility {
+                        Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
+                            .accessibilityIdentifier("launch.alwaysUseSaves")
+                    }
+                    Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
+                        riskyLaunch = nil
+                        if let container = bootstrap.container {
+                            launch(risky.context, container: container, checkSave: false, start: risky.start)
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) { riskyLaunch = nil }
@@ -483,7 +485,7 @@ struct RootView: View {
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
                 context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
-                canMigrate: (try? container.migrateGBStudioSave.isAvailable(for: context)) ?? false
+                canMigrate: Self.offersMigration(for: context, container: container)
             )
             return
         }
@@ -568,12 +570,20 @@ struct RootView: View {
         }
     }
 
+    /// Migration is the way forward when both Builds have a globals map and the save isn't one this
+    /// Build can read. When a check can't be made, the usual choices stay.
+    private static func offersMigration(for context: LaunchContext, container: AppContainer) -> Bool {
+        guard (try? container.migrateGBStudioSave.isAvailable(for: context)) == true else { return false }
+        return (try? container.migrateGBStudioSave.newBuildReadsSaveAsIs(context)) == false
+    }
+
     private func migrateCopy(for risky: RiskyLaunch) {
         riskyLaunch = nil
         guard let container = bootstrap.container else { return }
         do {
-            let context = try container.migrateGBStudioSave.begin(risky.context)
-            launch(context, container: container, checkSave: false, start: risky.start)
+            let started = try container.migrateGBStudioSave.begin(risky.context)
+            if let outcome = started.outcome { migrationNotice = outcome.summary }
+            launch(started.context, container: container, checkSave: false, start: risky.start)
         } catch {
             errorMessage = "Could not make the save: \(error.localizedDescription)"
         }

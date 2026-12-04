@@ -15,19 +15,25 @@ public struct FakeCoreFactory: EmulatorCoreFactory {
     public let descriptor: CoreDescriptor
     public let replacedDescriptors: Set<CoreDescriptor>
     public let supportedSystems: Set<GameSystem>
+    /// A save the game writes when it reaches this frame, as a game does at its first boot.
+    public let batteryWrittenAtFrame: (frame: UInt64, data: Data)?
 
     public init(
         descriptor: CoreDescriptor,
         replacedDescriptors: Set<CoreDescriptor> = [],
-        supportedSystems: Set<GameSystem> = [.gameBoy, .gameBoyColor]
+        supportedSystems: Set<GameSystem> = [.gameBoy, .gameBoyColor],
+        batteryWrittenAtFrame: (frame: UInt64, data: Data)? = nil
     ) {
         self.descriptor = descriptor
         self.replacedDescriptors = replacedDescriptors
         self.supportedSystems = supportedSystems
+        self.batteryWrittenAtFrame = batteryWrittenAtFrame
     }
 
     public func makeCore() throws -> any EmulatorCore {
-        FakeEmulatorCore(descriptor: descriptor, replacedDescriptors: replacedDescriptors, supportedSystems: supportedSystems)
+        let core = FakeEmulatorCore(descriptor: descriptor, replacedDescriptors: replacedDescriptors, supportedSystems: supportedSystems)
+        core.batteryWrittenAtFrame = batteryWrittenAtFrame
+        return core
     }
 }
 
@@ -39,6 +45,11 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
     public private(set) var hardwareModel: HardwareModel = .automatic
     /// Each model asked for, in order, including ones that change nothing.
     public private(set) var hardwareModelRequests: [HardwareModel] = []
+
+    /// See `FakeCoreFactory`.
+    public var batteryWrittenAtFrame: (frame: UInt64, data: Data)?
+    /// Every frame run since the image loaded, for a test that counts them.
+    public var framesRun: UInt64 { frameCounter }
 
     private var loadedSystem: GameSystem?
     private var loadedImage: Data?
@@ -110,6 +121,7 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
         guard loadedSystem != nil else { throw FakeEmulatorCoreError.romNotLoaded }
         frameCounter &+= 1
+        if let write = batteryWrittenAtFrame, frameCounter == write.frame { battery = write.data }
 
         let width = 160
         let height = 144

@@ -160,6 +160,13 @@ public enum GBStudioSaveMigration {
         throw GBStudioSaveMigrationError.ambiguousSourceSignature(inROM)
     }
 
+    /// Whether a build whose ROM is `romImage` would accept `save`: one of its slots carries a
+    /// signature that appears in that ROM. A save written by another build is turned away by the
+    /// engine, which then starts the game as if it had no save.
+    public static func isReadable(save: Data, by romImage: Data) -> Bool {
+        (try? signature(save: save, romImage: romImage)) != nil
+    }
+
     public static func candidateSignatures(in save: Data) -> [UInt32] {
         var seen: [UInt32] = []
         for bank in 0..<slotBankCount {

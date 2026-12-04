@@ -278,17 +278,6 @@ final class AppContainer {
             assets: repositories.assets,
             assetStore: fileStore
         )
-        migrateGBStudioSave = MigrateGBStudioSave(
-            builds: repositories.builds,
-            profiles: repositories.saveProfiles,
-            maps: repositories.variableMaps,
-            assets: repositories.assets,
-            assetStore: fileStore,
-            images: launchImageResolver,
-            saves: PersistentSaveService(
-                profiles: repositories.saveProfiles, assets: repositories.assets, assetStore: fileStore
-            )
-        )
         evictGeneratedImage = EvictGeneratedImage(
             builds: repositories.builds,
             assets: repositories.assets,
@@ -318,6 +307,22 @@ final class AppContainer {
             prints: printCaptures
         )
         coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory()])
+        let bootSaveProbe = ProbeBootSave(
+            images: launchImageResolver,
+            cores: ResolveCoreForBuild(builds: repositories.builds, registry: coreRegistry)
+        )
+        migrateGBStudioSave = MigrateGBStudioSave(
+            builds: repositories.builds,
+            profiles: repositories.saveProfiles,
+            maps: repositories.variableMaps,
+            assets: repositories.assets,
+            assetStore: fileStore,
+            images: launchImageResolver,
+            saves: PersistentSaveService(
+                profiles: repositories.saveProfiles, assets: repositories.assets, assetStore: fileStore
+            ),
+            bootSave: { try bootSaveProbe.execute(buildID: $0, system: $1) }
+        )
         settingsResolver = SettingsResolver(store: ScreenshotScene.settingsStore(repositories.settings))
         launchHistory = SessionLaunchHistory(store: repositories.settings)
 

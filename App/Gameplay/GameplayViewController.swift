@@ -857,6 +857,11 @@ final class GameplayViewController: UIViewController {
         driver.onError = { [weak self] error in
             DispatchQueue.main.async { self?.presentRuntimeError(error) }
         }
+        driver.onMigrationReady = { [weak self] in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("Your old progress can carry over now. Close the game to move it; anything you do before then is replaced.")
+            }
+        }
         driver.onSaveError = { [weak self] _ in
             DispatchQueue.main.async {
                 self?.showTransientMessage("Couldn’t save the game. Free up space on your iPhone; it will keep trying.")

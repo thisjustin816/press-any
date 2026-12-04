@@ -764,28 +764,35 @@ A Build can keep variable maps (Attach Variable Map): GB Studio's `game_globals.
 an RGBDS `.sym` or a GBDK `.noi`, stored immutably on that exact Build and listed in Technical
 Info. ZIP imports can offer a GB Studio globals file beside its ROM in Import Review. Standalone
 maps use Attach Variable Map on a chosen Build; their filenames do not identify a Build.
-GB Studio games with a globals map on both Builds can carry a save over by name. When a launch
-would play a save another Build wrote, and both Builds have a GB Studio globals map, the prompt's
-first choice is Migrate a Copy. A GB Studio build rejects a save signed by another build and keeps
-absolute addresses in its runtime state, so the new Build runs first and the old variables move into
-its own save:
+GB Studio games with a globals map on both Builds can carry a save over by name. A GB Studio build
+rejects a save signed by another build and keeps absolute addresses in its runtime state, so this
+Build can't read the old save as it is, and the new Build runs first with the old variables moved
+into its own save. When a launch would play a save another Build wrote, both Builds have a GB Studio
+globals map, and the new Build's ROM doesn't hold the save's signature, the prompt offers only
+Migrate a Copy, Start a New Save and Cancel: a copy, a shared save or Use Anyway would all start the
+game with no progress. Where a check can't be made, or the Build reads the save as it is, the usual
+choices stay.
 
-- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", with no save and a pending
-  marker naming the original. The original profile and its save are never changed. The prompt says
-  the save moves once the new Build has saved, usually after leaving a scene.
-- Closing the game after that first save moves the variables. Each Build's signature is the
-  bank-start value that appears in its ROM. Variables are matched by name through the two globals
-  maps, so a variable that changed index lands at its new one. A variable only the new Build has keeps
-  its value, one only the old Build has is dropped, and the runtime state is the new Build's, so play
-  resumes where the new Build last saved, not at the old save's spot.
+- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
+  save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
+  no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
+  the variables move at once and the game starts on the migrated save, with a report.
+- If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
+  The prompt says to play until the game saves, usually after leaving a scene. The first time the
+  game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
+  playing and anything done in the meantime is replaced by the old values for the variables both
+  Builds share.
+- Each Build's signature is the bank-start value that appears in its ROM. Variables are matched by
+  name through the two globals maps, so a variable that changed index lands at its new one. A
+  variable only the new Build has keeps its value, one only the old Build has is dropped, and the
+  runtime state is the new Build's, so play resumes where the new Build last saved, not at the old
+  save's spot.
 - A report says how many variables moved, how many had no match and where play resumes. When the
   new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
   their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
   be read, nothing moves, this Build keeps its own save and the report says why.
 - The pending marker belongs to the device and isn't kept in backups. If the game closes without
   finishing, the next launch of the profile finishes it.
-- Play with a Copy, Start a New Save, Always Use Saves Between These Builds, Use Anyway and Cancel
-  stay as they were.
 
 Version gating: only GB Studio saves whose slots hold the signature and variable layouts above
 migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and migrate nothing.

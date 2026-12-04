@@ -16,7 +16,7 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         let h = try Harness.make()
         defer { h.cleanUp() }
 
-        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)).context
 
         XCTAssertNotEqual(context.saveProfileID, h.oldProfile.id)
         XCTAssertEqual(context.buildID, h.newBuild.id)
@@ -54,12 +54,73 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertFalse(try h.migration.isAvailable(for: h.launch(buildID: h.oldBuild.id, profileID: h.oldProfile.id)))
     }
 
+    func testAGameThatSavesAtBootMigratesTheMomentMigrateACopyIsChosen() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+
+        let start = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+
+        guard case .migrated(let report) = start.outcome else { return XCTFail("expected an immediate migration") }
+        XCTAssertEqual(report.droppedNames, ["VAR_GONE"])
+        let saved = try h.readSave(of: start.context.saveProfileID)
+        XCTAssertEqual(h.word(saved, index: 1), 10)
+        let profile = try XCTUnwrap(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID))
+        XCTAssertNil(profile.pendingMigrationFromProfileID)
+        XCTAssertEqual(profile.saveWrittenByBuildID, h.newBuild.id)
+        XCTAssertEqual(try h.readSave(of: h.oldProfile.id), h.oldSave, "the original save is never changed")
+        XCTAssertFalse(try h.migration.isAvailable(for: start.context), "the copy was written by the build about to play")
+    }
+
+    func testAGameThatDoesNotSaveAtBootWaitsForItsFirstSave() throws {
+        let h = try Harness.make(bootSave: { _, _ in nil })
+        defer { h.cleanUp() }
+        let start = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertNil(start.outcome)
+        XCTAssertEqual(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID)?.pendingMigrationFromProfileID, h.oldProfile.id)
+        XCTAssertNil(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID)?.persistentSaveAssetID)
+    }
+
+    func testAProbeThatFailsDoesNotStopTheMigrationFromWaiting() throws {
+        struct Broken: Error {}
+        let h = try Harness.make(bootSave: { _, _ in throw Broken() })
+        defer { h.cleanUp() }
+        let start = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertNil(start.outcome)
+        XCTAssertNotNil(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID)?.pendingMigrationFromProfileID)
+    }
+
+    // MARK: Readable as it is
+
+    func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
+        let h = try Harness.make(newROMHoldsOldSignature: true)
+        defer { h.cleanUp() }
+        XCTAssertTrue(try h.migration.newBuildReadsSaveAsIs(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)))
+
+        let different = try Harness.make()
+        defer { different.cleanUp() }
+        XCTAssertFalse(try different.migration.newBuildReadsSaveAsIs(
+            different.launch(buildID: different.newBuild.id, profileID: different.oldProfile.id)
+        ))
+    }
+
+    // MARK: Ready to finish
+
+    func testAPendingProfileIsReadyOnceTheNewBuildHasSaved() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)).context
+        XCTAssertFalse(try h.migration.isReadyToFinish(profileID: context.saveProfileID))
+        try h.saves.replacePersistentSaveData(h.donorSave, profileID: context.saveProfileID, writtenByBuildID: h.newBuild.id)
+        XCTAssertTrue(try h.migration.isReadyToFinish(profileID: context.saveProfileID))
+        XCTAssertFalse(try h.migration.isReadyToFinish(profileID: h.oldProfile.id), "a profile that isn't pending is never ready")
+    }
+
     // MARK: Finish
 
     func testFinishWaitsUntilTheNewBuildHasSaved() throws {
         let h = try Harness.make()
         defer { h.cleanUp() }
-        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)).context
 
         XCTAssertEqual(try h.migration.finish(profileID: context.saveProfileID), .waitingForFirstSave)
         XCTAssertEqual(try h.profiles.fetchSaveProfile(id: context.saveProfileID)?.pendingMigrationFromProfileID, h.oldProfile.id)
@@ -68,7 +129,7 @@ final class MigrateGBStudioSaveTests: XCTestCase {
     func testFinishMovesVariablesByNameIntoTheNewBuildsOwnSave() throws {
         let h = try Harness.make()
         defer { h.cleanUp() }
-        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)).context
         try h.saves.replacePersistentSaveData(h.donorSave, profileID: context.saveProfileID, writtenByBuildID: h.newBuild.id)
 
         guard case .migrated(let report) = try h.migration.finish(profileID: context.saveProfileID) else {
@@ -98,7 +159,7 @@ final class MigrateGBStudioSaveTests: XCTestCase {
     func testFinishKeepsTheNewBuildsSaveAndClearsThePendingMarkerWhenTheLayoutsDiffer() throws {
         let h = try Harness.make(donorBlobLength: 5325)
         defer { h.cleanUp() }
-        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)).context
         try h.saves.replacePersistentSaveData(h.donorSave, profileID: context.saveProfileID, writtenByBuildID: h.newBuild.id)
 
         XCTAssertEqual(try h.migration.finish(profileID: context.saveProfileID), .unavailable(.layoutMismatch))
@@ -164,7 +225,21 @@ private struct Harness {
         }
     }
 
-    static func make(attachOldMap: Bool = true, attachNewMap: Bool = true, donorBlobLength: Int? = nil) throws -> Harness {
+    static func donor() -> Data {
+        var data = Data(repeating: 0x22, count: GBStudioSaveMigration.saveSize)
+        for offset in 0..<4 { data[offset] = UInt8((0xFBAF_DB18 >> UInt32(8 * offset)) & 0xFF) }
+        for (index, value) in [0: 1, 1: 2, 2: 3, 3: 4] {
+            data[4 + index * 2] = UInt8(value)
+            data[5 + index * 2] = 0
+        }
+        return data
+    }
+
+    static func make(
+        attachOldMap: Bool = true, attachNewMap: Bool = true, donorBlobLength: Int? = nil,
+        newROMHoldsOldSignature: Bool = false,
+        bootSave: (@Sendable (UUID, GameSystem) throws -> Data?)? = nil
+    ) throws -> Harness {
         let oldSignature: UInt32 = 0x1CB3_5DF7
         let newSignature: UInt32 = 0xFBAF_DB18
         let root = FileManager.default.temporaryDirectory
@@ -237,8 +312,11 @@ private struct Harness {
         let builds = InMemoryBuildRepository([oldBuild, newBuild])
         let migration = MigrateGBStudioSave(
             builds: builds, profiles: profiles, maps: maps, assets: assets, assetStore: store,
-            images: Images(images: [oldBuild.id: rom(signature: oldSignature), newBuild.id: rom(signature: newSignature)]),
-            saves: saves, now: { now }
+            images: Images(images: [
+                oldBuild.id: rom(signature: oldSignature),
+                newBuild.id: rom(signature: newROMHoldsOldSignature ? oldSignature : newSignature),
+            ]),
+            saves: saves, bootSave: bootSave, now: { now }
         )
         return Harness(
             game: game, oldBuild: oldBuild, newBuild: newBuild, oldProfile: oldProfile, oldSave: oldSave,

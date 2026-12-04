@@ -20,6 +20,13 @@ public enum GBStudioMigrationOutcome: Equatable, Sendable {
     }
 }
 
+/// Where Migrate a Copy leaves the player: the profile to play, and the result when the migration
+/// finished at once because the new Build saved at boot.
+public struct GBStudioMigrationStart: Equatable, Sendable {
+    public let context: LaunchContext
+    public let outcome: GBStudioMigrationOutcome?
+}
+
 /// Moves a GB Studio save's named variables into a newer Build's own save.
 ///
 /// A GB Studio build rejects a save written under another build's signature, and its engine state holds
@@ -37,6 +44,7 @@ public struct MigrateGBStudioSave: Sendable {
     private let assetStore: any AssetStore
     private let images: any BuildImageResolving
     private let saves: PersistentSaveService
+    private let bootSave: (@Sendable (UUID, GameSystem) throws -> Data?)?
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> UUID
 
@@ -48,6 +56,7 @@ public struct MigrateGBStudioSave: Sendable {
         assetStore: any AssetStore,
         images: any BuildImageResolving,
         saves: PersistentSaveService,
+        bootSave: (@Sendable (UUID, GameSystem) throws -> Data?)? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
@@ -58,6 +67,7 @@ public struct MigrateGBStudioSave: Sendable {
         self.assetStore = assetStore
         self.images = images
         self.saves = saves
+        self.bootSave = bootSave
         self.now = now
         self.makeID = makeID
     }
@@ -72,9 +82,27 @@ public struct MigrateGBStudioSave: Sendable {
         return try globalsMap(of: writerID) != nil && globalsMap(of: context.buildID) != nil
     }
 
-    /// Starts a migration: a new empty profile that waits for the Build's first save, made the
-    /// Build's default. The profile it comes from isn't touched.
-    public func begin(_ context: LaunchContext) throws -> LaunchContext {
+    /// Whether the Build about to play already accepts the save as it is, because its ROM holds the
+    /// signature the save was written under. No migration is needed then.
+    public func newBuildReadsSaveAsIs(_ context: LaunchContext) throws -> Bool {
+        guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID),
+              let save = try saves.loadPersistentSave(for: profile),
+              let image = try? images.readImage(buildID: context.buildID)
+        else { return false }
+        return GBStudioSaveMigration.isReadable(save: save, by: image)
+    }
+
+    /// Whether a pending profile has the new Build's first save, so finishing would move variables now.
+    public func isReadyToFinish(profileID: UUID) throws -> Bool {
+        guard let profile = try profiles.fetchSaveProfile(id: profileID), profile.pendingMigrationFromProfileID != nil
+        else { return false }
+        return profile.persistentSaveAssetID != nil && profile.saveWrittenByBuildID != nil
+    }
+
+    /// Starts a migration: a new profile for the Build, made its default. It waits for the Build's
+    /// first save, unless the game writes one at boot: then that save is the donor, and the
+    /// variables move at once. The profile it comes from isn't touched.
+    public func begin(_ context: LaunchContext) throws -> GBStudioMigrationStart {
         guard var build = try builds.fetchBuild(id: context.buildID) else {
             throw BuildOperationError.buildNotFound(context.buildID)
         }
@@ -95,7 +123,13 @@ public struct MigrateGBStudioSave: Sendable {
             try? profiles.deleteSaveProfile(id: pending.id)
             throw error
         }
-        return LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: pending.id)
+        let started = LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: pending.id)
+        // A probe that fails only means the migration waits for the game's own first save.
+        if let donor = (try? bootSave?(build.id, build.system)) ?? nil {
+            try saves.replacePersistentSaveData(donor, profileID: pending.id, writtenByBuildID: build.id)
+            return GBStudioMigrationStart(context: started, outcome: try finish(profileID: pending.id))
+        }
+        return GBStudioMigrationStart(context: started, outcome: nil)
     }
 
     /// Completes a pending migration once the Build has saved. Nil when the profile isn't pending.
