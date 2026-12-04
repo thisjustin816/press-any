@@ -778,7 +778,7 @@ choices stay.
   no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
   the variables move at once and the game starts on the migrated save, with a report.
 - If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
-  The prompt says to play until the game saves, usually after leaving a scene. The first time the
+  The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
   game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
   playing and anything done in the meantime is replaced by the old values for the variables both
   Builds share.

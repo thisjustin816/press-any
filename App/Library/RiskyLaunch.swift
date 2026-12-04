@@ -19,6 +19,8 @@ struct RiskyLaunch {
     /// Migrate a Copy is the way forward: a copy, a shared save or the save as it stands would all
     /// start the game with no progress.
     var canMigrate = false
+    /// Builds with no GB Studio globals map, when attaching one would let this save migrate.
+    var buildsMissingMaps: [String] = []
 
     var canDeclareCompatibility: Bool {
         assessment.writtenBy?.gameID == context.gameID
@@ -29,7 +31,7 @@ struct RiskyLaunch {
             return [
                 "“\(profileName)” was last saved by \(assessment.writtenBy?.displayName ?? "another Build").",
                 "A GB Studio build only reads saves it wrote itself, so this Build can’t read it as it is.",
-                "Migrate a Copy moves your saved variables into this Build by name. If this Build saves when it starts, that happens right away. If not, play until it saves, usually after leaving a scene, and you’ll be told when your progress can move over. Your original save isn’t changed.",
+                "Migrate a Copy moves your saved variables into this Build by name. If this Build saves when it starts, that happens right away. If not, play until it saves, which depends on the game, and you’ll be told when your progress can move over. Your original save isn’t changed.",
             ].joined(separator: "\n")
         }
         var lines = ["“\(profileName)” was last saved by \(assessment.writtenBy?.displayName ?? "another Build")."]
@@ -51,6 +53,9 @@ struct RiskyLaunch {
             case .differentSaveHardware:
                 lines.append("The two Builds declare different save hardware in their cartridge headers.")
             }
+        }
+        if !buildsMissingMaps.isEmpty {
+            lines.append("This Build can’t read the save as it is, but your progress can carry over. Attach the game’s variables file (game_globals.i) to \(Self.list(buildsMissingMaps)) with Attach Variable Map in Build Details, then launch again.")
         }
         if profileName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix) {
             lines.append("A copy keeps the original save safe.")
