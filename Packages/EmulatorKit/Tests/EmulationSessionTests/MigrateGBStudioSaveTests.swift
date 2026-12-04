@@ -131,6 +131,44 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertNil(try h.migration.offerOnImport(buildID: h.oldBuild.id))
     }
 
+    // MARK: A save imported as a file has no recorded writer
+
+    func testASaveImportedAsAFileIsTiedToTheBuildWhoseROMHoldsItsSignature() throws {
+        let h = try Harness.make(oldSaveHasRecordedWriter: false, bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        XCTAssertNil(h.oldProfile.saveWrittenByBuildID)
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(offer.context.saveProfileID, h.oldProfile.id)
+        XCTAssertTrue(try h.migration.isAvailable(for: offer.context))
+
+        let start = try h.migration.begin(offer)
+        guard case .migrated(let report) = start.outcome else { return XCTFail("expected the migration to run") }
+        XCTAssertEqual(report.droppedNames, ["VAR_GONE"])
+        XCTAssertEqual(try h.word(h.readSave(of: start.context.saveProfileID), index: 1), 10)
+    }
+
+    func testASaveNoBuildInTheGameCanReadIsNotOffered() throws {
+        let h = try Harness.make(oldSaveHasRecordedWriter: false, bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        var foreign = h.oldSave
+        for offset in 0..<4 { foreign[offset] = 0xEE }
+        _ = try h.saves.replacePersistentSaveData(foreign, profileID: h.oldProfile.id, writtenByBuildID: nil)
+        XCTAssertNil(try h.migration.offerOnImport(buildID: h.newBuild.id))
+    }
+
+    func testNoOfferForAnUnrecordedSaveTheNewBuildAlreadyReads() throws {
+        let h = try Harness.make(newROMHoldsOldSignature: true, oldSaveHasRecordedWriter: false, bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        XCTAssertNil(try h.migration.offerOnImport(buildID: h.newBuild.id))
+    }
+
+    func testNamesTheBuildsLackingMapsForAnUnrecordedSave() throws {
+        let h = try Harness.make(attachOldMap: false, oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        let context = h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)
+        XCTAssertEqual(try h.migration.buildsMissingMaps(context), [h.oldBuild.id])
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
@@ -308,7 +346,7 @@ private struct Harness {
 
     static func make(
         attachOldMap: Bool = true, attachNewMap: Bool = true, donorBlobLength: Int? = nil,
-        newROMHoldsOldSignature: Bool = false,
+        newROMHoldsOldSignature: Bool = false, oldSaveHasRecordedWriter: Bool = true,
         bootSave: (@Sendable (UUID, GameSystem) throws -> Data?)? = nil
     ) throws -> Harness {
         let oldSignature: UInt32 = 0x1CB3_5DF7
@@ -378,7 +416,9 @@ private struct Harness {
         let saves = PersistentSaveService(profiles: profiles, assets: assets, assetStore: store)
         var oldProfile = SaveProfile(id: UUID(), gameID: game.id, displayName: "Main", createdAt: now, modifiedAt: now)
         try profiles.insertSaveProfile(oldProfile)
-        oldProfile = try saves.replacePersistentSaveData(oldSave, profileID: oldProfile.id, writtenByBuildID: oldBuild.id)
+        oldProfile = try saves.replacePersistentSaveData(
+            oldSave, profileID: oldProfile.id, writtenByBuildID: oldSaveHasRecordedWriter ? oldBuild.id : nil
+        )
 
         let builds = InMemoryBuildRepository([oldBuild, newBuild])
         let migration = MigrateGBStudioSave(

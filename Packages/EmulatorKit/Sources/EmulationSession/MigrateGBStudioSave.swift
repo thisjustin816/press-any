@@ -83,7 +83,7 @@ public struct MigrateGBStudioSave: Sendable {
     public func isAvailable(for context: LaunchContext) throws -> Bool {
         guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID),
               profile.persistentSaveAssetID != nil,
-              let writerID = profile.saveWrittenByBuildID, writerID != context.buildID
+              let writerID = try writerID(of: profile), writerID != context.buildID
         else { return false }
         return try globalsMap(of: writerID) != nil && globalsMap(of: context.buildID) != nil
     }
@@ -103,7 +103,7 @@ public struct MigrateGBStudioSave: Sendable {
     /// them is what would let it migrate. Empty for any other save.
     public func buildsMissingMaps(_ context: LaunchContext) throws -> [UUID] {
         guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID),
-              let writerID = profile.saveWrittenByBuildID, writerID != context.buildID,
+              let writerID = try writerID(of: profile), writerID != context.buildID,
               let save = try saves.loadPersistentSave(for: profile),
               let writerImage = try? images.readImage(buildID: writerID),
               let playingImage = try? images.readImage(buildID: context.buildID),
@@ -139,8 +139,8 @@ public struct MigrateGBStudioSave: Sendable {
         guard let build = try builds.fetchBuild(id: buildID), let bootSave else { return nil }
         let sources = try profiles.fetchSaveProfiles(gameID: build.gameID).filter {
             $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil
-                && $0.saveWrittenByBuildID != nil && $0.saveWrittenByBuildID != buildID
                 && !($0.copiedFromProfileID != nil && $0.displayName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix))
+                && ((try? writerID(of: $0)) ?? nil).map { $0 != buildID } == true
         }
         guard let source = sources.max(by: { $0.modifiedAt < $1.modifiedAt }) else { return nil }
         let context = LaunchContext(gameID: build.gameID, buildID: buildID, saveProfileID: source.id)
@@ -201,7 +201,7 @@ public struct MigrateGBStudioSave: Sendable {
         sourceProfileID: UUID, destinationProfile: SaveProfile, destinationBuildID: UUID
     ) throws -> GBStudioMigrationOutcome {
         guard let sourceProfile = try profiles.fetchSaveProfile(id: sourceProfileID),
-              let sourceBuildID = sourceProfile.saveWrittenByBuildID,
+              let sourceBuildID = try writerID(of: sourceProfile),
               let sourceSave = try saves.loadPersistentSave(for: sourceProfile),
               let destinationSave = try saves.loadPersistentSave(for: destinationProfile),
               let sourceImage = try? images.readImage(buildID: sourceBuildID),
@@ -230,6 +230,18 @@ public struct MigrateGBStudioSave: Sendable {
         } catch let error as GBStudioSaveMigrationError {
             return .unavailable(.cannotMigrate(error))
         }
+    }
+
+    /// The Build that wrote a profile's save. A save imported as a file records none, so the Build in
+    /// the Game whose ROM holds the save's signature stands in: GB Studio writes that signature into
+    /// every save, and each build's ROM holds only its own.
+    private func writerID(of profile: SaveProfile) throws -> UUID? {
+        if let recorded = profile.saveWrittenByBuildID { return recorded }
+        guard profile.persistentSaveAssetID != nil, let save = try saves.loadPersistentSave(for: profile) else { return nil }
+        return try builds.fetchBuilds(gameID: profile.gameID).first { build in
+            guard let image = try? images.readImage(buildID: build.id) else { return false }
+            return GBStudioSaveMigration.isReadable(save: save, by: image)
+        }?.id
     }
 
     private func globalsMap(of buildID: UUID) throws -> BuildVariableMap? {
