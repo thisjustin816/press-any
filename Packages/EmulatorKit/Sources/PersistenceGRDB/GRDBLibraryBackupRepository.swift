@@ -73,7 +73,12 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
             BackupManualPosition(gameID: $0.key, position: $0.value)
         }.sorted { $0.gameID.uuidString < $1.gameID.uuidString }
         value.builds = try repositories.builds.fetchAllBuilds()
-        value.profiles = try repositories.saveProfiles.fetchAllSaveProfiles()
+        // A migration waiting for a first save belongs to this device's profiles, which a restore may rename.
+        value.profiles = try repositories.saveProfiles.fetchAllSaveProfiles().map {
+            var profile = $0
+            profile.pendingMigrationFromProfileID = nil
+            return profile
+        }
         value.states = try SaveStateRecord.fetchAll(db, sql: """
             SELECT state.* FROM save_states state
             JOIN builds build ON build.id = state.build_id
@@ -354,7 +359,7 @@ enum BackupCoverage {
         "game_aliases": "Canonical aliases of live Games.",
         "game_manual_positions": "Manual sort positions of live Games; follows the Game conflict choice.",
         "builds": "All live Build metadata, source and generated image references, playtime and the Cheats On switch.",
-        "save_profiles": "All live Save Profiles, battery references, RTC, and session history.",
+        "save_profiles": "All live Save Profiles, battery references, RTC, and session history; a pending GB Studio migration stays on this device.",
         "save_states": "Live states, their timed origin and thumbnails except crash recovery checkpoints.",
         "patch_recipes": "Recipes whose result and base Builds are live.",
         "patch_recipe_items": "All steps of included recipes, including disabled steps and input hashes.",
@@ -420,7 +425,7 @@ enum BackupCoverage {
         "save_profiles": [
             "id", "game_id", "display_name", "badge", "battery_asset_id", "copied_from_profile_id",
             "rtc_context_json", "total_playtime_seconds", "session_count", "last_played_at", "created_at",
-            "modified_at", "save_written_by_build_id", "deletion_id"
+            "modified_at", "save_written_by_build_id", "pending_migration_from_profile_id", "deletion_id"
         ],
         "save_states": [
             "id", "build_id", "save_profile_id", "core_id", "core_version", "state_serialization_version",

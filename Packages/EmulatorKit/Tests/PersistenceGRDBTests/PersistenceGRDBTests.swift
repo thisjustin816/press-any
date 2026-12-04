@@ -305,6 +305,24 @@ struct PersistenceGRDBTests {
         #expect(try repositories.toolchainReports.fetchReports(buildID: fixture.build.id) == [])
     }
 
+    @Test("a profile remembers the profile whose GB Studio variables it is waiting for")
+    func pendingMigrationMarker() throws {
+        let database = try AppDatabase.inMemory()
+        try database.migrate()
+        let repositories = database.makeRepositories()
+        let fixture = try Fixture.create(in: repositories)
+
+        var profile = fixture.profile
+        #expect(profile.pendingMigrationFromProfileID == nil)
+        profile.pendingMigrationFromProfileID = UUID()
+        try repositories.saveProfiles.updateSaveProfile(profile)
+        #expect(try repositories.saveProfiles.fetchSaveProfile(id: profile.id) == profile)
+
+        profile.pendingMigrationFromProfileID = nil
+        try repositories.saveProfiles.updateSaveProfile(profile)
+        #expect(try repositories.saveProfiles.fetchSaveProfile(id: profile.id)?.pendingMigrationFromProfileID == nil)
+    }
+
     @Test("a profile remembers its save's writer and a Build keeps its variable maps")
     func saveWriterAndVariableMaps() throws {
         let database = try AppDatabase.inMemory()
