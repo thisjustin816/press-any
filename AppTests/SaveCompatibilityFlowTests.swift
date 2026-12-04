@@ -71,7 +71,7 @@ final class SaveCompatibilityFlowTests: XCTestCase {
         XCTAssertFalse(try reopened.saveCompatibility.execute(context: launched).isRisky)
     }
 
-    func testPromptOffersToMigrateWhenBothBuildsHaveVariableMaps() throws {
+    func testPromptLeadsWithMigrationWhenTheNewBuildCantReadTheSave() throws {
         let fixture = try Fixture()
         defer { fixture.removeFiles() }
         let assessment = try fixture.container.saveCompatibility.execute(context: fixture.context)
@@ -81,8 +81,10 @@ final class SaveCompatibilityFlowTests: XCTestCase {
 
         let offered = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main", canMigrate: true)
         XCTAssertTrue(offered.message.contains("Migrate a Copy"))
-        XCTAssertTrue(offered.message.contains("hasn’t saved yet"), "says the save moves once the new Build has saved")
+        XCTAssertTrue(offered.message.contains("can’t read it as it is"))
+        XCTAssertTrue(offered.message.contains("play until it saves"), "says the save can move once the new Build has saved")
         XCTAssertTrue(offered.message.contains("original save isn’t changed"))
+        XCTAssertFalse(offered.message.contains("A copy keeps the original save safe"), "no copy is offered, so it isn't mentioned")
     }
 
     func testCrossRegionPromptNamesBothReleasesAndLanguages() throws {

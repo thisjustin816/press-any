@@ -68,6 +68,27 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertEqual(runtime.intervalResets, 2, "a menu or sheet restarts the interval")
     }
 
+    func testTheDriverAnnouncesAReadyMigrationOnceAfterTheBatteryIsWritten() throws {
+        let runtime = BlockingSaveRuntime()
+        let refreshes = ManualRefreshes()
+        let announcements = Counter()
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), savePollNanoseconds: 1,
+            makeRefreshes: { refreshes.attach($0) })
+        driver.onMigrationReady = { announcements.increment() }
+        driver.start()
+        defer {
+            runtime.allowSaveToFinish.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertEqual(announcements.value, 0, "not before the write finishes")
+        runtime.allowSaveToFinish.signal()
+        XCTAssertTrue(refreshes.send(until: { announcements.value == 1 }))
+        let frames = runtime.frameCount
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount > frames + 30 }))
+        XCTAssertEqual(announcements.value, 1, "the runtime says it's due once, and the driver passes that on")
+    }
+
     func testPeriodicSaveDoesNotBlockFramePacing() throws {
         let runtime = BlockingSaveRuntime()
         let refreshes = ManualRefreshes()
@@ -88,6 +109,13 @@ final class GameplayDriverTests: XCTestCase {
         let framesBeforeWait = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > framesBeforeWait }))
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
 }
 
 /// Stands in for the display link: each `send` reports one 60 Hz refresh.
@@ -166,6 +194,9 @@ private class BlockingSaveRuntime: GameplayRuntime, @unchecked Sendable {
     func stop(createAutoState: Bool) throws {}
     func stop(createAutoState: Bool, discardUnsaved: Bool) throws {}
     func restart() throws {}
+
+    private var noticePending = true
+    func migrationNoticeDue() -> Bool { lock.withLock { defer { noticePending = false }; return noticePending } }
 
     func flushBatteryIfChanged() throws -> Bool {
         let shouldBlock = lock.withLock {

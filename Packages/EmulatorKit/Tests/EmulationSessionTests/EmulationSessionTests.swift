@@ -1299,6 +1299,33 @@ extension EmulationSessionTests {
         XCTAssertEqual(try harness.profiles.fetchSaveProfile(id: harness.profile.id)?.saveWrittenByBuildID, harness.buildB.id)
     }
 
+    func testAPendingMigrationIsAnnouncedOnceWhenItsFirstSaveIsWritten() throws {
+        let harness = try SessionHarness.make()
+        defer { try? FileManager.default.removeItem(at: harness.store.rootURL) }
+        var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
+        profile.pendingMigrationFromProfileID = UUID()
+        try harness.profiles.updateSaveProfile(profile)
+
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        XCTAssertFalse(session.migrationNoticeDue(), "nothing has been saved yet")
+        let core = try XCTUnwrap(harness.factory.cores.last)
+        core.writeBattery(Data([1, 2, 3]))
+        try session.flushBattery()
+        XCTAssertTrue(session.migrationNoticeDue())
+        XCTAssertFalse(session.migrationNoticeDue(), "the player is told once per game")
+        try session.stop(createAutoState: false)
+
+        let plain = try SessionHarness.make()
+        defer { try? FileManager.default.removeItem(at: plain.store.rootURL) }
+        let other = plain.makeSession()
+        try other.start(context: plain.contextA)
+        try XCTUnwrap(plain.factory.cores.last).writeBattery(Data([1]))
+        try other.flushBattery()
+        XCTAssertFalse(other.migrationNoticeDue(), "a profile that isn't pending has nothing to announce")
+        try other.stop(createAutoState: false)
+    }
+
     func testSwitchingBuildsKeepsTheSaveAsOneRefreshedCopy() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1, 2]))
         var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))

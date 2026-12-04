@@ -68,6 +68,16 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         )
     }
 
+    // MARK: Readability
+
+    func testABuildReadsASaveOnlyWhenItsROMHoldsTheSavesSignature() {
+        let old = save(signature: oldSignature, values: [:], runtime: 0x11)
+        XCTAssertTrue(GBStudioSaveMigration.isReadable(save: old, by: rom(containing: [oldSignature])))
+        XCTAssertFalse(GBStudioSaveMigration.isReadable(save: old, by: rom(containing: [newSignature])))
+        XCTAssertFalse(GBStudioSaveMigration.isReadable(save: Data(repeating: 0xFF, count: GBStudioSaveMigration.saveSize),
+                                                        by: rom(containing: [oldSignature])), "an empty save isn't one the build wrote")
+    }
+
     // MARK: Variables
 
     func testVariablesMoveByNameAndTheRuntimeStaysTheDonors() throws {
