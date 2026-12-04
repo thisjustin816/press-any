@@ -21,17 +21,22 @@ checks them.
 
 ## Other emulators' types
 
-Each is listed beside Press Any's own so its files are offered too.
+Each is listed beside Press Any's own so its files are offered too. All were read from the
+emulator's own `Info.plist` on GitHub on 2026-12-04.
 
-| Emulator | Type | Covers | Rank | Source |
+| Emulator | Type | Covers | Rank | Source file |
 | --- | --- | --- | --- | --- |
-| Delta | `com.rileytestut.delta.game.gbc` | `.gb`, `.gbc` ROMs | Owner | Added with the first share-sheet work; not re-read since |
-| Provenance | `com.provenance.rom.gb`, `com.provenance.rom.gbc` | ROMs | Owner | Same |
-| SameBoy | `com.github.liji32.sameboy.gb`, `com.github.liji32.sameboy.gbc` | ROMs | Owner | Same |
-| RetroArch | `com.retroarch.gb`, `com.retroarch.gbc` | ROMs | Owner | Same |
-| Manic EMU | `public.aoshuang.gamesave` | `.sav`, `.srm` and other systems' saves (`.dsv`, `.nvr`, `.flash`, `.eep` and more) | Alternate | Manic EMU's `Info.plist`, `UTExportedTypeDeclarations`, read on 2026-12-04 from github.com/Manic-EMU/ManicEMU at `ManicEmu/ManicEmu/Resources/Info.plist` |
+| Delta | `com.rileytestut.delta.game.gbc` | `.gb` and `.gbc` ROMs | Owner | rileytestut/Delta, `Delta/Supporting Files/Info.plist`. Its zip entry uses `com.pkware.zip-archive`, which is listed. No save or patch type. |
+| Provenance | `com.provenance.rom.gb`, `com.provenance.rom.gbc` | ROMs (`.gbc` also maps `.sgb`) | Owner | Provenance-Emu/Provenance, `Provenance/Provenance-Info.plist` on `develop`. No save or patch type. |
+| SameBoy | `com.github.liji32.sameboy.gb`, `com.github.liji32.sameboy.gbc` | ROMs | Owner | LIJI32/SameBoy, `Cocoa/Info.plist`. No save, patch or zip type. |
+| RetroArch | `com.retroarch.gb`, `com.retroarch.gbc` | ROMs | Owner | libretro/RetroArch, `pkg/apple/iOS/Info.plist`. No save, patch or zip type. Also declares `com.retroarch.cgb` and `.sgb`, not listed. |
+| Manic EMU | `public.aoshuang.game.gb`, `public.aoshuang.game.gbc` | `.gb` and `.gbc` ROMs | Owner | Manic-EMU/ManicEMU, `ManicEmu/ManicEmu/Resources/Info.plist` |
+| Manic EMU | `public.aoshuang.gamesave` | `.sav`, `.srm` and other systems' saves (`.dsv`, `.nvr`, `.flash`, `.eep` and more) | Alternate | same file |
+| Manic EMU | `public.aoshuang.zip` | `.zip`, `.7z`, `.rar` | Alternate | same file. Its arcade, DOS, C64, Amiga and BIOS types also claim `.zip`; they aren't listed. |
 
-Alternate, not Owner, where one type spans many systems or formats, so a tap on a file Press Any
+Folium declares no document or file types. No emulator read here declares `.ips` or `.bps`.
+
+Alternate, not Owner, where one type spans many systems or formats (saves, zips), so a tap on a file Press Any
 doesn't play keeps opening in the app that owns it.
 
 ## Adding another emulator's type

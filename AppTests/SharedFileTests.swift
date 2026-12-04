@@ -183,11 +183,13 @@ final class SharedFileTests: XCTestCase {
         let expected: [(type: UTType, suffixes: [String], compatible: [String])] = [
             (.gameBoyROM, ["gb"], [
                 "com.rileytestut.delta.game.gbc", "com.provenance.rom.gb",
-                "com.github.liji32.sameboy.gb", "com.retroarch.gb"
+                "com.github.liji32.sameboy.gb", "com.retroarch.gb",
+                "public.aoshuang.game.gb", "public.aoshuang.game.gbc"
             ]),
             (.gameBoyColorROM, ["gbc"], [
                 "com.rileytestut.delta.game.gbc", "com.provenance.rom.gbc",
-                "com.github.liji32.sameboy.gbc", "com.retroarch.gbc"
+                "com.github.liji32.sameboy.gbc", "com.retroarch.gbc",
+                "public.aoshuang.game.gbc"
             ]),
             (.ipsPatch, ["ips"], []),
             (.bpsPatch, ["bps"], []),
@@ -218,6 +220,7 @@ final class SharedFileTests: XCTestCase {
         let zip = try XCTUnwrap(documents.first { ($0["LSItemContentTypes"] as? [String])?.contains("com.pkware.zip-archive") == true },
                                 "Files types a .zip as com.pkware.zip-archive")
         XCTAssertEqual(zip["LSHandlerRank"] as? String, "Alternate", "other zips keep opening where they did")
+        XCTAssertTrue((zip["LSItemContentTypes"] as? [String] ?? []).contains("public.aoshuang.zip"), "Manic EMU's zip type")
         let exported = Bundle.main.infoDictionary?["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
         for declaration in exported {
             let tags = declaration["UTTypeTagSpecification"] as? [String: Any] ?? [:]

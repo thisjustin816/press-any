@@ -47,7 +47,7 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds collections the player names and fills, rewind and slow motion, local link cable play
 and infrared between linked games, screenshots kept in a Game's Captures, custom Game Boy
-palettes and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
+palettes and Super Game Boy borders, and carrying a GB Studio save's progress into another build. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
