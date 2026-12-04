@@ -37,6 +37,32 @@ palettes. An optional one-time purchase, Press Any Plus, adds changing a preset'
 one, alternate app icons, Auto State history, Timed States, and a choice of hardware to run each
 game on, from the Game Boy Pocket to the Super Game Boy and Game Boy Advance.
 
+## For GB Studio developers
+
+A GB Studio build rejects a save written by any other build, because the save's signature is a
+hash of the project that changes with every build. Press Any can carry a player's old progress
+into a new build by matching variables by name, and a build that makes that easy looks like this.
+
+Ship a ZIP with three files at its root, all from the same build:
+
+- the ROM (`.gb` or `.gbc`)
+- `globals.i`, copied from the build output before another build overwrites it
+- a first-boot `.sav`, made by booting the ROM with no save until it has written one
+
+Press Any reads `globals.i` from beside the ROM and attaches it to that Build. It needs the file
+from both the old and the new build to match variables by name. It doesn't read the `.sav` in the
+ZIP yet; the file is there for tools that do, and so the ZIP is complete.
+
+Make the game write a save as soon as it boots, with no progress in it. In the first scene that
+runs, check `If Save Data Exists` and, when false, run `Save Data` to slot 0. Gate Continue on a
+variable that New Game sets, never on the save existing, and never overwrite a real save at boot.
+
+With that in place, importing the new build into a Game that has a save from an older build offers
+to migrate it right away. Without a boot save, Press Any waits for the first save the player makes
+and migrates then, so the player has to play until the game saves before anything carries over.
+Migrating makes a copy and leaves the original save alone. Play resumes where the new build last
+saved, because scenes and scripts sit at different addresses in each build.
+
 ## Building
 
 Clone with submodules, since SameBoy is one:
