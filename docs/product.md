@@ -787,7 +787,9 @@ choices stay.
   Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
   doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,
   "Carry Your Progress Over?" offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
-  save, so the game isn't run twice. Without a boot save no offer appears; the launch prompt covers it.
+  save, so the game isn't run twice. The probe takes the save once two checks in a row see the same
+  bytes, so a save still being written isn't used. If starting the migration fails, the same alert
+  says so before Import Review closes. Without a boot save no offer appears; the launch prompt covers it.
   A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
   signature stands in for it.
 - Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
@@ -810,6 +812,9 @@ choices stay.
   variable only the new Build has keeps its value, one only the old Build has is dropped, and the
   runtime state is the new Build's, so play resumes where the new Build last saved, not at the old
   save's spot.
+- Only save slots both saves have move. A slot of the old save the new Build hasn't saved to stays
+  behind and the report names it; when no slot is shared nothing moves and the report says to save in
+  the slot to carry over, then migrate again.
 - A report says how many variables moved, how many had no match and where play resumes. When the
   new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
   their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't

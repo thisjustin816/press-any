@@ -587,6 +587,21 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
         XCTAssertTrue(summary.message.contains("until the game saves"))
     }
 
+    func testASlotLeftBehindIsNamedInTheSummary() {
+        let report = GBStudioSaveMigrationReport(
+            sourceSignature: 1, destinationSignature: 2,
+            slots: [.init(bank: 0, migratedVariables: 3, skippedOutOfRange: 0, conflicting: 0)],
+            orphanedSourceBanks: [1, 2], droppedNames: [], addedNames: []
+        )
+        let message = GBStudioMigrationOutcome.migrated(report).summary.message
+        XCTAssertTrue(message.contains("Save slot 2, 3"), message)
+    }
+
+    func testNoCommonSlotSaysWhichSlotsToSave() {
+        let message = GBStudioMigrationOutcome.unavailable(.cannotMigrate(.noCommonSlots)).summary.message
+        XCTAssertTrue(message.contains("slot"), message)
+    }
+
     func testAnAlreadyMigratedSaveSaysSoAndWhichCopyPlays() {
         let summary = GBStudioMigrationOutcome.alreadyMigrated.summary
         XCTAssertEqual(summary.title, "Already Carried Over")

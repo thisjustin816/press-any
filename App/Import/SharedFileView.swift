@@ -120,8 +120,11 @@ struct SharedFileView: View {
             migrationSummary = (start.outcome ?? .waitingForFirstSave).summary
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         } catch {
-            errorMessage = error.localizedDescription
-            onFinished()
+            // Shown in the same alert as a result, because closing Import Review would hide it.
+            migrationSummary = GBStudioMigrationSummary(
+                title: "Couldn’t Start the Migration",
+                message: "\(error.localizedDescription)\nYour original save is unchanged."
+            )
         }
     }
 
