@@ -481,7 +481,7 @@ struct RootView: View {
             migrationNotice = finished.summary
         }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
-        if checkSave, let assessment = try? container.saveCompatibility.execute(context: context), assessment.isRisky,
+        if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
                 context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
@@ -500,6 +500,14 @@ struct RootView: View {
         } else {
             start(prepared, resume: true)
         }
+    }
+
+    /// The usual check, or for a save that records no writer, such as one imported as a file, the
+    /// Build whose ROM holds the save's signature stands in as the writer.
+    private static func launchAssessment(for context: LaunchContext, container: AppContainer) -> SaveCompatibilityAssessment? {
+        let usual = try? container.saveCompatibility.execute(context: context)
+        if usual?.isRisky == true { return usual }
+        return ((try? container.migrateGBStudioSave.assessmentForUnrecordedSave(context)) ?? nil) ?? usual
     }
 
     private func restoreLastSession() {

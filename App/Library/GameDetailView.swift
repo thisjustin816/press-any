@@ -1,3 +1,4 @@
+import EmulationSession
 import EmulatorApplication
 import EmulatorDomain
 import PhotosUI
@@ -62,6 +63,13 @@ struct GameDetailView: View {
 
     let container: AppContainer
     let onPlay: (LaunchContext, LaunchStart) -> Void
+
+    /// A profile whose save the player is moving into another Build, and the Builds that can take it.
+    @State private var migratingProfile: SaveProfile?
+    @State private var migrationTargets: [Build] = []
+    @State private var showMigrationTargets = false
+    @State private var showNoMigrationTarget = false
+    @State private var migrationSummary: GBStudioMigrationSummary?
 
     init(container: AppContainer, gameID: UUID, onPlay: @escaping (LaunchContext, LaunchStart) -> Void) {
         self.container = container
@@ -483,6 +491,28 @@ struct GameDetailView: View {
             } message: { pending in
                 Text("This patch was made for a different ROM than \(pending.build.displayName).\n\n\(pending.details)\n\nApplying it anyway may produce a Build that doesn’t work. The original ROM and patch are kept either way.")
             }
+            .confirmationDialog("Migrate to which Build?", isPresented: $showMigrationTargets, titleVisibility: .visible) {
+                ForEach(migrationTargets) { build in
+                    Button(build.displayName) {
+                        if let profile = migratingProfile { migrate(profile, into: build) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your saved variables move into a new Save Profile for that Build, matched by name. This save isn’t changed.")
+            }
+            .alert("No Build Can Take This Save", isPresented: $showNoMigrationTarget) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Migrating needs a variables file (game_globals.i) attached to the Build that wrote the save and to the Build receiving it, and a receiving Build that can’t already read the save. Attach one from a Build’s ROM and Patches menu.")
+            }
+            .alert(migrationSummary?.title ?? "", isPresented: Binding(
+                get: { migrationSummary != nil }, set: { if !$0 { migrationSummary = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(migrationSummary?.message ?? "")
+            }
             .alert(model.errorMessage == nil ? "Done" : "Game Error", isPresented: Binding(
                 get: { model.errorMessage != nil || model.infoMessage != nil },
                 set: { if !$0 { model.clearMessages() } }
@@ -713,6 +743,9 @@ struct GameDetailView: View {
                 renamingProfile = profile
             }
             Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
+            if profile.persistentSaveAssetID != nil, model.builds.count > 1 {
+                Button("Migrate to Build…", systemImage: "arrow.triangle.merge") { chooseMigrationTarget(for: profile) }
+            }
             Button("Duplicate", systemImage: "plus.square.on.square") {
                 model.duplicate(profile, name: profile.displayName + " Copy")
             }
@@ -724,6 +757,24 @@ struct GameDetailView: View {
             }
         }
         Button(role: .destructive) { model.requestDeletion(of: profile) } label: { Label("Delete Save Profile", systemImage: "trash") }
+    }
+
+    /// Lists the Builds that can take this profile's GB Studio save, or says why none can.
+    private func chooseMigrationTarget(for profile: SaveProfile) {
+        migratingProfile = profile
+        migrationTargets = (try? container.migrateGBStudioSave.targets(for: profile)) ?? []
+        if migrationTargets.isEmpty { showNoMigrationTarget = true } else { showMigrationTargets = true }
+    }
+
+    private func migrate(_ profile: SaveProfile, into build: Build) {
+        do {
+            let context = LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: profile.id)
+            let start = try container.migrateGBStudioSave.begin(context)
+            migrationSummary = (start.outcome ?? .waitingForFirstSave).summary
+            model.reload()
+        } catch {
+            migrationSummary = GBStudioMigrationSummary(title: "Couldn’t Migrate", message: error.localizedDescription)
+        }
     }
 
     private func request(_ request: FileRequest) {

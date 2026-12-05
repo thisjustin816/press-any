@@ -88,6 +88,32 @@ public struct MigrateGBStudioSave: Sendable {
         return try globalsMap(of: writerID) != nil && globalsMap(of: context.buildID) != nil
     }
 
+    /// The Game's Builds that Migrate a Copy could carry a profile's save into: both Builds have a
+    /// globals map and the Build can't read the save as it is.
+    public func targets(for profile: SaveProfile) throws -> [Build] {
+        try builds.fetchBuilds(gameID: profile.gameID).filter { build in
+            let context = LaunchContext(gameID: profile.gameID, buildID: build.id, saveProfileID: profile.id)
+            return ((try? isAvailable(for: context)) ?? false) && ((try? newBuildReadsSaveAsIs(context)) == false)
+        }
+    }
+
+    /// A launch assessment for a save that records no writer, such as one imported as a file. The Build
+    /// whose ROM holds the save's signature stands in as the writer. Nil when the save records a writer
+    /// (the usual check covers it), no Build in the Game can read the save, the Build about to play can,
+    /// or a declared share between the two says to use the save as it is.
+    public func assessmentForUnrecordedSave(_ context: LaunchContext) throws -> SaveCompatibilityAssessment? {
+        guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID),
+              profile.saveWrittenByBuildID == nil, profile.persistentSaveAssetID != nil,
+              let writerID = try writerID(of: profile), writerID != context.buildID,
+              let writer = try builds.fetchBuild(id: writerID),
+              try !newBuildReadsSaveAsIs(context)
+        else { return nil }
+        let declaration = try builds.fetchSaveDeclarations(buildID: writerID)
+            .first { $0.otherBuildID(than: writerID) == context.buildID }
+        if declaration?.compatibility == .sharesSaves { return nil }
+        return SaveCompatibilityAssessment(writtenBy: writer, risks: [.gbStudio])
+    }
+
     /// Whether the Build about to play already accepts the save as it is, because its ROM holds the
     /// signature the save was written under. No migration is needed then.
     public func newBuildReadsSaveAsIs(_ context: LaunchContext) throws -> Bool {
