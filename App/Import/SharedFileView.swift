@@ -1,4 +1,5 @@
 import EmulatorApplication
+import EmulationSession
 import EmulatorDomain
 import SwiftUI
 
@@ -12,6 +13,10 @@ struct SharedFileView: View {
 
     @State private var review: ImportReviewViewModel?
     @State private var errorMessage: String?
+    /// Set while the imported Build is checked for a save it could carry over, and after it is.
+    @State private var checkingForMigration = false
+    @State private var migrationOffer: GBStudioMigrationOffer?
+    @State private var migrationSummary: GBStudioMigrationSummary?
 
     var body: some View {
         Group {
@@ -23,10 +28,26 @@ struct SharedFileView: View {
             } else if file.kind == .save {
                 SharedSaveView(file: file, container: container, onFinished: onFinished)
             } else if let review {
-                ImportReviewView(model: review, onImported: { _ in
+                ImportReviewView(model: review, onImported: { result in
                     NotificationCenter.default.post(name: .libraryDidChange, object: nil)
-                    onFinished()
-                }, onCancel: onFinished)
+                    offerMigration(forImportedBuild: result.build.id)
+                }, onCancel: onFinished, dismissesAfterImport: false)
+                .overlay { if checkingForMigration { migrationCheckOverlay } }
+                .alert("Carry Your Progress Over?", isPresented: Binding(
+                    get: { migrationOffer != nil }, set: { if !$0 { dismissOffer() } }
+                )) {
+                    Button("Migrate a Copy") { migrate() }
+                    Button("Not Now", role: .cancel) { dismissOffer() }
+                } message: {
+                    Text("This build starts its own save, so your old one can’t load in it. Migrate a Copy moves your saved variables over by name and leaves the original save alone.")
+                }
+                .alert(migrationSummary?.title ?? "", isPresented: Binding(
+                    get: { migrationSummary != nil }, set: { if !$0 { finishAfterSummary() } }
+                )) {
+                    Button("OK") { finishAfterSummary() }
+                } message: {
+                    Text(migrationSummary?.message ?? "")
+                }
             } else if file.opensImportReview && errorMessage == nil {
                 ProgressView().task { prepareReview() }
             } else {
@@ -62,6 +83,52 @@ struct SharedFileView: View {
             }
         }
         .interactiveDismissDisabled()
+    }
+
+    private var migrationCheckOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.3).ignoresSafeArea()
+            ProgressView("Checking for a save to carry over…")
+                .padding()
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    /// Looks for a save another Build wrote that this one could take over, by running the new Build
+    /// once in the background to see whether it saves at boot. Closes Import Review when there's none.
+    private func offerMigration(forImportedBuild buildID: UUID) {
+        checkingForMigration = true
+        let migration = container.migrateGBStudioSave
+        Task {
+            let offer = await Task.detached { (try? migration.offerOnImport(buildID: buildID)) ?? nil }.value
+            checkingForMigration = false
+            if let offer { migrationOffer = offer } else { onFinished() }
+        }
+    }
+
+    private func dismissOffer() {
+        guard migrationOffer != nil else { return }
+        migrationOffer = nil
+        onFinished()
+    }
+
+    private func migrate() {
+        guard let offer = migrationOffer else { return }
+        migrationOffer = nil
+        do {
+            let start = try container.migrateGBStudioSave.begin(offer)
+            migrationSummary = (start.outcome ?? .waitingForFirstSave).summary
+            NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+        } catch {
+            errorMessage = error.localizedDescription
+            onFinished()
+        }
+    }
+
+    private func finishAfterSummary() {
+        guard migrationSummary != nil else { return }
+        migrationSummary = nil
+        onFinished()
     }
 
     private func prepareReview() {

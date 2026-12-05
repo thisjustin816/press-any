@@ -47,7 +47,7 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds collections the player names and fills, rewind and slow motion, local link cable play
 and infrared between linked games, screenshots kept in a Game's Captures, custom Game Boy
-palettes and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
+palettes and Super Game Boy borders, and carrying a GB Studio save's progress into another build. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
@@ -386,7 +386,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
   `CFBundleTypeRole = Viewer`: opening stages a copy for play or import, so it needs no Editor
-  role. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
+  role. Manic EMU's save type (`public.aoshuang.gamesave`, one type for `.sav` and `.srm` and other systems' saves) and zip are listed at Alternate, so Press Any is offered in the share sheet for those files and taps keep opening where they did. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
   these formats and does not export their types.
 - An empty library says the app comes with no games and offers Import Files, and under "Need
   something to play?" two links that open the browser: Homebrew Hub (hh.gbdev.io) and itch.io's
@@ -733,6 +733,12 @@ version 1.2 that last saved. An older version may not read a newer save." Versio
 sort, with prereleases before their release; build metadata after "+" is ignored, so 1.2+2 and 1.2
 are the same release. A newer Build reading an older save is the usual upgrade and isn't flagged.
 
+A GB Studio Build is pinned to its own Save Profile the first time it launches on a profile that has
+no save yet or that it wrote itself, so it keeps that save when the Game's default profile moves.
+It is never pinned to a save another Build wrote, or to a save that records no writer: the prompt above handles that, and Migrate a Copy or
+Start a New Save pins it then. This rests on a GB Studio build rejecting any other build's save, so
+revisit it after a major GB Studio update (the code comment on `PinGBStudioBuildToSave` says the same).
+
 A different region or language adds a reason to the same prompt when both Builds have a region
 recorded. Regions differ only when their lists share no entry, so a "USA, Europe" save on a
 "USA" Build doesn't count, and World matches every region; languages compare the same way. The reason names both releases: "This save was last written by the Japan release.
@@ -748,11 +754,11 @@ keeps its current save as a copy. A copy or a new save becomes that
 Build's default. A save with no recorded writer, or an inferred check that fails, never blocks
 play. Detection adds caution and never proves two saves compatible.
 
-Before any library launch plays a save another Build wrote, prompted or not, the save is copied to
+Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is copied to
 "<profile> before switching Builds", so the switch can be undone by playing the copy. Each profile
 keeps one such copy, refreshed in place on later switches; a copy the player renames is left alone
 and a new one is made. No copy is made when the playing Build wrote the save, when the save has no
-recorded writer, when the profile is itself that copy, or when the profile it was copied from still
+recorded writer that no Build in the Game can be matched to by signature, when the profile is itself that copy, or when the profile it was copied from still
 holds the same save, as after Play with a Copy. A launch that can't keep the copy doesn't play.
 
 Build Details has a Save Compatibility section listing this Build's declarations by the other
@@ -764,8 +770,55 @@ A Build can keep variable maps (Attach Variable Map): GB Studio's `game_globals.
 an RGBDS `.sym` or a GBDK `.noi`, stored immutably on that exact Build and listed in Technical
 Info. ZIP imports can offer a GB Studio globals file beside its ROM in Import Review. Standalone
 maps use Attach Variable Map on a chosen Build; their filenames do not identify a Build.
-They're kept for the GB Studio save migration in v2.0, which must be version gated and never
-claims reliability from just an old ROM, old save and new ROM.
+GB Studio games with a globals map on both Builds can carry a save over by name. A GB Studio build
+rejects a save signed by another build and keeps absolute addresses in its runtime state, so this
+Build can't read the old save as it is, and the new Build runs first with the old variables moved
+into its own save. When a launch would play a save another Build wrote, both Builds have a GB Studio
+globals map, and the new Build's ROM doesn't hold the save's signature, the prompt offers only
+Migrate a Copy, Start a New Save and Cancel: a copy, a shared save or Use Anyway would all start the
+game with no progress. Where a check can't be made, or the Build reads the save as it is, the usual
+choices stay.
+
+- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
+  save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
+  no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
+  the variables move at once and the game starts on the migrated save, with a report.
+- Import offers the same thing. When a Build is imported into a Game that already has a save another
+  Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
+  doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,
+  "Carry Your Progress Over?" offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
+  save, so the game isn't run twice. Without a boot save no offer appears; the launch prompt covers it.
+  A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
+  signature stands in for it.
+- Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
+  "Migrate to Build…" action in the Game's page, which lists the Game's Builds that can take that
+  save (both have a globals map, and the Build can't already read it) and starts the same
+  migration. With no such Build it says what's missing. A save that records no writer, such as one
+  imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
+  the writer, and a declared share between the two Builds skips the prompt.
+- A Build is migrated from a save once. A migrated profile keeps a link to the profile it came from
+  (a migration that moved nothing leaves none), so importing the same ZIP again or choosing Migrate
+  to Build a second time makes no second copy: it points the Build back at the existing one and says
+  so, and neither the import offer nor the Migrate to Build list shows that Build for that save.
+- If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
+  The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
+  game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
+  playing and anything done in the meantime is replaced by the old values for the variables both
+  Builds share.
+- Each Build's signature is the bank-start value that appears in its ROM. Variables are matched by
+  name through the two globals maps, so a variable that changed index lands at its new one. A
+  variable only the new Build has keeps its value, one only the old Build has is dropped, and the
+  runtime state is the new Build's, so play resumes where the new Build last saved, not at the old
+  save's spot.
+- A report says how many variables moved, how many had no match and where play resumes. When the
+  new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
+  their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
+  be read, nothing moves, this Build keeps its own save and the report says why.
+- The pending marker belongs to the device and isn't kept in backups. If the game closes without
+  finishing, the next launch of the profile finishes it.
+
+Version gating: only GB Studio saves whose slots hold the signature and variable layouts above
+migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and migrate nothing.
 
 ## Save states and lifecycle
 

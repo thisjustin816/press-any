@@ -52,6 +52,8 @@ final class GameplayDriver: @unchecked Sendable {
     /// A periodic game save failed after the last one succeeded. Play continues, and the next
     /// check tries again.
     var onSaveError: ErrorHandler?
+    /// The game has saved into a profile waiting for a GB Studio migration, so the player can finish it.
+    var onMigrationReady: (() -> Void)?
 
     init(
         runtime: any GameplayRuntime,
@@ -233,7 +235,11 @@ final class GameplayDriver: @unchecked Sendable {
                             wroteSave = try states.saveCrashRecoveryIfDue() || wroteSave
                         }
                     },
-                    { wroteSave = try self.runtime.flushBatteryIfChanged() || wroteSave },
+                    {
+                        let wroteBattery = try self.runtime.flushBatteryIfChanged()
+                        wroteSave = wroteBattery || wroteSave
+                        if wroteBattery, self.runtime.migrationNoticeDue() { self.onMigrationReady?() }
+                    },
                 ])
                 if wroteSave { self.lastSaveFailed = false }
             } catch {

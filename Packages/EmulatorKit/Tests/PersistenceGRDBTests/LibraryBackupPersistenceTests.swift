@@ -49,7 +49,7 @@ import Testing
         #expect(actual.gameProvenance == input.gameProvenance)
         #expect(actual.settings == input.settings)
         #expect(try repos.backup.lastRestoreReport() == report)
-        #expect(actual.migrationID == "v1-v20-captures")
+        #expect(actual.migrationID == "v1-v22-migrated-from-profile")
         try db.writer.write { try $0.execute(sql: """
             CREATE TRIGGER fail_restore BEFORE INSERT ON settings_overrides
             WHEN NEW.key = 'backup.lastRestoreReport'
@@ -210,6 +210,25 @@ import Testing
             return snapshot.settings.map(\.key)
         }
         #expect(keys == ["skipBootAnimation"])
+    }
+
+    @Test func aPendingGBStudioMigrationStaysOnThisDeviceAndOutOfBackups() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try database(), repos = db.makeRepositories()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", createdAt: date, modifiedAt: date)
+        let original = SaveProfile(id: UUID(), gameID: game.id, displayName: "Original", createdAt: date, modifiedAt: date)
+        let pending = SaveProfile(id: UUID(), gameID: game.id, displayName: "Waiting", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        try repos.games.insertGame(game)
+        try repos.saveProfiles.insertSaveProfile(original)
+        try repos.saveProfiles.insertSaveProfile(pending)
+        let store = try ManagedFileStore(rootURL: root.appendingPathComponent("Library"))
+        let service = LibraryBackupService(repository: repos.backup, assetStore: store)
+        let prepared = try service.prepare(from: try service.export(to: root, displayName: "Test", appVersion: "1", appBuild: "1"))
+        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, pending.id])
+        #expect(prepared.snapshot.profiles.allSatisfy { $0.pendingMigrationFromProfileID == nil })
+        #expect(try repos.saveProfiles.fetchSaveProfile(id: pending.id)?.pendingMigrationFromProfileID == original.id)
     }
 
     @Test func deletedCopyLineageIsOmittedFromBackupAndPreservedByMerge() throws {

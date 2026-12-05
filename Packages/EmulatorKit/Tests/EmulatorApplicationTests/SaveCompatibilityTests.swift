@@ -254,6 +254,53 @@ final class SaveCompatibilityTests: XCTestCase {
         XCTAssertEqual(blank.displayName, "NEW B")
         XCTAssertEqual(try fixture.builds.fetchBuild(id: b.id)?.preferredSaveProfileID, blank.id)
     }
+
+    // MARK: Pinning a GB Studio Build to its save
+
+    func testAGBStudioBuildIsPinnedToAProfileWithNoSaveYet() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let profile = try fixture.addEmptyProfile()
+        let context = LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)
+        XCTAssertTrue(try fixture.pin.execute(context))
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID, profile.id)
+        XCTAssertFalse(try fixture.pin.execute(context), "already pinned")
+    }
+
+    func testAGBStudioBuildIsPinnedToASaveItWroteItself() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let profile = try fixture.addProfile(writtenBy: studio.id)
+        XCTAssertTrue(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)))
+    }
+
+    func testABuildIsNotPinnedToASaveWithNoRecordedWriter() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let profile = try fixture.addProfile(writtenBy: nil)
+        XCTAssertFalse(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)))
+        XCTAssertNil(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID)
+    }
+
+    func testABuildIsNeverPinnedToASaveAnotherBuildWrote() throws {
+        let fixture = try Fixture()
+        let old = try fixture.addBuild(title: "OLD", tools: ["GBStudio"])
+        let new = try fixture.addBuild(title: "NEW", tools: ["GBStudio"])
+        let profile = try fixture.addProfile(writtenBy: old.id)
+        XCTAssertFalse(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: new.id, saveProfileID: profile.id)))
+        XCTAssertNil(try fixture.builds.fetchBuild(id: new.id)?.preferredSaveProfileID)
+    }
+
+    func testOtherToolchainsAndUndetectedBuildsKeepFollowingTheGamesDefault() throws {
+        let fixture = try Fixture()
+        let plain = try fixture.addBuild(title: "PLAIN", tools: ["GBDK"])
+        let undetected = try fixture.addBuild(title: "UNKNOWN", tools: nil)
+        let profile = try fixture.addProfile(writtenBy: nil)
+        for build in [plain, undetected] {
+            XCTAssertFalse(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: build.id, saveProfileID: profile.id)))
+            XCTAssertNil(try fixture.builds.fetchBuild(id: build.id)?.preferredSaveProfileID)
+        }
+    }
 }
 
 private final class Fixture: @unchecked Sendable {
@@ -282,6 +329,10 @@ private final class Fixture: @unchecked Sendable {
 
     var choose: ChooseSaveForBuild {
         ChooseSaveForBuild(games: games, builds: builds, profiles: profiles, assets: assets, assetStore: store)
+    }
+
+    var pin: PinGBStudioBuildToSave {
+        PinGBStudioBuildToSave(builds: builds, profiles: profiles, reports: reports)
     }
 
     func assess(_ build: Build, _ profile: SaveProfile) throws -> SaveCompatibilityAssessment {
@@ -325,6 +376,12 @@ private final class Fixture: @unchecked Sendable {
             )
         }
         return build
+    }
+
+    func addEmptyProfile() throws -> SaveProfile {
+        let profile = SaveProfile(id: UUID(), gameID: gameID, displayName: "Empty", createdAt: now, modifiedAt: now)
+        try profiles.insertSaveProfile(profile)
+        return profile
     }
 
     func addProfile(writtenBy buildID: UUID?, battery: Data = Data([0])) throws -> SaveProfile {

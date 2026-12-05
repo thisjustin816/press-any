@@ -65,6 +65,12 @@ extension AppDatabase {
         migrator.registerMigration("v1-v20-captures") { db in
             try db.execute(sql: V1V20CapturesSchema.sql)
         }
+        migrator.registerMigration("v1-v21-pending-save-migration") { db in
+            try db.execute(sql: "ALTER TABLE save_profiles ADD COLUMN pending_migration_from_profile_id TEXT")
+        }
+        migrator.registerMigration("v1-v22-migrated-from-profile") { db in
+            try db.execute(sql: "ALTER TABLE save_profiles ADD COLUMN migrated_from_profile_id TEXT")
+        }
         return migrator
     }
 }
