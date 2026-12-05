@@ -168,6 +168,16 @@ public final class EmulationSession: @unchecked Sendable {
     /// Starts the session, restoring the supplied state when one is given. A state that fails to restore
     /// boots the game normally and stays on disk for diagnosis.
     @discardableResult
+    /// The Build in the Game whose ROM holds the signature a GB Studio save was written under, for a
+    /// save that records no writer. Nil for any other save.
+    private func inferredGBStudioWriter(of battery: Data, in gameID: UUID) throws -> UUID? {
+        try builds.fetchBuilds(gameID: gameID).first { candidate in
+            guard let url = try? imageResolver.resolveImageURL(buildID: candidate.id),
+                  let image = try? assetStore.readData(at: url) else { return false }
+            return GBStudioSaveMigration.isReadable(save: battery, by: image)
+        }?.id
+    }
+
     public func start(context: LaunchContext, resumeFrom autoState: SaveState? = nil) throws -> AutoStateRestore {
         lock.withLock { _state = .loading(context) }
         do {
@@ -193,7 +203,10 @@ public final class EmulationSession: @unchecked Sendable {
             // Loading can finish an interrupted write and change who wrote the save, so the copy
             // reads the profile as loading left it. A launch that can't keep the copy doesn't play.
             if let battery, let loaded = try profiles.fetchSaveProfile(id: profile.id) {
-                try saveBackup.execute(profile: loaded, battery: battery, playingBuildID: build.id)
+                try saveBackup.execute(
+                    profile: loaded, battery: battery, playingBuildID: build.id,
+                    inferredWriterID: loaded.saveWrittenByBuildID == nil ? try inferredGBStudioWriter(of: battery, in: loaded.gameID) : nil
+                )
             }
             // The save as the core reports it, which can differ in size from the file, so an
             // unchanged save isn't mistaken for a new one.

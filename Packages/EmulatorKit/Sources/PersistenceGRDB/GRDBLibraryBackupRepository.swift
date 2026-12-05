@@ -425,7 +425,7 @@ enum BackupCoverage {
         "save_profiles": [
             "id", "game_id", "display_name", "badge", "battery_asset_id", "copied_from_profile_id",
             "rtc_context_json", "total_playtime_seconds", "session_count", "last_played_at", "created_at",
-            "modified_at", "save_written_by_build_id", "pending_migration_from_profile_id", "deletion_id"
+            "modified_at", "save_written_by_build_id", "pending_migration_from_profile_id", "migrated_from_profile_id", "deletion_id"
         ],
         "save_states": [
             "id", "build_id", "save_profile_id", "core_id", "core_version", "state_serialization_version",

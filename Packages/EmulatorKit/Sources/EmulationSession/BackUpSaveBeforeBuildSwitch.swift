@@ -29,19 +29,27 @@ public struct BackUpSaveBeforeBuildSwitch: Sendable {
         self.makeID = makeID
     }
 
-    /// `battery` is the profile's save as just loaded and verified. Returns the copy, or nil when
+    /// `battery` is the profile's save as just loaded and verified. `inferredWriterID` stands in for
+    /// a save that records no writer, such as one imported as a file. Returns the copy, or nil when
     /// the Build that wrote the save is the one about to play, or the save is already kept as it is.
     @discardableResult
-    public func execute(profile: SaveProfile, battery: Data, playingBuildID: UUID) throws -> SaveProfile? {
-        guard !battery.isEmpty, let writerID = profile.saveWrittenByBuildID, writerID != playingBuildID,
+    public func execute(
+        profile: SaveProfile, battery: Data, playingBuildID: UUID, inferredWriterID: UUID? = nil
+    ) throws -> SaveProfile? {
+        guard !battery.isEmpty, let writerID = profile.saveWrittenByBuildID ?? inferredWriterID, writerID != playingBuildID,
               let assetID = profile.persistentSaveAssetID, let hash = try assets.fetchAsset(id: assetID)?.contentSHA256,
               !isBackup(profile), try !isKept(hash, in: profile.copiedFromProfileID) else { return nil }
         let name = profile.displayName + Self.suffix
         let existing = try profiles.fetchSaveProfiles(gameID: profile.gameID)
             .first { $0.copiedFromProfileID == profile.id && $0.displayName == name }
         guard var existing else {
-            return try DuplicateSaveProfile(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
+            var copy = try DuplicateSaveProfile(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
                 .execute(sourceProfileID: profile.id, name: name)
+            if copy.saveWrittenByBuildID == nil {
+                copy.saveWrittenByBuildID = writerID
+                try profiles.updateSaveProfile(copy)
+            }
+            return copy
         }
         guard try !isKept(hash, in: existing.id) else { return existing }
         existing = try persistentSaves.replacePersistentSaveData(battery, profileID: existing.id, writtenByBuildID: writerID)

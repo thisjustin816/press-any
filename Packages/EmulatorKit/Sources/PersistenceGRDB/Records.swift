@@ -412,6 +412,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
     var saveWrittenByBuildID: String?
     var copiedFromProfileID: String?
     var pendingMigrationFromProfileID: String?
+    var migratedFromProfileID: String?
     var rtcContextJSON: String?
     var totalPlaytimeSeconds: Double
     var sessionCount: Int
@@ -427,6 +428,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
         case saveWrittenByBuildID = "save_written_by_build_id"
         case copiedFromProfileID = "copied_from_profile_id"
         case pendingMigrationFromProfileID = "pending_migration_from_profile_id"
+        case migratedFromProfileID = "migrated_from_profile_id"
         case rtcContextJSON = "rtc_context_json"
         case totalPlaytimeSeconds = "total_playtime_seconds"
         case sessionCount = "session_count"
@@ -444,6 +446,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
         saveWrittenByBuildID = value.saveWrittenByBuildID.map(PersistenceCodec.uuid)
         copiedFromProfileID = value.copiedFromProfileID.map(PersistenceCodec.uuid)
         pendingMigrationFromProfileID = value.pendingMigrationFromProfileID.map(PersistenceCodec.uuid)
+        migratedFromProfileID = value.migratedFromProfileID.map(PersistenceCodec.uuid)
         rtcContextJSON = value.rtcContextJSON
         totalPlaytimeSeconds = value.totalPlaytimeSeconds
         sessionCount = value.sessionCount
@@ -462,6 +465,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
             saveWrittenByBuildID: try PersistenceCodec.optionalUUID(saveWrittenByBuildID),
             copiedFromProfileID: try PersistenceCodec.optionalUUID(copiedFromProfileID),
             pendingMigrationFromProfileID: try PersistenceCodec.optionalUUID(pendingMigrationFromProfileID),
+            migratedFromProfileID: try PersistenceCodec.optionalUUID(migratedFromProfileID),
             rtcContextJSON: rtcContextJSON,
             totalPlaytimeSeconds: totalPlaytimeSeconds,
             sessionCount: sessionCount,

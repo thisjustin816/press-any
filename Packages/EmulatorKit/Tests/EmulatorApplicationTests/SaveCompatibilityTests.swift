@@ -257,10 +257,10 @@ final class SaveCompatibilityTests: XCTestCase {
 
     // MARK: Pinning a GB Studio Build to its save
 
-    func testAGBStudioBuildIsPinnedToTheProfileItPlays() throws {
+    func testAGBStudioBuildIsPinnedToAProfileWithNoSaveYet() throws {
         let fixture = try Fixture()
         let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
-        let profile = try fixture.addProfile(writtenBy: nil)
+        let profile = try fixture.addEmptyProfile()
         let context = LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)
         XCTAssertTrue(try fixture.pin.execute(context))
         XCTAssertEqual(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID, profile.id)
@@ -272,6 +272,14 @@ final class SaveCompatibilityTests: XCTestCase {
         let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
         let profile = try fixture.addProfile(writtenBy: studio.id)
         XCTAssertTrue(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)))
+    }
+
+    func testABuildIsNotPinnedToASaveWithNoRecordedWriter() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let profile = try fixture.addProfile(writtenBy: nil)
+        XCTAssertFalse(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: profile.id)))
+        XCTAssertNil(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID)
     }
 
     func testABuildIsNeverPinnedToASaveAnotherBuildWrote() throws {
@@ -368,6 +376,12 @@ private final class Fixture: @unchecked Sendable {
             )
         }
         return build
+    }
+
+    func addEmptyProfile() throws -> SaveProfile {
+        let profile = SaveProfile(id: UUID(), gameID: gameID, displayName: "Empty", createdAt: now, modifiedAt: now)
+        try profiles.insertSaveProfile(profile)
+        return profile
     }
 
     func addProfile(writtenBy buildID: UUID?, battery: Data = Data([0])) throws -> SaveProfile {
