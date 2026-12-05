@@ -106,6 +106,8 @@ public enum GBStudioSaveMigrationError: Error, Equatable {
     case ambiguousSourceSignature([UInt32])
     /// The destination save has no slot, so it can't say what the new build's runtime looks like.
     case noDestinationSlots
+    /// The old save and the new build's first save have no slot in common, so no progress can move.
+    case noCommonSlots
     /// Both builds sign their saves the same way, so the old save already loads.
     case signaturesMatch
     /// A signature appears away from a bank start, which is how a build that packs several
@@ -218,6 +220,8 @@ public enum GBStudioSaveMigration {
             throw GBStudioSaveMigrationError.layoutMismatch
         }
         let variableStart = sourceLayout.offset
+
+        guard sourceBanks.contains(where: destinationBanks.contains) else { throw GBStudioSaveMigrationError.noCommonSlots }
 
         let common = Set(sourceGlobals.indexByName.keys).intersection(destinationGlobals.indexByName.keys)
         var output = destination

@@ -334,6 +334,10 @@ extension GBStudioMigrationOutcome {
                 let count = report.droppedNames.count
                 lines.append("\(count) variable\(count == 1 ? "" : "s") from the old build \(count == 1 ? "has" : "have") no match in this one.")
             }
+            if !report.orphanedSourceBanks.isEmpty {
+                let slots = report.orphanedSourceBanks.map { String($0 + 1) }.joined(separator: ", ")
+                lines.append("Save slot \(slots) of the old build has no counterpart in this one, so it stays behind.")
+            }
             lines.append("Play resumes where this build last saved, because scenes and scripts sit at different addresses in each build.")
             lines.append(unchanged)
             return GBStudioMigrationSummary(title: "Progress Carried Over", message: lines.joined(separator: "\n"))
@@ -351,6 +355,8 @@ extension GBStudioMigrationOutcome {
                 why = "The original save or a build’s ROM couldn’t be read."
             case .layoutMismatch:
                 why = "The two builds store their variables in different ways, so moving values could scramble them."
+            case .cannotMigrate(.noCommonSlots):
+                why = "The old save has progress only in slots this build hasn’t saved to yet. Save once in the slot you want to carry over, then migrate again."
             case .cannotMigrate:
                 why = "The saves don’t have the shape a migration needs."
             }

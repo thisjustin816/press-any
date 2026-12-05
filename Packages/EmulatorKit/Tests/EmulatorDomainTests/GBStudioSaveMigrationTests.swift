@@ -181,6 +181,14 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         XCTAssertEqual(result.report.slots.map(\.bank), [0])
     }
 
+    func testNoSlotInCommonMovesNothingAndSaysSo() {
+        let old = save(signature: oldSignature, banks: [1, 2], values: [0: 5], runtime: 0)
+        let donor = save(signature: newSignature, banks: [0], values: [0: 1], runtime: 0)
+        XCTAssertThrowsError(try migrate(old, donor, oldVars: ["VAR_A": 0], newVars: ["VAR_A": 0])) {
+            XCTAssertEqual($0 as? GBStudioSaveMigrationError, .noCommonSlots)
+        }
+    }
+
     func testADonorSlotWithNoOldCounterpartIsUntouched() throws {
         let old = save(signature: oldSignature, banks: [0], values: [0: 5], runtime: 0)
         let donor = save(signature: newSignature, banks: [0, 1], values: [0: 1], runtime: 0x44)

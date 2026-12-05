@@ -28,8 +28,9 @@ public struct ProbeBootSave: Sendable {
         self.onCore = onCore
     }
 
-    /// The save the Build wrote at boot, with its signature in the Build's own ROM, or nil when
-    /// the game hasn't written one within `frameLimit` frames.
+    /// The save the Build wrote at boot, with its signature in the Build's own ROM, once it has
+    /// stopped changing, or nil when the game hasn't written one within `frameLimit` frames. A save
+    /// that was still changing when the limit came is returned as it stood.
     public func execute(buildID: UUID, system: GameSystem = .gameBoyColor) throws -> Data? {
         let image = try images.readImage(buildID: buildID)
         let core = try cores.execute(buildID: buildID)
@@ -37,6 +38,7 @@ public struct ProbeBootSave: Sendable {
         try core.loadImage(image, system: system)
         try core.loadPersistentSave(nil)
         _ = try (core as? any BootSkippingCapability)?.skipBootAnimation()
+        var candidate: Data?
         for frame in 1...Self.frameLimit {
             _ = try core.runFrame(input: EmulatorInputState())
             // Audio is drained each frame, in the same chunk the gameplay driver uses, so the
@@ -44,8 +46,12 @@ public struct ProbeBootSave: Sendable {
             _ = core.drainAudio(maxFrames: Self.audioChunk)
             guard frame % Self.checkInterval == 0 else { continue }
             let save = try core.persistentSaveData()
-            if GBStudioSaveMigration.isReadable(save: save, by: image) { return save }
+            guard GBStudioSaveMigration.isReadable(save: save, by: image) else { continue }
+            // The signature can land before the rest of the save does, so the save counts once two
+            // checks in a row see the same bytes.
+            if save == candidate { return save }
+            candidate = save
         }
-        return nil
+        return candidate
     }
 }
