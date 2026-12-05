@@ -169,6 +169,67 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertEqual(try h.migration.buildsMissingMaps(context), [h.oldBuild.id])
     }
 
+    // MARK: Launching on a save with no recorded writer
+
+    func testLaunchOnAnUnrecordedSaveTheNewBuildCantReadIsRiskyAndNamesTheBuildThatWroteIt() throws {
+        let h = try Harness.make(oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        let assessment = try XCTUnwrap(try h.migration.assessmentForUnrecordedSave(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)))
+        XCTAssertEqual(assessment.writtenBy?.id, h.oldBuild.id)
+        XCTAssertEqual(assessment.risks, [.gbStudio])
+    }
+
+    func testNoUnrecordedSaveAssessmentWhenTheWriterIsRecordedOrIsTheBuildPlaying() throws {
+        let recorded = try Harness.make()
+        defer { recorded.cleanUp() }
+        XCTAssertNil(try recorded.migration.assessmentForUnrecordedSave(recorded.launch(buildID: recorded.newBuild.id, profileID: recorded.oldProfile.id)))
+
+        let h = try Harness.make(oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        XCTAssertNil(try h.migration.assessmentForUnrecordedSave(h.launch(buildID: h.oldBuild.id, profileID: h.oldProfile.id)))
+    }
+
+    func testNoUnrecordedSaveAssessmentWhenTheNewBuildReadsItOrNoBuildDoes() throws {
+        let readable = try Harness.make(newROMHoldsOldSignature: true, oldSaveHasRecordedWriter: false)
+        defer { readable.cleanUp() }
+        XCTAssertNil(try readable.migration.assessmentForUnrecordedSave(readable.launch(buildID: readable.newBuild.id, profileID: readable.oldProfile.id)))
+
+        let h = try Harness.make(oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        var foreign = h.oldSave
+        for offset in 0..<4 { foreign[offset] = 0xEE }
+        _ = try h.saves.replacePersistentSaveData(foreign, profileID: h.oldProfile.id, writtenByBuildID: nil)
+        XCTAssertNil(try h.migration.assessmentForUnrecordedSave(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)))
+    }
+
+    func testADeclaredShareSilencesTheUnrecordedSaveAssessment() throws {
+        let h = try Harness.make(oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        try h.builds.setSaveCompatibility(between: h.oldBuild.id, and: h.newBuild.id, compatibility: .sharesSaves)
+        XCTAssertNil(try h.migration.assessmentForUnrecordedSave(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id)))
+    }
+
+    // MARK: Choosing a Build to migrate a profile into
+
+    func testTheGamesBuildsThatCanTakeAProfilesSaveAreListed() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        XCTAssertEqual(try h.migration.targets(for: h.oldProfile).map(\.id), [h.newBuild.id])
+    }
+
+    func testAnUnrecordedSaveHasTargetsToo() throws {
+        let h = try Harness.make(oldSaveHasRecordedWriter: false)
+        defer { h.cleanUp() }
+        XCTAssertEqual(try h.migration.targets(for: h.oldProfile).map(\.id), [h.newBuild.id])
+    }
+
+    func testNoTargetsWithoutBothMapsOrWhenTheNewBuildReadsTheSave() throws {
+        for h in [try Harness.make(attachNewMap: false), try Harness.make(attachOldMap: false), try Harness.make(newROMHoldsOldSignature: true)] {
+            defer { h.cleanUp() }
+            XCTAssertEqual(try h.migration.targets(for: h.oldProfile), [])
+        }
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {

@@ -29,6 +29,11 @@ public struct SaveCompatibilityAssessment: Equatable, Sendable {
 
     public var isRisky: Bool { !risks.isEmpty }
 
+    public init(writtenBy: Build?, risks: [SaveCompatibilityRisk]) {
+        self.writtenBy = writtenBy
+        self.risks = risks
+    }
+
     public static let safe = SaveCompatibilityAssessment(writtenBy: nil, risks: [])
 }
 

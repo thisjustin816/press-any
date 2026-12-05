@@ -790,6 +790,12 @@ choices stay.
   save, so the game isn't run twice. Without a boot save no offer appears; the launch prompt covers it.
   A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
   signature stands in for it.
+- Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
+  "Migrate to Build…" action in the Game's page, which lists the Game's Builds that can take that
+  save (both have a globals map, and the Build can't already read it) and starts the same
+  migration. With no such Build it says what's missing. A save that records no writer, such as one
+  imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
+  the writer, and a declared share between the two Builds skips the prompt.
 - If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
   The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
   game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
