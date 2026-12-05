@@ -230,6 +230,72 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         }
     }
 
+    // MARK: A Build isn't migrated from the same save twice
+
+    func testAMigratedProfileRecordsTheProfileItCameFrom() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        let start = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let profile = try XCTUnwrap(try h.profiles.fetchSaveProfile(id: start.context.saveProfileID))
+        XCTAssertEqual(profile.migratedFromProfileID, h.oldProfile.id)
+    }
+
+    func testAMigrationThatMovedNothingDoesNotBlockATryAfterTheMapIsAttached() throws {
+        let h = try Harness.make(attachOldMap: false, bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        let first = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        guard case .unavailable = first.outcome else { return XCTFail("without the old map nothing moves") }
+        XCTAssertNil(try h.profiles.fetchSaveProfile(id: first.context.saveProfileID)?.migratedFromProfileID)
+        let second = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertNotEqual(second.context.saveProfileID, first.context.saveProfileID)
+    }
+
+    func testMigratingTheSameSaveIntoTheSameBuildAgainKeepsTheFirstCopyAndItsPin() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        let first = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        // The player moves the pin elsewhere, then migrates again.
+        var build = try XCTUnwrap(try h.builds.fetchBuild(id: h.newBuild.id))
+        build.preferredSaveProfileID = h.oldProfile.id
+        try h.builds.updateBuildMetadata(build)
+
+        let second = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+
+        XCTAssertEqual(second.outcome, .alreadyMigrated)
+        XCTAssertEqual(second.context.saveProfileID, first.context.saveProfileID)
+        XCTAssertEqual(try h.profiles.fetchSaveProfiles(gameID: h.game.id).count, 2, "no second copy")
+        XCTAssertEqual(try h.builds.fetchBuild(id: h.newBuild.id)?.preferredSaveProfileID, first.context.saveProfileID)
+    }
+
+    func testAPendingMigrationAlsoCountsAsOneForTheBuildItsPinnedTo() throws {
+        let h = try Harness.make(bootSave: { _, _ in nil })
+        defer { h.cleanUp() }
+        let first = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        let second = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertEqual(second.outcome, .alreadyMigrated)
+        XCTAssertEqual(second.context.saveProfileID, first.context.saveProfileID)
+    }
+
+    func testNoOfferOrTargetOnceTheBuildHasMigratedFromThatSave() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        _ = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+        XCTAssertNil(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(try h.migration.targets(for: h.oldProfile), [])
+    }
+
+    func testAPlainCopyThatTheNewBuildPlayedIsNotAMigration() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        var copy = SaveProfile(
+            id: UUID(), gameID: h.game.id, displayName: "Main for New", copiedFromProfileID: h.oldProfile.id,
+            createdAt: Harness.now, modifiedAt: Harness.now
+        )
+        try h.profiles.insertSaveProfile(copy)
+        copy = try h.saves.replacePersistentSaveData(Harness.donor(), profileID: copy.id, writtenByBuildID: h.newBuild.id)
+        XCTAssertNotNil(try h.migration.offerOnImport(buildID: h.newBuild.id), "the old save can still be migrated")
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
@@ -519,6 +585,12 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
         let summary = GBStudioMigrationOutcome.waitingForFirstSave.summary
         XCTAssertEqual(summary.title, "Waiting for This Build to Save")
         XCTAssertTrue(summary.message.contains("until the game saves"))
+    }
+
+    func testAnAlreadyMigratedSaveSaysSoAndWhichCopyPlays() {
+        let summary = GBStudioMigrationOutcome.alreadyMigrated.summary
+        XCTAssertEqual(summary.title, "Already Carried Over")
+        XCTAssertTrue(summary.message.contains("plays"))
     }
 
     func testEachRefusalSaysWhyNothingMoved() {

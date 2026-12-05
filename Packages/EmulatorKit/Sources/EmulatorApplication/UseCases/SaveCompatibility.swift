@@ -185,14 +185,14 @@ public struct PinGBStudioBuildToSave: Sendable {
         self.reports = reports
     }
 
-    /// Pins an unpinned GB Studio Build to the launch's profile when that profile is empty or the
-    /// Build's own. Returns whether it pinned. A save another Build wrote isn't pinned: the launch
+    /// Pins an unpinned GB Studio Build to the launch's profile when that profile has no save yet or
+    /// the Build wrote its save. A save with no recorded writer isn't assumed to be the Build's own. Returns whether it pinned. A save another Build wrote isn't pinned: the launch
     /// prompt handles it, and Migrate a Copy or Start a New Save pins the Build then.
     @discardableResult
     public func execute(_ context: LaunchContext) throws -> Bool {
         guard var build = try builds.fetchBuild(id: context.buildID), build.preferredSaveProfileID == nil,
               let profile = try profiles.fetchSaveProfile(id: context.saveProfileID), profile.gameID == build.gameID,
-              profile.saveWrittenByBuildID == nil || profile.saveWrittenByBuildID == build.id,
+              profile.persistentSaveAssetID == nil || profile.saveWrittenByBuildID == build.id,
               try AssessSaveCompatibility.tools(in: reports.fetchReports(buildID: build.id)).contains(where: AssessSaveCompatibility.isGBStudio)
         else { return false }
         build.preferredSaveProfileID = profile.id

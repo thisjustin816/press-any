@@ -733,9 +733,9 @@ version 1.2 that last saved. An older version may not read a newer save." Versio
 sort, with prereleases before their release; build metadata after "+" is ignored, so 1.2+2 and 1.2
 are the same release. A newer Build reading an older save is the usual upgrade and isn't flagged.
 
-A GB Studio Build is pinned to its own Save Profile the first time it launches on a profile that is
-empty or that it wrote itself, so it keeps that save when the Game's default profile moves. It is
-never pinned to a save another Build wrote: the prompt above handles that, and Migrate a Copy or
+A GB Studio Build is pinned to its own Save Profile the first time it launches on a profile that has
+no save yet or that it wrote itself, so it keeps that save when the Game's default profile moves.
+It is never pinned to a save another Build wrote, or to a save that records no writer: the prompt above handles that, and Migrate a Copy or
 Start a New Save pins it then. This rests on a GB Studio build rejecting any other build's save, so
 revisit it after a major GB Studio update (the code comment on `PinGBStudioBuildToSave` says the same).
 
@@ -754,11 +754,11 @@ keeps its current save as a copy. A copy or a new save becomes that
 Build's default. A save with no recorded writer, or an inferred check that fails, never blocks
 play. Detection adds caution and never proves two saves compatible.
 
-Before any library launch plays a save another Build wrote, prompted or not, the save is copied to
+Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is copied to
 "<profile> before switching Builds", so the switch can be undone by playing the copy. Each profile
 keeps one such copy, refreshed in place on later switches; a copy the player renames is left alone
 and a new one is made. No copy is made when the playing Build wrote the save, when the save has no
-recorded writer, when the profile is itself that copy, or when the profile it was copied from still
+recorded writer that no Build in the Game can be matched to by signature, when the profile is itself that copy, or when the profile it was copied from still
 holds the same save, as after Play with a Copy. A launch that can't keep the copy doesn't play.
 
 Build Details has a Save Compatibility section listing this Build's declarations by the other
@@ -796,6 +796,10 @@ choices stay.
   migration. With no such Build it says what's missing. A save that records no writer, such as one
   imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
   the writer, and a declared share between the two Builds skips the prompt.
+- A Build is migrated from a save once. A migrated profile keeps a link to the profile it came from
+  (a migration that moved nothing leaves none), so importing the same ZIP again or choosing Migrate
+  to Build a second time makes no second copy: it points the Build back at the existing one and says
+  so, and neither the import offer nor the Migrate to Build list shows that Build for that save.
 - If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
   The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
   game saves, a toast says the old progress can carry over now. Closing the game moves it; keep

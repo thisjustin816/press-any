@@ -1384,6 +1384,25 @@ extension EmulationSessionTests {
         XCTAssertEqual(try profileCount(), 2, "the source still holds the copied save")
     }
 
+    func testASaveWithNoRecordedWriterIsKeptWhenTheInferredWriterIsAnotherBuild() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1, 2]))
+        let profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
+        let backup = BackUpSaveBeforeBuildSwitch(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+
+        let none = try backup.execute(profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildB.id)
+        XCTAssertNil(none, "with no writer known there is nothing to compare")
+        let same = try backup.execute(
+            profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildA.id, inferredWriterID: harness.buildA.id
+        )
+        XCTAssertNil(same, "the inferred writer is the Build about to play")
+        let copy = try XCTUnwrap(backup.execute(
+            profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildB.id, inferredWriterID: harness.buildA.id
+        ))
+        XCTAssertEqual(copy.displayName, "Main before switching Builds")
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([1, 2]))
+        XCTAssertEqual(copy.saveWrittenByBuildID, harness.buildA.id)
+    }
+
     func testImportingASaveIntoAProfileKeepsItsOldSaveAsACopy() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1, 2, 3]))
         var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))

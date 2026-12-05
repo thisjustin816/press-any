@@ -7,6 +7,8 @@ public enum GBStudioMigrationOutcome: Equatable, Sendable {
     /// The new Build hasn't written a save yet. The profile stays pending.
     case waitingForFirstSave
     case migrated(GBStudioSaveMigrationReport)
+    /// The Build already has a copy made from this save. Nothing new was made, and that copy plays.
+    case alreadyMigrated
     /// The migration can't be done. The new Build's own save is kept and the profile is no longer pending.
     case unavailable(Reason)
 
@@ -94,6 +96,16 @@ public struct MigrateGBStudioSave: Sendable {
         try builds.fetchBuilds(gameID: profile.gameID).filter { build in
             let context = LaunchContext(gameID: profile.gameID, buildID: build.id, saveProfileID: profile.id)
             return ((try? isAvailable(for: context)) ?? false) && ((try? newBuildReadsSaveAsIs(context)) == false)
+                && ((try? existingMigration(from: profile.id, into: build)) ?? nil) == nil
+        }
+    }
+
+    /// The profile an earlier migration made for a Build from a source profile, finished or still
+    /// waiting for the Build's first save. A migration that moved nothing doesn't count.
+    private func existingMigration(from sourceID: UUID, into build: Build) throws -> SaveProfile? {
+        try profiles.fetchSaveProfiles(gameID: build.gameID).first {
+            ($0.migratedFromProfileID == sourceID || $0.pendingMigrationFromProfileID == sourceID)
+                && ($0.saveWrittenByBuildID == nil || $0.saveWrittenByBuildID == build.id)
         }
     }
 
@@ -167,6 +179,7 @@ public struct MigrateGBStudioSave: Sendable {
             $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil
                 && !($0.copiedFromProfileID != nil && $0.displayName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix))
                 && ((try? writerID(of: $0)) ?? nil).map { $0 != buildID } == true
+                && ((try? existingMigration(from: $0.id, into: build)) ?? nil) == nil
         }
         guard let source = sources.max(by: { $0.modifiedAt < $1.modifiedAt }) else { return nil }
         let context = LaunchContext(gameID: build.gameID, buildID: buildID, saveProfileID: source.id)
@@ -182,6 +195,17 @@ public struct MigrateGBStudioSave: Sendable {
         }
         guard let source = try profiles.fetchSaveProfile(id: context.saveProfileID) else {
             throw SaveProfileOperationError.sourceProfileNotFound(context.saveProfileID)
+        }
+        if let existing = try existingMigration(from: source.id, into: build) {
+            if build.preferredSaveProfileID != existing.id {
+                build.preferredSaveProfileID = existing.id
+                build.modifiedAt = now()
+                try builds.updateBuildMetadata(build)
+            }
+            return GBStudioMigrationStart(
+                context: LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: existing.id),
+                outcome: .alreadyMigrated
+            )
         }
         let timestamp = now()
         let pending = SaveProfile(
@@ -218,6 +242,7 @@ public struct MigrateGBStudioSave: Sendable {
         let outcome = try migrate(sourceProfileID: sourceProfileID, destinationProfile: profile, destinationBuildID: destinationBuildID)
         guard var current = try profiles.fetchSaveProfile(id: profileID) else { return outcome }
         current.pendingMigrationFromProfileID = nil
+        if case .migrated = outcome { current.migratedFromProfileID = sourceProfileID }
         current.modifiedAt = now()
         try profiles.updateSaveProfile(current)
         return outcome
@@ -312,6 +337,11 @@ extension GBStudioMigrationOutcome {
             lines.append("Play resumes where this build last saved, because scenes and scripts sit at different addresses in each build.")
             lines.append(unchanged)
             return GBStudioMigrationSummary(title: "Progress Carried Over", message: lines.joined(separator: "\n"))
+        case .alreadyMigrated:
+            return GBStudioMigrationSummary(
+                title: "Already Carried Over",
+                message: "This build already has a copy made from that save, and it plays that copy now.\n\(unchanged)"
+            )
         case .unavailable(let reason):
             let why: String
             switch reason {
