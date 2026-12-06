@@ -782,7 +782,9 @@ choices stay.
 - Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
   save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
   no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
-  the variables move at once and the game starts on the migrated save, with a report.
+  the variables move at once and the game starts on the migrated save. The report appears as the game's
+  opening message, and a result reached when the game closes appears in an alert once it has closed,
+  because an alert raised while the game screen is changing can be dropped.
 - Import offers the same thing. When a Build is imported into a Game that already has a save another
   Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
   doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,

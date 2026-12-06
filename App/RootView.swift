@@ -42,6 +42,11 @@ struct RootView: View {
     @State private var restoredLaunch = false
     @State private var riskyLaunch: RiskyLaunch?
     @State private var migrationNotice: GBStudioMigrationSummary?
+    /// A migration result to tell the player once the game is on screen, and one to tell them once it
+    /// has closed. An alert raised in the same update that presents or dismisses the gameplay cover
+    /// can be dropped, so each waits for the cover to settle.
+    @State private var notice: GBStudioMigrationSummary?
+    @State private var noticeAfterGameplay: GBStudioMigrationSummary?
     @State private var damagedSave: DamagedSaveLaunch?
     /// The Quick Play session whose gameplay screen is closing, shown once the cover is gone.
     @State private var closingQuickPlayID: UUID?
@@ -143,7 +148,13 @@ struct RootView: View {
         } message: {
             Text(sharedFileError ?? "")
         }
-        .fullScreenCover(item: $gameplay, onDismiss: showClosingQuickPlay) { presentation in
+        .fullScreenCover(item: $gameplay, onDismiss: {
+            showClosingQuickPlay()
+            if let result = noticeAfterGameplay {
+                noticeAfterGameplay = nil
+                migrationNotice = result
+            }
+        }) { presentation in
             GameplayViewControllerRepresentable(
                 runtime: presentation.runtime,
                 autoResumePolicy: presentation.autoResumePolicy,
@@ -478,7 +489,7 @@ struct RootView: View {
     ) {
         // A migration whose first save was made before an unclean exit finishes here.
         if let finished = container.finishPendingMigration(profileID: context.saveProfileID), finished != .waitingForFirstSave {
-            migrationNotice = finished.summary
+            notice = finished.summary
         }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
         if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
@@ -599,7 +610,7 @@ struct RootView: View {
         guard let container = bootstrap.container else { return }
         do {
             let started = try container.migrateGBStudioSave.begin(risky.context)
-            if let outcome = started.outcome { migrationNotice = outcome.summary }
+            if let outcome = started.outcome { notice = outcome.summary }
             launch(started.context, container: container, checkSave: false, start: risky.start)
         } catch {
             errorMessage = "Could not make the save: \(error.localizedDescription)"
@@ -662,6 +673,10 @@ struct RootView: View {
                 message = Self.otherHardwareResumeMessage(family: family, running: launch.session.runningHardwareModel)
             case .notRequested, .restored:
                 break
+            }
+            if let result = notice {
+                notice = nil
+                message = [message, "\(result.title): \(result.message)"].compactMap { $0 }.joined(separator: " ")
             }
             gameplay = GameplayPresentation(
                 kind: .library,
@@ -811,7 +826,7 @@ struct RootView: View {
         switch presentation.kind {
         case .library:
             if let outcome = bootstrap.container?.stopActiveSession(createAutoState: false) {
-                migrationNotice = outcome.summary
+                noticeAfterGameplay = outcome.summary
             }
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         case .quickPlay(let id):
