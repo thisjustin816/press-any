@@ -115,6 +115,39 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         XCTAssertEqual(result.save[0x1000], 0x22)
     }
 
+    func testEverythingButTheNamedVariablesIsTheNewBuildsFirstBootSave() throws {
+        let oldVars = ["VAR_EDITION": 0, "VAR_FIT_PARTS": 1, "VAR_GOT_PART_A": 2, "VAR_INTRO_SHOP": 5, "VAR_GONE": 6]
+        let newVars = ["VAR_EDITION": 0, "VAR_NEW": 1, "VAR_FIT_PARTS": 2, "VAR_GOT_PART_A": 3, "VAR_INTRO_SHOP": 6]
+        var old = save(signature: oldSignature, values: [1: 3, 2: 1, 5: 1, 6: 9], runtime: 0x11, blobLength: 5325)
+        var donor = save(signature: newSignature, values: [:], runtime: 0x22, blobLength: 5325)
+        // Runtime records that differ byte to byte between builds, as scenes, contexts and actors do.
+        for offset in 9 + 768 * 2..<5325 {
+            old[offset] = UInt8(truncatingIfNeeded: offset &* 3)
+            donor[offset] = UInt8(truncatingIfNeeded: offset &* 5 &+ 1)
+        }
+
+        let result = try migrate(old, donor, oldVars: oldVars, newVars: newVars)
+
+        // The only bytes that differ from the first-boot save are the carried variables' words.
+        var expected = donor
+        for (name, value) in ["VAR_FIT_PARTS": 3, "VAR_GOT_PART_A": 1, "VAR_INTRO_SHOP": 1] as [String: UInt16] {
+            let offset = 9 + newVars[name]! * 2
+            expected[offset] = UInt8(value & 0xFF)
+            expected[offset + 1] = UInt8(value >> 8)
+        }
+        XCTAssertEqual(result.save, expected)
+        let changed = (0..<result.save.count).filter { result.save[$0] != donor[$0] }
+        XCTAssertEqual(Set(changed.map { ($0 - 9) / 2 }), [2, 3, 6], "only FIT_PARTS, GOT_PART_A and INTRO_SHOP changed")
+
+        // The save is the new build's: its signature, size field and header, readable by its ROM and not the old one.
+        XCTAssertEqual(Array(result.save[0..<9]), Array(donor[0..<9]))
+        XCTAssertEqual(try GBStudioSaveMigration.signature(save: result.save, romImage: rom(containing: [newSignature])), newSignature)
+        XCTAssertTrue(GBStudioSaveMigration.isReadable(save: result.save, by: rom(containing: [newSignature])))
+        XCTAssertFalse(GBStudioSaveMigration.isReadable(save: result.save, by: rom(containing: [oldSignature])))
+        XCTAssertEqual(result.report.droppedNames, ["VAR_GONE"])
+        XCTAssertEqual(result.report.addedNames, ["VAR_NEW"])
+    }
+
     func testSavesFromEnginesThatLayASlotOutDifferentlyAreRefused() throws {
         let sized = save(signature: oldSignature, values: [0: 1], runtime: 0, blobLength: 5325)
         let legacy = save(signature: newSignature, values: [0: 1], runtime: 0)

@@ -96,7 +96,8 @@ public struct MigrateGBStudioSave: Sendable {
     /// The Game's Builds that Migrate a Copy could carry a profile's save into: both Builds have a
     /// globals map and the Build can't read the save as it is.
     public func targets(for profile: SaveProfile) throws -> [Build] {
-        try builds.fetchBuilds(gameID: profile.gameID).filter { build in
+        guard profile.pendingMigrationFromProfileID == nil else { return [] }
+        return try builds.fetchBuilds(gameID: profile.gameID).filter { build in
             let context = LaunchContext(gameID: profile.gameID, buildID: build.id, saveProfileID: profile.id)
             return ((try? isAvailable(for: context)) ?? false) && ((try? newBuildReadsSaveAsIs(context)) == false)
                 && ((try? existingMigration(from: profile.id, into: build)) ?? nil) == nil
@@ -110,6 +111,14 @@ public struct MigrateGBStudioSave: Sendable {
             ($0.migratedFromProfileID == sourceID || $0.pendingMigrationFromProfileID == sourceID)
                 && ($0.saveWrittenByBuildID == nil || $0.saveWrittenByBuildID == build.id)
         }
+    }
+
+    /// Whether a profile's save could be a GB Studio save worth offering Migrate to Build for: it holds
+    /// a save, isn't waiting on a migration, and a Build of its Game has a globals map, which only a GB
+    /// Studio Build gets.
+    public func isMigrationCandidate(_ profile: SaveProfile) throws -> Bool {
+        guard profile.persistentSaveAssetID != nil, profile.pendingMigrationFromProfileID == nil else { return false }
+        return try builds.fetchBuilds(gameID: profile.gameID).contains { try globalsMap(of: $0.id) != nil }
     }
 
     /// A launch assessment for a save that records no writer, such as one imported as a file. The Build
@@ -368,7 +377,11 @@ extension GBStudioMigrationOutcome {
             case .missingVariableMap:
                 why = "A build has no variables file attached, so variables can’t be matched by name."
             case .sourceUnavailable:
-                why = "The original save or a build’s ROM couldn’t be read."
+                // The original may be what's gone, so this one doesn't say it is unchanged.
+                return GBStudioMigrationSummary(
+                    title: "Couldn’t Carry Progress Over",
+                    message: "The original save or a build’s ROM couldn’t be read. This build keeps its own save."
+                )
             case .layoutMismatch:
                 why = "The two builds store their variables in different ways, so moving values could scramble them."
             case .cannotMigrate(.noCommonSlots):

@@ -924,7 +924,7 @@ final class AppContainer {
     /// Stops the open game, which saves it. When the game was a pending GB Studio migration, its first
     /// save is the one the old variables move into, so the result is returned for the player to see.
     @discardableResult
-    func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationOutcome? {
+    func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationSummary? {
         guard let activeSession else { return nil }
         let context = activeContext
         try? activeSession.stop(createAutoState: createAutoState)
@@ -933,9 +933,21 @@ final class AppContainer {
         return context.flatMap { finishPendingMigration(profileID: $0.saveProfileID) }
     }
 
-    /// Nil when the profile isn't waiting on a migration, or when finishing it failed; it stays pending then.
-    func finishPendingMigration(profileID: UUID) -> GBStudioMigrationOutcome? {
-        (try? migrateGBStudioSave.finish(profileID: profileID)) ?? nil
+    /// What to tell the player about a migration that finished, was still waiting, or couldn't be
+    /// finished. Nil when the profile isn't waiting on a migration. Waiting is left out when
+    /// `includeWaiting` is false, for a launch that has nothing new to say. A failure leaves the
+    /// profile pending, so the next launch tries again.
+    func finishPendingMigration(profileID: UUID, includeWaiting: Bool = true) -> GBStudioMigrationSummary? {
+        do {
+            guard let outcome = try migrateGBStudioSave.finish(profileID: profileID) else { return nil }
+            if outcome == .waitingForFirstSave, !includeWaiting { return nil }
+            return outcome.summary
+        } catch {
+            return GBStudioMigrationSummary(
+                title: "Couldn’t Finish Carrying Progress Over",
+                message: "\(error.localizedDescription)\nIt will try again the next time you play this save. Your original save is unchanged."
+            )
+        }
     }
 }
 
