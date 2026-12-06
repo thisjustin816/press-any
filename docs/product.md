@@ -1703,6 +1703,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
   sections with one selection across both and Delete (n) in the bottom bar. Build taps select
   instead of playing.
+- Save Profiles are listed with the one played most recently first; a save never played counts from
+  when it was made, and the Play with Save and Default Save menus use the same order. Each row shows
+  when it was created, the Build that saved it ("No save yet" before the first save), and a
+  "Migrated from" or "Copied from" line, so saves that share a name can be told apart.
 - A Build's menu has eight entries, with an icon on each: Play, Play Options, Build Info, Cheats,
   Build Preferences, ROM and Patches, Organize and Delete Build. Play Options groups Start Over
   and Play with Save; Play with Save appears only when the Game has Save Profiles. Build
