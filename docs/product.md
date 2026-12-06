@@ -786,12 +786,15 @@ choices stay.
 - Import offers the same thing. When a Build is imported into a Game that already has a save another
   Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
   doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,
-  "Carry Your Progress Over?" offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
+  "Carry Your Progress Over?" names the save and the Build and offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
   save, so the game isn't run twice. The probe takes the save once two checks in a row see the same
   bytes, so a save still being written isn't used. If starting the migration fails, the same alert
   says so before Import Review closes. Without a boot save no offer appears; the launch prompt covers it.
   A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
-  signature stands in for it.
+  signature stands in for it. The offer takes the newest profile this Build can carry over, so a newer
+  profile it already reads, or that has no map, doesn't hide an older one that works. Copies a safety
+  step made ("before switching Builds", "before loading state", "before import", "before playing") are
+  never the source.
 - Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
   "Migrate to Build…" action in the Game's page, which lists the Game's Builds that can take that
   save (both have a globals map, and the Build can't already read it) and starts the same

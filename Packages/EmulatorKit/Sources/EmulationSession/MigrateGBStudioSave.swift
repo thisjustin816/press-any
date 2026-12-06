@@ -32,6 +32,9 @@ public struct GBStudioMigrationStart: Equatable, Sendable {
 /// A migration an import can start at once: the save to carry over, and the save the new Build wrote at boot.
 public struct GBStudioMigrationOffer: Equatable, Sendable {
     public let context: LaunchContext
+    /// The Save Profile whose progress would be carried over, and the Build that would take it.
+    public let saveName: String
+    public let buildName: String
     let bootSave: Data
 }
 
@@ -175,18 +178,31 @@ public struct MigrateGBStudioSave: Sendable {
     /// is, and it writes a save at boot. Nil otherwise. Changes nothing.
     public func offerOnImport(buildID: UUID) throws -> GBStudioMigrationOffer? {
         guard let build = try builds.fetchBuild(id: buildID), let bootSave else { return nil }
-        let sources = try profiles.fetchSaveProfiles(gameID: build.gameID).filter {
-            $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil
-                && !($0.copiedFromProfileID != nil && $0.displayName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix))
-                && ((try? writerID(of: $0)) ?? nil).map { $0 != buildID } == true
-                && ((try? existingMigration(from: $0.id, into: build)) ?? nil) == nil
+        // Newest first, taking the first save this Build can actually carry over, so a newer profile
+        // that can't migrate doesn't hide an older one that can.
+        let sources = try profiles.fetchSaveProfiles(gameID: build.gameID)
+            .filter { $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil && !Self.isSafetyCopy($0) }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+        for source in sources {
+            guard ((try? writerID(of: source)) ?? nil).map({ $0 != buildID }) == true,
+                  ((try? existingMigration(from: source.id, into: build)) ?? nil) == nil
+            else { continue }
+            let context = LaunchContext(gameID: build.gameID, buildID: buildID, saveProfileID: source.id)
+            guard (try? isAvailable(for: context)) == true, (try? newBuildReadsSaveAsIs(context)) == false else { continue }
+            guard let donor = (try? bootSave(buildID, build.system)) ?? nil else { return nil }
+            return GBStudioMigrationOffer(
+                context: context, saveName: source.displayName, buildName: build.displayName, bootSave: donor
+            )
         }
-        guard let source = sources.max(by: { $0.modifiedAt < $1.modifiedAt }) else { return nil }
-        let context = LaunchContext(gameID: build.gameID, buildID: buildID, saveProfileID: source.id)
-        guard try isAvailable(for: context), try !newBuildReadsSaveAsIs(context),
-              let donor = (try? bootSave(buildID, build.system)) ?? nil
-        else { return nil }
-        return GBStudioMigrationOffer(context: context, bootSave: donor)
+        return nil
+    }
+
+    /// A copy made by a safety step ("before switching Builds", "before loading state", "before
+    /// import", "before playing"), which holds a save to go back to rather than one to carry forward.
+    private static func isSafetyCopy(_ profile: SaveProfile) -> Bool {
+        guard profile.copiedFromProfileID != nil else { return false }
+        return [BackUpSaveBeforeBuildSwitch.suffix, " before loading state", " before import", " before playing"]
+            .contains { profile.displayName.hasSuffix($0) }
     }
 
     private func begin(_ context: LaunchContext, donor cached: Data?) throws -> GBStudioMigrationStart {
