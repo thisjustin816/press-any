@@ -221,7 +221,7 @@ struct GameDetailView: View {
 
     private var profilesSection: some View {
         Section {
-            ForEach(model.saveProfiles) { profile in
+            ForEach(model.recentSaveProfiles) { profile in
                 profileRow(profile).tag(LibraryDeletionTarget(kind: .saveProfile, id: profile.id))
             }
 
@@ -597,7 +597,7 @@ struct GameDetailView: View {
                 Button("Start Over", systemImage: "arrow.counterclockwise") { launch(build: build, start: .startOver) }
                 if !model.saveProfiles.isEmpty {
                     Menu {
-                        ForEach(model.saveProfiles) { profile in
+                        ForEach(model.recentSaveProfiles) { profile in
                             Button(profile.title) { launch(build: build, profile: profile) }
                         }
                     } label: {
@@ -669,7 +669,7 @@ struct GameDetailView: View {
                     Text(title)
                 }
             }
-            ForEach(model.saveProfiles) { profile in
+            ForEach(model.recentSaveProfiles) { profile in
                 Button {
                     model.setDefaultProfile(profile, for: build)
                 } label: {
@@ -706,6 +706,16 @@ struct GameDetailView: View {
         }
     }
 
+    private func profileDetail(_ profile: SaveProfile) -> String {
+        var parts = ["Created \(profile.createdAt.formatted(date: .abbreviated, time: .shortened))"]
+        if profile.persistentSaveAssetID != nil {
+            if let name = model.buildName(id: profile.saveWrittenByBuildID) { parts.append("Saved by \(name)") }
+        } else {
+            parts.append("No save yet")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func profileLabel(_ profile: SaveProfile) -> some View {
         HStack {
             VStack(alignment: .leading) {
@@ -715,8 +725,17 @@ struct GameDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                // Saves made by importing, copying or migrating can share a name and have never been
+                // played, so the date it was made and the Build that saved it tell them apart.
+                Text(profileDetail(profile))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 // A copy brought from another Game by a promote or merge has its original there.
-                if let parent = model.profileName(id: profile.copiedFromProfileID) {
+                if let parent = model.profileName(id: profile.migratedFromProfileID ?? profile.pendingMigrationFromProfileID) {
+                    Text("Migrated from \(parent)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let parent = model.profileName(id: profile.copiedFromProfileID) {
                     Text("Copied from \(parent)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
