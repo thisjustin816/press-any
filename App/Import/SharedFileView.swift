@@ -39,7 +39,9 @@ struct SharedFileView: View {
                     Button("Migrate a Copy") { migrate() }
                     Button("Not Now", role: .cancel) { dismissOffer() }
                 } message: {
-                    Text("This build starts its own save, so your old one can’t load in it. Migrate a Copy moves your saved variables over by name and leaves the original save alone.")
+                    if let offer = migrationOffer {
+                        Text("“\(offer.buildName)” starts its own save, so “\(offer.saveName)” can’t load in it. Migrate a Copy moves that save’s variables over by name and leaves the original save alone.")
+                    }
                 }
                 .alert(migrationSummary?.title ?? "", isPresented: Binding(
                     get: { migrationSummary != nil }, set: { if !$0 { finishAfterSummary() } }

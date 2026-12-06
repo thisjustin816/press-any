@@ -296,6 +296,45 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertNotNil(try h.migration.offerOnImport(buildID: h.newBuild.id), "the old save can still be migrated")
     }
 
+    func testTheOfferNamesTheSaveAndTheBuild() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(offer.saveName, h.oldProfile.displayName)
+        XCTAssertEqual(offer.buildName, h.newBuild.displayName)
+    }
+
+    func testANewerProfileTheBuildAlreadyReadsDoesNotHideAnOlderOneItCanTake() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        var newer = SaveProfile(
+            id: UUID(), gameID: h.game.id, displayName: "Newer", createdAt: Harness.now, modifiedAt: Harness.now
+        )
+        try h.profiles.insertSaveProfile(newer)
+        // Written by the old Build but signed for the new one, so the new Build reads it as it is.
+        newer = try h.saves.replacePersistentSaveData(Harness.donor(), profileID: newer.id, writtenByBuildID: h.oldBuild.id)
+        newer.modifiedAt = Harness.now.addingTimeInterval(1_000)
+        try h.profiles.updateSaveProfile(newer)
+
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(offer.context.saveProfileID, h.oldProfile.id)
+    }
+
+    func testASafetyCopyIsNotTheSourceOfAnOffer() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        for suffix in [" before loading state", " before import", " before playing"] {
+            let copy = SaveProfile(
+                id: UUID(), gameID: h.game.id, displayName: "Elsewhere" + suffix, copiedFromProfileID: h.oldProfile.id,
+                createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
+            )
+            try h.profiles.insertSaveProfile(copy)
+            _ = try h.saves.replacePersistentSaveData(h.oldSave, profileID: copy.id, writtenByBuildID: h.oldBuild.id)
+        }
+        let offer = try XCTUnwrap(try h.migration.offerOnImport(buildID: h.newBuild.id))
+        XCTAssertEqual(offer.context.saveProfileID, h.oldProfile.id)
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
