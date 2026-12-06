@@ -29,3 +29,23 @@ to migrate it right away. Without a boot save, Press Any waits for the first sav
 and migrates then, so the player has to play until the game saves before anything carries over.
 Migrating makes a copy and leaves the original save alone. Play resumes where the new build last
 saved, because scenes and scripts sit at different addresses in each build.
+
+## What carries over
+
+Only the variables. A GB Studio save holds more than variables: the engine's records for script
+variables, script contexts, input and timer events, music, the current scene, the scene stack,
+actors and the random seed. Everything except the variable words comes from the new build's own
+first-boot save, byte for byte: the signature, the size field and header, and every runtime record.
+That is why the new build accepts the result.
+
+The player therefore resumes wherever the new build starts from its boot state, with the old
+story variables in place. Make the title screen route Continue from variables, as Jack & Milo does:
+when the story has started, it sends the player to the Toy Shop with all progress kept. Don't rely on
+the scene stored in the save, which is the new build's title.
+
+Resuming the player's exact place isn't built. It would mean translating scene structs, the scene
+stack, script contexts (bytecode addresses in the middle of a script), actors and music pointers
+between two ROMs. Scenes have no stable identity across builds beyond their order, scripts change
+length, and a wrong guess puts the player in an inconsistent state that no check can detect.
+A game can get the same result safely by storing a checkpoint variable at each scene change and
+routing Continue to it.

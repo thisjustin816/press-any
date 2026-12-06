@@ -626,6 +626,27 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
         XCTAssertTrue(summary.message.contains("until the game saves"))
     }
 
+    func testAPendingProfileIsNotAMigrationSource() throws {
+        let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
+        defer { h.cleanUp() }
+        var pending = h.oldProfile
+        pending.pendingMigrationFromProfileID = UUID()
+        XCTAssertEqual(try h.migration.targets(for: pending), [])
+        XCTAssertFalse(try h.migration.isMigrationCandidate(pending))
+        XCTAssertTrue(try h.migration.isMigrationCandidate(h.oldProfile))
+    }
+
+    func testAGameWithNoGlobalsMapOffersNoMigration() throws {
+        let h = try Harness.make(attachOldMap: false, attachNewMap: false)
+        defer { h.cleanUp() }
+        XCTAssertFalse(try h.migration.isMigrationCandidate(h.oldProfile))
+    }
+
+    func testAnUnreadableSourceDoesNotClaimTheOriginalIsUnchanged() {
+        let message = GBStudioMigrationOutcome.unavailable(.sourceUnavailable).summary.message
+        XCTAssertFalse(message.contains("unchanged"), message)
+    }
+
     func testASlotLeftBehindIsNamedInTheSummary() {
         let report = GBStudioSaveMigrationReport(
             sourceSignature: 1, destinationSignature: 2,
@@ -650,11 +671,13 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
     func testEachRefusalSaysWhyNothingMoved() {
         let reasons: [GBStudioMigrationOutcome.Reason] = [
             .layoutMismatch, .sourceUnavailable, .missingVariableMap(buildID: UUID()), .cannotMigrate(.noSourceSlots),
+            .cannotMigrate(.noCommonSlots),
         ]
         for reason in reasons {
             let summary = GBStudioMigrationOutcome.unavailable(reason).summary
             XCTAssertEqual(summary.title, "Couldn’t Carry Progress Over")
-            XCTAssertTrue(summary.message.contains("original save is unchanged"), "\(reason)")
+            // An unreadable source may be what's gone, so that refusal doesn't call it unchanged.
+            XCTAssertEqual(summary.message.contains("original save is unchanged"), reason != .sourceUnavailable, "\(reason)")
         }
         XCTAssertTrue(GBStudioMigrationOutcome.unavailable(.layoutMismatch).summary.message.contains("different"))
     }

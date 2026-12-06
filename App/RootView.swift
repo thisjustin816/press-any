@@ -488,8 +488,8 @@ struct RootView: View {
         start launchStart: LaunchStart = .resumeGames
     ) {
         // A migration whose first save was made before an unclean exit finishes here.
-        if let finished = container.finishPendingMigration(profileID: context.saveProfileID), finished != .waitingForFirstSave {
-            notice = finished.summary
+        if let finished = container.finishPendingMigration(profileID: context.saveProfileID, includeWaiting: false) {
+            notice = finished
         }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
         if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
@@ -825,8 +825,8 @@ struct RootView: View {
         showsGameplayCheats = false
         switch presentation.kind {
         case .library:
-            if let outcome = bootstrap.container?.stopActiveSession(createAutoState: false) {
-                noticeAfterGameplay = outcome.summary
+            if let summary = bootstrap.container?.stopActiveSession(createAutoState: false) {
+                noticeAfterGameplay = summary
             }
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         case .quickPlay(let id):

@@ -763,7 +763,9 @@ struct GameDetailView: View {
             }
             Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
             if profile.persistentSaveAssetID != nil, model.builds.count > 1 {
-                Button("Migrate to Build…", systemImage: "arrow.triangle.merge") { chooseMigrationTarget(for: profile) }
+                if (try? container.migrateGBStudioSave.isMigrationCandidate(profile)) == true {
+                    Button("Migrate to Build…", systemImage: "arrow.triangle.merge") { chooseMigrationTarget(for: profile) }
+                }
             }
             Button("Duplicate", systemImage: "plus.square.on.square") {
                 model.duplicate(profile, name: profile.displayName + " Copy")

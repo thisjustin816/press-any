@@ -798,11 +798,18 @@ choices stay.
   step made ("before switching Builds", "before loading state", "before import", "before playing") are
   never the source.
 - Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
-  "Migrate to Build…" action in the Game's page, which lists the Game's Builds that can take that
+  "Migrate to Build…" action in the Game's page, shown only for a save in a Game where a Build has a
+  globals map, and never for a profile still waiting on a migration. It lists the Game's Builds that can take that
   save (both have a globals map, and the Build can't already read it) and starts the same
   migration. With no such Build it says what's missing. A save that records no writer, such as one
   imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
   the writer, and a declared share between the two Builds skips the prompt.
+- Only the named variables move. The new Build's first-boot save supplies the signature, the size
+  field and header, and every runtime record (scene, scene stack, script contexts, actors, music), so
+  the player resumes from the new Build's boot state with the old variables in place. A game whose
+  title routes Continue from its variables, such as Jack & Milo's Toy Shop checkpoint, resumes
+  there with the story progress kept. Resuming the exact place isn't built; `docs/gb-studio-builds.md`
+  says why and what a game can do instead.
 - A Build is migrated from a save once. A migrated profile keeps a link to the profile it came from
   (a migration that moved nothing leaves none), so importing the same ZIP again or choosing Migrate
   to Build a second time makes no second copy: it points the Build back at the existing one and says
@@ -811,7 +818,9 @@ choices stay.
   The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
   game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
   playing and anything done in the meantime is replaced by the old values for the variables both
-  Builds share.
+  Builds share. If finishing the move fails, the player is told, the profile stays pending, and the
+  next launch tries again. When the original save or a ROM can't be read, the report doesn't claim the
+  original is unchanged, since it may be what's gone.
 - Each Build's signature is the bank-start value that appears in its ROM. Variables are matched by
   name through the two globals maps, so a variable that changed index lands at its new one. A
   variable only the new Build has keeps its value, one only the old Build has is dropped, and the

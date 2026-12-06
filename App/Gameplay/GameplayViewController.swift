@@ -859,7 +859,7 @@ final class GameplayViewController: UIViewController {
         }
         driver.onMigrationReady = { [weak self] in
             DispatchQueue.main.async {
-                self?.showTransientMessage("Your old progress can carry over now. Close the game to move it; anything you do before then is replaced.")
+                self?.showTransientMessage("Your old progress can carry over now. Close the game to move it. The variables both builds share are replaced by the old values then.")
             }
         }
         driver.onSaveError = { [weak self] _ in
