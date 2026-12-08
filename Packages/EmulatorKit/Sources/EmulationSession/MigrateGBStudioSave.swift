@@ -38,6 +38,15 @@ public struct GBStudioMigrationOffer: Equatable, Sendable {
     let bootSave: Data
 }
 
+/// A library save carried into a game that is only being Quick Played, with the save to start it on.
+public struct GBStudioQuickPlayCarry: Equatable, Sendable {
+    public let saveName: String
+    /// The Build that wrote the save carried over.
+    public let buildName: String
+    public let battery: Data
+    public let report: GBStudioSaveMigrationReport
+}
+
 /// Moves a GB Studio save's named variables into a newer Build's own save.
 ///
 /// A GB Studio build rejects a save written under another build's signature, and its engine state holds
@@ -212,6 +221,39 @@ public struct MigrateGBStudioSave: Sendable {
         guard profile.copiedFromProfileID != nil else { return false }
         return [BackUpSaveBeforeBuildSwitch.suffix, " before loading state", " before import", " before playing"]
             .contains { profile.displayName.hasSuffix($0) }
+    }
+
+    /// Carries the newest save of a Game in the library into a ROM that is only being Quick Played,
+    /// using the first-boot save and variable file that came with it. The library isn't changed.
+    /// Nil when nothing can be carried: the variable file has no variables, the first-boot save isn't
+    /// one the ROM can read, the ROM already reads the library save, or no save's Build has a map.
+    public func carryIntoQuickPlay(
+        gameID: UUID, romImage: Data, globals text: Data, donor: Data
+    ) throws -> GBStudioQuickPlayCarry? {
+        guard let text = String(data: text, encoding: .utf8), let destinationGlobals = try? GBStudioGlobals(parsing: text),
+              let destinationSignature = try? GBStudioSaveMigration.signature(save: donor, romImage: romImage)
+        else { return nil }
+        let sources = try profiles.fetchSaveProfiles(gameID: gameID)
+            .filter { $0.persistentSaveAssetID != nil && $0.pendingMigrationFromProfileID == nil && !Self.isSafetyCopy($0) }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+        for source in sources {
+            guard let writerID = try writerID(of: source), let writer = try builds.fetchBuild(id: writerID),
+                  let sourceSave = try saves.loadPersistentSave(for: source),
+                  let writerImage = try? images.readImage(buildID: writerID),
+                  !GBStudioSaveMigration.isReadable(save: sourceSave, by: romImage),
+                  let sourceGlobals = try globals(of: writerID),
+                  let sourceSignature = try? GBStudioSaveMigration.signature(save: sourceSave, romImage: writerImage),
+                  let result = try? GBStudioSaveMigration.migrate(
+                      source: sourceSave, sourceSignature: sourceSignature, destination: donor,
+                      destinationSignature: destinationSignature, sourceGlobals: sourceGlobals,
+                      destinationGlobals: destinationGlobals
+                  )
+            else { continue }
+            return GBStudioQuickPlayCarry(
+                saveName: source.displayName, buildName: writer.displayName, battery: result.save, report: result.report
+            )
+        }
+        return nil
     }
 
     private func begin(_ context: LaunchContext, donor cached: Data?) throws -> GBStudioMigrationStart {

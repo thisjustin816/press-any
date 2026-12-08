@@ -16,6 +16,8 @@ struct SharedFile: Identifiable {
     let originalFilename: String
     let kind: Kind
     var variableMapURL: URL? = nil
+    /// The save that sat beside this ROM in a zip, offered when the ROM is Quick Played.
+    var companionSaveURL: URL? = nil
     /// Chosen with Import Files, so a ROM goes straight to Import Review instead of offering Quick
     /// Play first.
     var opensImportReview = false
@@ -92,6 +94,9 @@ final class SharedFileInbox {
         let maps = Dictionary(grouping: entries.filter {
             Self.variableMapFilenames.contains($0.filename.lowercased())
         }, by: Self.archiveFolder)
+        let saves = Dictionary(grouping: entries.filter {
+            Self.kind(forExtension: ($0.filename as NSString).pathExtension)?.kind == .save
+        }, by: Self.archiveFolder)
         var files: [SharedFile] = []
         do {
             for entry in entries {
@@ -106,6 +111,12 @@ final class SharedFileInbox {
                     let destination = file.url.deletingLastPathComponent().appendingPathComponent(companion.filename)
                     try companion.data.write(to: destination)
                     files[files.count - 1].variableMapURL = destination
+                }
+                if accepted.kind == .rom, roms[folder]?.count == 1, let companions = saves[folder], companions.count == 1,
+                   let companion = companions.first {
+                    let destination = file.url.deletingLastPathComponent().appendingPathComponent(companion.filename)
+                    try companion.data.write(to: destination)
+                    files[files.count - 1].companionSaveURL = destination
                 }
             }
         } catch {
