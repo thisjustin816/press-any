@@ -36,9 +36,13 @@ public struct QuickPlayWorkspace: Sendable {
 
     public func start(
         romURL: URL,
-        copiedSaveProfileID: UUID? = nil
+        copiedSaveProfileID: UUID? = nil,
+        initialBattery: Data? = nil
     ) throws -> QuickPlaySession {
         try ImportSizeLimit.rom.check(fileAt: romURL)
+        if let initialBattery, initialBattery.count > ImportSizeLimit.batterySave.bytes {
+            throw ImportSizeError.fileTooLarge(limit: ImportSizeLimit.batterySave.bytes)
+        }
         let id = makeID()
         let root = assetStore.quickPlayRoot(sessionID: id)
         let destinationROM = root.appendingPathComponent("rom.bin")
@@ -63,6 +67,8 @@ public struct QuickPlayWorkspace: Sendable {
 
             if let copiedSaveProfileID {
                 try copyPersistentSave(profileID: copiedSaveProfileID, to: session.persistentSaveURL)
+            } else if let initialBattery {
+                try assetStore.writeDataAtomically(initialBattery, to: session.persistentSaveURL)
             }
 
             try persist(session)

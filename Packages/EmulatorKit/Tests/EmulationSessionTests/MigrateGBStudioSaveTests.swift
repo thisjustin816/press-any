@@ -335,6 +335,61 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertEqual(offer.context.saveProfileID, h.oldProfile.id)
     }
 
+    // MARK: Quick Play from a ZIP's own files
+
+    func testASavedGameCanBeCarriedIntoAROMThatIsntInTheLibrary() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        let before = try h.readSave(of: h.oldProfile.id)
+
+        let carry = try XCTUnwrap(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(), globals: Harness.newGlobals, donor: Harness.donor()
+        ))
+
+        XCTAssertEqual(carry.saveName, "Main")
+        XCTAssertEqual(carry.buildName, "Old")
+        XCTAssertEqual(h.word(carry.battery, index: 1), 10, "coins carried to their index in the new build")
+        XCTAssertEqual(h.word(carry.battery, index: 2), 20)
+        XCTAssertEqual(Array(carry.battery.prefix(4)), Array(Harness.donor().prefix(4)), "the new build's signature")
+        XCTAssertEqual(try h.readSave(of: h.oldProfile.id), before, "the library save is untouched")
+        XCTAssertEqual(try h.profiles.fetchSaveProfiles(gameID: h.game.id).count, 1, "nothing is added to the library")
+    }
+
+    func testNothingIsCarriedWithoutWhatItNeeds() throws {
+        let noOldMap = try Harness.make(attachOldMap: false)
+        defer { noOldMap.cleanUp() }
+        XCTAssertNil(try noOldMap.migration.carryIntoQuickPlay(
+            gameID: noOldMap.game.id, romImage: Harness.newROMImage(), globals: Harness.newGlobals, donor: Harness.donor()
+        ), "the save's Build has no variable map")
+
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        XCTAssertNil(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(), globals: Data("not a map".utf8), donor: Harness.donor()
+        ), "the ZIP's variable file has no variables")
+        XCTAssertNil(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(), globals: Harness.newGlobals, donor: h.oldSave
+        ), "a first-boot save the ROM can't read can't supply its runtime")
+        XCTAssertNil(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(signature: 0x1CB3_5DF7), globals: Harness.newGlobals, donor: h.oldSave
+        ), "a ROM that reads the save as it is needs no migration")
+    }
+
+    func testASafetyCopyIsNotWhatGetsCarriedIntoQuickPlay() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        let copy = SaveProfile(
+            id: UUID(), gameID: h.game.id, displayName: "Main before import", copiedFromProfileID: h.oldProfile.id,
+            createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
+        )
+        try h.profiles.insertSaveProfile(copy)
+        _ = try h.saves.replacePersistentSaveData(h.oldSave, profileID: copy.id, writtenByBuildID: h.oldBuild.id)
+        let carry = try XCTUnwrap(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(), globals: Harness.newGlobals, donor: Harness.donor()
+        ))
+        XCTAssertEqual(carry.saveName, "Main")
+    }
+
     // MARK: Readable as it is
 
     func testASaveTheNewBuildCanReadNeedsNoMigration() throws {
@@ -499,6 +554,15 @@ private struct Harness {
             return image
         }
     }
+
+    /// A ROM that holds the new build's signature, and the new build's variable names, for a game that
+    /// isn't in the library as a Build.
+    static func newROMImage(signature: UInt32 = 0xFBAF_DB18) -> Data {
+        var data = Data(repeating: 0xA5, count: 1024)
+        for offset in 0..<4 { data[0x100 + offset] = UInt8((signature >> UInt32(8 * offset)) & 0xFF) }
+        return data
+    }
+    static let newGlobals = Data("VAR_NEW = 0\nVAR_COINS = 1\nVAR_HAS_KEY = 2\nVAR_ADDED = 3\n".utf8)
 
     static func donor() -> Data {
         var data = Data(repeating: 0x22, count: GBStudioSaveMigration.saveSize)

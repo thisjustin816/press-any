@@ -732,7 +732,8 @@ struct RootView: View {
         do {
             let temporary = try container.quickPlayWorkspace.start(
                 romURL: url,
-                copiedSaveProfileID: request.copiedSaveProfileID
+                copiedSaveProfileID: request.copiedSaveProfileID,
+                initialBattery: request.initialBattery
             )
             try present(temporary, container: container, firstFrameClock: startedAt)
         } catch {
@@ -872,6 +873,7 @@ private struct GameplayPresentation: Identifiable {
 struct QuickPlayRequest {
     let url: URL
     let copiedSaveProfileID: UUID?
+    var initialBattery: Data? = nil
 }
 
 private extension ControllerTheme {

@@ -49,3 +49,13 @@ between two ROMs. Scenes have no stable identity across builds beyond their orde
 length, and a wrong guess puts the player in an inconsistent state that no check can detect.
 A game can get the same result safely by storing a checkpoint variable at each scene change and
 routing Continue to it.
+
+## Quick Play from a zip
+
+A zip that holds one ROM and one `.sav` or `.srm` in the same folder offers **Quick Play with Included
+Save**, which starts the temporary session from that save. When the folder also holds
+`globals.i`, **Quick Play with My Progress** takes the variables of the newest save of the matching
+Game in the library, matched by name as in a migration, and writes them over the zip's save as the
+first-boot save. It is offered only when a library save can be read through its Build's variable
+file and the ROM can't already read it. Nothing in the library changes, and plain Quick Play stays
+the first choice. A save in the zip that isn't beside a single ROM is still its own file.

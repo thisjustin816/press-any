@@ -63,6 +63,16 @@ struct SharedFileView: View {
                                     copiedSaveProfileID: nil
                                 ))
                             }
+                            if let save = file.companionSaveURL {
+                                Button("Quick Play with Included Save", systemImage: "externaldrive") {
+                                    quickPlayWithIncludedSave(save)
+                                }
+                                if file.variableMapURL != nil {
+                                    Button("Quick Play with My Progress", systemImage: "arrow.triangle.merge") {
+                                        quickPlayCarryingProgress(donor: save)
+                                    }
+                                }
+                            }
                             Button("Import to Library", systemImage: "square.and.arrow.down") {
                                 prepareReview()
                             }
@@ -85,6 +95,43 @@ struct SharedFileView: View {
             }
         }
         .interactiveDismissDisabled()
+    }
+
+    private func quickPlayWithIncludedSave(_ save: URL) {
+        do {
+            let battery = try Data(contentsOf: save)
+            onQuickPlay(QuickPlayRequest(url: file.url, copiedSaveProfileID: nil, initialBattery: battery))
+        } catch {
+            errorMessage = "Couldn’t read the included save: \(error.localizedDescription)"
+        }
+    }
+
+    /// Takes the progress of the newest save of the matching Game in the library into this ROM, using
+    /// the zip's save as the new Build's first-boot save and its variable file to match variables.
+    private func quickPlayCarryingProgress(donor save: URL) {
+        guard let map = file.variableMapURL else { return }
+        let coordinator = ImportCoordinator(
+            analyzer: container.importAnalyzer, committer: container.importCommitter, assetStore: container.fileStore
+        )
+        do {
+            let analysis = try coordinator.analyzeROM(at: file.url)
+            defer { coordinator.discard(analysis) }
+            guard let gameID = analysis.suggestedGameID else {
+                errorMessage = "No Game in your library matches this ROM, so there is no progress to carry over."
+                return
+            }
+            let carry = try container.migrateGBStudioSave.carryIntoQuickPlay(
+                gameID: gameID, romImage: Data(contentsOf: file.url),
+                globals: Data(contentsOf: map), donor: Data(contentsOf: save)
+            )
+            guard let carry else {
+                errorMessage = "None of your saved progress for this Game can be carried into this ROM. Its included save is still available."
+                return
+            }
+            onQuickPlay(QuickPlayRequest(url: file.url, copiedSaveProfileID: nil, initialBattery: carry.battery))
+        } catch {
+            errorMessage = "Couldn’t carry your progress over: \(error.localizedDescription)"
+        }
     }
 
     private var migrationCheckOverlay: some View {
