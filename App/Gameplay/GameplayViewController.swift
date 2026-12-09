@@ -358,6 +358,8 @@ final class GameplayViewController: UIViewController {
     private lazy var gameMenu = makeGameMenu()
 
     /// The game menu, built when it opens so it shows the current pause, speed and save states.
+    /// The button fills it in just before it opens (`menuElements`), so it opens complete. This
+    /// deferred element is the fallback if that never runs.
     private func makeGameMenu() -> UIMenu {
         UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] completion in
@@ -1003,6 +1005,7 @@ final class GameplayViewController: UIViewController {
     private func placeMenuButtons(over areas: [TouchRect]) {
         while menuButtons.count < areas.count {
             let button = GameMenuButton(menu: gameMenu)
+            button.menuElements = { [weak self] in self?.prepareGameMenu() ?? [] }
             button.onMenuDismissed = { [weak self] in
                 guard let self, let exit = self.pendingExit else { return }
                 self.pendingExit = nil
@@ -1503,6 +1506,11 @@ final class GameMenuButton: UIButton {
     private(set) var isMenuPresented = false
     private(set) var isMenuDismissing = false
     var onMenuDismissed: (() -> Void)?
+    /// The menu's items, asked for as the menu is about to open. A deferred menu element fills in
+    /// after the menu is already presenting, and every crash in the system's closing morph
+    /// (issue #199) came within seconds of launch, when that first fill is slowest, so the menu
+    /// is complete before it opens instead.
+    var menuElements: (() -> [UIMenuElement])?
 
     /// Whether the menu is open or still morphing back into the button.
     var isMenuActive: Bool { isMenuPresented || isMenuDismissing }
@@ -1518,6 +1526,17 @@ final class GameMenuButton: UIButton {
     /// Persists on the device, so a later crash report can be read beside what the button was
     /// doing when its menu opened and closed: `log collect --device --last 1h`, category GameMenu.
     private static let log = Logger(subsystem: "Gameplay", category: "GameMenu")
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        if let menuElements, !isMenuActive {
+            menu = UIMenu(children: menuElements())
+            Self.log.notice("Game menu built before opening")
+        }
+        return super.contextMenuInteraction(interaction, configurationForMenuAtLocation: location)
+    }
 
     override func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction,
