@@ -927,7 +927,9 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   its place and look: a layout or theme change that arrives meanwhile, such as a rotation or a
   controller connecting, applies once the menu has closed. A button that is hidden, off screen or
   out of its window, and the clear game-picture target, close with the system's default
-  animation. A change to Reduce Motion or Reduce Transparency while the menu is open is logged
+  animation. The button fills the menu in just before it opens, so it is complete as it
+  presents, rather than through a deferred element that fills in afterwards; the deferred
+  element stays as the fallback. A change to Reduce Motion or Reduce Transparency while the menu is open is logged
   with the button's state, in the GameMenu category, and changes nothing else.
 - **Restart and Start Over.** Restart, beside Close Game in the game menu, asks first, then starts
   the game again from its boot and plays. The cartridge keeps its save through a reset. A library
