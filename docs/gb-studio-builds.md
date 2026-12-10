@@ -72,3 +72,10 @@ launches that Build. When another Build is the preferred one, the Game's preferr
 was, because that Build can't read the migrated save. Either way the save's row in Game Details says
 which Builds it is the preferred save for. To change it, tap a save and choose Set as Preferred
 Save, or choose Preferred Save in a Build's menu.
+
+A GB Studio Build is pinned to its save on its first launch, and a Build's pin outranks the Game's
+preferred save. So that marking another save as preferred, or importing one as preferred, takes
+effect, it also frees the pin of each GB Studio Build in the Game that points at a different save.
+The Build then follows the Game's preferred save. The launch check still stops a Build that can't
+read that save, and the Build is pinned again once it can play it safely. A pin on a Build that
+isn't GB Studio, which only the player sets, is left alone.
