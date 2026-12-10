@@ -731,7 +731,7 @@ struct GameDetailView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 // A Build can play its own save, which the star for the Game's preferred save misses.
-                let pinned = model.builds.filter { $0.preferredSaveProfileID == profile.id }.map(\.title)
+                let pinned = model.builds.filter { $0.preferredSaveProfileID == profile.id }.map(\.displayName)
                 if !pinned.isEmpty {
                     Text("Preferred save for \(pinned.formatted())")
                         .font(.caption)
