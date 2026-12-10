@@ -12,6 +12,32 @@ final class MigrateGBStudioSaveTests: XCTestCase {
 
     // MARK: Begin
 
+    func testTheMigratedSaveBecomesTheGamesPreferredSaveWhenItsBuildIsThePreferredBuild() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        var game = try XCTUnwrap(try h.games.fetchGame(id: h.game.id))
+        game.preferredBuildID = h.newBuild.id
+        game.preferredSaveProfileID = h.oldProfile.id
+        try h.games.updateGame(game)
+
+        let started = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+
+        XCTAssertEqual(try h.games.fetchGame(id: h.game.id)?.preferredSaveProfileID, started.context.saveProfileID)
+    }
+
+    func testAnotherPreferredBuildKeepsTheGamesPreferredSaveBecauseItCouldNotReadTheMigratedSave() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        var game = try XCTUnwrap(try h.games.fetchGame(id: h.game.id))
+        game.preferredBuildID = h.oldBuild.id
+        game.preferredSaveProfileID = h.oldProfile.id
+        try h.games.updateGame(game)
+
+        _ = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: h.oldProfile.id))
+
+        XCTAssertEqual(try h.games.fetchGame(id: h.game.id)?.preferredSaveProfileID, h.oldProfile.id)
+    }
+
     func testMigrateACopyMakesAnEmptyPendingProfileAndLeavesTheOriginalAlone() throws {
         let h = try Harness.make()
         defer { h.cleanUp() }
@@ -527,6 +553,7 @@ private struct Harness {
     let donorSave: Data
     let profiles: InMemorySaveProfileRepository
     let builds: InMemoryBuildRepository
+    let games: InMemoryGameRepository
     let store: ManagedFileStore
     let saves: PersistentSaveService
     let migration: MigrateGBStudioSave
@@ -651,8 +678,9 @@ private struct Harness {
         )
 
         let builds = InMemoryBuildRepository([oldBuild, newBuild])
+        let games = InMemoryGameRepository([game])
         let migration = MigrateGBStudioSave(
-            builds: builds, profiles: profiles, maps: maps, assets: assets, assetStore: store,
+            builds: builds, games: games, profiles: profiles, maps: maps, assets: assets, assetStore: store,
             images: Images(images: [
                 oldBuild.id: rom(signature: oldSignature),
                 newBuild.id: rom(signature: newROMHoldsOldSignature ? oldSignature : newSignature),
@@ -661,7 +689,7 @@ private struct Harness {
         )
         return Harness(
             game: game, oldBuild: oldBuild, newBuild: newBuild, oldProfile: oldProfile, oldSave: oldSave,
-            donorSave: donorSave, profiles: profiles, builds: builds, store: store, saves: saves, migration: migration
+            donorSave: donorSave, profiles: profiles, builds: builds, games: games, store: store, saves: saves, migration: migration
         )
     }
 }

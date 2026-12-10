@@ -319,6 +319,7 @@ final class AppContainer {
         )
         migrateGBStudioSave = MigrateGBStudioSave(
             builds: repositories.builds,
+            games: repositories.games,
             profiles: repositories.saveProfiles,
             maps: repositories.variableMaps,
             assets: repositories.assets,

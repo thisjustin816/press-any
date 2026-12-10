@@ -730,6 +730,13 @@ struct GameDetailView: View {
                 Text(profileDetail(profile))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // A Build can play its own save, which the star for the Game's preferred save misses.
+                let pinned = model.builds.filter { $0.preferredSaveProfileID == profile.id }.map(\.title)
+                if !pinned.isEmpty {
+                    Text("Preferred save for \(pinned.formatted())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 // A copy brought from another Game by a promote or merge has its original there.
                 if let parent = model.profileName(id: profile.migratedFromProfileID ?? profile.pendingMigrationFromProfileID) {
                     Text("Migrated from \(parent)")
