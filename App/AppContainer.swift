@@ -139,6 +139,7 @@ final class AppContainer {
             transactions: repositories.transactions,
             inFlight: inFlightFiles
         )
+        let releaseGBStudioPins = ReleaseGBStudioPins(builds: repositories.builds, reports: repositories.toolchainReports)
         buildOperations = BuildOperations(
             games: repositories.games,
             builds: repositories.builds,
@@ -148,7 +149,8 @@ final class AppContainer {
             cheats: repositories.cheats,
             assets: repositories.assets,
             assetStore: fileStore,
-            transactions: repositories.transactions
+            transactions: repositories.transactions,
+            releasePins: releaseGBStudioPins
         )
         buildCheats = BuildCheatOperations(
             builds: repositories.builds,
@@ -192,7 +194,8 @@ final class AppContainer {
             games: repositories.games,
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
-            assetStore: fileStore
+            assetStore: fileStore,
+            releasePins: releaseGBStudioPins
         )
         replaceBatterySave = ReplaceBatterySave(
             profiles: repositories.saveProfiles,

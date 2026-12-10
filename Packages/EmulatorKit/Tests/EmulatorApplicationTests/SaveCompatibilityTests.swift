@@ -257,6 +257,39 @@ final class SaveCompatibilityTests: XCTestCase {
 
     // MARK: Pinning a GB Studio Build to its save
 
+    func testMarkingAnotherSaveAsPreferredFreesAGBStudioBuildsAutomaticPin() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let old = try fixture.addEmptyProfile()
+        let new = try fixture.addEmptyProfile()
+        XCTAssertTrue(try fixture.pin.execute(LaunchContext(gameID: fixture.gameID, buildID: studio.id, saveProfileID: old.id)))
+
+        let released = try fixture.releasePins.execute(gameID: fixture.gameID, preferring: new.id)
+
+        XCTAssertEqual(released, 1)
+        XCTAssertNil(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID)
+    }
+
+    func testAPinToTheNewPreferredSaveAndAnyOtherBuildKeepTheirPins() throws {
+        let fixture = try Fixture()
+        let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
+        let other = try fixture.addBuild(title: "OTHER", tools: [])
+        let preferred = try fixture.addEmptyProfile()
+        let elsewhere = try fixture.addEmptyProfile()
+        for (build, profile) in [(studio, preferred), (other, elsewhere)] {
+            var pinned = build
+            pinned.preferredSaveProfileID = profile.id
+            try fixture.builds.updateBuildMetadata(pinned)
+        }
+
+        let released = try fixture.releasePins.execute(gameID: fixture.gameID, preferring: preferred.id)
+
+        XCTAssertEqual(released, 0)
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: studio.id)?.preferredSaveProfileID, preferred.id)
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: other.id)?.preferredSaveProfileID, elsewhere.id,
+                       "a pin on a Build that isn't GB Studio is the player's own choice")
+    }
+
     func testAGBStudioBuildIsPinnedToAProfileWithNoSaveYet() throws {
         let fixture = try Fixture()
         let studio = try fixture.addBuild(title: "STUDIO", tools: ["GBStudio"])
@@ -329,6 +362,10 @@ private final class Fixture: @unchecked Sendable {
 
     var choose: ChooseSaveForBuild {
         ChooseSaveForBuild(games: games, builds: builds, profiles: profiles, assets: assets, assetStore: store)
+    }
+
+    var releasePins: ReleaseGBStudioPins {
+        ReleaseGBStudioPins(builds: builds, reports: reports)
     }
 
     var pin: PinGBStudioBuildToSave {

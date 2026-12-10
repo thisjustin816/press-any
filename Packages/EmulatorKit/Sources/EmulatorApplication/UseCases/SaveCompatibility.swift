@@ -202,6 +202,46 @@ public struct PinGBStudioBuildToSave: Sendable {
     }
 }
 
+/// Lets GB Studio Builds follow a save the player has just made the Game's preferred save. A Build's
+/// own pin outranks the Game's preferred save when Play picks a save, and a GB Studio Build is pinned
+/// to its save on its first launch without the player choosing it, so without this a save marked
+/// preferred, or imported as preferred, would be skipped and Play would go on with the old save.
+/// A Build with no pin follows the Game's preferred save. The launch check still stops a Build that
+/// can't read it, and the Build is pinned again when it is safe to.
+public struct ReleaseGBStudioPins: Sendable {
+    private let builds: any BuildRepository
+    private let reports: any ToolchainReportRepository
+    private let now: @Sendable () -> Date
+
+    public init(
+        builds: any BuildRepository,
+        reports: any ToolchainReportRepository,
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
+        self.builds = builds
+        self.reports = reports
+        self.now = now
+    }
+
+    /// Clears the pin of each GB Studio Build in the Game that is pinned to another save. Returns how
+    /// many it cleared. A Build that isn't GB Studio keeps its pin, which only the player sets.
+    @discardableResult
+    public func execute(gameID: UUID, preferring profileID: UUID) throws -> Int {
+        var released = 0
+        for var build in try builds.fetchBuilds(gameID: gameID) {
+            guard let pinned = build.preferredSaveProfileID, pinned != profileID,
+                  try AssessSaveCompatibility.tools(in: reports.fetchReports(buildID: build.id))
+                      .contains(where: AssessSaveCompatibility.isGBStudio)
+            else { continue }
+            build.preferredSaveProfileID = nil
+            build.modifiedAt = now()
+            try builds.updateBuildMetadata(build)
+            released += 1
+        }
+        return released
+    }
+}
+
 /// Chooses a save for a risky launch: a copy, a blank save, or a declared share of the current
 /// profile. A copy or blank save becomes the Build's default profile.
 public struct ChooseSaveForBuild: Sendable {
