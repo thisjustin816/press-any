@@ -63,3 +63,12 @@ the first choice. A save in the zip that isn't beside a single ROM is still its 
 A zip's save that a migration or a Quick Play has used isn't offered for import afterwards: it was the
 new Build's first-boot save, so it holds nothing of the player's. Choosing Not Now, or a failed
 migration, leaves it in the queue to import as before.
+
+## Which save Play uses
+
+Migrating pins the new Build to the migrated save, so that Build always plays it. When that Build is
+also the Game's preferred Build, the migrated save becomes the Game's preferred save too, since Play
+launches that Build. When another Build is the preferred one, the Game's preferred save stays as it
+was, because that Build can't read the migrated save. Either way the save's row in Game Details says
+which Builds it is the preferred save for. To change it, tap a save and choose Set as Preferred
+Save, or choose Preferred Save in a Build's menu.

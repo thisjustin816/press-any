@@ -58,6 +58,7 @@ public struct GBStudioQuickPlayCarry: Equatable, Sendable {
 /// The approach follows the Save Migration Tool by Jaboc.gb and the Save Carry idea from Playtiles.
 public struct MigrateGBStudioSave: Sendable {
     private let builds: any BuildRepository
+    private let games: (any GameRepository)?
     private let profiles: any SaveProfileRepository
     private let maps: any BuildVariableMapRepository
     private let assets: any ManagedAssetRepository
@@ -70,6 +71,7 @@ public struct MigrateGBStudioSave: Sendable {
 
     public init(
         builds: any BuildRepository,
+        games: (any GameRepository)? = nil,
         profiles: any SaveProfileRepository,
         maps: any BuildVariableMapRepository,
         assets: any ManagedAssetRepository,
@@ -81,6 +83,7 @@ public struct MigrateGBStudioSave: Sendable {
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
         self.builds = builds
+        self.games = games
         self.profiles = profiles
         self.maps = maps
         self.assets = assets
@@ -269,6 +272,7 @@ public struct MigrateGBStudioSave: Sendable {
                 build.modifiedAt = now()
                 try builds.updateBuildMetadata(build)
             }
+            makeGamePreferred(existing.id, playedBy: build)
             return GBStudioMigrationStart(
                 context: LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: existing.id),
                 outcome: .alreadyMigrated
@@ -288,6 +292,7 @@ public struct MigrateGBStudioSave: Sendable {
             try? profiles.deleteSaveProfile(id: pending.id)
             throw error
         }
+        makeGamePreferred(pending.id, playedBy: build)
         let started = LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: pending.id)
         // A probe that fails only means the migration waits for the game's own first save.
         if let donor = cached ?? ((try? bootSave?(build.id, build.system)) ?? nil) {
@@ -295,6 +300,19 @@ public struct MigrateGBStudioSave: Sendable {
             return GBStudioMigrationStart(context: started, outcome: try finish(profileID: pending.id))
         }
         return GBStudioMigrationStart(context: started, outcome: nil)
+    }
+
+    /// The migrated save becomes the Game's preferred save when the Build it was made for is the
+    /// Game's preferred Build, since that is the Build Play launches. When another Build is the
+    /// preferred one, Play would launch it with a save it can't read, so only the new Build is
+    /// pinned to the save. A failure to record this never fails the migration.
+    private func makeGamePreferred(_ profileID: UUID, playedBy build: Build) {
+        guard let games, var game = try? games.fetchGame(id: build.gameID),
+              game.preferredBuildID == build.id, game.preferredSaveProfileID != profileID
+        else { return }
+        game.preferredSaveProfileID = profileID
+        game.modifiedAt = now()
+        try? games.updateGame(game)
     }
 
     /// Completes a pending migration once the Build has saved. Nil when the profile isn't pending.
