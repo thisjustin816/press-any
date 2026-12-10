@@ -37,6 +37,13 @@ palettes. An optional one-time purchase, Press Any Plus, adds changing a preset'
 one, alternate app icons, Auto State history, Timed States, and a choice of hardware to run each
 game on, from the Game Boy Pocket to the Super Game Boy and Game Boy Advance.
 
+## For GB Studio developers
+
+A GB Studio build rejects a save written by another build, so Press Any carries progress over by
+matching variables by name. Ship a ZIP with the ROM, its `globals.i` and a first-boot `.sav`, and
+have the game write a no-progress save as soon as it boots, and a player's old save migrates the
+moment they import the new build. [GB Studio builds](docs/gb-studio-builds.md) has the details.
+
 ## Building
 
 Clone with submodules, since SameBoy is one:
@@ -78,6 +85,9 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
   the Screenshots workflow.
 - [Installing on an iPhone](docs/device-build.md): building from a Mac with a free Apple ID.
 - [Device checks](docs/mvp-verification.md): physical-iPhone regression checks.
+- [GB Studio builds](docs/gb-studio-builds.md): what to ship so a player's save migrates.
+- [File types and other emulators](docs/file-types.md): which types Press Any registers, and why
+  it lists other emulators' types.
 - [Library Backup format](docs/backup-format.md): what a backup or Game package contains.
 - [Naming](docs/NAMING.md): product, technical and persistent names.
 - [Test ROMs](TestROMs/README.md): the original test ROMs and how they're built.

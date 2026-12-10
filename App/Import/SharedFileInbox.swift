@@ -16,6 +16,11 @@ struct SharedFile: Identifiable {
     let originalFilename: String
     let kind: Kind
     var variableMapURL: URL? = nil
+    /// The save that sat beside this ROM in a zip, offered when the ROM is Quick Played.
+    var companionSaveURL: URL? = nil
+    /// The queued save file that is `companionSaveURL`, so using it for this ROM can drop it from
+    /// the queue instead of offering to import it afterwards.
+    var companionSaveFileID: UUID? = nil
     /// Chosen with Import Files, so a ROM goes straight to Import Review instead of offering Quick
     /// Play first.
     var opensImportReview = false
@@ -92,7 +97,12 @@ final class SharedFileInbox {
         let maps = Dictionary(grouping: entries.filter {
             Self.variableMapFilenames.contains($0.filename.lowercased())
         }, by: Self.archiveFolder)
+        let saves = Dictionary(grouping: entries.filter {
+            Self.kind(forExtension: ($0.filename as NSString).pathExtension)?.kind == .save
+        }, by: Self.archiveFolder)
         var files: [SharedFile] = []
+        var saveFileIDs: [String: UUID] = [:]
+        var companionPaths: [UUID: String] = [:]
         do {
             for entry in entries {
                 guard let accepted = Self.kind(forExtension: (entry.filename as NSString).pathExtension) else { continue }
@@ -100,6 +110,7 @@ final class SharedFileInbox {
                 try entry.data.write(to: extracted)
                 let file = try stage(extracted, filename: entry.filename, kind: accepted.kind, limit: accepted.limit)
                 files.append(file)
+                if accepted.kind == .save { saveFileIDs[entry.relativePath] = file.id }
                 let folder = Self.archiveFolder(entry)
                 if accepted.kind == .rom, roms[folder]?.count == 1,
                    let companions = maps[folder], companions.count == 1, let companion = companions.first {
@@ -107,6 +118,16 @@ final class SharedFileInbox {
                     try companion.data.write(to: destination)
                     files[files.count - 1].variableMapURL = destination
                 }
+                if accepted.kind == .rom, roms[folder]?.count == 1, let companions = saves[folder], companions.count == 1,
+                   let companion = companions.first {
+                    let destination = file.url.deletingLastPathComponent().appendingPathComponent(companion.filename)
+                    try companion.data.write(to: destination)
+                    files[files.count - 1].companionSaveURL = destination
+                    companionPaths[file.id] = companion.relativePath
+                }
+            }
+            for index in files.indices {
+                if let path = companionPaths[files[index].id] { files[index].companionSaveFileID = saveFileIDs[path] }
             }
         } catch {
             files.forEach(discard)

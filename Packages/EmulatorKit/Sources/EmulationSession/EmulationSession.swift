@@ -88,6 +88,7 @@ public final class EmulationSession: @unchecked Sendable {
     private let batteryCheckIntervalNanoseconds: UInt64
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
+    private var migrationNoticeGiven = false
 
     public init(
         builds: any BuildRepository,
@@ -167,6 +168,16 @@ public final class EmulationSession: @unchecked Sendable {
     /// Starts the session, restoring the supplied state when one is given. A state that fails to restore
     /// boots the game normally and stays on disk for diagnosis.
     @discardableResult
+    /// The Build in the Game whose ROM holds the signature a GB Studio save was written under, for a
+    /// save that records no writer. Nil for any other save.
+    private func inferredGBStudioWriter(of battery: Data, in gameID: UUID) throws -> UUID? {
+        try builds.fetchBuilds(gameID: gameID).first { candidate in
+            guard let url = try? imageResolver.resolveImageURL(buildID: candidate.id),
+                  let image = try? assetStore.readData(at: url) else { return false }
+            return GBStudioSaveMigration.isReadable(save: battery, by: image)
+        }?.id
+    }
+
     public func start(context: LaunchContext, resumeFrom autoState: SaveState? = nil) throws -> AutoStateRestore {
         lock.withLock { _state = .loading(context) }
         do {
@@ -192,7 +203,10 @@ public final class EmulationSession: @unchecked Sendable {
             // Loading can finish an interrupted write and change who wrote the save, so the copy
             // reads the profile as loading left it. A launch that can't keep the copy doesn't play.
             if let battery, let loaded = try profiles.fetchSaveProfile(id: profile.id) {
-                try saveBackup.execute(profile: loaded, battery: battery, playingBuildID: build.id)
+                try saveBackup.execute(
+                    profile: loaded, battery: battery, playingBuildID: build.id,
+                    inferredWriterID: loaded.saveWrittenByBuildID == nil ? try inferredGBStudioWriter(of: battery, in: loaded.gameID) : nil
+                )
             }
             // The save as the core reports it, which can differ in size from the file, so an
             // unchanged save isn't mistaken for a new one.
@@ -271,6 +285,7 @@ public final class EmulationSession: @unchecked Sendable {
                 lastCheckpointNanoseconds = 0
                 timedStateStartedAt = now()
                 lastWrittenBattery = savedBattery
+                migrationNoticeGiven = false
                 _state = .running(context)
             }
             return restore
@@ -555,6 +570,21 @@ public final class EmulationSession: @unchecked Sendable {
         )
         lock.withLock { lastWrittenBattery = battery }
         return profile
+    }
+
+    /// True once per game, the first time it's asked after the Build has saved into a profile that is
+    /// waiting for a GB Studio migration. The player can then close the game to carry progress over,
+    /// or keep playing.
+    public func migrationNoticeDue() -> Bool {
+        let (context, given) = lock.withLock { (activeContext, migrationNoticeGiven) }
+        guard let context, !given,
+              let profile = try? profiles.fetchSaveProfile(id: context.saveProfileID),
+              profile.pendingMigrationFromProfileID != nil,
+              profile.persistentSaveAssetID != nil,
+              profile.saveWrittenByBuildID == context.buildID
+        else { return false }
+        lock.withLock { migrationNoticeGiven = true }
+        return true
     }
 
     /// Writes the game's battery save if it changed, checking at most once per check interval of

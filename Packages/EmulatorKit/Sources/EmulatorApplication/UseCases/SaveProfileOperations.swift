@@ -152,6 +152,7 @@ public struct ImportBatterySave: Sendable {
     private let profiles: any SaveProfileRepository
     private let assets: any ManagedAssetRepository
     private let assetStore: any AssetStore
+    private let releasePins: ReleaseGBStudioPins?
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> UUID
 
@@ -160,6 +161,7 @@ public struct ImportBatterySave: Sendable {
         profiles: any SaveProfileRepository,
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
+        releasePins: ReleaseGBStudioPins? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
@@ -167,6 +169,7 @@ public struct ImportBatterySave: Sendable {
         self.profiles = profiles
         self.assets = assets
         self.assetStore = assetStore
+        self.releasePins = releasePins
         self.now = now
         self.makeID = makeID
     }
@@ -214,6 +217,8 @@ public struct ImportBatterySave: Sendable {
                 game.modifiedAt = timestamp
                 try games.updateGame(game)
             }
+            // A failure to free a Build's pin never undoes an import that has already succeeded.
+            if makePreferred { _ = try? releasePins?.execute(gameID: gameID, preferring: profile.id) }
             return profile
         } catch {
             if let insertedProfileID { try? profiles.deleteSaveProfile(id: insertedProfileID) }

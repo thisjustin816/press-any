@@ -77,6 +77,19 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(button.showsMenuAsPrimaryAction)
     }
 
+    func testTheGameMenuIsCompleteBeforeItOpensInsteadOfFillingInAfterwards() throws {
+        let (gameplay, _, _) = makeGameplay()
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        gameplay.view.layoutIfNeeded()
+        let button = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let interaction = try XCTUnwrap(button.contextMenuInteraction)
+        XCTAssertTrue(button.menu?.children.first is UIDeferredMenuElement, "the fallback until the menu is about to open")
+        _ = button.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero)
+        let children = try XCTUnwrap(button.menu?.children)
+        XCTAssertFalse(children.contains { $0 is UIDeferredMenuElement })
+        XCTAssertTrue(children.contains { ($0 as? UIMenu)?.children.contains { ($0 as? UIAction)?.title == "Close Game" } == true })
+    }
+
     func testLandscapeMenuWordmarkFitsInsideTheNarrowerButton() throws {
         for style in TouchControlStyle.allCases {
             let layout = TouchControlLayout.make(style, width: 874, height: 402,

@@ -29,6 +29,11 @@ public struct SaveCompatibilityAssessment: Equatable, Sendable {
 
     public var isRisky: Bool { !risks.isEmpty }
 
+    public init(writtenBy: Build?, risks: [SaveCompatibilityRisk]) {
+        self.writtenBy = writtenBy
+        self.risks = risks
+    }
+
     public static let safe = SaveCompatibilityAssessment(writtenBy: nil, risks: [])
 }
 
@@ -100,7 +105,7 @@ public struct AssessSaveCompatibility: Sendable {
         }
         let writerTools = Self.tools(in: writerReports)
         let playingTools = Self.tools(in: playingReports)
-        if (writerTools + playingTools).contains(where: { $0.lowercased().filter(\.isLetter).hasPrefix("gbstudio") }) {
+        if (writerTools + playingTools).contains(where: Self.isGBStudio) {
             risks.append(.gbStudio)
         } else if !writerReports.isEmpty, !playingReports.isEmpty, writerTools != playingTools {
             risks.append(.differentTools(writtenWith: writerTools, playingWith: playingTools))
@@ -112,6 +117,11 @@ public struct AssessSaveCompatibility: Sendable {
             risks.append(.differentSaveHardware)
         }
         return SaveCompatibilityAssessment(writtenBy: writer, risks: risks)
+    }
+
+    /// Whether a tool entry from `tools(in:)` is GB Studio.
+    static func isGBStudio(_ tool: String) -> Bool {
+        tool.lowercased().filter(\.isLetter).hasPrefix("gbstudio")
     }
 
     /// The toolchain and engine components, as "Name Version", sorted.
@@ -150,6 +160,85 @@ public struct AssessSaveCompatibility: Sendable {
     private func saveHardware(of build: Build) -> [UInt8]? {
         guard let image = try? images.readImage(buildID: build.id), image.count > 0x149 else { return nil }
         return [image[image.startIndex + 0x147], image[image.startIndex + 0x149]]
+    }
+}
+
+/// Pins a GB Studio Build to the Save Profile it plays, so it keeps that save when the Game's
+/// default profile moves and is never pointed at a save another Build wrote.
+///
+/// Revisit this when GB Studio ships a major update. It rests on today's behavior: a build rejects a
+/// save signed by any other build, so a GB Studio save belongs to the one build that wrote it and
+/// only a migration moves it. If GB Studio ever makes saves portable between builds, following the
+/// Game's default profile may be right again.
+public struct PinGBStudioBuildToSave: Sendable {
+    private let builds: any BuildRepository
+    private let profiles: any SaveProfileRepository
+    private let reports: any ToolchainReportRepository
+
+    public init(
+        builds: any BuildRepository,
+        profiles: any SaveProfileRepository,
+        reports: any ToolchainReportRepository
+    ) {
+        self.builds = builds
+        self.profiles = profiles
+        self.reports = reports
+    }
+
+    /// Pins an unpinned GB Studio Build to the launch's profile when that profile has no save yet or
+    /// the Build wrote its save. A save with no recorded writer isn't assumed to be the Build's own. Returns whether it pinned. A save another Build wrote isn't pinned: the launch
+    /// prompt handles it, and Migrate a Copy or Start a New Save pins the Build then.
+    @discardableResult
+    public func execute(_ context: LaunchContext) throws -> Bool {
+        guard var build = try builds.fetchBuild(id: context.buildID), build.preferredSaveProfileID == nil,
+              let profile = try profiles.fetchSaveProfile(id: context.saveProfileID), profile.gameID == build.gameID,
+              profile.persistentSaveAssetID == nil || profile.saveWrittenByBuildID == build.id,
+              try AssessSaveCompatibility.tools(in: reports.fetchReports(buildID: build.id)).contains(where: AssessSaveCompatibility.isGBStudio)
+        else { return false }
+        build.preferredSaveProfileID = profile.id
+        build.modifiedAt = Date()
+        try builds.updateBuildMetadata(build)
+        return true
+    }
+}
+
+/// Lets GB Studio Builds follow a save the player has just made the Game's preferred save. A Build's
+/// own pin outranks the Game's preferred save when Play picks a save, and a GB Studio Build is pinned
+/// to its save on its first launch without the player choosing it, so without this a save marked
+/// preferred, or imported as preferred, would be skipped and Play would go on with the old save.
+/// A Build with no pin follows the Game's preferred save. The launch check still stops a Build that
+/// can't read it, and the Build is pinned again when it is safe to.
+public struct ReleaseGBStudioPins: Sendable {
+    private let builds: any BuildRepository
+    private let reports: any ToolchainReportRepository
+    private let now: @Sendable () -> Date
+
+    public init(
+        builds: any BuildRepository,
+        reports: any ToolchainReportRepository,
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
+        self.builds = builds
+        self.reports = reports
+        self.now = now
+    }
+
+    /// Clears the pin of each GB Studio Build in the Game that is pinned to another save. Returns how
+    /// many it cleared. A Build that isn't GB Studio keeps its pin, which only the player sets.
+    @discardableResult
+    public func execute(gameID: UUID, preferring profileID: UUID) throws -> Int {
+        var released = 0
+        for var build in try builds.fetchBuilds(gameID: gameID) {
+            guard let pinned = build.preferredSaveProfileID, pinned != profileID,
+                  try AssessSaveCompatibility.tools(in: reports.fetchReports(buildID: build.id))
+                      .contains(where: AssessSaveCompatibility.isGBStudio)
+            else { continue }
+            build.preferredSaveProfileID = nil
+            build.modifiedAt = now()
+            try builds.updateBuildMetadata(build)
+            released += 1
+        }
+        return released
     }
 }
 
