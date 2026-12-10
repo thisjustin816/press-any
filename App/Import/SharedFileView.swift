@@ -10,6 +10,8 @@ struct SharedFileView: View {
     var quickPlayClosesGame = false
     let onFinished: () -> Void
     let onQuickPlay: (QuickPlayRequest) -> Void
+    /// Called with a queued save file this one has used, so it isn't offered for import afterwards.
+    var onCompanionSaveUsed: (UUID) -> Void = { _ in }
 
     @State private var review: ImportReviewViewModel?
     @State private var errorMessage: String?
@@ -101,6 +103,7 @@ struct SharedFileView: View {
         do {
             let battery = try Data(contentsOf: save)
             onQuickPlay(QuickPlayRequest(url: file.url, copiedSaveProfileID: nil, initialBattery: battery))
+            if let saveID = file.companionSaveFileID { onCompanionSaveUsed(saveID) }
         } catch {
             errorMessage = "Couldn’t read the included save: \(error.localizedDescription)"
         }
@@ -129,6 +132,7 @@ struct SharedFileView: View {
                 return
             }
             onQuickPlay(QuickPlayRequest(url: file.url, copiedSaveProfileID: nil, initialBattery: carry.battery))
+            if let saveID = file.companionSaveFileID { onCompanionSaveUsed(saveID) }
         } catch {
             errorMessage = "Couldn’t carry your progress over: \(error.localizedDescription)"
         }
@@ -166,6 +170,7 @@ struct SharedFileView: View {
         migrationOffer = nil
         do {
             let start = try container.migrateGBStudioSave.begin(offer)
+            if let saveID = file.companionSaveFileID { onCompanionSaveUsed(saveID) }
             migrationSummary = (start.outcome ?? .waitingForFirstSave).summary
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         } catch {

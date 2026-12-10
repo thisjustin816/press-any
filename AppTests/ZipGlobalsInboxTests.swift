@@ -53,6 +53,9 @@ struct ZipGlobalsInboxTests {
             let roms = files.filter { $0.kind == .rom }
             let a = try #require(roms.first { $0.originalFilename == "Example.gbc" })
             #expect(try Data(contentsOf: #require(a.companionSaveURL)) == Data([9, 9]))
+            let save = try #require(files.first { $0.kind == .save && $0.originalFilename == "Example.sav" })
+            #expect(a.companionSaveFileID == save.id)
+            #expect(roms.first { $0.originalFilename == "Other.gb" }?.companionSaveFileID == nil)
             #expect(roms.first { $0.originalFilename == "Other.gb" }?.companionSaveURL == nil)
         }
     }

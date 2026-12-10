@@ -59,3 +59,7 @@ Game in the library, matched by name as in a migration, and writes them over the
 first-boot save. It is offered only when a library save can be read through its Build's variable
 file and the ROM can't already read it. Nothing in the library changes, and plain Quick Play stays
 the first choice. A save in the zip that isn't beside a single ROM is still its own file.
+
+A zip's save that a migration or a Quick Play has used isn't offered for import afterwards: it was the
+new Build's first-boot save, so it holds nothing of the player's. Choosing Not Now, or a failed
+migration, leaves it in the queue to import as before.

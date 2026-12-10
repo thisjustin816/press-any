@@ -417,8 +417,19 @@ struct RootView: View {
                 onQuickPlay: { request in
                     sharedQuickPlay = request
                     sharedFile = nil
-                }
+                },
+                onCompanionSaveUsed: dropQueuedSharedFile
             )
+        }
+    }
+
+    /// A save in a zip that a migration or Quick Play already used isn't offered for import.
+    private func dropQueuedSharedFile(_ id: UUID) {
+        guard let container = bootstrap.container else { return }
+        queuedSharedFiles.removeAll { queued in
+            guard case .file(let file) = queued, file.id == id else { return false }
+            container.sharedFileInbox.discard(file)
+            return true
         }
     }
 
