@@ -824,8 +824,8 @@ choices stay.
 - Each Build's signature is the bank-start value that appears in its ROM. Variables are matched by
   name through the two globals maps, so a variable that changed index lands at its new one. A
   variable only the new Build has keeps its value, one only the old Build has is dropped, and the
-  runtime state is the new Build's, so play resumes where the new Build last saved, not at the old
-  save's spot.
+  runtime state is the new Build's, so the old save's spot isn't kept unless the game stores its place
+  in `VAR_CHECKPOINT`, which then carries by name like any variable and the summary says so.
 - Only save slots both saves have move. A slot of the old save the new Build hasn't saved to stays
   behind and the report names it; when no slot is shared nothing moves and the report says to save in
   the slot to carry over, then migrate again.

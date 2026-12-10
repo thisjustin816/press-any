@@ -695,11 +695,11 @@ private struct Harness {
 }
 
 final class GBStudioMigrationSummaryTests: XCTestCase {
-    private func report(slots: [Int], dropped: [String] = [], added: [String] = []) -> GBStudioSaveMigrationReport {
+    private func report(slots: [Int], dropped: [String] = [], added: [String] = [], checkpoint: Bool = false) -> GBStudioSaveMigrationReport {
         GBStudioSaveMigrationReport(
             sourceSignature: 1, destinationSignature: 2,
             slots: slots.enumerated().map { .init(bank: $0.offset, migratedVariables: $0.element, skippedOutOfRange: 0, conflicting: 0) },
-            orphanedSourceBanks: [], droppedNames: dropped, addedNames: added
+            orphanedSourceBanks: [], droppedNames: dropped, addedNames: added, carriedCheckpoint: checkpoint
         )
     }
 
@@ -708,8 +708,14 @@ final class GBStudioMigrationSummaryTests: XCTestCase {
         XCTAssertEqual(summary.title, "Progress Carried Over")
         XCTAssertTrue(summary.message.contains("691"), "counts the main slot's variables")
         XCTAssertTrue(summary.message.contains("2 variables"), "names how many had no match")
-        XCTAssertTrue(summary.message.contains("where this build last saved"))
+        XCTAssertTrue(summary.message.contains("place you were standing wasn't kept"))
         XCTAssertTrue(summary.message.contains("original save is unchanged"))
+    }
+
+    func testAGameThatKeepsACheckpointSaysItShouldPutThePlayerBack() {
+        let summary = GBStudioMigrationOutcome.migrated(report(slots: [691], checkpoint: true)).summary
+        XCTAssertTrue(summary.message.contains("put you back where you left off"))
+        XCTAssertFalse(summary.message.contains("wasn't kept"))
     }
 
     func testAWaitingMigrationTellsThePlayerHowToFinishIt() {

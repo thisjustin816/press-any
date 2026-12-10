@@ -423,7 +423,11 @@ extension GBStudioMigrationOutcome {
                 let slots = report.orphanedSourceBanks.map { String($0 + 1) }.joined(separator: ", ")
                 lines.append("Save slot \(slots) of the old build has no counterpart in this one, so it stays behind.")
             }
-            lines.append("Play resumes where this build last saved, because scenes and scripts sit at different addresses in each build.")
+            if report.carriedCheckpoint {
+                lines.append("This game keeps its own place in the save, so it should put you back where you left off. If it can't, it starts you at its usual restart point with your progress kept.")
+            } else {
+                lines.append("The place you were standing wasn't kept. This game starts from its own restart point with your progress carried over, because scenes and scripts sit at different addresses in each build.")
+            }
             lines.append(unchanged)
             return GBStudioMigrationSummary(title: "Progress Carried Over", message: lines.joined(separator: "\n"))
         case .alreadyMigrated:
