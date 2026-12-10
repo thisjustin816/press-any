@@ -27,8 +27,9 @@ variable that New Game sets, never on the save existing, and never overwrite a r
 With that in place, importing the new build into a Game that has a save from an older build offers
 to migrate it right away. Without a boot save, Press Any waits for the first save the player makes
 and migrates then, so the player has to play until the game saves before anything carries over.
-Migrating makes a copy and leaves the original save alone. Play resumes where the new build last
-saved, because scenes and scripts sit at different addresses in each build.
+Migrating makes a copy and leaves the original save alone. The new build's own boot save supplies
+the position, because scenes and scripts sit at different addresses in each build, so a game that
+wants the player put back must keep its place in a variable (see "Keeping the player's place").
 
 ## What carries over
 
@@ -43,7 +44,18 @@ story variables in place. Make the title screen route Continue from variables, a
 when the story has started, it sends the player to the Toy Shop with all progress kept. Don't rely on
 the scene stored in the save, which is the new build's title.
 
-Resuming the player's exact place isn't built. It would mean translating scene structs, the scene
+## Keeping the player's place
+
+Press Any can't translate a position between ROMs, so the game does it. A game that stores its scene
+and tile in variables named `VAR_CHECKPOINT` (scene number), with any position variables beside it,
+gets them carried like any other variable, and its own load code sends the player there. When both
+builds name `VAR_CHECKPOINT`, the migration summary says the game should put the player back. When
+either lacks it, the summary says the place wasn't kept and the game starts from its restart point
+with progress intact. The game should clear its own transient variables on load. Jack & Milo
+Christmas Connection does this from build f5c0672; a headless check of a real save from an older build
+landed in the Factory Service Hall on both editions.
+
+Resuming the player's exact place without game help isn't built. It would mean translating scene structs, the scene
 stack, script contexts (bytecode addresses in the middle of a script), actors and music pointers
 between two ROMs. Scenes have no stable identity across builds beyond their order, scripts change
 length, and a wrong guess puts the player in an inconsistent state that no check can detect.

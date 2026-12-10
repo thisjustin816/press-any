@@ -80,6 +80,17 @@ final class GBStudioSaveMigrationTests: XCTestCase {
 
     // MARK: Variables
 
+    func testTheReportNotesWhenBothBuildsNameACheckpointVariable() throws {
+        let old = save(signature: oldSignature, values: [0: 10, 1: 5], runtime: 0x11)
+        let donor = save(signature: newSignature, values: [0: 1, 1: 2], runtime: 0x22)
+        let withCheckpoint = try migrate(old, donor, oldVars: ["VAR_COINS": 0, "VAR_CHECKPOINT": 1], newVars: ["VAR_COINS": 0, "VAR_CHECKPOINT": 1])
+        XCTAssertTrue(withCheckpoint.report.carriedCheckpoint)
+        XCTAssertEqual(word(withCheckpoint.save, index: 1), 5)
+        let oldBuildHasNone = try migrate(old, donor, oldVars: ["VAR_COINS": 0], newVars: ["VAR_COINS": 0, "VAR_CHECKPOINT": 1])
+        XCTAssertFalse(oldBuildHasNone.report.carriedCheckpoint)
+        XCTAssertEqual(word(oldBuildHasNone.save, index: 1), 2, "a checkpoint only the new build has keeps the donor's value")
+    }
+
     func testVariablesMoveByNameAndTheRuntimeStaysTheDonors() throws {
         let old = save(signature: oldSignature, values: [0: 10, 1: 20, 2: 30], runtime: 0x11)
         let donor = save(signature: newSignature, values: [0: 1, 1: 2, 2: 3, 3: 4], runtime: 0x22)

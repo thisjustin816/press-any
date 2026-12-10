@@ -69,6 +69,9 @@ public struct GBStudioSaveMigrationReport: Equatable, Sendable {
     public let droppedNames: [String]
     /// Names only the new build has; they keep the destination save's values.
     public let addedNames: [String]
+    /// True when both builds name a `VAR_CHECKPOINT` variable, so the game can put the player back
+    /// where the old save left them. A game opts in by keeping its place in that variable.
+    public let carriedCheckpoint: Bool
 
     public init(
         sourceSignature: UInt32,
@@ -76,7 +79,8 @@ public struct GBStudioSaveMigrationReport: Equatable, Sendable {
         slots: [Slot],
         orphanedSourceBanks: [Int],
         droppedNames: [String],
-        addedNames: [String]
+        addedNames: [String],
+        carriedCheckpoint: Bool = false
     ) {
         self.sourceSignature = sourceSignature
         self.destinationSignature = destinationSignature
@@ -84,6 +88,7 @@ public struct GBStudioSaveMigrationReport: Equatable, Sendable {
         self.orphanedSourceBanks = orphanedSourceBanks
         self.droppedNames = droppedNames
         self.addedNames = addedNames
+        self.carriedCheckpoint = carriedCheckpoint
     }
 }
 
@@ -240,10 +245,14 @@ public enum GBStudioSaveMigration {
                 slots: slots,
                 orphanedSourceBanks: sourceBanks.filter { !destinationBanks.contains($0) },
                 droppedNames: Set(sourceGlobals.indexByName.keys).subtracting(common).sorted(),
-                addedNames: Set(destinationGlobals.indexByName.keys).subtracting(common).sorted()
+                addedNames: Set(destinationGlobals.indexByName.keys).subtracting(common).sorted(),
+                carriedCheckpoint: common.contains(Self.checkpointName)
             )
         )
     }
+
+    /// The variable a game uses to remember where the player was, so a migrated save can resume there.
+    static let checkpointName = "VAR_CHECKPOINT"
 
     // MARK: Internals
 
