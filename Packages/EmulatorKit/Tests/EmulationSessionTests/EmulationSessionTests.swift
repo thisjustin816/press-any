@@ -1759,6 +1759,15 @@ extension EmulationSessionTests {
         XCTAssertFalse(try other.loadingWouldRollBackSave(otherState), "a game without a save has nothing to lose")
     }
 
+    func testLoadingAStateFromBackupProtectsTheCurrentBatterySave() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        var state = try session.saveManualState(label: "Restored")
+        state.restoredFromBackup = true
+        XCTAssertTrue(try session.loadingWouldRollBackSave(state))
+    }
+
     func testASaveThatCantBeWrittenStopsTheLoad() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1]))
         let session = harness.makeSession()

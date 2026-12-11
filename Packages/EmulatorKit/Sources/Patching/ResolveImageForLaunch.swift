@@ -2,7 +2,7 @@ import EmulatorApplication
 import EmulatorDomain
 import Foundation
 
-public enum ResolveImageForLaunchError: LocalizedError, Equatable {
+public enum ResolveImageForLaunchError: Error, Equatable {
     case buildNotFound(UUID)
     case assetNotFound(UUID)
     case recipeNotFound(UUID)
@@ -11,11 +11,6 @@ public enum ResolveImageForLaunchError: LocalizedError, Equatable {
     case cyclicBuildLineage(UUID)
     case patchFilenameMissing(UUID)
     case reconstructionLimitExceeded
-
-    public var errorDescription: String? {
-        guard case .reconstructionLimitExceeded = self else { return nil }
-        return "This Build has too many patch steps to rebuild."
-    }
 }
 
 public struct ResolveImageForLaunch: Sendable {
@@ -197,6 +192,7 @@ extension ResolveImageForLaunch: BuildImageResolving {
 
 extension ResolveImageForLaunchError: LocalizedError {
     public var errorDescription: String? {
+        if case .reconstructionLimitExceeded = self { return "This Build has too many patch steps to rebuild." }
         guard case let .stepInputMismatch(position, expected, actual) = self else { return nil }
         return "Patch step \(position + 1) received a different input.\nExpected SHA-256: \(expected)\nActual SHA-256: \(actual)"
     }
