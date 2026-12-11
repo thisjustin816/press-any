@@ -81,6 +81,14 @@ struct BackupMerge {
                 incoming.imageSHA1 = b.imageSHA1
                 return incoming == (exportedBuilds[b.id] ?? b) && archiveBuildProvenance[a.id] == libraryBuildProvenance[b.id]
             }, choices: choices)
+        let verifiedBuilds = indexed(archive.builds, by: \.id)
+        for index in result.builds.indices {
+            let build = result.builds[index]
+            if let verified = verifiedBuilds[build.id], verified.imageSHA256 == build.imageSHA256,
+               let sha1 = verified.imageSHA1 {
+                result.builds[index].imageSHA1 = sha1
+            }
+        }
         result.profiles = try records(archive.profiles, library.profiles, kind: "Save Profile", key: { $0.id.uuidString },
             name: { $0.displayName }, date: { $0.modifiedAt }, equivalent: { a, b in
                 a == (exportedProfiles[b.id] ?? b)

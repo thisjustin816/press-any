@@ -194,8 +194,8 @@ struct SharedPatchView: View {
             guard eligible.count <= 16 else { return nil }
             var matches: [Build] = []
             for candidate in eligible {
-                guard !Task.isCancelled,
-                      let data = try? resolver.readStoredImage(buildID: candidate.build.id) else { return nil }
+                guard !Task.isCancelled else { return nil }
+                guard let data = try? resolver.readStoredImage(buildID: candidate.build.id) else { continue }
                 if data.count == source.size, CRC32.checksum(data) == source.crc32 {
                     matches.append(candidate.build)
                 }
