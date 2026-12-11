@@ -37,10 +37,10 @@ enum BackupSnapshotCodec {
         "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json",
     ]
 
-    static func decode(_ files: [String: Data], migrationID: String) throws -> LibraryBackupSnapshot {
+    static func decode(migrationID: String, read: (String) throws -> Data?) throws -> LibraryBackupSnapshot {
         let decoder = JSONDecoder()
         func values<T: Decodable>(_ type: [T].Type, _ filename: String) throws -> [T] {
-            guard let bytes = files[filename] else { return [] }
+            guard let bytes = try read(filename) else { return [] }
             return try decoder.decode(type, from: bytes)
         }
         var snapshot = LibraryBackupSnapshot(migrationID: migrationID)
@@ -112,8 +112,9 @@ enum BackupSnapshotCodec {
         try unique(snapshot.games) { $0.id.uuidString }
         try unique(snapshot.manualPositions) { $0.gameID.uuidString }
         try unique(snapshot.builds) { $0.id.uuidString }
+        let buildsByGame = Dictionary(grouping: snapshot.builds, by: \.gameID)
         for game in snapshot.games {
-            let images = snapshot.builds.filter { $0.gameID == game.id }.map(\.imageSHA256)
+            let images = buildsByGame[game.id, default: []].map(\.imageSHA256)
             guard Set(images).count == images.count else {
                 throw LibraryBackupError.invalidArchive("\(game.primaryTitle) would have two Builds of the same ROM")
             }
@@ -139,8 +140,10 @@ enum BackupSnapshotCodec {
         try unique(snapshot.settings) { $0.identity }
         try unique(snapshot.declarations, declarationID)
         let games = Set(snapshot.games.map(\.id))
-        let builds = Set(snapshot.builds.map(\.id))
-        let profiles = Set(snapshot.profiles.map(\.id))
+        let buildOwners = Dictionary(uniqueKeysWithValues: snapshot.builds.map { ($0.id, $0.gameID) })
+        let profileOwners = Dictionary(uniqueKeysWithValues: snapshot.profiles.map { ($0.id, $0.gameID) })
+        let builds = Set(buildOwners.keys)
+        let profiles = Set(profileOwners.keys)
         let assets = Dictionary(uniqueKeysWithValues: snapshot.assets.map { ($0.id, $0) })
         func require(_ valid: Bool, _ reason: @autoclosure () -> String = "broken record references or invalid values") throws {
             guard valid else { throw LibraryBackupError.invalidArchive(reason()) }
@@ -158,9 +161,9 @@ enum BackupSnapshotCodec {
         for game in snapshot.games {
             try asset(game.artworkAssetID, kind: .artwork)
             try require(allowExternalLineage || (game.lineage?.sourceGameID.map { games.contains($0) } ?? true))
-            try require(points(game.preferredBuildID, into: Set(snapshot.builds.filter { $0.gameID == game.id }.map(\.id))),
+            try require(game.preferredBuildID.map { buildOwners[$0] == game.id || retainedIDs.contains($0) } ?? true,
                 "the preferred Build of \(game.primaryTitle) would belong to another Game")
-            try require(points(game.preferredSaveProfileID, into: Set(snapshot.profiles.filter { $0.gameID == game.id }.map(\.id))),
+            try require(game.preferredSaveProfileID.map { profileOwners[$0] == game.id || retainedIDs.contains($0) } ?? true,
                 "the preferred Save Profile of \(game.primaryTitle) would belong to another Game")
         }
         for build in snapshot.builds {
@@ -192,13 +195,26 @@ enum BackupSnapshotCodec {
                 try require(item.position >= 0)
             }
         }
+        let recipeByResult = Dictionary(uniqueKeysWithValues: snapshot.recipes.map { ($0.resultBuildID, $0) })
+        var validatedWork: [UUID: Int] = [:]
         for build in snapshot.builds where build.sourceKind == .patchRecipe {
-            try require(snapshot.recipes.contains { $0.resultBuildID == build.id && $0.expectedResultSHA256 == build.imageSHA256 })
-            var visited: Set<UUID> = [build.id]
+            try require(recipeByResult[build.id]?.expectedResultSHA256 == build.imageSHA256)
+            var visited: Set<UUID> = []
+            var branch: [PatchRecipe] = []
             var cursor = build.id
-            while let recipe = snapshot.recipes.first(where: { $0.resultBuildID == cursor }) {
-                try require(visited.insert(recipe.baseBuildID).inserted)
+            var work = 0
+            while validatedWork[cursor] == nil, let recipe = recipeByResult[cursor] {
+                try require(visited.insert(cursor).inserted)
+                work += recipe.reconstructionWork
+                try require(work <= PatchRecipe.maximumReconstructionWork, "a patch recipe chain is too long")
+                branch.append(recipe)
                 cursor = recipe.baseBuildID
+            }
+            var total = validatedWork[cursor, default: 0]
+            try require(work + total <= PatchRecipe.maximumReconstructionWork, "a patch recipe chain is too long")
+            for recipe in branch.reversed() {
+                total += recipe.reconstructionWork
+                validatedWork[recipe.resultBuildID] = total
             }
         }
         for map in snapshot.variableMaps {

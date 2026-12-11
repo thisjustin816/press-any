@@ -7,7 +7,7 @@ import Foundation
 public struct TrimPatchedROMCache: Sendable {
     /// The free space for important use that trimming restores. Patched ROMs are 8 MB at most, so
     /// trimming only helps a nearly full device, and this keeps room for saves and states to write.
-    public static let minimumFreeBytes: Int64 = 500_000_000
+    public static let minimumFreeBytes = MeasureLibraryStorage.minimumFreeBytes
 
     private let builds: any BuildRepository
     private let profiles: any SaveProfileRepository

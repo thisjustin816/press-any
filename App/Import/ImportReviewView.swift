@@ -1,3 +1,5 @@
+import CoreTransferable
+import EmulatorApplication
 import Importing
 import PhotosUI
 import SwiftUI
@@ -170,12 +172,36 @@ struct ImportArtworkSection: View {
             guard let item else { return }
             photoItem = nil
             Task {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                model.chooseArtwork(data, fileExtension: item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg")
+                do {
+                    guard let artwork = try await item.loadTransferable(type: ImportedArtworkPhoto.self) else { return }
+                    model.chooseArtwork(artwork.data, fileExtension: artwork.fileExtension)
+                } catch {
+                    model.report(error)
+                }
             }
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.image]) { result in
             if case .success(let url) = result { model.chooseArtwork(fileAt: url) }
+        }
+    }
+}
+
+private struct ImportedArtworkPhoto: Transferable {
+    let data: Data
+    let fileExtension: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { incoming in
+            let limit = ImportSizeLimit.artwork
+            try limit.check(fileAt: incoming.file)
+            let handle = try FileHandle(forReadingFrom: incoming.file)
+            defer { try? handle.close() }
+            var data = Data()
+            while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+                try limit.check(byteCount: Int64(data.count) + Int64(chunk.count))
+                data.append(chunk)
+            }
+            return Self(data: data, fileExtension: incoming.file.pathExtension)
         }
     }
 }

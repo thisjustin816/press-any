@@ -28,6 +28,8 @@ public struct LibraryStorageUsage: Equatable, Sendable {
 }
 
 public struct MeasureLibraryStorage: Sendable {
+    public static let minimumFreeBytes: Int64 = 500_000_000
+
     private let assets: any ManagedAssetInventoryRepository
     private let assetStore: any AssetStore
 

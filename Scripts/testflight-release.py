@@ -12,6 +12,10 @@ tags each main upload). Standard library only.
 """
 
 import argparse
+import json
+import os
+import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -35,12 +39,74 @@ def notes_command(args):
     print(text)
 
 
+def github_api(path, *options):
+    result = subprocess.run(["gh", "api", path, *options], check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
+
+
+def verified_upload(number, commit, marker):
+    """Check that the tag points to a build uploaded by the repository's main TestFlight workflow."""
+    version = re.fullmatch(r"([1-9][0-9]{0,5})(?:\.([1-9][0-9]?))?", number)
+    if not version or (version[2] is not None and int(version[2]) == 1):
+        return False
+    run_number = int(version[1])
+    attempt = int(version[2] or "1")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    actions = f"repos/{repo}/actions"
+    if marker:
+        match = re.fullmatch(r"TestFlight workflow run ([1-9][0-9]*)", marker)
+        if not match:
+            return False
+        run_ids = [int(match[1])]
+    else:
+        # Existing lightweight tags recorded only the source commit.
+        pages = github_api(f"{actions}/workflows/testflight.yml/runs?head_sha={commit}&per_page=100",
+                           "--paginate", "--slurp")
+        run_ids = [run["id"] for page in pages for run in page["workflow_runs"]
+                   if run["run_number"] == run_number]
+    for run_id in run_ids:
+        path = f"{actions}/runs/{run_id}/attempts/{attempt}"
+        run = github_api(path)
+        if (run["run_number"] != run_number or run["run_attempt"] != attempt
+                or run["path"] != ".github/workflows/testflight.yml"
+                or run["event"] not in {"workflow_run", "workflow_dispatch"}
+                or run["head_branch"] != "main" or run["head_repository"]["full_name"] != repo
+                or run["conclusion"] != "success"):
+            continue
+        if not marker and run["head_sha"] != commit:
+            continue
+        job_name = f"Tag TestFlight build {number} from {commit}" if marker else "Tag the uploaded commit"
+        jobs = github_api(f"{path}/jobs")["jobs"]
+        if any(job["name"] == job_name and job["conclusion"] == "success" for job in jobs):
+            return True
+    return False
+
+
 def build_for(tag):
-    """The TestFlight build number for the release's commit, and the commit that build came from."""
+    """The verified TestFlight build number and source commit for a release."""
     upload = nearest_tag(f"{tag}^{{commit}}", "testflight/*")
     if not upload:
         sys.exit(f"No TestFlight upload is at or before {tag}.")
-    return upload.removeprefix("testflight/"), git("rev-list", "-n", "1", upload).strip()
+    number = upload.removeprefix("testflight/")
+    ref = f"refs/tags/{upload}"
+    built = git("rev-parse", f"{ref}^{{commit}}").strip()
+    marker = ""
+    if git("cat-file", "-t", ref).strip() == "tag":
+        marker = git("for-each-ref", "--format=%(contents:subject)", ref).strip()
+        if not marker:
+            sys.exit(f"{upload} has no TestFlight run reference.")
+    try:
+        verified = verified_upload(number, built, marker)
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Could not check the GitHub Actions record for {upload}: {error.stderr.strip()}")
+    if not verified:
+        sys.exit(f"{upload} does not match a successful main TestFlight upload.")
+    return number, built
+
+
+def verify_command(args):
+    number, commit = build_for(args.tag)
+    print(f"{number} {commit}")
 
 
 def beta_command(args):
@@ -96,6 +162,10 @@ def main():
     notes.add_argument("--beta", action="store_true", help="count from the previous release of either kind")
     notes.add_argument("--output", required=True)
     notes.set_defaults(run=notes_command)
+
+    verify = commands.add_parser("verify", help="identify a verified main TestFlight upload")
+    verify.add_argument("--tag", required=True)
+    verify.set_defaults(run=verify_command)
 
     beta = commands.add_parser("beta", help="give the public group a beta release's build")
     beta.add_argument("--tag", required=True)

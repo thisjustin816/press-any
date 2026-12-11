@@ -85,7 +85,7 @@ let package = Package(
         ),
         .testTarget(name: "EmulatorDomainTests", dependencies: ["EmulatorDomain"]),
         .testTarget(name: "EmulatorApplicationTests", dependencies: ["EmulatorKitTestSupport", "EmulatorApplication", "EmulatorDomain", "AssetStorage", "Importing", "GameIdentity"]),
-        .testTarget(name: "AssetStorageTests", dependencies: ["EmulatorKitTestSupport", "AssetStorage"]),
+        .testTarget(name: "AssetStorageTests", dependencies: ["EmulatorKitTestSupport", "AssetStorage", "EmulatorApplication"]),
         .testTarget(name: "ImportingTests", dependencies: ["EmulatorKitTestSupport", "Importing", "AssetStorage", "GameIdentity"]),
         .testTarget(name: "PatchingTests", dependencies: ["EmulatorKitTestSupport", "Patching", "AssetStorage", "EmulatorApplication"]),
         .testTarget(name: "EmulationCoreTests", dependencies: ["EmulationCore", "EmulatorKitTestSupport", "EmulatorApplication"]),

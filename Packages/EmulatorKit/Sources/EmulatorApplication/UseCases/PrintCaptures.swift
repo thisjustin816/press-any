@@ -97,7 +97,9 @@ public struct PrintCaptures: Sendable {
 
     public func slip(for capture: Capture) throws -> PrinterSlip {
         guard let asset = try assets.fetchAsset(id: capture.assetID) else { throw LibraryDeletionError.captureNotFound(capture.id) }
-        let data = try assetStore.readData(at: try assetStore.managedURL(relativePath: asset.relativePath))
+        let url = try assetStore.managedURL(relativePath: asset.relativePath)
+        try ImportSizeLimit.printerSlip.check(byteCount: assetStore.fileByteLength(at: url))
+        let data = try assetStore.readData(at: url)
         return try PrinterSlipArchive.decode(data, id: capture.id)
     }
 

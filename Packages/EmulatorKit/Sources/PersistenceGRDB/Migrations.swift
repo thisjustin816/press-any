@@ -65,6 +65,12 @@ extension AppDatabase {
         migrator.registerMigration("v1-v20-captures") { db in
             try db.execute(sql: V1V20CapturesSchema.sql)
         }
+        migrator.registerMigration("v1-v21-restore-state-provenance") { db in
+            try db.execute(sql: """
+                ALTER TABLE save_states ADD COLUMN restored_from_backup INTEGER NOT NULL DEFAULT 0
+                CHECK (restored_from_backup IN (0, 1))
+                """)
+        }
         return migrator
     }
 }

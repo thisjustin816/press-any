@@ -68,12 +68,21 @@ final class SharedFileInbox {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular else { throw SharedFileError.notAFile }
-        // A backup may be far larger than a zip of game files, so it is identified first.
-        try ImportSizeLimit.backupArchive.check(fileAt: url)
-        let staged = try store.stageCopy(from: url, transactionID: UUID())
+        // Only backups may use the larger staging allowance. Probe large picks by reading the
+        // directory headers so a regular game ZIP is refused before it takes disk space.
+        let size = try store.fileByteLength(at: url)
+        let limit: ImportSizeLimit
+        if size > ImportSizeLimit.archive.bytes {
+            guard try ZipArchiveReader.hasBackupManifest(at: url) else {
+                throw ImportSizeError.fileTooLarge(limit: ImportSizeLimit.archive.bytes)
+            }
+            limit = .backupArchive
+        } else {
+            limit = .archive
+        }
+        let staged = try store.stageCopy(from: url, transactionID: UUID(), limit: limit)
         let directory = staged.deletingLastPathComponent()
         defer { try? store.removeIfExists(directory) }
-        try ImportSizeLimit.backupArchive.check(fileAt: staged)
         if try ZipArchiveReader.isLibraryBackup(Data(contentsOf: staged, options: .alwaysMapped)) {
             let filename = url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
             guard !filename.contains("/"), !filename.contains("\\") else { throw SharedFileError.notAFile }
@@ -137,13 +146,11 @@ final class SharedFileInbox {
     private func stage(_ url: URL, filename: String, kind: SharedFile.Kind, limit: ImportSizeLimit) throws -> SharedFile {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular else { throw SharedFileError.notAFile }
-        try limit.check(fileAt: url)
         let id = UUID()
         // stageCopy independently refuses links and gives each receipt an isolated directory.
-        let staged = try store.stageCopy(from: url, transactionID: id)
+        let staged = try store.stageCopy(from: url, transactionID: id, limit: limit)
         let directory = staged.deletingLastPathComponent()
         do {
-            try limit.check(fileAt: staged)
             // A separate folder avoids a collision with "staged.gb" on case-insensitive storage.
             let receiptDirectory = directory.appendingPathComponent("Receipt", isDirectory: true)
             try FileManager.default.createDirectory(at: receiptDirectory, withIntermediateDirectories: true)

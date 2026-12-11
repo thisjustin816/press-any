@@ -1,5 +1,10 @@
 import EmulatorApplication
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum ManagedFileStoreError: Error, Equatable {
     case invalidSHA256(String)
@@ -24,12 +29,21 @@ public struct ManagedFileStore: AssetStore, Sendable {
         rootURL.appendingPathComponent("Staging", isDirectory: true)
     }
 
-    /// Copies a picked file into its own staging directory. The copy's name is fixed, since the
-    /// picked name can be anything, including "..". Attributes are read without following links,
-    /// so a symbolic link is refused rather than copied as a link.
-    public func stageCopy(from sourceURL: URL, transactionID: UUID) throws -> URL {
-        let type = try FileManager.default.attributesOfItem(atPath: sourceURL.path)[.type] as? FileAttributeType
-        guard type == .typeRegular else { throw ManagedFileStoreError.notARegularFile(sourceURL.path) }
+    /// Copies a regular file from one opened descriptor into an isolated staging directory.
+    /// Enforce the byte budget during the copy in case a provider changes the file while we read it.
+    public func stageCopy(from sourceURL: URL, transactionID: UUID, limit: ImportSizeLimit) throws -> URL {
+        let descriptor = open(sourceURL.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            if code == .ELOOP { throw ManagedFileStoreError.notARegularFile(sourceURL.path) }
+            throw POSIXError(code)
+        }
+        let input = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? input.close() }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard (status.st_mode & S_IFMT) == S_IFREG else { throw ManagedFileStoreError.notARegularFile(sourceURL.path) }
+        try limit.check(byteCount: Int64(status.st_size))
 
         let directory = stagingURL
             .appendingPathComponent(transactionID.uuidString.lowercased(), isDirectory: true)
@@ -40,10 +54,25 @@ public struct ManagedFileStore: AssetStore, Sendable {
             name += ".\(fileExtension)"
         }
         let destination = directory.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
+        let partial = directory.appendingPathComponent(UUID().uuidString + ".partial")
+        defer {
+            try? FileManager.default.removeItem(at: partial)
+            _ = rmdir(directory.path)
         }
-        try FileManager.default.copyItem(at: sourceURL, to: destination)
+        let outputDescriptor = open(partial.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard outputDescriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let output = FileHandle(fileDescriptor: outputDescriptor, closeOnDealloc: true)
+        defer { try? output.close() }
+        var copied: Int64 = 0
+        while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+            copied += Int64(chunk.count)
+            try limit.check(byteCount: copied)
+            try output.write(contentsOf: chunk)
+        }
+        try output.close()
+        guard rename(partial.path, destination.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
         return destination
     }
 
