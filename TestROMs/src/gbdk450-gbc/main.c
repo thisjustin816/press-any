@@ -5,8 +5,8 @@
 #include <gbdk/console.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 #include "config.h"
+#include "button-status.h"
 
 #define SPRITE_MIN_X 8
 #define SPRITE_MAX_X 160
@@ -73,19 +73,8 @@ static void show_saves(uint32_t n)
 
 static void show_buttons(uint8_t j)
 {
-    char buf[32];
-    buf[0] = 0;
-    if (j & J_UP) strcat(buf, "UP ");
-    if (j & J_DOWN) strcat(buf, "DOWN ");
-    if (j & J_LEFT) strcat(buf, "LEFT ");
-    if (j & J_RIGHT) strcat(buf, "RIGHT ");
-    if (j & J_A) strcat(buf, "A ");
-    if (j & J_B) strcat(buf, "B ");
-    if (j & J_SELECT) strcat(buf, "SEL ");
-    if (j & J_START) strcat(buf, "START ");
-    if (!buf[0]) strcpy(buf, "-");
-    while (strlen(buf) < 14) strcat(buf, " ");
-    buf[14] = 0;
+    char buf[BUTTON_STATUS_WIDTH + 1];
+    format_button_status(j, buf);
     gotoxy(6, 16);
     printf("%s", buf);
 }

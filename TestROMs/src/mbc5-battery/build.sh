@@ -9,6 +9,6 @@ out=${OUT_DIR:-$here/out}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$here/main.c" "$here/config.h" "$tmp/"
+cp "$here/main.c" "$here/config.h" "$here/../button-status.h" "$tmp/"
 cd "$tmp"
 "${gbdk}/bin/lcc" -Wm-yt0x1B -Wm-yo4 -Wm-ya1 -Wm-yn"MBC5 BATTERY" -o "$out/mbc5-battery.gb" main.c
