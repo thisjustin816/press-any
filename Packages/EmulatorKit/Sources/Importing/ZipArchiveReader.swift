@@ -117,16 +117,20 @@ public enum ZipArchiveReader {
             } ?? false
         }
         let directory = try directory(in: archive, limit: maximumArchiveBytes, wanted: wanted)
-        var entries: [ZipArchiveEntry] = []
-        for entry in directory {
-            guard let filename = filename(of: entry.path) else { continue }
-            guard entries.count < maximumMatchingEntries else { throw ZipArchiveError.tooManyEntries }
+        guard directory.count <= maximumMatchingEntries else { throw ZipArchiveError.tooManyEntries }
+        var total = 0
+        let selected = try directory.compactMap { entry -> (ArchivedEntry, String)? in
+            guard let filename = filename(of: entry.path) else { return nil }
             guard Int64(entry.size) <= limit((filename as NSString).pathExtension.lowercased()) else {
                 throw ZipArchiveError.entryTooLarge(filename)
             }
-            entries.append(ZipArchiveEntry(filename: filename, relativePath: entry.path, data: try extract(entry, from: archive)))
+            guard entry.size <= maximumArchiveBytes - total else { throw ZipArchiveError.totalSizeTooLarge }
+            total += entry.size
+            return (entry, filename)
         }
-        return entries
+        return try selected.map { entry, filename in
+            ZipArchiveEntry(filename: filename, relativePath: entry.path, data: try extract(entry, from: archive))
+        }
     }
 
     /// Reads every backup entry with its relative path, including folders and empty files.

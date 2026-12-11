@@ -116,7 +116,7 @@ struct SharedPatchView: View {
                     games = try container.repositories.games.fetchGames().sorted {
                         $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending
                     }
-                    matchBase(naming: naming)
+                    await matchBase(naming: naming)
                 } catch {
                     errorMessage = error.localizedDescription
                 }
@@ -173,7 +173,7 @@ struct SharedPatchView: View {
 
     /// Preselects the Game and base Build. A BPS names its base by size and CRC32; otherwise, or
     /// with no such Build, a Game matching the patch's title is chosen with its Base Build.
-    private func matchBase(naming: FilenameMetadata) {
+    private func matchBase(naming: FilenameMetadata) async {
         var candidates: [(build: Build, byteLength: Int64)] = []
         for game in games {
             for build in container.builds(in: game.id) {
@@ -182,11 +182,32 @@ struct SharedPatchView: View {
                 }
             }
         }
-        let matches = (try? Data(contentsOf: file.url)).map { patch in
-            PatchBaseMatcher.builds(matchingPatch: patch, among: candidates) { build in
-                try container.launchImageResolver.readImage(buildID: build.id)
+        let resolver = container.launchImageResolver
+        let patchURL = file.url
+        let available = candidates
+        let scan = Task.detached(priority: .userInitiated) { () -> [Build]? in
+            guard let patch = try? Data(contentsOf: patchURL),
+                  let source = BPSPatchApplier.expectedSource(of: patch) else { return [] }
+            let eligible = available.filter { $0.byteLength == Int64(source.size) }
+            // This is a suggestion. If searching would be expensive or require a rebuild, the
+            // player can choose the base and the normal patch application checks still apply.
+            guard eligible.count <= 16 else { return nil }
+            var matches: [Build] = []
+            for candidate in eligible {
+                guard !Task.isCancelled,
+                      let data = try? resolver.readStoredImage(buildID: candidate.build.id) else { return nil }
+                if data.count == source.size, CRC32.checksum(data) == source.crc32 {
+                    matches.append(candidate.build)
+                }
             }
-        } ?? []
+            return matches
+        }
+        let matches = await withTaskCancellationHandler {
+            await scan.value
+        } onCancel: {
+            scan.cancel()
+        }
+        guard !Task.isCancelled, gameID == nil, let matches else { return }
         if let match = matches.first(where: \.isBase) ?? matches.first,
            matches.allSatisfy({ $0.gameID == match.gameID }) {
             matchedBuildID = match.id

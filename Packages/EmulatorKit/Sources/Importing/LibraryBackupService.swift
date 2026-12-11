@@ -16,6 +16,7 @@ public struct LibraryBackupService: Sendable {
 
     /// The largest backup or Game package this app writes or opens.
     public static let maximumArchiveBytes = Int64(ZipArchiveReader.maximumBackupArchiveBytes)
+    static let maximumMetadataBytes = Int64(ZipArchiveReader.maximumEntryBytes)
 
     public func summary(gameID: UUID? = nil, includeROMs: Bool = false) throws -> BackupSummary {
         try repository.readSnapshot { snapshot in
@@ -59,17 +60,29 @@ public struct LibraryBackupService: Sendable {
         guard Set(manifest.missingFiles).isDisjoint(with: manifest.files.keys) else {
             throw LibraryBackupError.invalidArchive("a file is listed as both present and missing")
         }
-        // One entry at a time, so memory holds a single file however large the backup is.
-        var records: [String: Data] = [:]
-        for (path, info) in manifest.files.sorted(by: { $0.key < $1.key }) {
+        var metadataBytes = Int64(manifestData.count)
+        for (path, info) in manifest.files {
             guard info.byteLength >= 0, archive.byteLength(of: path).map(Int64.init) == info.byteLength else {
                 throw LibraryBackupError.checksumMismatch(path)
             }
+            if BackupSnapshotCodec.recordFilenames.contains(path) {
+                metadataBytes += info.byteLength
+                guard metadataBytes <= Self.maximumMetadataBytes else {
+                    throw LibraryBackupError.invalidArchive("the backup has too much library metadata")
+                }
+            }
+        }
+        func verified(_ path: String, _ info: BackupFileInfo) throws -> Data {
             let data = try archive.data(at: path)
             guard store.hashData(data) == info.sha256 else { throw LibraryBackupError.checksumMismatch(path) }
-            if BackupSnapshotCodec.recordFilenames.contains(path) { records[path] = data }
+            return data
         }
-        let snapshot = try BackupSnapshotCodec.decode(records, migrationID: manifest.migrationID)
+        // Decode records one file at a time. The typed snapshot needs to stay live, but the JSON
+        // and the decompressed assets do not.
+        let snapshot = try BackupSnapshotCodec.decode(migrationID: manifest.migrationID) { path in
+            guard let info = manifest.files[path] else { return nil }
+            return try verified(path, info)
+        }
         try BackupSnapshotCodec.validate(snapshot)
         let counts = BackupSnapshotCodec.counts(snapshot)
         for (kind, count) in manifest.recordCounts {
@@ -99,6 +112,8 @@ public struct LibraryBackupService: Sendable {
                 guard info.byteLength == asset.byteLength, info.sha256 == asset.contentSHA256 else {
                     throw LibraryBackupError.checksumMismatch(asset.relativePath)
                 }
+                if asset.kind == .capture { try ImportSizeLimit.printerSlip.check(byteCount: info.byteLength) }
+                _ = try verified(asset.relativePath, info)
             } else if manifest.files[asset.relativePath] != nil {
                 throw LibraryBackupError.invalidArchive("an excluded asset is present")
             }

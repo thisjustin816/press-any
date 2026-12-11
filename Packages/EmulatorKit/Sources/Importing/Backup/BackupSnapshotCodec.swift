@@ -37,10 +37,10 @@ enum BackupSnapshotCodec {
         "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json",
     ]
 
-    static func decode(_ files: [String: Data], migrationID: String) throws -> LibraryBackupSnapshot {
+    static func decode(migrationID: String, read: (String) throws -> Data?) throws -> LibraryBackupSnapshot {
         let decoder = JSONDecoder()
         func values<T: Decodable>(_ type: [T].Type, _ filename: String) throws -> [T] {
-            guard let bytes = files[filename] else { return [] }
+            guard let bytes = try read(filename) else { return [] }
             return try decoder.decode(type, from: bytes)
         }
         var snapshot = LibraryBackupSnapshot(migrationID: migrationID)
@@ -112,8 +112,9 @@ enum BackupSnapshotCodec {
         try unique(snapshot.games) { $0.id.uuidString }
         try unique(snapshot.manualPositions) { $0.gameID.uuidString }
         try unique(snapshot.builds) { $0.id.uuidString }
+        let buildsByGame = Dictionary(grouping: snapshot.builds, by: \.gameID)
         for game in snapshot.games {
-            let images = snapshot.builds.filter { $0.gameID == game.id }.map(\.imageSHA256)
+            let images = buildsByGame[game.id, default: []].map(\.imageSHA256)
             guard Set(images).count == images.count else {
                 throw LibraryBackupError.invalidArchive("\(game.primaryTitle) would have two Builds of the same ROM")
             }
@@ -192,14 +193,17 @@ enum BackupSnapshotCodec {
                 try require(item.position >= 0)
             }
         }
+        let recipeByResult = Dictionary(uniqueKeysWithValues: snapshot.recipes.map { ($0.resultBuildID, $0) })
+        var validatedLineage: Set<UUID> = []
         for build in snapshot.builds where build.sourceKind == .patchRecipe {
-            try require(snapshot.recipes.contains { $0.resultBuildID == build.id && $0.expectedResultSHA256 == build.imageSHA256 })
-            var visited: Set<UUID> = [build.id]
+            try require(recipeByResult[build.id]?.expectedResultSHA256 == build.imageSHA256)
+            var visited: Set<UUID> = []
             var cursor = build.id
-            while let recipe = snapshot.recipes.first(where: { $0.resultBuildID == cursor }) {
-                try require(visited.insert(recipe.baseBuildID).inserted)
+            while !validatedLineage.contains(cursor), let recipe = recipeByResult[cursor] {
+                try require(visited.insert(cursor).inserted)
                 cursor = recipe.baseBuildID
             }
+            validatedLineage.formUnion(visited)
         }
         for map in snapshot.variableMaps {
             try require(builds.contains(map.buildID))

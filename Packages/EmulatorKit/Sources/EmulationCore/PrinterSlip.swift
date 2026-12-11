@@ -14,10 +14,14 @@ public struct PrinterSlip: Identifiable, Equatable, Sendable {
 
     /// A slip read back from storage, held to the same limits as one the printer fed.
     public init(id: UUID, sections: [PrinterOutput]) throws {
-        guard let first = sections.first else { throw ValidationError.noPaper }
-        var slip = PrinterSlip(output: first, id: id)
-        for section in sections.dropFirst() { try slip.append(section) }
-        self = slip
+        guard !sections.isEmpty else { throw ValidationError.noPaper }
+        var height = 0
+        for section in sections {
+            height += section.height + (section.topMargin + section.bottomMargin) * 8
+            guard height <= Self.maximumFeedHeight else { throw ValidationError.paperTooLong }
+        }
+        self.id = id
+        self.sections = sections
     }
 
     public var feedHeight: Int {

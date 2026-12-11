@@ -1,6 +1,11 @@
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// Where a restored file's bytes come from: a verified archive entry, or library bytes already
 /// read and checked against the reviewed hash.
@@ -42,7 +47,7 @@ struct BackupRestorePlanner {
         func repair(_ row: ManagedAsset, with incoming: ManagedAsset) throws {
             guard let bytes = archived(incoming.relativePath), !validFile(row) else { return }
             var repaired = row
-            if store.fileExists(at: try store.managedURL(relativePath: row.relativePath)) {
+            if filePathState(row.relativePath) != .missing {
                 repaired = row.backupCopy(path: restoredPath(incoming))
             }
             assets.removeAll { $0.id == repaired.id }
@@ -65,9 +70,8 @@ struct BackupRestorePlanner {
             }
             let id = existing == nil && !retained.contains(where: { $0.id == incoming.id }) ? incoming.id : UUID()
             var path = incoming.relativePath
-            let url = try store.managedURL(relativePath: path)
             let adoptable = !pathIsTaken(path) && validFile(incoming)
-            if !adoptable && (store.fileExists(at: url) || pathIsTaken(path)) {
+            if !adoptable && (filePathState(path) != .missing || pathIsTaken(path)) {
                 path = restoredPath(incoming)
             }
             let imported = incoming.backupCopy(id: id, path: path)
@@ -123,8 +127,8 @@ struct BackupRestorePlanner {
         /// The library's current bytes, checked against the reviewed hash. A missing or damaged
         /// file has nothing left to keep, so the restore can repair over it.
         func savedBytes(_ asset: ManagedAsset) -> BackupRestoreFile? {
-            guard let url = try? store.managedURL(relativePath: asset.relativePath), store.fileExists(at: url),
-                  let bytes = try? store.readData(at: url), store.hashData(bytes) == asset.contentSHA256 else { return nil }
+            guard filePathState(asset.relativePath) == .regular,
+                  let url = try? store.managedURL(relativePath: asset.relativePath), let bytes = try? store.readData(at: url), store.hashData(bytes) == asset.contentSHA256 else { return nil }
             return .bytes(bytes)
         }
         if !replacing {
@@ -229,9 +233,31 @@ struct BackupRestorePlanner {
     }
 
     private func validFile(_ asset: ManagedAsset) -> Bool {
-        guard let url = try? store.managedURL(relativePath: asset.relativePath), store.fileExists(at: url),
-              let hash = try? store.hashFile(at: url) else { return false }
+        guard filePathState(asset.relativePath) == .regular,
+              let url = try? store.managedURL(relativePath: asset.relativePath), let hash = try? store.hashFile(at: url) else { return false }
         return hash == asset.contentSHA256
+    }
+
+    private enum FilePathState {
+        case missing, regular, unsafe
+    }
+
+    /// Inspect each component without following links. A missing leaf is available for a write
+    /// only after every existing parent has been confirmed to be a directory.
+    private func filePathState(_ path: String) -> FilePathState {
+        guard let url = try? store.managedURL(relativePath: path),
+              let relative = try? store.managedRelativePath(for: url) else { return .unsafe }
+        let parts = relative.split(separator: "/")
+        var current = store.rootURL
+        for (index, part) in parts.enumerated() {
+            current.appendPathComponent(String(part))
+            var status = stat()
+            guard lstat(current.path, &status) == 0 else { return errno == ENOENT ? .missing : .unsafe }
+            let type = status.st_mode & S_IFMT
+            if index == parts.count - 1 { return type == S_IFREG ? .regular : .unsafe }
+            guard type == S_IFDIR else { return .unsafe }
+        }
+        return .unsafe
     }
 
     private func restoredPath(_ asset: ManagedAsset) -> String {

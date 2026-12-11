@@ -319,9 +319,8 @@ public struct CreatePatchedBuild: Sendable {
     }
 
     private func importPatch(at sourceURL: URL, lease: InFlightFiles.Lease?) throws -> ImportedPatch {
-        try ImportSizeLimit.patch.check(fileAt: sourceURL)
         let transactionID = makeID()
-        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID)
+        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID, limit: .patch)
         defer { try? assetStore.removeIfExists(stagedURL.deletingLastPathComponent()) }
 
         let sha = try assetStore.hashFile(at: stagedURL)

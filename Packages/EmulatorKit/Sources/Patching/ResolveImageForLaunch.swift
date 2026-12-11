@@ -55,6 +55,22 @@ public struct ResolveImageForLaunch: Sendable {
         return try assetStore.readData(at: resolve(buildID: buildID, visited: [], lease: lease))
     }
 
+    /// Reads a verified image already on disk. Automatic matching can use it without rebuilding
+    /// a patch recipe or writing to the library.
+    public func readStoredImage(buildID: UUID) throws -> Data? {
+        let lease = inFlight?.lease()
+        defer { lease?.end() }
+        guard let build = try builds.fetchBuild(id: buildID),
+              let asset = try assets.fetchAsset(id: build.imageAssetID) else { return nil }
+        lease?.hold(asset.relativePath)
+        let url = try assetStore.managedURL(relativePath: asset.relativePath)
+        guard assetStore.fileExists(at: url) else { return nil }
+        try ImportSizeLimit.rom.check(byteCount: assetStore.fileByteLength(at: url))
+        let data = try assetStore.readData(at: url)
+        guard assetStore.hashData(data) == build.imageSHA256 else { return nil }
+        return data
+    }
+
     public func resolveImageForLaunch(buildID: UUID) throws -> URL {
         try resolve(buildID: buildID)
     }
