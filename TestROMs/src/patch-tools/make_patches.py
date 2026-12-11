@@ -9,7 +9,8 @@ import zlib
 
 
 def make_ips(src: bytes, dst: bytes) -> bytes:
-    assert len(src) == len(dst) and len(dst) < 0xFFFFFF
+    if len(src) != len(dst) or len(dst) >= 0xFFFFFF:
+        raise AssertionError
     out = bytearray(b"PATCH")
     i = 0
     while i < len(dst):
@@ -36,7 +37,7 @@ def make_ips(src: bytes, dst: bytes) -> bytes:
 
 
 def apply_ips(src: bytes, patch: bytes) -> bytes:
-    assert patch[:5] == b"PATCH"
+    if not patch[:5] == b"PATCH": raise AssertionError
     out = bytearray(src)
     p = 5
     while patch[p:p + 3] != b"EOF":
@@ -70,7 +71,8 @@ def bps_number(n: int) -> bytes:
 
 def make_bps(src: bytes, dst: bytes) -> bytes:
     """Same-size ROMs: SourceRead for unchanged runs, TargetRead for changed bytes."""
-    assert len(src) == len(dst)
+    if not len(src) == len(dst):
+        raise AssertionError
     out = bytearray(b"BPS1")
     out += bps_number(len(src)) + bps_number(len(dst)) + bps_number(0)
     i = 0
@@ -104,14 +106,17 @@ def read_bps_number(data: bytes, p: int):
 
 
 def apply_bps(src: bytes, patch: bytes) -> bytes:
-    assert patch[:4] == b"BPS1"
-    assert zlib.crc32(patch[:-4]) == int.from_bytes(patch[-4:], "little"), "patch crc"
+    if not patch[:4] == b"BPS1":
+        raise AssertionError()
+    if not zlib.crc32(patch[:-4]) == int.from_bytes(patch[-4:], "little"):
+        raise AssertionError("patch crc")
     p = 4
     src_size, p = read_bps_number(patch, p)
     dst_size, p = read_bps_number(patch, p)
     meta, p = read_bps_number(patch, p)
     p += meta
-    assert src_size == len(src) and zlib.crc32(src) == int.from_bytes(patch[-12:-8], "little"), "source crc"
+    if not (src_size == len(src) and zlib.crc32(src) == int.from_bytes(patch[-12:-8], "little")):
+        raise AssertionError("source crc")
     out = bytearray()
     src_rel = dst_rel = 0
     end = len(patch) - 12
@@ -135,16 +140,18 @@ def apply_bps(src: bytes, patch: bytes) -> bytes:
                 for _ in range(length):
                     out.append(out[dst_rel])
                     dst_rel += 1
-    assert len(out) == dst_size and zlib.crc32(bytes(out)) == int.from_bytes(patch[-8:-4], "little"), "target crc"
+    if not (len(out) == dst_size and zlib.crc32(bytes(out)) == int.from_bytes(patch[-8:-4], "little")):
+        raise AssertionError("target crc")
     return bytes(out)
-
 
 def main() -> None:
     src_path, dst_path, base = sys.argv[1:4]
     src, dst = open(src_path, "rb").read(), open(dst_path, "rb").read()
     ips, bps = make_ips(src, dst), make_bps(src, dst)
-    assert apply_ips(src, ips) == dst, "IPS round trip failed"
-    assert apply_bps(src, bps) == dst, "BPS round trip failed"
+    if not (apply_ips(src, ips) == dst):
+        raise AssertionError("IPS round trip failed")
+    if not (apply_bps(src, bps) == dst):
+        raise AssertionError("BPS round trip failed")
     open(base + ".ips", "wb").write(ips)
     open(base + ".bps", "wb").write(bps)
     print(f"{base}.ips {len(ips)} bytes, {base}.bps {len(bps)} bytes, both verified")
