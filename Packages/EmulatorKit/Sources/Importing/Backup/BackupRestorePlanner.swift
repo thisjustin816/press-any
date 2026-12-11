@@ -100,7 +100,8 @@ struct BackupRestorePlanner {
         }
         result.states = result.states.map { value in
             selected("Save State", value.id, stateIDs)
-                ? value.backupCopy(assetID: mapped(value.stateAssetID), thumbnailID: value.screenshotAssetID.map(mapped)) : value
+                ? value.backupCopy(assetID: mapped(value.stateAssetID), thumbnailID: value.screenshotAssetID.map(mapped),
+                                   restoredFromBackup: true) : value
         }
         result.recipes = result.recipes.map { value in
             guard selected("Patch Recipe", value.id, recipeIDs) else { return value }
@@ -170,7 +171,8 @@ struct BackupRestorePlanner {
                            let bytes = archived(thumbnail.relativePath) {
                             thumbnailID = copyAsset(thumbnail, path: restoredPath(thumbnail), bytes: bytes)
                         }
-                        result.states.append(state.backupCopy(id: newStateID, profileID: id, assetID: stateAssetID, thumbnailID: thumbnailID))
+                        result.states.append(state.backupCopy(id: newStateID, profileID: id, assetID: stateAssetID,
+                            thumbnailID: thumbnailID, restoredFromBackup: true))
                     }
                 }
             }
@@ -202,7 +204,8 @@ struct BackupRestorePlanner {
                     thumbnailID = copyAsset(thumbnail, path: restoredPath(thumbnail), bytes: bytes)
                 }
                 result.states.append(state.backupCopy(id: id, assetID: assetID, thumbnailID: thumbnailID,
-                    asManual: true, label: "\(state.displayName)\(choice == .keepBoth ? " from backup" : " before restore")"))
+                    asManual: true, label: "\(state.displayName)\(choice == .keepBoth ? " from backup" : " before restore")",
+                    restoredFromBackup: choice == .keepBoth ? true : nil))
             }
         }
         // Library states come first, so a backup state that takes an occupied slot or a second

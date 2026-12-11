@@ -68,8 +68,19 @@ final class SharedFileInbox {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular else { throw SharedFileError.notAFile }
-        // A backup may be far larger than a zip of game files, so it is identified first.
-        let staged = try store.stageCopy(from: url, transactionID: UUID(), limit: .backupArchive)
+        // Only backups may use the larger staging allowance. Probe large picks by reading the
+        // directory headers so a regular game ZIP is refused before it takes disk space.
+        let size = try store.fileByteLength(at: url)
+        let limit: ImportSizeLimit
+        if size > ImportSizeLimit.archive.bytes {
+            guard try ZipArchiveReader.hasBackupManifest(at: url) else {
+                throw ImportSizeError.fileTooLarge(limit: ImportSizeLimit.archive.bytes)
+            }
+            limit = .backupArchive
+        } else {
+            limit = .archive
+        }
+        let staged = try store.stageCopy(from: url, transactionID: UUID(), limit: limit)
         let directory = staged.deletingLastPathComponent()
         defer { try? store.removeIfExists(directory) }
         if try ZipArchiveReader.isLibraryBackup(Data(contentsOf: staged, options: .alwaysMapped)) {

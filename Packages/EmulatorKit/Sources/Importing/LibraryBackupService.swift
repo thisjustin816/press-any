@@ -1,6 +1,7 @@
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
+import GameIdentity
 
 public struct LibraryBackupService: Sendable {
     private let repository: any LibraryBackupRepository
@@ -79,7 +80,7 @@ public struct LibraryBackupService: Sendable {
         }
         // Decode records one file at a time. The typed snapshot needs to stay live, but the JSON
         // and the decompressed assets do not.
-        let snapshot = try BackupSnapshotCodec.decode(migrationID: manifest.migrationID) { path in
+        var snapshot = try BackupSnapshotCodec.decode(migrationID: manifest.migrationID) { path in
             guard let info = manifest.files[path] else { return nil }
             return try verified(path, info)
         }
@@ -103,6 +104,8 @@ public struct LibraryBackupService: Sendable {
         for path in manifest.files.keys where !BackupSnapshotCodec.recordFilenames.contains(path) && !assetPaths.contains(path) {
             throw LibraryBackupError.invalidArchive("unrecognized file \(path); update the app")
         }
+        let claimedImages = Set(snapshot.builds.filter { $0.imageSHA1 != nil }.map(\.imageAssetID))
+        var verifiedImageSHA1: [UUID: String] = [:]
         for asset in snapshot.assets {
             if BackupExporter.carriesFile(asset, includesROMs: manifest.includesROMs) {
                 guard let info = manifest.files[asset.relativePath] else {
@@ -113,10 +116,19 @@ public struct LibraryBackupService: Sendable {
                     throw LibraryBackupError.checksumMismatch(asset.relativePath)
                 }
                 if asset.kind == .capture { try ImportSizeLimit.printerSlip.check(byteCount: info.byteLength) }
-                _ = try verified(asset.relativePath, info)
+                if asset.kind == .sourceImage { try ImportSizeLimit.rom.check(byteCount: info.byteLength) }
+                let data = try verified(asset.relativePath, info)
+                if asset.kind == .sourceImage, claimedImages.contains(asset.id) {
+                    verifiedImageSHA1[asset.id] = SHA1Digest.data(data)
+                }
             } else if manifest.files[asset.relativePath] != nil {
                 throw LibraryBackupError.invalidArchive("an excluded asset is present")
             }
+        }
+        // No-Intro verification must come from ROM bytes. A backup without the image cannot
+        // establish a SHA-1, and app-generated images are rebuilt locally when needed.
+        for index in snapshot.builds.indices {
+            snapshot.builds[index].imageSHA1 = verifiedImageSHA1[snapshot.builds[index].imageAssetID]
         }
         return PreparedLibraryRestore(manifest: manifest, snapshot: snapshot, archive: archive)
     }
@@ -258,25 +270,39 @@ public struct LibraryBackupService: Sendable {
     /// `hasFile` says whether the restore brings bytes for a path; they were checked in prepare.
     private func missingROMs(in snapshot: LibraryBackupSnapshot, hasFile: (String) -> Bool,
                              library: LibraryBackupSnapshot) -> [RestoreMissingROM] {
+        let assets = Dictionary(uniqueKeysWithValues: snapshot.assets.map { ($0.id, $0) })
+        let builds = Dictionary(uniqueKeysWithValues: snapshot.builds.map { ($0.id, $0) })
+        let recipes = Dictionary(uniqueKeysWithValues: snapshot.recipes.map { ($0.resultBuildID, $0) })
+        let localAssets = Dictionary(grouping: library.assets + library.retained.assets, by: \.contentSHA256)
+        var fileMatches: [String: String] = [:]
+        var checkedPaths: Set<String> = []
         func available(_ asset: ManagedAsset) -> Bool {
             if hasFile(asset.relativePath) { return true }
-            let matches = (library.assets + library.retained.assets).filter { $0.contentSHA256 == asset.contentSHA256 }
-            return ([asset] + matches).contains { candidate in
-                guard let url = try? store.backupManagedURL(candidate.relativePath), store.fileExists(at: url) else { return false }
-                return (try? store.hashFile(at: url)) == candidate.contentSHA256
+            return ([asset] + localAssets[asset.contentSHA256, default: []]).contains { candidate in
+                if checkedPaths.insert(candidate.relativePath).inserted,
+                   let url = try? store.backupManagedURL(candidate.relativePath), store.fileExists(at: url) {
+                    fileMatches[candidate.relativePath] = try? store.hashFile(at: url)
+                }
+                return fileMatches[candidate.relativePath] == asset.contentSHA256
             }
         }
-        func playable(_ build: Build, visited: Set<UUID>) -> Bool {
-            guard !visited.contains(build.id), let image = snapshot.assets.first(where: { $0.id == build.imageAssetID }) else { return false }
-            if available(image) { return true }
-            guard build.sourceKind == .patchRecipe,
-                  let recipe = snapshot.recipes.first(where: { $0.resultBuildID == build.id }),
-                  let base = snapshot.builds.first(where: { $0.id == recipe.baseBuildID }),
-                  recipe.items.filter(\.enabled).allSatisfy({ item in
-                      snapshot.assets.first { $0.id == item.patchAssetID }.map(available) ?? false
-                  }) else { return false }
-            return playable(base, visited: visited.union([build.id]))
+        var playability: [UUID: Bool] = [:]
+        func playable(_ id: UUID) -> Bool {
+            var chain: [UUID] = []
+            var cursor = id
+            var result = false
+            while let build = builds[cursor], let image = assets[build.imageAssetID] {
+                if let known = playability[cursor] { result = known; break }
+                chain.append(cursor)
+                if available(image) { result = true; break }
+                guard build.sourceKind == .patchRecipe, let recipe = recipes[cursor],
+                      recipe.items.allSatisfy({ !$0.enabled || (assets[$0.patchAssetID].map(available) ?? false) }) else { break }
+                // Snapshot validation has already checked recipe cycles.
+                cursor = recipe.baseBuildID
+            }
+            for visited in chain { playability[visited] = result }
+            return result
         }
-        return snapshot.builds.filter { !playable($0, visited: []) }.map { RestoreMissingROM(id: $0.id, name: $0.displayName) }
+        return snapshot.builds.filter { !playable($0.id) }.map { RestoreMissingROM(id: $0.id, name: $0.displayName) }
     }
 }

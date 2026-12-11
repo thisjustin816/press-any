@@ -299,7 +299,8 @@ public final class EmulationSession: @unchecked Sendable {
         let newest = try states.fetchSaveStates(buildID: context.buildID, saveProfileID: context.saveProfileID)
             .filter { $0.kind == .auto }
             .max { ($0.autoSequence ?? 0, $0.createdAt) < ($1.autoSequence ?? 0, $1.createdAt) }
-        guard let newest, profile.modifiedAt <= newest.createdAt else { return nil }
+        guard let newest, profile.modifiedAt <= newest.createdAt,
+              !(newest.restoredFromBackup && profile.persistentSaveAssetID != nil) else { return nil }
         return newest
     }
 
@@ -749,7 +750,8 @@ public final class EmulationSession: @unchecked Sendable {
         guard let profile = try profiles.fetchSaveProfile(id: saveState.saveProfileID) else {
             throw EmulationSessionError.saveProfileNotFound(saveState.saveProfileID)
         }
-        return try saveState.createdAt < profile.modifiedAt || batteryIsDirty(worker: worker)
+        return try (saveState.restoredFromBackup && profile.persistentSaveAssetID != nil)
+            || saveState.createdAt < profile.modifiedAt || batteryIsDirty(worker: worker)
     }
 
     /// Writes the game's latest save, copies the profile to "<name> before loading state", then

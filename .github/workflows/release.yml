@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -59,15 +60,15 @@ jobs:
       - name: Choose the tag
         id: tag
         env:
+          GH_TOKEN: ${{ github.token }}
           KIND: ${{ inputs.kind }}
         run: |
-          upload="$(git describe --tags --abbrev=0 --match 'testflight/*' HEAD)" ||
-            { echo "::error::main has no TestFlight upload yet."; exit 1; }
-          commit="$(git rev-list -n 1 "$upload")"
+          verified="$(./Scripts/testflight-release.py verify --tag HEAD)"
+          read -r build commit <<<"$verified"
           version="$(git show "$commit:project.yml" | sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([0-9.]*\)"\{0,1\} *$/\1/p' | head -n 1)"
           if [[ $version =~ ^[0-9]+\.[0-9]+$ ]]; then version="$version.0"; fi
           if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Couldn't read MARKETING_VERSION from project.yml at $upload."
+            echo "::error::Couldn't read MARKETING_VERSION from project.yml at $build."
             exit 1
           fi
           if [[ $KIND == beta ]]; then
@@ -83,14 +84,14 @@ jobs:
             fi
           fi
           if [[ -n $released ]]; then
-            echo "::error::Build ${upload#testflight/}, main's newest upload, is already released as $released."
+            echo "::error::Build $build, main's newest upload, is already released as $released."
             exit 1
           fi
           {
             echo "tag=$tag"
             echo "commit=$commit"
           } >>"$GITHUB_OUTPUT"
-          echo "Releasing build ${upload#testflight/} as $tag." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Releasing build $build as $tag." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write the description
         env:
           KIND: ${{ inputs.kind }}
@@ -162,15 +163,18 @@ jobs:
         (github.event_name == 'release' && github.event.release.prerelease))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     env:
       TAG: ${{ needs.publish.outputs.tag || github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
-      # The release runs this commit's scripts with the signing key, so only main's history may.
+      # Verify older release tags using the current main release tooling.
       - name: Check the release is on main
         run: |
           git fetch --no-tags origin main
@@ -187,6 +191,7 @@ jobs:
           fi
       - name: Add the build to the group and submit it for Beta App Review
         env:
+          GH_TOKEN: ${{ github.token }}
           GROUP: ${{ vars.TESTFLIGHT_PUBLIC_GROUP }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -210,15 +215,21 @@ jobs:
         (github.event_name == 'release' && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     env:
       TAG: ${{ needs.publish.outputs.tag || github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
-      - run: |
-          upload="$(git describe --tags --abbrev=0 --match 'testflight/*' "$TAG^{commit}")"
-          echo "App Store submission isn't automated yet. Submit TestFlight build ${upload#testflight/} for $TAG in App Store Connect." |
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verified="$(./Scripts/testflight-release.py verify --tag "$TAG")"
+          read -r build commit <<<"$verified"
+          echo "App Store submission isn't automated yet. Submit TestFlight build $build for $TAG in App Store Connect." |
             tee -a "$GITHUB_STEP_SUMMARY"

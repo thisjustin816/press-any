@@ -84,7 +84,9 @@ struct BackupMerge {
             }, keepBoth: true, explicit: true, choices: choices)
         result.states = try records(archive.states, library.states, kind: "Save State", key: { $0.id.uuidString },
             name: { $0.displayName }, date: { $0.createdAt }, equivalent: { a, b in
-                a == b && sameBytes(a.stateAssetID, b.stateAssetID)
+                var incoming = a
+                incoming.restoredFromBackup = b.restoredFromBackup
+                return incoming == b && sameBytes(a.stateAssetID, b.stateAssetID)
                     && sameBytes(a.screenshotAssetID, b.screenshotAssetID)
             }, keepBoth: true, explicit: true, choices: choices)
         result.recipes = try records(archive.recipes, library.recipes, kind: "Patch Recipe", key: { $0.id.uuidString },

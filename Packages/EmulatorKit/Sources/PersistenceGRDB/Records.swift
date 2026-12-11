@@ -487,6 +487,7 @@ struct SaveStateRecord: Codable, FetchableRecord, PersistableRecord {
     var label: String?
     var playtimeSeconds: Double
     var createdAt: String
+    var restoredFromBackup: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, kind, label, slot
@@ -502,6 +503,7 @@ struct SaveStateRecord: Codable, FetchableRecord, PersistableRecord {
         case autoSequence = "auto_sequence"
         case playtimeSeconds = "playtime_seconds"
         case createdAt = "created_at"
+        case restoredFromBackup = "restored_from_backup"
     }
 
     init(_ value: SaveState) {
@@ -521,6 +523,7 @@ struct SaveStateRecord: Codable, FetchableRecord, PersistableRecord {
         label = value.label
         playtimeSeconds = value.playtimeSeconds
         createdAt = PersistenceCodec.date(value.createdAt)
+        restoredFromBackup = value.restoredFromBackup
     }
 
     func domain() throws -> SaveState {
@@ -542,7 +545,8 @@ struct SaveStateRecord: Codable, FetchableRecord, PersistableRecord {
             autoSequence: autoSequence,
             label: label,
             playtimeSeconds: playtimeSeconds,
-            createdAt: try PersistenceCodec.date(createdAt)
+            createdAt: try PersistenceCodec.date(createdAt),
+            restoredFromBackup: restoredFromBackup
         )
     }
 }

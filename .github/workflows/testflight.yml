@@ -119,7 +119,7 @@ jobs:
   # Marks each main upload, where the next build's notes start. Kept apart from the signing
   # secrets because it needs write access.
   tag:
-    name: Tag the uploaded commit
+    name: Tag TestFlight build ${{ needs.upload.outputs.build }} from ${{ needs.upload.outputs.sha }}
     needs: upload
     if: needs.upload.outputs.build != '' && needs.upload.outputs.branch == 'main'
     runs-on: ubuntu-24.04
@@ -131,4 +131,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.upload.outputs.sha }}
           BUILD: ${{ needs.upload.outputs.build }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/testflight/$BUILD" -f "sha=$SHA"
+        run: |
+          tag="testflight/$BUILD"
+          object="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f "tag=$tag" \
+            -f "message=TestFlight workflow run $GITHUB_RUN_ID" -f "object=$SHA" -f type=commit --jq .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$object"

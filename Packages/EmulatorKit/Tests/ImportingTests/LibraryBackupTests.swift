@@ -17,6 +17,7 @@ import Testing
         #expect(review.conflicts.isEmpty)
         let report = try destination.service.restore(prepared, review: review, choices: [:])
         #expect(report.missingROMs.isEmpty)
+        #expect(try destination.repository.readSnapshot { $0.states.allSatisfy(\.restoredFromBackup) })
         #expect(try destination.repository.readSnapshot { try BackupSnapshotCodec.canonical($0) }
                 == BackupSnapshotCodec.canonical(fixture.snapshot))
         for asset in fixture.snapshot.assets where asset.kind != .generatedImage {

@@ -1,4 +1,5 @@
 import EmulationCore
+import EmulatorDomain
 import Foundation
 
 /// Where a game's prints are kept as paper comes out: the Game's Captures in library play, the
@@ -12,6 +13,10 @@ final class GameplayPrints: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Gameplay.Prints", qos: .utility)
     private let lock = NSLock()
     private var reportedFailure = false
+    private var acceptedIDs: Set<UUID> = []
+    private var pendingSaves = 0
+    private let maximumNewPrints = KeepPrints.allCases.map(\.rawValue).max() ?? KeepPrints.withoutHistory
+    private let maximumPendingSaves = 2 * PrinterFeed.retention
     /// Read and written on the queue only.
     private var discarded: Set<UUID> = []
 
@@ -28,17 +33,32 @@ final class GameplayPrints: @unchecked Sendable {
     /// Saves each slip. The first failure in a session is reported; later ones aren't repeated.
     func keep(_ slips: [PrinterSlip], onFailure: @escaping @Sendable () -> Void) {
         guard !slips.isEmpty else { return }
-        queue.async { [self] in
-            for slip in slips where !discarded.contains(slip.id) {
-                do { try save(slip) } catch {
-                    let first = lock.withLock { () -> Bool in
-                        defer { reportedFailure = true }
-                        return !reportedFailure
-                    }
-                    if first { onFailure() }
-                }
+        let accepted = lock.withLock {
+            slips.filter { slip in
+                guard pendingSaves < maximumPendingSaves,
+                      acceptedIDs.contains(slip.id) || acceptedIDs.count < maximumNewPrints else { return false }
+                acceptedIDs.insert(slip.id)
+                pendingSaves += 1
+                return true
             }
         }
+        if accepted.count < slips.count { reportFailure(onFailure) }
+        guard !accepted.isEmpty else { return }
+        queue.async { [self] in
+            for slip in accepted {
+                defer { lock.withLock { pendingSaves -= 1 } }
+                guard !discarded.contains(slip.id) else { continue }
+                do { try save(slip) } catch { reportFailure(onFailure) }
+            }
+        }
+    }
+
+    private func reportFailure(_ onFailure: @Sendable () -> Void) {
+        let first = lock.withLock {
+            defer { reportedFailure = true }
+            return !reportedFailure
+        }
+        if first { onFailure() }
     }
 
     /// Removes a print after the saves already handed over, and saves none of it after.

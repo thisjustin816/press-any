@@ -172,6 +172,7 @@ public struct CreatePatchedBuild: Sendable {
             patcher: patcher,
             inFlight: inFlight
         )
+        try resolver.validateAdditionalRecipe(baseBuildID: baseBuild.id, itemCount: input.patches.count)
         var output = try resolver.readImage(buildID: baseBuild.id)
         // Held until the records are in, so Check Library Files doesn't take the placed files
         // for orphans.
