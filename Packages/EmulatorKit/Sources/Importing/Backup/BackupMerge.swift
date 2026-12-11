@@ -75,7 +75,11 @@ struct BackupMerge {
             by: \.gameID, kind: "Game", choices: choices)
         result.builds = try records(archive.builds, library.builds, kind: "Build", key: { $0.id.uuidString },
             name: { $0.displayName }, date: { $0.modifiedAt }, equivalent: { a, b in
-                a == (exportedBuilds[b.id] ?? b) && archiveBuildProvenance[a.id] == libraryBuildProvenance[b.id]
+                // A backup without ROM bytes cannot supply the derived checksum. It is not a
+                // separate Build edit when the image's SHA-256 and other fields match.
+                var incoming = a
+                incoming.imageSHA1 = b.imageSHA1
+                return incoming == (exportedBuilds[b.id] ?? b) && archiveBuildProvenance[a.id] == libraryBuildProvenance[b.id]
             }, choices: choices)
         result.profiles = try records(archive.profiles, library.profiles, kind: "Save Profile", key: { $0.id.uuidString },
             name: { $0.displayName }, date: { $0.modifiedAt }, equivalent: { a, b in

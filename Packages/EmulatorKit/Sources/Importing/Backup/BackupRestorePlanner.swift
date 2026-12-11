@@ -89,9 +89,14 @@ struct BackupRestorePlanner {
             if selected("Game", value.id, gameIDs), let id = value.artworkAssetID { value.artworkAssetID = mapped(id) }
             return value
         }
+        let localBuilds = Dictionary(uniqueKeysWithValues: library.builds.map { ($0.id, $0) })
         result.builds = result.builds.map { value in
-            selected("Build", value.id, buildIDs)
-                ? value.backupCopy(imageAssetID: mapped(value.imageAssetID), parentBuildID: value.parentBuildID) : value
+            guard selected("Build", value.id, buildIDs) else { return value }
+            var restored = value.backupCopy(imageAssetID: mapped(value.imageAssetID), parentBuildID: value.parentBuildID)
+            if restored.imageSHA1 == nil, let local = localBuilds[value.id], local.imageSHA256 == value.imageSHA256 {
+                restored.imageSHA1 = local.imageSHA1
+            }
+            return restored
         }
         result.profiles = result.profiles.map { value in
             var value = value

@@ -425,7 +425,7 @@ enum BackupCoverage {
         "save_states": [
             "id", "build_id", "save_profile_id", "core_id", "core_version", "state_serialization_version",
             "state_asset_id", "screenshot_asset_id", "kind", "auto_sequence", "label", "playtime_seconds",
-            "created_at", "deletion_id", "slot", "is_pinned", "is_timed"
+            "created_at", "deletion_id", "slot", "is_pinned", "is_timed", "restored_from_backup"
         ],
         "settings_overrides": ["scope_type", "scope_id", "key", "value_json"],
         "tombstones": ["record_id", "record_kind", "deleted_at", "purged_at"],
@@ -435,7 +435,7 @@ enum BackupCoverage {
         "GameRepository": "Live Games, aliases and manual sort positions.",
         "BuildRepository": "Live Builds and save compatibility declarations.",
         "SaveProfileRepository": "Live Save Profiles.",
-        "SaveStateRepository": "Live states except crash recovery.",
+        "SaveStateRepository": "Live states except crash recovery. Restore provenance is determined locally.",
         "PatchRecipeRepository": "Live recipes and their steps.",
         "BuildVariableMapRepository": "Maps of live Builds.",
         "BuildCheatRepository": "Cheats of live Builds.",
