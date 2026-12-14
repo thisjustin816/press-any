@@ -1847,7 +1847,8 @@ do with backgrounds. In library play, stopping saves it to the Game's **Captures
 Save Profile it was made with. In Quick Play it stays with the session and moves to the Game's
 Captures on Add to Library. Closing the game stops a recording and keeps it. A recording stopped
 before a frame was recorded is not kept, and one that can't be written says so once; what was
-written before the failure is kept when it stops. Recording is free.
+written before the failure is kept when it stops. A recording doesn't start, and stops writing,
+when it would leave less than 500 MB free, so battery saves always have room. Recording is free.
 
 A recording in Captures shows its first frame, length and date. **Export Video** writes an MP4 at
 four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
@@ -2150,8 +2151,9 @@ Provider queries and catalog uploads describe their consent accurately. Service 
 stay on servers and user keys in secure storage. Press Any Plus talks only to the App Store,
 through StoreKit, and needs nothing in the privacy manifest. The privacy manifest declares the
 required-reason APIs the app uses: User Defaults (CA92.1), file timestamps (C617.1) for cleaning
-stale temporary files, system boot time (35F9.1), and disk space (85F4.1 for the free space Storage
-shows, and E174.1 for checking there is room before trimming caches). `Scripts/verify-required-
+stale temporary files and dating Quick Play recordings, system boot time (35F9.1), and disk space
+(85F4.1 for the free space Storage shows, and E174.1 for checking there is room before writing
+prints and recordings or trimming caches). `Scripts/verify-required-
 reason-apis.py` fails the hygiene check when the code uses one of these APIs and the manifest
 doesn't declare its category.
 

@@ -87,8 +87,7 @@ final class GameplayRecordings: @unchecked Sendable {
                 waitingForState = false
             }
             do {
-                let bytes = try recorder.append(frame)
-                if !bytes.isEmpty, let current, !writeFailed { try current.file.write(contentsOf: bytes) }
+                write(try recorder.append(frame))
             } catch {
                 fail()
             }
@@ -118,6 +117,9 @@ final class GameplayRecordings: @unchecked Sendable {
         let id = UUID()
         let url = try destination.fileURL(id)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard try MeasureLibraryStorage.leavesRoom(for: 0, onVolumeOf: url.deletingLastPathComponent()) else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
@@ -137,7 +139,7 @@ final class GameplayRecordings: @unchecked Sendable {
                     // Asked for only now, so no frame queued before the start brings it.
                     requestState()
                 }
-                try file.write(contentsOf: bytes)
+                write(bytes)
             } catch {
                 fail()
             }
@@ -164,21 +166,19 @@ final class GameplayRecordings: @unchecked Sendable {
 
     private func finishRecording() -> Outcome {
         guard let current else { return .failed }
-        self.current = nil
+        // The outcome says how it went.
+        lock.withLock { onFailure = nil }
         waitingForState = false
         do {
-            let last = try recorder.stop()
-            if !writeFailed { try current.file.write(contentsOf: last) }
+            write(try recorder.stop())
         } catch {
             writeFailed = true
             recorder.reset()
         }
+        self.current = nil
         let wrote = !writeFailed
         try? current.file.close()
-        lock.withLock {
-            recordingSnapshot = nil
-            onFailure = nil
-        }
+        lock.withLock { recordingSnapshot = nil }
         publish()
         do {
             try destination.keep(current.url, current.id, current.startedAt)
@@ -188,6 +188,18 @@ final class GameplayRecordings: @unchecked Sendable {
             return wrote ? .empty : .failed
         } catch {
             return .failed
+        }
+    }
+
+    /// Appends to the recording's file, unless an earlier write failed. A write that would leave
+    /// too little free space fails too, so a long recording can't crowd out battery saves.
+    private func write(_ bytes: Data) {
+        guard !bytes.isEmpty, let current, !writeFailed else { return }
+        do {
+            guard try MeasureLibraryStorage.leavesRoom(for: Int64(bytes.count), onVolumeOf: current.url) else { return fail() }
+            try current.file.write(contentsOf: bytes)
+        } catch {
+            fail()
         }
     }
 
