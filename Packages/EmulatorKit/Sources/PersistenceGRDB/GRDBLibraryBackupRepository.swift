@@ -164,7 +164,7 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         used.formUnion(value.captures.compactMap(\.saveProfileID))
         used.formUnion(all.compactMap(\.copiedFromProfileID))
         used.formUnion(all.compactMap(\.migratedFromProfileID))
-        used.formUnion(all.filter { $0.sessionCount > 0 || $0.totalPlaytimeSeconds > 0 }.map(\.id))
+        used.formUnion(all.filter { $0.sessionCount > 0 || $0.totalPlaytimeSeconds > 0 || $0.lastPlayedAt != nil }.map(\.id))
         var sources: [UUID: UUID] = [:]
         for profile in all {
             guard let source = profile.pendingMigrationFromProfileID, profile.persistentSaveAssetID == nil,
