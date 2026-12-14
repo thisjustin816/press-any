@@ -20,6 +20,9 @@ public enum QuickPlayPromotionShortfall: Equatable, Hashable, Sendable {
     /// Some of the session's prints couldn't be added to the Game's Captures, so the session is
     /// kept with them.
     case printsNotMoved
+    /// Some of the session's recordings couldn't be added to the Game's Captures, so the session
+    /// is kept with them.
+    case recordingsNotMoved
 }
 
 public struct QuickPlayPromotionResult: Equatable, Sendable {
@@ -66,6 +69,7 @@ public struct PromoteQuickPlay: Sendable {
     private let assets: any ManagedAssetRepository
     private let assetStore: any AssetStore
     private let prints: PrintCaptures?
+    private let recordings: RecordingCaptures?
     private let persistentSaveService: PersistentSaveService
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> UUID
@@ -80,10 +84,12 @@ public struct PromoteQuickPlay: Sendable {
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
         prints: PrintCaptures? = nil,
+        recordings: RecordingCaptures? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
         self.prints = prints
+        self.recordings = recordings
         self.analyzer = analyzer
         self.committer = committer
         self.workspace = workspace
@@ -196,7 +202,12 @@ public struct PromoteQuickPlay: Sendable {
         } catch {
             shortfalls.insert(.printsNotMoved)
         }
-        if !shortfalls.contains(.resumePointNotMoved) && !shortfalls.contains(.printsNotMoved) {
+        do {
+            try adoptRecordings(of: session, gameID: result.game.id, buildID: result.build.id, profileID: promotedProfile?.id)
+        } catch {
+            shortfalls.insert(.recordingsNotMoved)
+        }
+        if shortfalls.isDisjoint(with: [.resumePointNotMoved, .printsNotMoved, .recordingsNotMoved]) {
             // Promotion is complete; a sandbox left behind is removed by retention.
             try? workspace.discard(sessionID: session.id)
         }
@@ -215,6 +226,22 @@ public struct PromoteQuickPlay: Sendable {
         guard let prints else { return }
         for (slip, printedAt) in try QuickPlayPrints(session: session, files: assetStore).slips() {
             try prints.save(slip, gameID: gameID, buildID: buildID, saveProfileID: profileID, printedAt: printedAt)
+        }
+    }
+
+    /// Adds the session's recordings to the Game's Captures, oldest first, with the Build and any
+    /// profile the save was kept in. A retry after a failure finds the ones already added.
+    private func adoptRecordings(of session: QuickPlaySession, gameID: UUID, buildID: UUID, profileID: UUID?) throws {
+        guard let recordings else { return }
+        for recording in try QuickPlayRecordings(session: session, files: assetStore).recordings() {
+            do {
+                try recordings.save(
+                    recordingAt: recording.url, id: recording.id, gameID: gameID, buildID: buildID,
+                    saveProfileID: profileID, recordedAt: recording.recordedAt
+                )
+            } catch RecordingCapturesError.emptyRecording {
+                // Nothing was recorded, so nothing is lost by leaving it behind.
+            }
         }
     }
 

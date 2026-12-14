@@ -49,7 +49,7 @@ import Testing
         #expect(actual.gameProvenance == input.gameProvenance)
         #expect(actual.settings == input.settings)
         #expect(try repos.backup.lastRestoreReport() == report)
-        #expect(actual.migrationID == "v1-v22-migrated-from-profile")
+        #expect(actual.migrationID == "v1-v23-recording-captures")
         try db.writer.write { try $0.execute(sql: """
             CREATE TRIGGER fail_restore BEFORE INSERT ON settings_overrides
             WHEN NEW.key = 'backup.lastRestoreReport'

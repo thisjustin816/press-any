@@ -71,6 +71,9 @@ extension AppDatabase {
         migrator.registerMigration("v1-v22-migrated-from-profile") { db in
             try db.execute(sql: "ALTER TABLE save_profiles ADD COLUMN migrated_from_profile_id TEXT")
         }
+        migrator.registerMigration("v1-v23-recording-captures") { db in
+            try db.execute(sql: V1V23RecordingCapturesSchema.sql)
+        }
         return migrator
     }
 }
@@ -496,6 +499,33 @@ enum V1V18BuildCheatsSchema {
     );
     CREATE INDEX build_cheats_build ON build_cheats(build_id, position);
     """
+}
+
+/// Captures take recordings as well as prints. SQLite can't change a CHECK constraint in place, so
+/// the table is rebuilt with every row kept.
+enum V1V23RecordingCapturesSchema {
+    private static let columns = """
+    id, game_id, build_id, save_profile_id, kind, asset_id, is_pinned, created_at, modified_at, deletion_id
+    """
+
+    static let sql = #"""
+    CREATE TABLE captures_new (
+        id TEXT PRIMARY KEY NOT NULL,
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        build_id TEXT,
+        save_profile_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('print', 'recording')),
+        asset_id TEXT NOT NULL REFERENCES managed_assets(id),
+        is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
+        created_at TEXT NOT NULL,
+        modified_at TEXT NOT NULL,
+        deletion_id TEXT
+    );
+    INSERT INTO captures_new (\#(columns)) SELECT \#(columns) FROM captures;
+    DROP TABLE captures;
+    ALTER TABLE captures_new RENAME TO captures;
+    CREATE INDEX captures_game ON captures(game_id, created_at);
+    """#
 }
 
 /// Prints kept in a Game's Captures. The Build and Save Profile have no foreign keys: a print stays

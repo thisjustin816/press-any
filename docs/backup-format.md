@@ -56,6 +56,7 @@ persistent enum values come from the Codable models in `EmulatorDomain`.
 | `variable-maps.json` | `variableMaps` | Build variable maps and their file references |
 | `cheats.json` | `cheats` | Each Build's cheats: name, codes, on or off, list position and dates |
 | `captures.json` | `captures` | Each Game's prints: Build, Save Profile, pin and dates, with the printer archive as a managed asset |
+| `recordings.json` | `captures` | Each Game's recordings, shaped like prints, with the gameplay recording as a managed asset. Written only when there is a recording, so an app that can't read recordings refuses the archive as an unknown payload file |
 | `managed-assets.json` | `assets` | Referenced asset metadata, including image rows whose files are omitted |
 | `game-provenance.json` | `gameProvenance` | `ownerID` and domain provenance `values` for Games |
 | `build-provenance.json` | `buildProvenance` | `ownerID` and domain provenance `values` for Builds |
@@ -125,7 +126,7 @@ unread, along with links and bytes after the end of the archive.
 ## Game packages
 
 A Game package uses the same files and merge rules. It includes the selected Game's Builds,
-profiles, states, prints, recipes, cheats, patches, artwork, notes, declarations, maps, reports,
+profiles, states, prints, recordings, recipes, cheats, patches, artwork, notes, declarations, maps, reports,
 provenance and scoped settings. A patch's base Build and its parent chain travel with it,
 including their owning Game when necessary, but a base Build in another Game travels without its
 cheats. That dependency is visible in the review's contents. Unrelated Games and App/System
@@ -148,8 +149,8 @@ suggested and ties favoring the library. Saves and states require an explicit ch
 Records the library has in Recently Deleted, or deleted for good, are left alone. Review lists
 them, the report notes how many there were, and the restore skips them with the records that
 depend on them. A Build's cheats are left alone with it and listed by name. A cheat deleted on
-its own leaves no tombstone, so a backup that still has it adds it back. Prints in Recently Deleted
-are left alone and counted.
+its own leaves no tombstone, so a backup that still has it adds it back. Prints and recordings in
+Recently Deleted are left alone and counted.
 
 A Save Profile can be copied as `<name> from backup`. A replaced battery save is copied as
 `<profile> before restore`. A replaced state is retained as a pinned manual state with

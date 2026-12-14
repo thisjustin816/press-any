@@ -46,7 +46,7 @@ public struct PrintCaptures: Sendable {
         _ slip: PrinterSlip, gameID: UUID, buildID: UUID?, saveProfileID: UUID?, printedAt: Date? = nil
     ) throws -> Capture? {
         let data = try PrinterSlipArchive.encode(slip)
-        let url = assetStore.captureURL(captureID: slip.id)
+        let url = assetStore.captureURL(captureID: slip.id, kind: .print)
         let relativePath = try assetStore.managedRelativePath(for: url)
         let timestamp = now()
         if var existing = try captures.fetchCapture(id: slip.id) {

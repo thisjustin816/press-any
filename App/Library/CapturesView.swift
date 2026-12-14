@@ -89,7 +89,7 @@ final class CapturesModel: ObservableObject {
             try deletion.delete(deletion.planCaptureDeletion(captureIDs: [item.id]))
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         } catch {
-            errorMessage = container.libraryDeletion.failureMessage(for: error, title: "Print")
+            errorMessage = container.libraryDeletion.failureMessage(for: error, title: item.capture.kind.displayName)
         }
         await load()
     }

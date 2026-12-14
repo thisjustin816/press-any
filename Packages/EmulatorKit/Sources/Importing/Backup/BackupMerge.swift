@@ -85,7 +85,7 @@ struct BackupMerge {
             name: { $0.originalFilename }, date: { $0.attachedAt }, choices: choices)
         result.cheats = try records(archive.cheats, library.cheats, kind: "Cheat", key: { $0.id.uuidString },
             name: { "\($0.name) for \(names.build($0.buildID))" }, date: { $0.modifiedAt }, choices: choices)
-        result.captures = try records(archive.captures, library.captures, kind: "Print", key: { $0.id.uuidString },
+        result.captures = try records(archive.captures, library.captures, kind: "Capture", key: { $0.id.uuidString },
             name: { "Print in \(names.game($0.gameID))" }, date: { $0.modifiedAt }, equivalent: { a, b in
                 a == b && hash(a.assetID, archive) == hash(b.assetID, library)
             }, choices: choices)

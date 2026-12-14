@@ -374,7 +374,7 @@ enum BackupCoverage {
         "tombstones": "Excluded; merge preserves it and leaves the backup's copies of its records alone; replacement clears it.",
         "image_fingerprints": "Evidence of live Builds' source images, kept for an image a restored Build uses. Derived from the ROM, but a backup without ROMs has nothing to derive it from. Replacement clears the rest.",
         "build_cheats": "Cheats of live Builds, with their codes, switches and order.",
-        "captures": "Live prints of live Games, with their Build, Save Profile, pin and paper file.",
+        "captures": "Live prints and recordings of live Games, with their Build, Save Profile, pin and file.",
     ]
 
     /// Every column of every table, as the decisions above cover them. Columns that hold

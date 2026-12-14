@@ -35,6 +35,7 @@ final class AppContainer {
     let libraryDeletion: LibraryDeletionOperations
     /// Prints kept in each Game's Captures.
     let printCaptures: PrintCaptures
+    let recordingCaptures: RecordingCaptures
     let importBatterySave: ImportBatterySave
     let replaceBatterySave: ReplaceBatterySave
     let acceptDamagedSave: AcceptDamagedSave
@@ -185,6 +186,12 @@ final class AppContainer {
             settings: SettingsResolver(store: repositories.settings),
             keepsPrintHistory: { ownership.keepsHistory }
         )
+        recordingCaptures = RecordingCaptures(
+            captures: repositories.captures,
+            assets: repositories.assets,
+            assetStore: fileStore,
+            transactions: repositories.transactions
+        )
         duplicateSaveProfile = DuplicateSaveProfile(
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
@@ -313,7 +320,8 @@ final class AppContainer {
             states: repositories.saveStates,
             assets: repositories.assets,
             assetStore: fileStore,
-            prints: printCaptures
+            prints: printCaptures,
+            recordings: recordingCaptures
         )
         coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory()])
         let bootSaveProbe = ProbeBootSave(
