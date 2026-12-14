@@ -40,6 +40,8 @@ final class GameplayDriver: @unchecked Sendable {
     var cameraFrames: CameraFrameBuffer?
     /// Set before starting the driver, only for cartridges that sense tilt.
     var tilt: GameplayTilt?
+    /// Set before starting the driver. Gets every frame with its buttons and sound.
+    var recordings: GameplayRecordings?
     var onPrinterOutput: (@Sendable ([PrinterOutput]) -> Void)?
     var onPrinterError: ErrorHandler?
     var onPrinterActivity: (@Sendable (PrinterActivity) -> Void)?
@@ -183,7 +185,10 @@ final class GameplayDriver: @unchecked Sendable {
             let value = tilt.value
             try runtime.setTilt(x: value.x, y: value.y)
         }
-        let frame = try runtime.stepFrame(input: input.current())
+        let buttons = input.current()
+        // A failed state only costs the readouts a later export could take from this chunk.
+        let state = recordings?.wantsState() == true ? try? runtime.serializedState() : nil
+        let frame = try runtime.stepFrame(input: buttons)
         emulatedNanosecondsSinceSavePoll &+= frame.emulatedNanoseconds
         if emulatedNanosecondsSinceSavePoll >= savePollNanoseconds {
             emulatedNanosecondsSinceSavePoll = 0
@@ -205,6 +210,7 @@ final class GameplayDriver: @unchecked Sendable {
         let samples = try runtime.drainAudio(maxFrames: 4096)
         let rumble = try runtime.consumeRumbleAmplitude()
         if !samples.isEmpty { onAudio?(samples) }
+        recordings?.append(RecordedFrame(video: frame, input: buttons, samples: samples, state: state))
         if rumble > 0 { onRumble?(rumble) }
         return frame
     }

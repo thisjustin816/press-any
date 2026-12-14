@@ -14,6 +14,9 @@ protocol GameplayRuntime: AnyObject {
 
     func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame
     func drainAudio(maxFrames: Int) throws -> [StereoSample]
+    /// The open game's state as its core serializes it, saved nowhere. Recordings keep one at the
+    /// start of each chunk.
+    func serializedState() throws -> Data
     func setSpeed(_ speed: EmulationSpeed) throws
     /// Applies a changed Button Bounce to the open game without restarting it.
     func setButtonBounce(_ enabled: Bool) throws

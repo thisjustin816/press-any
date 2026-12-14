@@ -28,8 +28,8 @@ roadmap; its final scope and timing are not fixed.
   releases.
 - **v1.2:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable play
   between two emulated systems (#222), infrared between those linked games (#223), collections
-  in the library (#231), screenshots kept in a Game's Captures (#235), custom Game Boy palettes
-  (#236) and Super Game Boy borders (#195).
+  in the library (#231), screenshots kept in a Game's Captures (#235), screen recording (#257),
+  custom Game Boy palettes (#236) and Super Game Boy borders (#195).
 - **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
@@ -715,7 +715,8 @@ build/tests).
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |
 | missing | RAR import (tentative) | v2.0 |  |
 | missing | Visual skin/layout authoring beyond the lightweight editor | v2.0 |  |
-| missing | Video/GIF capture; screenshots and clips framed like a Game Boy, shared from the game menu | v2.0 | saved recordings also land in the Files folder |
+| partial | Screen recording from the game menu, with the last 10 seconds, kept in a Game's Captures; plain video export | v1.2 (#257) | recording format, recent buffer, Captures storage, backup and Quick Play promotion, and the game menu are built; Captures doesn't list recordings and there is no export yet. Exports with shaders, button overlays and memory readouts come later |
+| missing | GIF capture; screenshots and clips framed like a Game Boy, shared from the game menu | v2.0 | saved recordings also land in the Files folder |
 | missing | Browse and download games: itch.io's Game Boy tag in an in-app browser and Homebrew Hub (hh.gbdev.io) by its API, from the library's + menu; downloads go straight to Import Review, with Quick Play | v2.0 | needs zip import; extend privacy disclosures for these providers and confirm App Store guideline 4.7 wording |
 | missing | Share an itch.io game page or GitHub page to download and import a ROM | v2.0 | web-URL share extension; resolve supported ROM downloads, choose when several exist, then Import Review or Quick Play; safe ZIP extraction; preserve itch.io's normal purchase/login flow |
 | missing | `.gbproject`-style project import/export | v2.0 |  |

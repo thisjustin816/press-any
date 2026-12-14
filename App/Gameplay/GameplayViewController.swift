@@ -22,6 +22,8 @@ final class GameplayViewController: UIViewController {
     /// When the last printer problem was shown, so a game repeating one isn't announced each frame.
     private var lastPrinterProblem: (message: String, at: Date)?
     private let printerStatus = PrinterStatusView()
+    private let recordingIndicator = UILabel()
+    private var recordingIndicatorTimer: Timer?
     private let camera: GameplayCamera
     private var renderer: MetalRenderer?
     private let autoResumePolicy: AutoResumePolicy
@@ -106,6 +108,9 @@ final class GameplayViewController: UIViewController {
     var artworkTarget: GameplayArtworkTarget?
     /// Keeps prints past the session. Set before the view loads.
     var prints: GameplayPrints?
+    /// Records gameplay into the Game's Captures or the Quick Play session. Set before the view
+    /// loads; without it the menu offers no recording.
+    var recordings: GameplayRecordings?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -205,6 +210,7 @@ final class GameplayViewController: UIViewController {
         installViews()
         configureRuntimeLoop()
         if runtime.hasCamera { driver.cameraFrames = camera.frames }
+        driver.recordings = recordings
         if runtime.hasTiltSensor {
             tilt = GameplayTilt()
             driver.tilt = tilt
@@ -352,6 +358,21 @@ final class GameplayViewController: UIViewController {
             printerStatus.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             printerStatus.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             printerStatus.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+        ])
+        recordingIndicator.translatesAutoresizingMaskIntoConstraints = false
+        recordingIndicator.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .semibold)
+        recordingIndicator.textColor = .white
+        recordingIndicator.backgroundColor = UIColor.systemRed.withAlphaComponent(0.85)
+        recordingIndicator.textAlignment = .center
+        recordingIndicator.layer.cornerRadius = 11
+        recordingIndicator.layer.masksToBounds = true
+        recordingIndicator.isHidden = true
+        view.addSubview(recordingIndicator)
+        NSLayoutConstraint.activate([
+            recordingIndicator.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            recordingIndicator.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            recordingIndicator.heightAnchor.constraint(equalToConstant: 22),
+            recordingIndicator.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
         ])
     }
 
@@ -506,6 +527,7 @@ final class GameplayViewController: UIViewController {
 
     private func makeCaptureMenu() -> UIMenu {
         let hasFrame = runtime.currentFrame != nil
+        let recording = makeRecordingActions()
         let share = UIAction(
             title: "Share Screenshot", image: UIImage(systemName: "square.and.arrow.up"),
             attributes: hasFrame ? [] : .disabled
@@ -516,7 +538,91 @@ final class GameplayViewController: UIViewController {
             image: UIImage(systemName: "photo"),
             attributes: hasFrame && artworkTarget != nil ? [] : .disabled
         ) { [weak self] _ in self?.useCurrentFrameAsArtwork() }
-        return UIMenu(title: "Capture", image: UIImage(systemName: "camera"), children: [share, artwork])
+        return UIMenu(
+            title: "Capture", subtitle: recordings?.recordedNanoseconds == nil ? nil : "Recording",
+            image: UIImage(systemName: "camera"),
+            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share, artwork]
+        )
+    }
+
+    private func makeRecordingActions() -> [UIMenuElement] {
+        guard let recordings else { return [] }
+        if let recorded = recordings.recordedNanoseconds {
+            return [UIAction(
+                title: "Stop Recording", subtitle: Self.recordingTime(recorded),
+                image: UIImage(systemName: "stop.circle")
+            ) { [weak self] _ in self?.stopRecording() }]
+        }
+        let recent = recordings.recentAvailableNanoseconds
+        let recentSeconds = Int(recent / 1_000_000_000)
+        return [
+            UIAction(title: "Start Recording", image: UIImage(systemName: "record.circle")) { [weak self] _ in
+                self?.startRecording(includingRecent: false)
+            },
+            UIAction(
+                title: "Start Recording from Earlier",
+                subtitle: recentSeconds > 0 ? "Includes the last \(recentSeconds) seconds" : "Play a little first",
+                image: UIImage(systemName: "gobackward"),
+                attributes: recentSeconds > 0 ? [] : .disabled
+            ) { [weak self] _ in self?.startRecording(includingRecent: true) },
+        ]
+    }
+
+    private func startRecording(includingRecent: Bool) {
+        guard let recordings, recordings.recordedNanoseconds == nil else { return }
+        do {
+            try recordings.start(includingRecent: includingRecent) { [weak self] in
+                DispatchQueue.main.async {
+                    self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
+                }
+            }
+        } catch {
+            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
+            return
+        }
+        updateRecordingIndicator()
+        recordingIndicatorTimer?.invalidate()
+        recordingIndicatorTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateRecordingIndicator() }
+        }
+    }
+
+    private func stopRecording() {
+        guard let recordings, recordings.recordedNanoseconds != nil else { return }
+        endRecordingIndicator()
+        recordings.stop { [weak self] outcome in
+            MainActor.assumeIsolated { self?.showTransientMessage(Self.recordingMessage(outcome)) }
+        }
+    }
+
+    private func updateRecordingIndicator() {
+        guard let recorded = recordings?.recordedNanoseconds else {
+            endRecordingIndicator()
+            return
+        }
+        recordingIndicator.text = "● \(Self.recordingTime(recorded))"
+        recordingIndicator.accessibilityLabel = "Recording, \(Self.recordingTime(recorded))"
+        recordingIndicator.isHidden = false
+    }
+
+    private func endRecordingIndicator() {
+        recordingIndicatorTimer?.invalidate()
+        recordingIndicatorTimer = nil
+        recordingIndicator.isHidden = true
+    }
+
+    /// Minutes and seconds of emulated time.
+    static func recordingTime(_ nanoseconds: UInt64) -> String {
+        let seconds = Int(nanoseconds / 1_000_000_000)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    static func recordingMessage(_ outcome: GameplayRecordings.Outcome) -> String {
+        switch outcome {
+        case .kept(let message): message
+        case .empty: "Nothing was recorded. Play for a moment before stopping."
+        case .failed: "Couldn’t keep the recording. Free up space on your iPhone and record again."
+        }
     }
 
     /// Shows the camera in use, which stays chosen while access is off.
@@ -772,7 +878,7 @@ final class GameplayViewController: UIViewController {
         holdFrames()
         do {
             guard try states.loadingWouldRollBackSave(state) else {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try states.loadState(state)
                 releaseFrames()
                 showTransientMessage("State loaded.")
@@ -796,7 +902,7 @@ final class GameplayViewController: UIViewController {
             defer { self.releaseFrames() }
             guard let states = self.runtime as? any SaveStateRuntime else { return }
             do {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try states.loadStateKeepingCopy(state)
                 self.showTransientMessage("State loaded. The newer save was kept as a copy.")
             } catch {
@@ -1300,7 +1406,7 @@ final class GameplayViewController: UIViewController {
             guard let self else { return }
             defer { self.releaseFrames() }
             do {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try self.runtime.restart()
                 self.resumeTapped()
             } catch {
@@ -1308,6 +1414,13 @@ final class GameplayViewController: UIViewController {
             }
         })
         present(alert, animated: true)
+    }
+
+    /// A state loaded or the game restarted: a print in progress ends, and a recording takes the
+    /// state on its next frame, so a later export can replay from there.
+    private func gameJumped() {
+        printerFeed.endRoll()
+        recordings?.requestState()
     }
 
     private enum Exit {
@@ -1357,7 +1470,7 @@ final class GameplayViewController: UIViewController {
         holdFrames()
         defer { releaseFrames() }
         do {
-            printerFeed.endRoll()
+            gameJumped()
             try runtime.restart()
             resumeTapped()
             showTransientMessage("Restarted on \(model.displayName).")
@@ -1426,8 +1539,15 @@ final class GameplayViewController: UIViewController {
     private func stopRuntime() throws {
         guard !stopped else { return }
         driver.stop()
-        // Quick Play's Add to Library reads the session's prints next.
+        // Quick Play's Add to Library reads the session's prints and recordings next.
         prints?.finish()
+        if let outcome = recordings?.finish() {
+            endRecordingIndicator()
+            // The screen is closing, so there's nowhere to say it.
+            if case .failed = outcome {
+                Logger(subsystem: "Gameplay", category: "Recording").error("A recording couldn’t be kept when the game closed")
+            }
+        }
         // Before saving, which can fail and leave the game on screen, stopped.
         updateScreenAwake()
         camera.close()

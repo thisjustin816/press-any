@@ -8,6 +8,9 @@ import os
 /// Feeds game sound to an AVAudioSourceNode at SameBoy's configured 48 kHz, through a small
 /// buffer that grows when the device can't keep up (`AdaptiveAudioBuffer`).
 final class AudioOutputEngine: @unchecked Sendable {
+    /// The rate the core's samples come at.
+    static let sampleRate = 48_000
+
     private let engine = AVAudioEngine()
     private let lock = NSLock()
     private var buffer = AdaptiveAudioBuffer()
@@ -60,7 +63,7 @@ final class AudioOutputEngine: @unchecked Sendable {
             try engine.start()
             return
         }
-        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: Double(Self.sampleRate), channels: 2)!
         let source = AVAudioSourceNode(format: format) { [weak self] _, _, frameCount, audioBufferList -> OSStatus in
             guard let self else { return noErr }
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)

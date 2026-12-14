@@ -27,6 +27,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var onSoundModeChange: ((SoundMode) throws -> Void)?
     var artworkTarget: GameplayArtworkTarget?
     var prints: GameplayPrints?
+    var recordings: GameplayRecordings?
     var makeCapturesView: (() -> AnyView)?
     var plus: PlusStore?
 
@@ -66,6 +67,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.onSoundModeChange = onSoundModeChange
         controller.artworkTarget = artworkTarget
         controller.prints = prints
+        controller.recordings = recordings
         controller.makeCapturesView = makeCapturesView
         controller.plus = plus
         return controller

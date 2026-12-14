@@ -420,6 +420,13 @@ public final class EmulationSession: @unchecked Sendable {
         return frame
     }
 
+    /// The open game's state as its core serializes it, without saving it anywhere. A recording
+    /// keeps one at the start of each chunk.
+    public func serializedState() throws -> Data {
+        let (worker, _, _) = try snapshotActive()
+        return try worker.perform { try $0.serializeState() }
+    }
+
     public func drainAudio(maxFrames: Int) throws -> [StereoSample] {
         let (worker, _, _) = try snapshotActive()
         return try worker.perform { $0.drainAudio(maxFrames: maxFrames) }

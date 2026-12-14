@@ -422,6 +422,28 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(disabled.subtitle, "Add to Library to use cheats")
     }
 
+    func testCaptureMenuOffersRecordingOnlyWhereRecordingsAreKept() {
+        let (without, _, _) = makeGameplay()
+        XCTAssertFalse(without.prepareGameMenu().allActions.contains { $0.title == "Start Recording" })
+
+        let gameplay = GameplayViewController(
+            runtime: LifecycleRuntime(), autoResumePolicy: .always,
+            controllerMonitor: PhysicalControllerMonitor(connectedControllers: { [] })
+        )
+        gameplay.recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { FileManager.default.temporaryDirectory.appendingPathComponent("\($0.uuidString).recording") },
+                keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        gameplay.loadViewIfNeeded()
+        let titles = gameplay.prepareGameMenu().allActions.map(\.title)
+        XCTAssertTrue(titles.contains("Start Recording"))
+        XCTAssertTrue(titles.contains("Start Recording from Earlier"))
+        XCTAssertFalse(titles.contains("Stop Recording"))
+    }
+
     func testCaptureMenuNeedsAFrameAndArtworkNeedsALibraryGame() throws {
         let (gameplay, runtime, _) = makeGameplay()
         let unavailable = gameplay.prepareGameMenu().allActions.filter {
@@ -1294,6 +1316,7 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     }
 
     func drainAudio(maxFrames: Int) throws -> [StereoSample] { [] }
+    func serializedState() throws -> Data { Data() }
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,

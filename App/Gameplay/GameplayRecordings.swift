@@ -1,0 +1,261 @@
+import EmulationCore
+import EmulatorApplication
+import EmulatorDomain
+import Foundation
+import QuickPlay
+
+/// Records gameplay from the frame loop. While a game runs it keeps the last few seconds, so a
+/// recording can start a little before the player asked for it. Encoding and file writes run on
+/// the recorder's own queue, in order; the frame loop only waits when that queue falls well
+/// behind, as it can at unlimited fast-forward.
+final class GameplayRecordings: @unchecked Sendable {
+    /// How much gameplay the recent buffer keeps.
+    static let recentNanoseconds: UInt64 = 10_000_000_000
+    /// Frames between states, so memory readouts can start from close to any point.
+    static let framesPerState = 120
+
+    /// Where a recording lives while it runs, and what becomes of it once it stops.
+    struct Destination: Sendable {
+        /// The file to write the recording with this ID to.
+        let fileURL: @Sendable (UUID) throws -> URL
+        /// Keeps the finished file, dated when the recording started.
+        let keep: @Sendable (URL, UUID, Date) throws -> Void
+        /// Removes a file that holds nothing worth keeping.
+        let discard: @Sendable (URL) -> Void
+        /// Shown when a recording is kept.
+        let keptMessage: String
+    }
+
+    enum Outcome: Sendable {
+        case kept(message: String)
+        /// Stopped before a whole frame was recorded.
+        case empty
+        case failed
+    }
+
+    let destination: Destination
+    private let queue = DispatchQueue(label: "Gameplay.Recording", qos: .utility)
+    /// Bounds the frames waiting for the queue.
+    private let waiting = DispatchSemaphore(value: 60)
+    private let lock = NSLock()
+
+    /// Guarded by `lock`.
+    private var stateRequested = true
+    private var recordingSnapshot: (startedAt: Date, nanoseconds: UInt64)?
+    private var recentSnapshot: UInt64 = 0
+    /// Called on the queue when a recording fails mid-way. Guarded by `lock`.
+    private var onFailure: (@Sendable () -> Void)?
+
+    /// Read and written on the driver queue only.
+    private var framesSinceState = 0
+
+    /// Read and written on the queue only.
+    private let recorder: GameplayRecorder
+    private var current: (id: UUID, url: URL, file: FileHandle, startedAt: Date)?
+    /// After a failed write the file keeps the chunks it has; one written after a gap would be lost
+    /// anyway, since a reader stops at the first damaged chunk.
+    private var writeFailed = false
+    /// A recording that starts without the recent buffer opens on the frame that brings the state
+    /// asked for when it started. Frames already on their way are left out.
+    private var waitingForState = false
+
+    init(destination: Destination, sampleRate: Int) {
+        self.destination = destination
+        recorder = GameplayRecorder(
+            header: GameplayRecordingHeader(sampleRate: sampleRate), recentNanoseconds: Self.recentNanoseconds
+        )
+    }
+
+    // MARK: Driver queue
+
+    /// Whether the next frame should carry the core's state from before it runs.
+    func wantsState() -> Bool {
+        let requested = lock.withLock { () -> Bool in
+            defer { stateRequested = false }
+            return stateRequested
+        }
+        return requested || framesSinceState >= Self.framesPerState
+    }
+
+    func append(_ frame: RecordedFrame) {
+        framesSinceState = frame.state == nil ? framesSinceState + 1 : 1
+        waiting.wait()
+        queue.async { [self] in
+            defer { waiting.signal() }
+            if waitingForState {
+                guard frame.state != nil else { return }
+                waitingForState = false
+            }
+            do {
+                let bytes = try recorder.append(frame)
+                if !bytes.isEmpty, let current, !writeFailed { try current.file.write(contentsOf: bytes) }
+            } catch {
+                fail()
+            }
+            publish()
+        }
+    }
+
+    // MARK: Any thread
+
+    /// The next frame carries a state, because the game jumped: a state loaded or the game
+    /// restarted.
+    func requestState() {
+        lock.withLock { stateRequested = true }
+    }
+
+    /// Emulated time recorded so far, or nil when nothing is recording.
+    var recordedNanoseconds: UInt64? { lock.withLock { recordingSnapshot?.nanoseconds } }
+
+    /// Emulated time a recording started now could begin before this moment.
+    var recentAvailableNanoseconds: UInt64 { lock.withLock { recentSnapshot } }
+
+    // MARK: Main thread
+
+    /// Starts recording, from the recent gameplay when `includingRecent`. `onFailure` is called
+    /// once if writing fails before the recording stops; what was written so far is kept.
+    func start(includingRecent: Bool, onFailure: @escaping @Sendable () -> Void) throws {
+        let id = UUID()
+        let url = try destination.fileURL(id)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let file = try FileHandle(forWritingTo: url)
+        let startedAt = Date()
+        lock.withLock {
+            self.onFailure = onFailure
+            recordingSnapshot = (startedAt, 0)
+        }
+        queue.async { [self] in
+            current = (id, url, file, startedAt)
+            writeFailed = false
+            do {
+                let bytes = try recorder.start(includingRecent: includingRecent)
+                if !includingRecent {
+                    waitingForState = true
+                    // Asked for only now, so no frame queued before the start brings it.
+                    requestState()
+                }
+                try file.write(contentsOf: bytes)
+            } catch {
+                fail()
+            }
+            publish()
+        }
+    }
+
+    /// Stops recording and keeps what was recorded, then calls `completion` on the main thread.
+    func stop(completion: @escaping @Sendable (Outcome) -> Void) {
+        queue.async { [self] in
+            let outcome = finishRecording()
+            DispatchQueue.main.async { completion(outcome) }
+        }
+    }
+
+    /// Stops any recording and keeps it before returning, for a game that is closing. Quick Play's
+    /// Add to Library reads the session's recordings next.
+    @discardableResult
+    func finish() -> Outcome? {
+        queue.sync { current == nil ? nil : finishRecording() }
+    }
+
+    // MARK: Queue
+
+    private func finishRecording() -> Outcome {
+        guard let current else { return .failed }
+        self.current = nil
+        waitingForState = false
+        do {
+            let last = try recorder.stop()
+            if !writeFailed { try current.file.write(contentsOf: last) }
+        } catch {
+            writeFailed = true
+            recorder.reset()
+        }
+        let wrote = !writeFailed
+        try? current.file.close()
+        lock.withLock {
+            recordingSnapshot = nil
+            onFailure = nil
+        }
+        publish()
+        do {
+            try destination.keep(current.url, current.id, current.startedAt)
+            return .kept(message: destination.keptMessage)
+        } catch RecordingCapturesError.emptyRecording {
+            destination.discard(current.url)
+            return wrote ? .empty : .failed
+        } catch {
+            return .failed
+        }
+    }
+
+    /// Stops writing after a failure, keeping the file as it stands, and reports it once.
+    private func fail() {
+        guard current != nil else {
+            // A failure outside a recording only costs the recent buffer.
+            recorder.reset()
+            return
+        }
+        writeFailed = true
+        let report = lock.withLock { () -> (@Sendable () -> Void)? in
+            defer { onFailure = nil }
+            return onFailure
+        }
+        report?()
+    }
+
+    private func publish() {
+        let recorded = recorder.recordedNanoseconds
+        let recent = recorder.recentAvailableNanoseconds
+        lock.withLock {
+            if let snapshot = recordingSnapshot { recordingSnapshot = (snapshot.startedAt, recorded) }
+            recentSnapshot = recorder.isRecording ? 0 : recent
+        }
+    }
+}
+
+extension GameplayRecordings {
+    /// Records into a library Game's Captures. A recording is written to a temporary file while it
+    /// runs and copied in when it stops.
+    static func library(captures: RecordingCaptures, context: LaunchContext) -> GameplayRecordings {
+        GameplayRecordings(
+            destination: Destination(
+                fileURL: { id in
+                    FileManager.default.temporaryDirectory
+                        .appendingPathComponent("Recordings", isDirectory: true)
+                        .appendingPathComponent("\(id.uuidString.lowercased()).recording")
+                },
+                keep: { url, id, startedAt in
+                    try captures.save(
+                        recordingAt: url, id: id, gameID: context.gameID, buildID: context.buildID,
+                        saveProfileID: context.saveProfileID, recordedAt: startedAt
+                    )
+                    try? FileManager.default.removeItem(at: url)
+                },
+                discard: { url in try? FileManager.default.removeItem(at: url) },
+                keptMessage: "Recording saved to this Game’s Captures."
+            ),
+            sampleRate: AudioOutputEngine.sampleRate
+        )
+    }
+
+    /// Records into the Quick Play session's folder, which keeps a recording only if the game is
+    /// added to the library.
+    static func quickPlay(session: QuickPlaySession, files: any AssetStore) -> GameplayRecordings {
+        let recordings = QuickPlayRecordings(session: session, files: files)
+        return GameplayRecordings(
+            destination: Destination(
+                fileURL: { recordings.url(for: $0) },
+                keep: { url, _, _ in
+                    let reader = try GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe))
+                    guard reader.frameCount > 0 else { throw RecordingCapturesError.emptyRecording }
+                },
+                discard: { url in try? files.removeIfExists(url) },
+                keptMessage: "Recording kept. Add the game to your library to keep it in its Captures."
+            ),
+            sampleRate: AudioOutputEngine.sampleRate
+        )
+    }
+}

@@ -47,6 +47,48 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > clearedAt && runtime.sensorAtLastFrame == nil }))
     }
 
+    func testRecordingKeepsEachFrameWithItsButtonsAndSoundStartingOnAState() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let input = GameplayInputAccumulator()
+        input.setTouch(EmulatorInputState(a: true))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { folder.appendingPathComponent("\($0.uuidString).recording") },
+                keep: { _, _, _ in },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: input, makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer { driver.stop() }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false) {}
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 10 }))
+        driver.stop()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        XCTAssertNil(recordings.recordedNanoseconds)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: file))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        let first = try XCTUnwrap(frames.first)
+        let numbers = frames.map { Int($0.video.bgra8888[0]) }
+        XCTAssertGreaterThan(numbers[0], startedAt, "frames from before the start belong to the recent buffer")
+        XCTAssertEqual(numbers, Array(numbers[0]..<(numbers[0] + frames.count)), "no frame is left out once recording begins")
+        XCTAssertEqual(first.state, RecordingTestRuntime.state(afterFrames: numbers[0] - 1), "the state is from before the first frame ran")
+        XCTAssertTrue(frames.dropFirst().allSatisfy { $0.state == nil })
+        XCTAssertTrue(frames.allSatisfy { $0.input == EmulatorInputState(a: true) })
+        XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
+    }
+
     func testTimedStateUsesSaveQueueAndFramesContinueDuringTheWrite() throws {
         let runtime = BlockingTimedStateRuntime()
         let refreshes = ManualRefreshes()
@@ -176,6 +218,7 @@ private class BlockingSaveRuntime: GameplayRuntime, @unchecked Sendable {
     }
 
     func drainAudio(maxFrames: Int) throws -> [StereoSample] { [] }
+    func serializedState() throws -> Data { Data() }
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setButtonBounce(_ enabled: Bool) throws {}
     func setAudioFilter(_ filter: AudioFilter) throws {}
@@ -268,4 +311,20 @@ private final class PrinterRecorder: @unchecked Sendable {
     var errors: Int { lock.withLock { errorCount } }
     func record(_ output: [PrinterOutput]) { lock.withLock { prints += output } }
     func recordError() { lock.withLock { errorCount += 1 } }
+}
+
+/// Numbers each frame in its one pixel, and gives each frame one sample.
+private final class RecordingTestRuntime: BlockingSaveRuntime, @unchecked Sendable {
+    static func state(afterFrames count: Int) -> Data { Data("state \(count)".utf8) }
+
+    override func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
+        _ = try super.stepFrame(input: input)
+        return EmulatorVideoFrame(
+            width: 1, height: 1, bgra8888: Data([UInt8(truncatingIfNeeded: frameCount), 0, 0, 255]), emulatedNanoseconds: 16_742_706
+        )
+    }
+
+    override func drainAudio(maxFrames: Int) throws -> [StereoSample] { [StereoSample(left: 1, right: -1)] }
+    override func serializedState() throws -> Data { Self.state(afterFrames: frameCount) }
+    override func flushBatteryIfChanged() throws -> Bool { false }
 }

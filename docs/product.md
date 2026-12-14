@@ -1829,6 +1829,23 @@ The temporary PNG remains available until the system share sheet closes, then is
 share sheet's Save Image adds the screenshot to Photos; the app declares add-only access and never
 reads the photo library. Sharing and setting artwork are free.
 
+### Screen recording
+
+The Capture submenu also offers **Start Recording**, and **Start Recording from Earlier**, which
+begins up to 10 seconds before it was chosen: while a game runs, the app keeps its last 10 seconds.
+That action is unavailable until a second has played. While recording, a red time counter shows in
+the top corner, the Capture submenu reads Recording, and **Stop Recording** shows the time so far.
+Time counts the game's own time: a pause adds nothing, and fast-forward or slow motion records
+frames at their normal length.
+
+A recording keeps the game's frames, buttons, sound and a state every two seconds rather than a
+rendered video (`docs/screen-recording.md`), so exports can apply display choices later, as prints
+do with backgrounds. In library play, stopping saves it to the Game's **Captures** with the Build and
+Save Profile it was made with. In Quick Play it stays with the session and moves to the Game's
+Captures on Add to Library. Closing the game stops a recording and keeps it. A recording stopped
+before a frame was recorded is not kept, and one that can't be written says so once; what was
+written before the failure is kept when it stops. Recording is free.
+
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected
 watches, named variables when maps exist, memory ranges, registers, frame and time, Build, hash
