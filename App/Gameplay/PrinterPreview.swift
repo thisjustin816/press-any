@@ -238,7 +238,7 @@ struct PrinterPreview: View {
             } message: {
                 Text("The image could not be saved for sharing. Check available storage and try again.")
             }
-            .sheet(item: $shared) { image in PrinterShareSheet(image: image) }
+            .sheet(item: $shared) { image in SharedFileSheet(file: image.file) }
             .plusSheet(isPresented: $showsPlus, store: plus)
         }
     }
@@ -471,18 +471,8 @@ struct PrinterPreview: View {
 
 private final class PrinterSharedImage: Identifiable, Sendable {
     let id = UUID()
-    let file: SharedGameplayScreenshot
-    init(png: Data) throws { file = try SharedGameplayScreenshot(png: png, filename: "Printer Slip.png") }
-}
-
-private struct PrinterShareSheet: UIViewControllerRepresentable {
-    let image: PrinterSharedImage
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [image.file.url], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in image.file.discard() }
-        return controller
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    let file: SharedFile
+    init(png: Data) throws { file = try SharedFile(png: png, filename: "Printer Slip.png") }
 }
 
 /// The Printer background's tile: a gray printer with its smoked lid, the paper rising from the

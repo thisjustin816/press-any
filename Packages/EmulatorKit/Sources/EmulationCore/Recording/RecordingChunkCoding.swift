@@ -114,9 +114,12 @@ public struct RecordingChunk: Equatable, Sendable {
 
 /// Reads one chunk's frames back, in order.
 enum RecordingChunkDecoder {
-    static func frames(
-        payload: Data, rawLength: Int, frameCount: Int, width: Int, height: Int, chunkIndex: Int
-    ) throws -> [RecordedFrame] {
+    /// Hands each frame to `body` until it returns false. An error `body` throws comes out as it
+    /// is; anything wrong with the chunk comes out as `damagedChunk`.
+    static func forEachFrame(
+        payload: Data, rawLength: Int, frameCount: Int, width: Int, height: Int, chunkIndex: Int,
+        _ body: (RecordedFrame) throws -> Bool
+    ) throws {
         let raw: Data
         do { raw = try inflate(payload, rawLength: rawLength) } catch {
             throw GameplayRecordingError.damagedChunk(index: chunkIndex)
@@ -128,8 +131,6 @@ enum RecordingChunkDecoder {
             var palette: [UInt32] = []
             let pixels = width * height
             var indices = [UInt16](repeating: 0, count: pixels)
-            var frames: [RecordedFrame] = []
-            frames.reserveCapacity(frameCount)
             for _ in 0..<frameCount {
                 let duration = try reader.read(UInt64.self)
                 let input = GameplayRecordingFormat.input(try reader.read(UInt8.self))
@@ -156,16 +157,24 @@ enum RecordingChunkDecoder {
                         out.storeBytes(of: palette[Int(index)], toByteOffset: pixel * 4, as: UInt32.self)
                     }
                 }
-                frames.append(RecordedFrame(
+                let frame = RecordedFrame(
                     video: EmulatorVideoFrame(width: width, height: height, bgra8888: bgra, emulatedNanoseconds: duration),
                     input: input, samples: samples, state: state
-                ))
+                )
                 state = nil
+                let more: Bool
+                do { more = try body(frame) } catch { throw CallerError(error: error) }
+                guard more else { return }
             }
-            return frames
+        } catch let error as CallerError {
+            throw error.error
         } catch {
             throw GameplayRecordingError.damagedChunk(index: chunkIndex)
         }
+    }
+
+    private struct CallerError: Error {
+        let error: Error
     }
 
     /// Inflates exactly `rawLength` bytes, so a damaged chunk can't claim more memory than its

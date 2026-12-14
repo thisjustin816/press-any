@@ -1740,10 +1740,13 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   such as "MBC5 + RAM + Battery", ROM and RAM size, revision number, and the header and global
   checksums with their stored value and Valid or Invalid. An unreadable header shows one row,
   "Header unavailable".
-- When a Game has prints, a **Captures** section after Save Profiles shows the newest as
-  thumbnails with **Show All**. Captures shows them newest first in a grid with each print's
-  paper and margins, and a Build menu when more than one Build printed. Tapping a print opens the
-  print preview with its backgrounds, Save or Share and Discard. Touch and hold to **Pin** or **Delete**.
+- When a Game has prints or recordings, a **Captures** section after Save Profiles shows the newest as
+  thumbnails with **Show All**. Captures shows them newest first in a grid, each print with its
+  paper and margins and each recording with its first frame and length, and a Build menu when
+  captures came from more than one Build. Tapping a print opens the print preview with its
+  backgrounds, Save or Share and Discard; tapping a recording opens it with Export Video and Delete
+  (see Screen recording). Touch and hold a print to **Pin** or **Delete** it, and a recording to
+  **Delete** it.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
   its newest 10 unpinned prints. With Plus, Keep Prints in Settings > Playing keeps 25, 50 (the
   default) or 100 for every Game; without it the row reads 10 with a Plus badge, choosing a number
@@ -1845,6 +1848,13 @@ Save Profile it was made with. In Quick Play it stays with the session and moves
 Captures on Add to Library. Closing the game stops a recording and keeps it. A recording stopped
 before a frame was recorded is not kept, and one that can't be written says so once; what was
 written before the failure is kept when it stops. Recording is free.
+
+A recording in Captures shows its first frame, length and date. **Export Video** writes an MP4 at
+four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
+the game's own speed; a progress bar shows while it runs and Cancel stops it. The system share sheet
+then offers Save Video, which adds it to Photos, Save to Files and the other share actions. The
+temporary movie is removed when the sheet closes. **Delete** moves the recording to Recently
+Deleted. Recordings never count toward the print limit.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected

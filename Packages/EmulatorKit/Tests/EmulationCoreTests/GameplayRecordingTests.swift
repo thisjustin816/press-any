@@ -63,6 +63,21 @@ final class GameplayRecordingTests: XCTestCase {
         assertFrames(try readAll(file), frames)
     }
 
+    func testTheFirstFrameReadsAloneAndACallersErrorComesBackUnchanged() throws {
+        let frames = (0..<30).map { frame($0, state: $0 == 0 ? Data("state".utf8) : nil) }
+        let reader = try GameplayRecordingReader(data: record(frames))
+        XCTAssertEqual(try reader.firstFrame(), frames[0])
+        XCTAssertNil(try GameplayRecordingReader(data: record([])).firstFrame())
+
+        struct Stop: Error, Equatable {}
+        var seen = 0
+        XCTAssertThrowsError(try reader.forEachFrame { _ in
+            seen += 1
+            if seen == 3 { throw Stop() }
+        }) { XCTAssertEqual($0 as? Stop, Stop(), "not reported as a damaged chunk") }
+        XCTAssertEqual(seen, 3)
+    }
+
     func testStillAndScrollingFramesCompressFarBelowTheirRawSize() throws {
         let file = try record((0..<60).map { frame($0) })
         let raw = 60 * 160 * 144 * 4

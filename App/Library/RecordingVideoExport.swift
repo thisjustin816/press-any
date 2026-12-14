@@ -1,0 +1,196 @@
+import AVFoundation
+import CoreMedia
+import CoreVideo
+import EmulationCore
+import Foundation
+
+/// Turns a recording into an H.264 and AAC movie that plays at the game's own speed, each game
+/// pixel drawn as a square block with no smoothing.
+struct RecordingVideoExport {
+    enum ExportError: Error {
+        case noFrames
+        case writer(Error?)
+        /// The writer stopped taking frames and never failed.
+        case stalled
+    }
+
+    /// Each game pixel becomes this many pixels a side: 640×576 for a Game Boy screen.
+    var scale = 4
+
+    /// Writes the recording at `recordingURL` as a movie at `movieURL`, reporting the share of
+    /// frames written. Stops with `CancellationError` when the task running it is cancelled.
+    func write(recordingAt recordingURL: URL, to movieURL: URL, progress: (Double) -> Void) throws {
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: recordingURL, options: .mappedIfSafe))
+        guard let first = reader.chunks.first, reader.frameCount > 0 else { throw ExportError.noFrames }
+        let width = first.width * scale
+        let height = first.height * scale
+        let sampleRate = reader.header.sampleRate
+
+        let writer = try AVAssetWriter(outputURL: movieURL, fileType: .mp4)
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 8_000_000],
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+        ])
+        video.expectsMediaDataInRealTime = false
+        let pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+        ])
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 192_000,
+        ])
+        audio.expectsMediaDataInRealTime = false
+        guard writer.canAdd(video), writer.canAdd(audio) else { throw ExportError.writer(nil) }
+        writer.add(video)
+        writer.add(audio)
+        let audioFormat = try Self.audioFormat(sampleRate: sampleRate)
+        guard writer.startWriting() else { throw ExportError.writer(writer.error) }
+        writer.startSession(atSourceTime: .zero)
+
+        var videoNanoseconds: UInt64 = 0
+        var audioFrames: Int64 = 0
+        var written = 0
+        do {
+            try reader.forEachFrame { frame in
+                try Task.checkCancellation()
+                let buffer = try pixelBuffer(from: pixels.pixelBufferPool, width: width, height: height)
+                Self.draw(frame.video, into: buffer)
+                try Self.waitUntilReady(video, writer)
+                guard pixels.append(buffer, withPresentationTime: CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)) else {
+                    throw ExportError.writer(writer.error)
+                }
+                videoNanoseconds &+= frame.video.emulatedNanoseconds
+                if !frame.samples.isEmpty {
+                    let samples = try Self.audioBuffer(frame.samples, startingAt: audioFrames, sampleRate: sampleRate, format: audioFormat)
+                    try Self.waitUntilReady(audio, writer)
+                    guard audio.append(samples) else { throw ExportError.writer(writer.error) }
+                    audioFrames += Int64(frame.samples.count)
+                }
+                written += 1
+                progress(Double(written) / Double(reader.frameCount))
+            }
+        } catch {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: movieURL)
+            throw error
+        }
+        video.markAsFinished()
+        audio.markAsFinished()
+        // The last frame lasts its own length rather than stopping as it appears.
+        writer.endSession(atSourceTime: CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000))
+        let finished = DispatchSemaphore(value: 0)
+        writer.finishWriting { finished.signal() }
+        finished.wait()
+        guard writer.status == .completed else {
+            try? FileManager.default.removeItem(at: movieURL)
+            throw ExportError.writer(writer.error)
+        }
+    }
+
+    private func pixelBuffer(from pool: CVPixelBufferPool?, width: Int, height: Int) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        if let pool {
+            CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+        } else {
+            CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
+        }
+        guard let buffer else { throw ExportError.writer(nil) }
+        return buffer
+    }
+
+    /// Nearest-neighbor scaling, so a game pixel stays one solid block.
+    private static func draw(_ frame: EmulatorVideoFrame, into buffer: CVPixelBuffer) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        frame.bgra8888.withUnsafeBytes { bytes in
+            let source = bytes.bindMemory(to: UInt32.self)
+            guard source.count >= frame.width * frame.height else { return }
+            var previousSourceRow = -1
+            for y in 0..<height {
+                let row = base.advanced(by: y * rowBytes)
+                let sourceRow = y * frame.height / height
+                if sourceRow == previousSourceRow {
+                    row.copyMemory(from: base.advanced(by: (y - 1) * rowBytes), byteCount: width * 4)
+                    continue
+                }
+                previousSourceRow = sourceRow
+                let pixels = row.assumingMemoryBound(to: UInt32.self)
+                let sourceStart = sourceRow * frame.width
+                for x in 0..<width { pixels[x] = source[sourceStart + x * frame.width / width] }
+            }
+        }
+    }
+
+    /// Waits while the writer encodes what it has, as it asks when not writing in real time.
+    private static func waitUntilReady(_ input: AVAssetWriterInput, _ writer: AVAssetWriter) throws {
+        let deadline = Date().addingTimeInterval(10)
+        while !input.isReadyForMoreMediaData {
+            if writer.status == .failed { throw ExportError.writer(writer.error) }
+            try Task.checkCancellation()
+            guard Date() < deadline else { throw ExportError.stalled }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+    }
+
+    /// 16-bit stereo, left then right, as the recording keeps it.
+    private static func audioFormat(sampleRate: Int) throws -> CMAudioFormatDescription {
+        var description = AudioStreamBasicDescription(
+            mSampleRate: Double(sampleRate), mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 2, mBitsPerChannel: 16, mReserved: 0
+        )
+        var format: CMAudioFormatDescription?
+        let status = CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault, asbd: &description, layoutSize: 0, layout: nil,
+            magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format
+        )
+        guard status == noErr, let format else { throw ExportError.writer(nil) }
+        return format
+    }
+
+    private static func audioBuffer(
+        _ samples: [StereoSample], startingAt frame: Int64, sampleRate: Int, format: CMAudioFormatDescription
+    ) throws -> CMSampleBuffer {
+        var interleaved: [Int16] = []
+        interleaved.reserveCapacity(samples.count * 2)
+        for sample in samples {
+            interleaved.append(sample.left)
+            interleaved.append(sample.right)
+        }
+        let byteCount = interleaved.count * MemoryLayout<Int16>.size
+        var block: CMBlockBuffer?
+        var status = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount, blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil, offsetToData: 0, dataLength: byteCount, flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &block
+        )
+        guard status == kCMBlockBufferNoErr, let block else { throw ExportError.writer(nil) }
+        status = interleaved.withUnsafeBytes { bytes in
+            CMBlockBufferReplaceDataBytes(with: bytes.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: byteCount)
+        }
+        guard status == kCMBlockBufferNoErr else { throw ExportError.writer(nil) }
+        var buffer: CMSampleBuffer?
+        status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format, sampleCount: samples.count,
+            presentationTimeStamp: CMTime(value: frame, timescale: CMTimeScale(sampleRate)), packetDescriptions: nil,
+            sampleBufferOut: &buffer
+        )
+        guard status == noErr, let buffer else { throw ExportError.writer(nil) }
+        return buffer
+    }
+}

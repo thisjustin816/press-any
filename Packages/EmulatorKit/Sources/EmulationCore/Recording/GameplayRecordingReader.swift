@@ -52,18 +52,33 @@ public struct GameplayRecordingReader: Sendable {
 
     /// Every frame of one chunk, in order. The first carries the chunk's state when it has one.
     public func frames(in chunk: Chunk) throws -> [RecordedFrame] {
-        try RecordingChunkDecoder.frames(
-            payload: data.subdata(in: chunk.payloadRange), rawLength: chunk.rawLength,
-            frameCount: chunk.frameCount, width: chunk.width, height: chunk.height, chunkIndex: chunk.index
-        )
+        var frames: [RecordedFrame] = []
+        frames.reserveCapacity(chunk.frameCount)
+        try decode(chunk) { frames.append($0); return true }
+        return frames
     }
 
-    /// Calls `body` with each frame in order, decoding one chunk at a time so a long recording is
-    /// never all in memory.
+    /// Calls `body` with each frame in order, decoding as it goes so a long recording is never all
+    /// in memory.
     public func forEachFrame(_ body: (RecordedFrame) throws -> Void) throws {
         for chunk in chunks {
-            for frame in try frames(in: chunk) { try body(frame) }
+            try decode(chunk) { try body($0); return true }
         }
+    }
+
+    /// The recording's first frame, for a thumbnail. Nil when it has none.
+    public func firstFrame() throws -> RecordedFrame? {
+        guard let chunk = chunks.first else { return nil }
+        var first: RecordedFrame?
+        try decode(chunk) { first = $0; return false }
+        return first
+    }
+
+    private func decode(_ chunk: Chunk, _ body: (RecordedFrame) throws -> Bool) throws {
+        try RecordingChunkDecoder.forEachFrame(
+            payload: data.subdata(in: chunk.payloadRange), rawLength: chunk.rawLength,
+            frameCount: chunk.frameCount, width: chunk.width, height: chunk.height, chunkIndex: chunk.index, body
+        )
     }
 
     /// The next chunk's header, or nil when what follows isn't a whole chunk.

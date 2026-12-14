@@ -40,10 +40,58 @@ struct CapturedPrint: Identifiable, @unchecked Sendable {
     }
 }
 
-/// A Game's prints, read once and shown newest first.
+/// A recording with its first frame and length, read off the main thread.
+struct CapturedRecording: Identifiable, @unchecked Sendable {
+    let capture: Capture
+    let url: URL
+    let thumbnail: UIImage?
+    let durationNanoseconds: UInt64
+    var id: UUID { capture.id }
+
+    /// Minutes and seconds, as the game menu counts them.
+    var durationText: String {
+        let seconds = Int(durationNanoseconds / 1_000_000_000)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// Nil when the recording's file can't be read, which leaves it out rather than failing the rest.
+    static func read(_ capture: Capture, from recordings: RecordingCaptures) -> CapturedRecording? {
+        guard let url = try? recordings.recordingURL(for: capture),
+              let reader = try? GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe)),
+              reader.frameCount > 0 else { return nil }
+        let first = try? reader.firstFrame()
+        let thumbnail = first.flatMap { try? PNGFrameEncoder().encode($0.video) }.flatMap { UIImage(data: $0) }
+        return CapturedRecording(capture: capture, url: url, thumbnail: thumbnail, durationNanoseconds: reader.durationNanoseconds)
+    }
+}
+
+/// A print or a recording in a Game's Captures.
+enum CapturedItem: Identifiable, @unchecked Sendable {
+    case print(CapturedPrint)
+    case recording(CapturedRecording)
+
+    var capture: Capture {
+        switch self {
+        case .print(let print): print.capture
+        case .recording(let recording): recording.capture
+        }
+    }
+
+    var id: UUID { capture.id }
+
+    /// Nil when the capture's file can't be read.
+    static func read(_ capture: Capture, prints: PrintCaptures, recordings: RecordingCaptures) -> CapturedItem? {
+        switch capture.kind {
+        case .print: CapturedPrint.read(capture, from: prints).map(CapturedItem.print)
+        case .recording: CapturedRecording.read(capture, from: recordings).map(CapturedItem.recording)
+        }
+    }
+}
+
+/// A Game's prints and recordings, read once and shown newest first.
 @MainActor
 final class CapturesModel: ObservableObject {
-    typealias Item = CapturedPrint
+    typealias Item = CapturedItem
 
     @Published private(set) var items: [Item] = []
     @Published private(set) var builds: [Build] = []
@@ -60,10 +108,11 @@ final class CapturesModel: ObservableObject {
 
     func load() async {
         let prints = container.printCaptures
+        let recordings = container.recordingCaptures
         let gameID = gameID
         do {
             let loaded = try await Task.detached(priority: .userInitiated) {
-                try prints.captures(gameID: gameID).compactMap { CapturedPrint.read($0, from: prints) }
+                try prints.captures(gameID: gameID).compactMap { CapturedItem.read($0, prints: prints, recordings: recordings) }
             }.value
             items = loaded
             builds = (try? container.repositories.builds.fetchBuilds(gameID: gameID)) ?? []
@@ -102,25 +151,26 @@ final class CapturesModel: ObservableObject {
     }
 }
 
-/// The Game's Captures: its prints in a grid, filterable by the Build they came from.
+/// The Game's Captures: its prints and recordings in a grid, filterable by the Build they came
+/// from.
 struct CapturesView: View {
     @StateObject private var model: CapturesModel
     @Environment(\.dismiss) private var dismiss
     /// Nil shows every Build.
     @State private var buildFilter: UUID?
-    @State private var opened: CapturedPrint?
+    @State private var opened: CapturedItem?
 
     init(container: AppContainer, gameID: UUID) {
         _model = StateObject(wrappedValue: CapturesModel(container: container, gameID: gameID))
     }
 
-    private var shown: [CapturedPrint] {
+    private var shown: [CapturedItem] {
         guard let buildFilter else { return model.items }
         return model.items.filter { $0.capture.buildID == buildFilter }
     }
 
-    /// Builds that made at least one print, in the Game's order.
-    private var printingBuilds: [Build] {
+    /// Builds that made at least one capture, in the Game's order.
+    private var capturingBuilds: [Build] {
         let used = Set(model.items.compactMap(\.capture.buildID))
         return model.builds.filter { used.contains($0.id) }
     }
@@ -130,8 +180,8 @@ struct CapturesView: View {
             Group {
                 if model.items.isEmpty {
                     ContentUnavailableView(
-                        "No Prints", systemImage: "printer",
-                        description: Text("Prints from this Game appear here.")
+                        "No Captures", systemImage: "camera",
+                        description: Text("Prints and recordings from this Game appear here.")
                     )
                 } else {
                     ScrollView {
@@ -139,7 +189,7 @@ struct CapturesView: View {
                             ForEach(shown) { item in cell(item) }
                         }
                         .padding()
-                        if let kept = model.keptPrints {
+                        if let kept = model.keptPrints, model.items.contains(where: { $0.capture.kind == .print }) {
                             Text("The newest \(kept) prints are kept. Older ones go to Recently Deleted at the next print; pinned prints stay.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -152,11 +202,11 @@ struct CapturesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                if printingBuilds.count > 1 || (printingBuilds.count == 1 && model.items.contains { $0.capture.buildID == nil }) {
+                if capturingBuilds.count > 1 || (capturingBuilds.count == 1 && model.items.contains { $0.capture.buildID == nil }) {
                     ToolbarItem(placement: .topBarLeading) {
                         Picker("Build", selection: $buildFilter) {
                             Text("All Builds").tag(UUID?.none)
-                            ForEach(printingBuilds) { build in Text(build.displayName).tag(Optional(build.id)) }
+                            ForEach(capturingBuilds) { build in Text(build.displayName).tag(Optional(build.id)) }
                         }
                         .pickerStyle(.menu)
                     }
@@ -167,12 +217,17 @@ struct CapturesView: View {
                 Task { await model.load() }
             }
             .sheet(item: $opened) { item in
-                PrinterPreview(
-                    slips: [item.slip], plus: model.plus, gameArtworkURL: model.artworkURL(), keeping: .captured,
-                    onDiscard: { _ in Task { await model.delete(item) } }
-                )
+                switch item {
+                case .print(let print):
+                    PrinterPreview(
+                        slips: [print.slip], plus: model.plus, gameArtworkURL: model.artworkURL(), keeping: .captured,
+                        onDiscard: { _ in Task { await model.delete(item) } }
+                    )
+                case .recording(let recording):
+                    RecordingCaptureView(recording: recording) { Task { await model.delete(item) } }
+                }
             }
-            .alert("Couldn’t Update Prints", isPresented: Binding(
+            .alert("Couldn’t Update Captures", isPresented: Binding(
                 get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }
             )) {
                 Button("OK", role: .cancel) {}
@@ -183,10 +238,10 @@ struct CapturesView: View {
         }
     }
 
-    private func cell(_ item: CapturedPrint) -> some View {
+    private func cell(_ item: CapturedItem) -> some View {
         Button { opened = item } label: {
             ZStack(alignment: .topTrailing) {
-                PrintThumbnailView(image: item.thumbnail)
+                CaptureThumbnailView(item: item)
                 if item.capture.isPinned {
                     Image(systemName: "pin.fill")
                         .font(.caption)
@@ -198,15 +253,69 @@ struct CapturesView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Print, \(item.capture.createdAt.formatted(date: .abbreviated, time: .shortened))"))
+        .accessibilityLabel(Text(Self.accessibilityLabel(item)))
         .contextMenu {
-            Button(item.capture.isPinned ? "Unpin" : "Pin", systemImage: item.capture.isPinned ? "pin.slash" : "pin") {
-                Task { await model.setPinned(!item.capture.isPinned, item) }
+            // Pinning keeps a print past the print limit, which recordings don't have.
+            if item.capture.kind == .print {
+                Button(item.capture.isPinned ? "Unpin" : "Pin", systemImage: item.capture.isPinned ? "pin.slash" : "pin") {
+                    Task { await model.setPinned(!item.capture.isPinned, item) }
+                }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
                 Task { await model.delete(item) }
             }
         }
+    }
+
+    private static func accessibilityLabel(_ item: CapturedItem) -> String {
+        let date = item.capture.createdAt.formatted(date: .abbreviated, time: .shortened)
+        switch item {
+        case .print: return "Print, \(date)"
+        case .recording(let recording): return "Recording, \(recording.durationText), \(date)"
+        }
+    }
+}
+
+/// A capture's thumbnail: a print on its paper, or a recording's first frame with its length.
+struct CaptureThumbnailView: View {
+    let item: CapturedItem
+
+    var body: some View {
+        switch item {
+        case .print(let print): PrintThumbnailView(image: print.thumbnail)
+        case .recording(let recording): RecordingThumbnailView(recording: recording)
+        }
+    }
+}
+
+/// A recording's first frame on black, keeping its pixel grid, with its length in the corner.
+struct RecordingThumbnailView: View {
+    let recording: CapturedRecording
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if let image = recording.thumbnail {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    Image(systemName: "video").foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 160)
+            Label(recording.durationText, systemImage: "video.fill")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.black.opacity(0.6), in: Capsule())
+                .padding(4)
+        }
+        .padding(6)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
     }
 }
 
@@ -232,12 +341,14 @@ struct PrintThumbnailView: View {
     }
 }
 
-/// The Captures row in Game Details: the newest prints and a way into all of them. Game Details
+/// The Captures row in Game Details: the newest captures and a way into all of them. Game Details
 /// loads them, since an empty section has no view to load from.
 struct CapturesSection: View {
     struct Preview: Sendable {
-        var recent: [CapturedPrint] = []
+        var recent: [CapturedItem] = []
         var count = 0
+        /// The kind of every capture, or nil when there are both.
+        var onlyKind: CaptureKind?
     }
 
     let container: AppContainer
@@ -251,26 +362,34 @@ struct CapturesSection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(preview.recent) { item in
-                            PrintThumbnailView(image: item.thumbnail).frame(width: 72)
+                            CaptureThumbnailView(item: item).frame(width: 72)
                         }
                     }
                 }
                 .onTapGesture { showsAll = true }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(preview.count) \(preview.count == 1 ? "print" : "prints")")
-                Button(preview.count == 1 ? "Show Print" : "Show All \(preview.count) Prints") { showsAll = true }
+                .accessibilityLabel("\(preview.count) \(countName.lowercased())")
+                Button(preview.count == 1 ? "Show \(countName)" : "Show All \(preview.count) \(countName)") { showsAll = true }
             }
             .sheet(isPresented: $showsAll) { CapturesView(container: container, gameID: gameID) }
         }
     }
 
-    /// The Game's newest prints for the row, read off the main thread.
+    /// "Print", "Recordings", or "Captures" when there are both.
+    private var countName: String {
+        guard let kind = preview.onlyKind else { return preview.count == 1 ? "Capture" : "Captures" }
+        return preview.count == 1 ? kind.displayName : kind.pluralDisplayName
+    }
+
+    /// The Game's newest captures for the row, read off the main thread.
     static func load(container: AppContainer, gameID: UUID) async -> Preview {
         let prints = container.printCaptures
+        let recordings = container.recordingCaptures
         return await Task.detached(priority: .utility) { () -> Preview in
             guard let captures = try? prints.captures(gameID: gameID) else { return Preview() }
-            let items = captures.prefix(8).compactMap { CapturedPrint.read($0, from: prints) }
-            return Preview(recent: items, count: captures.count)
+            let items = captures.prefix(8).compactMap { CapturedItem.read($0, prints: prints, recordings: recordings) }
+            let kinds = Set(captures.map(\.kind))
+            return Preview(recent: items, count: captures.count, onlyKind: kinds.count == 1 ? kinds.first : nil)
         }.value
     }
 }

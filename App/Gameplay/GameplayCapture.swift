@@ -1,6 +1,8 @@
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
+import SwiftUI
+import UIKit
 
 struct GameplayArtworkTarget {
     let gameID: UUID
@@ -28,17 +30,23 @@ struct GameplayArtworkTarget {
     }
 }
 
-/// Keeps the PNG available until the share sheet finishes, including when it is canceled.
-final class SharedGameplayScreenshot: Sendable {
+/// Keeps a file to share, such as a screenshot or an exported video, until the share sheet
+/// finishes, including when it is canceled.
+final class SharedFile: Sendable {
     let url: URL
     private let directory: URL
 
-    init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+    convenience init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+        try self.init(filename: filename, temporaryDirectory: temporaryDirectory) { try png.write(to: $0, options: .atomic) }
+    }
+
+    /// Makes the file with `write`, given the URL to write it to.
+    init(filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory, write: (URL) throws -> Void) throws {
         directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
-            try png.write(to: url, options: .atomic)
+            try write(url)
         } catch {
             try? FileManager.default.removeItem(at: directory)
             throw error
@@ -50,4 +58,15 @@ final class SharedGameplayScreenshot: Sendable {
     func discard() {
         try? FileManager.default.removeItem(at: directory)
     }
+}
+
+/// The system share sheet for a shared file, which removes the file once the sheet finishes.
+struct SharedFileSheet: UIViewControllerRepresentable {
+    let file: SharedFile
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in file.discard() }
+        return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
