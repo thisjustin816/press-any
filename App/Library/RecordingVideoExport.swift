@@ -61,32 +61,30 @@ struct RecordingVideoExport {
         var videoNanoseconds: UInt64 = 0
         var audioFrames: Int64 = 0
         var written = 0
+        var queue = Queue(video: video, pixels: pixels, audio: audio, writer: writer)
         do {
             try reader.forEachFrame { frame in
                 try Task.checkCancellation()
                 let buffer = try pixelBuffer(from: pixels.pixelBufferPool, width: width, height: height)
                 Self.draw(frame.video, into: buffer)
-                try Self.waitUntilReady(video, writer)
-                guard pixels.append(buffer, withPresentationTime: CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)) else {
-                    throw ExportError.writer(writer.error)
-                }
+                queue.frames.append((buffer, CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)))
                 videoNanoseconds &+= frame.video.emulatedNanoseconds
                 if !frame.samples.isEmpty {
-                    let samples = try Self.audioBuffer(frame.samples, startingAt: audioFrames, sampleRate: sampleRate, format: audioFormat)
-                    try Self.waitUntilReady(audio, writer)
-                    guard audio.append(samples) else { throw ExportError.writer(writer.error) }
+                    queue.sounds.append(try Self.audioBuffer(
+                        frame.samples, startingAt: audioFrames, sampleRate: sampleRate, format: audioFormat
+                    ))
                     audioFrames += Int64(frame.samples.count)
                 }
+                try queue.drain(keeping: Queue.depth)
                 written += 1
                 progress(Double(written) / Double(reader.frameCount))
             }
+            try queue.drain(keeping: 0)
         } catch {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: movieURL)
             throw error
         }
-        video.markAsFinished()
-        audio.markAsFinished()
         // The last frame lasts its own length rather than stopping as it appears.
         writer.endSession(atSourceTime: CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000))
         let finished = DispatchSemaphore(value: 0)
@@ -136,14 +134,54 @@ struct RecordingVideoExport {
         }
     }
 
-    /// Waits while the writer encodes what it has, as it asks when not writing in real time.
-    private static func waitUntilReady(_ input: AVAssetWriterInput, _ writer: AVAssetWriter) throws {
-        let deadline = Date().addingTimeInterval(10)
-        while !input.isReadyForMoreMediaData {
-            if writer.status == .failed { throw ExportError.writer(writer.error) }
-            try Task.checkCancellation()
-            guard Date() < deadline else { throw ExportError.stalled }
-            Thread.sleep(forTimeInterval: 0.002)
+    /// Frames and sound waiting for the writer. The writer interleaves its inputs, so it can hold
+    /// one back until the other catches up; each is appended as soon as it is ready, rather than
+    /// in a fixed order that could wait forever on the one being held.
+    private struct Queue {
+        /// How many of each may wait before reading stops for the writer to catch up.
+        static let depth = 8
+
+        let video: AVAssetWriterInput
+        let pixels: AVAssetWriterInputPixelBufferAdaptor
+        let audio: AVAssetWriterInput
+        let writer: AVAssetWriter
+        var frames: [(CVPixelBuffer, CMTime)] = []
+        var sounds: [CMSampleBuffer] = []
+
+        /// Appends until no more than `limit` of each wait. With a limit of zero, each input is
+        /// marked finished once it has nothing left, which frees the writer to take the other's.
+        mutating func drain(keeping limit: Int) throws {
+            var deadline = Date().addingTimeInterval(10)
+            var videoFinished = false, audioFinished = false
+            while frames.count > limit || sounds.count > limit {
+                var progressed = false
+                if let frame = frames.first, video.isReadyForMoreMediaData {
+                    guard pixels.append(frame.0, withPresentationTime: frame.1) else { throw ExportError.writer(writer.error) }
+                    frames.removeFirst()
+                    progressed = true
+                }
+                if let sound = sounds.first, audio.isReadyForMoreMediaData {
+                    guard audio.append(sound) else { throw ExportError.writer(writer.error) }
+                    sounds.removeFirst()
+                    progressed = true
+                }
+                if limit == 0 {
+                    if frames.isEmpty, !videoFinished { video.markAsFinished(); videoFinished = true }
+                    if sounds.isEmpty, !audioFinished { audio.markAsFinished(); audioFinished = true }
+                }
+                if progressed {
+                    deadline = Date().addingTimeInterval(10)
+                    continue
+                }
+                if writer.status == .failed { throw ExportError.writer(writer.error) }
+                try Task.checkCancellation()
+                guard Date() < deadline else { throw ExportError.stalled }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+            if limit == 0 {
+                if !videoFinished { video.markAsFinished() }
+                if !audioFinished { audio.markAsFinished() }
+            }
         }
     }
 
