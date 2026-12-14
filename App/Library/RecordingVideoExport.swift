@@ -61,13 +61,11 @@ struct RecordingVideoExport {
         var videoNanoseconds: UInt64 = 0
         var audioFrames: Int64 = 0
         var written = 0
-        var queue = Queue(video: video, pixels: pixels, audio: audio, writer: writer)
+        var queue = Queue(video: video, pixels: pixels, audio: audio, writer: writer, width: width, height: height)
         do {
             try reader.forEachFrame { frame in
                 try Task.checkCancellation()
-                let buffer = try pixelBuffer(from: pixels.pixelBufferPool, width: width, height: height)
-                Self.draw(frame.video, into: buffer)
-                queue.frames.append((buffer, CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)))
+                queue.frames.append((frame.video, CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)))
                 videoNanoseconds &+= frame.video.emulatedNanoseconds
                 if !frame.samples.isEmpty {
                     queue.sounds.append(try Self.audioBuffer(
@@ -96,7 +94,7 @@ struct RecordingVideoExport {
         }
     }
 
-    private func pixelBuffer(from pool: CVPixelBufferPool?, width: Int, height: Int) throws -> CVPixelBuffer {
+    private static func pixelBuffer(from pool: CVPixelBufferPool?, width: Int, height: Int) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         if let pool {
             CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
@@ -134,18 +132,22 @@ struct RecordingVideoExport {
         }
     }
 
-    /// Frames and sound waiting for the writer. The writer interleaves its inputs, so it can hold
-    /// one back until the other catches up; each is appended as soon as it is ready, rather than
-    /// in a fixed order that could wait forever on the one being held.
+    /// Frames and sound waiting for the writer. The writer interleaves its inputs in chunks of
+    /// about half a second, so it can hold one back until the other has run that far ahead; each
+    /// is appended as soon as it is ready, and frames wait at the game's size, so the one held
+    /// back can fall well behind without stopping the reading that feeds the other.
     private struct Queue {
-        /// How many of each may wait before reading stops for the writer to catch up.
-        static let depth = 8
+        /// How many of each may wait before reading stops for the writer to catch up: about two
+        /// seconds of play, four times the writer's interleaving.
+        static let depth = 120
 
         let video: AVAssetWriterInput
         let pixels: AVAssetWriterInputPixelBufferAdaptor
         let audio: AVAssetWriterInput
         let writer: AVAssetWriter
-        var frames: [(CVPixelBuffer, CMTime)] = []
+        let width: Int
+        let height: Int
+        var frames: [(EmulatorVideoFrame, CMTime)] = []
         var sounds: [CMSampleBuffer] = []
 
         /// Appends until no more than `limit` of each wait. With a limit of zero, each input is
@@ -156,7 +158,9 @@ struct RecordingVideoExport {
             while frames.count > limit || sounds.count > limit {
                 var progressed = false
                 if let frame = frames.first, video.isReadyForMoreMediaData {
-                    guard pixels.append(frame.0, withPresentationTime: frame.1) else { throw ExportError.writer(writer.error) }
+                    let buffer = try RecordingVideoExport.pixelBuffer(from: pixels.pixelBufferPool, width: width, height: height)
+                    RecordingVideoExport.draw(frame.0, into: buffer)
+                    guard pixels.append(buffer, withPresentationTime: frame.1) else { throw ExportError.writer(writer.error) }
                     frames.removeFirst()
                     progressed = true
                 }

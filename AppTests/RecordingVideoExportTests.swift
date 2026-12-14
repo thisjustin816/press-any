@@ -12,7 +12,7 @@ final class RecordingVideoExportTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let recordingURL = folder.appendingPathComponent("game.recording")
-        try recording(frames: 120).write(to: recordingURL)
+        try recording(frames: 300).write(to: recordingURL)
         let movieURL = folder.appendingPathComponent("game.mp4")
 
         var progress: [Double] = []
@@ -27,7 +27,7 @@ final class RecordingVideoExportTests: XCTestCase {
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         XCTAssertFalse(audioTracks.isEmpty)
         let seconds = try await asset.load(.duration).seconds
-        XCTAssertEqual(seconds, Double(frameNanoseconds) * 120 / 1_000_000_000, accuracy: 0.05, "the game's own speed")
+        XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05, "the game's own speed")
     }
 
     func testARecordingWithoutFramesIsRefusedAndLeavesNoMovie() throws {
