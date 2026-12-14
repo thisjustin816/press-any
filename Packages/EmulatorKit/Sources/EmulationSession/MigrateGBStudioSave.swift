@@ -18,6 +18,9 @@ public enum GBStudioMigrationOutcome: Equatable, Sendable {
         case sourceUnavailable
         /// The two builds store variables at different offsets, so a value moved between them would land wrong.
         case layoutMismatch
+        /// A Build other than the one the migration was started for wrote the save, so it holds
+        /// that Build's play.
+        case savedByAnotherBuild(buildID: UUID)
         case cannotMigrate(GBStudioSaveMigrationError)
     }
 }
@@ -324,7 +327,14 @@ public struct MigrateGBStudioSave: Sendable {
             return .waitingForFirstSave
         }
 
-        let outcome = try migrate(sourceProfileID: sourceProfileID, destinationProfile: profile, destinationBuildID: destinationBuildID)
+        // Starting a migration makes the profile its new Build's default, which is how finishing
+        // knows the Build it was meant for.
+        let outcome: GBStudioMigrationOutcome
+        if try builds.fetchBuild(id: destinationBuildID)?.preferredSaveProfileID == profileID {
+            outcome = try migrate(sourceProfileID: sourceProfileID, destinationProfile: profile, destinationBuildID: destinationBuildID)
+        } else {
+            outcome = .unavailable(.savedByAnotherBuild(buildID: destinationBuildID))
+        }
         guard var current = try profiles.fetchSaveProfile(id: profileID) else { return outcome }
         current.pendingMigrationFromProfileID = nil
         if case .migrated = outcome { current.migratedFromProfileID = sourceProfileID }
@@ -455,6 +465,8 @@ extension GBStudioMigrationOutcome {
                 )
             case .layoutMismatch:
                 why = "The two builds store their variables in different ways, so moving values could scramble them."
+            case .savedByAnotherBuild:
+                why = "A different build saved into it first, so it holds that build’s play rather than a fresh start to carry progress into."
             case .cannotMigrate(.noCommonSlots):
                 why = "The old save has progress only in slots this build hasn’t saved to yet. Save once in the slot you want to carry over, then migrate again."
             case .cannotMigrate:

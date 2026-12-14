@@ -833,6 +833,9 @@ choices stay.
   new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
   their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
   be read, nothing moves, this Build keeps its own save and the report says why.
+- Only the Build the migration was started for finishes it: starting one makes the pending profile
+  that Build's default, and a save another Build wrote into it first stays as that Build's play,
+  with nothing moved and the report saying why.
 - The pending marker belongs to the device and isn't kept in backups. If the game closes without
   finishing, the next launch of the profile finishes it. In a backup, whatever had chosen a pending
   profile with no save chooses the original save again, so the restored device offers the migration

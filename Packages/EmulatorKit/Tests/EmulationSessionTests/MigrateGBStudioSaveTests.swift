@@ -546,9 +546,28 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         )
         try h.profiles.insertSaveProfile(pending)
         pending = try h.saves.replacePersistentSaveData(h.donorSave, profileID: pending.id, writtenByBuildID: h.newBuild.id)
+        try h.choose(pending.id, for: h.newBuild)
 
         XCTAssertEqual(try h.migration.finish(profileID: pending.id), .unavailable(.sourceUnavailable))
         XCTAssertEqual(try h.readSave(of: pending.id), h.donorSave)
+    }
+
+    func testASaveFromABuildTheMigrationWasntStartedForIsLeftAsItIs() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        var pending = SaveProfile(
+            id: UUID(), gameID: h.game.id, displayName: "Pending",
+            pendingMigrationFromProfileID: h.oldProfile.id, createdAt: Harness.now, modifiedAt: Harness.now
+        )
+        try h.profiles.insertSaveProfile(pending)
+        try h.choose(pending.id, for: h.newBuild)
+        pending = try h.saves.replacePersistentSaveData(h.oldSave, profileID: pending.id, writtenByBuildID: h.oldBuild.id)
+
+        XCTAssertEqual(try h.migration.finish(profileID: pending.id), .unavailable(.savedByAnotherBuild(buildID: h.oldBuild.id)))
+        XCTAssertEqual(try h.readSave(of: pending.id), h.oldSave)
+        let finished = try XCTUnwrap(try h.profiles.fetchSaveProfile(id: pending.id))
+        XCTAssertNil(finished.pendingMigrationFromProfileID)
+        XCTAssertNil(finished.migratedFromProfileID)
     }
 
     func testFinishReportsAMissingMapWithoutChangingTheSave() throws {
@@ -560,6 +579,7 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         )
         try h.profiles.insertSaveProfile(pending)
         pending = try h.saves.replacePersistentSaveData(h.donorSave, profileID: pending.id, writtenByBuildID: h.newBuild.id)
+        try h.choose(pending.id, for: h.newBuild)
 
         XCTAssertEqual(try h.migration.finish(profileID: pending.id), .unavailable(.missingVariableMap(buildID: h.oldBuild.id)))
         XCTAssertEqual(try h.readSave(of: pending.id), h.donorSave)
@@ -584,6 +604,13 @@ private struct Harness {
     let store: ManagedFileStore
     let saves: PersistentSaveService
     let migration: MigrateGBStudioSave
+
+    /// What starting a migration does: the new Build plays the pending profile by default.
+    func choose(_ profileID: UUID, for build: Build) throws {
+        var chosen = try XCTUnwrap(try builds.fetchBuild(id: build.id))
+        chosen.preferredSaveProfileID = profileID
+        try builds.updateBuildMetadata(chosen)
+    }
 
     func launch(buildID: UUID, profileID: UUID) -> LaunchContext {
         LaunchContext(gameID: game.id, buildID: buildID, saveProfileID: profileID)
