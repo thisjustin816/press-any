@@ -153,10 +153,10 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
     }
 
     /// A migration waiting for a first save belongs to this device's profiles, which a restore may
-    /// rename, so no profile carries the marker. One still empty and used by nothing is left out,
-    /// and whatever chose it chooses its source again: the new Build then can't read that save, and
-    /// offers the migration again on the restored device. One that holds play stays as an ordinary
-    /// profile, its source beside it.
+    /// rename, so no profile carries the marker. Whatever chose one still without a save chooses
+    /// its source again: the new Build then can't read that save, and offers the migration again
+    /// on the restored device. Such a profile is left out unless a state, capture or copy uses it.
+    /// One that holds a save stays chosen, as an ordinary profile beside its source.
     private func addProfiles(to value: inout LibraryBackupSnapshot, from all: [SaveProfile]) {
         let games = Dictionary(all.map { ($0.id, $0.gameID) }, uniquingKeysWith: { first, _ in first })
         var used = Set(value.states.map(\.saveProfileID))
@@ -166,11 +166,11 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         var sources: [UUID: UUID] = [:]
         for profile in all {
             guard let source = profile.pendingMigrationFromProfileID, profile.persistentSaveAssetID == nil,
-                  !used.contains(profile.id), games[source] == profile.gameID
+                  games[source] == profile.gameID
             else { continue }
             sources[profile.id] = source
         }
-        value.profiles = all.filter { sources[$0.id] == nil }.map {
+        value.profiles = all.filter { sources[$0.id] == nil || used.contains($0.id) }.map {
             var profile = $0
             profile.pendingMigrationFromProfileID = nil
             return profile
