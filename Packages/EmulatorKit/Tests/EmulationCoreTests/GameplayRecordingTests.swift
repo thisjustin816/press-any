@@ -1,0 +1,150 @@
+@testable import EmulationCore
+import Foundation
+import XCTest
+
+final class GameplayRecordingTests: XCTestCase {
+    private let header = GameplayRecordingHeader(sampleRate: 48_000)
+    private let frameNanoseconds: UInt64 = 16_742_706
+
+    /// A frame of four shades with a moving bar, so consecutive frames differ in a few columns.
+    private func frame(_ n: Int, width: Int = 160, height: Int = 144, state: Data? = nil, unique: Bool = false) -> RecordedFrame {
+        var bgra = Data(count: width * height * 4)
+        bgra.withUnsafeMutableBytes { out in
+            for pixel in 0..<(width * height) {
+                let color: UInt32
+                if unique {
+                    color = UInt32(n * width * height + pixel) | 0xFF00_0000
+                } else {
+                    let shade = UInt32(((pixel % width) + n) / 8 % 4) * 0x55
+                    color = 0xFF00_0000 | shade << 16 | shade << 8 | shade
+                }
+                out.storeBytes(of: color, toByteOffset: pixel * 4, as: UInt32.self)
+            }
+        }
+        let samples = (0..<(800 + n % 3)).map { StereoSample(left: Int16(truncatingIfNeeded: n * 7 + $0), right: Int16(truncatingIfNeeded: -$0)) }
+        return RecordedFrame(
+            video: EmulatorVideoFrame(width: width, height: height, bgra8888: bgra, emulatedNanoseconds: frameNanoseconds),
+            input: EmulatorInputState(up: n % 2 == 0, a: n % 3 == 0, select: n % 5 == 0),
+            samples: samples, state: state
+        )
+    }
+
+    private func record(_ frames: [RecordedFrame], recent: UInt64 = 0) throws -> Data {
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: recent)
+        var file = try recorder.start(includingRecent: false)
+        for frame in frames { file.append(try recorder.append(frame)) }
+        file.append(try recorder.stop())
+        return file
+    }
+
+    private func readAll(_ data: Data) throws -> [RecordedFrame] {
+        var frames: [RecordedFrame] = []
+        try GameplayRecordingReader(data: data).forEachFrame { frames.append($0) }
+        return frames
+    }
+
+    /// Compares frames without printing their pixels and audio when they differ.
+    private func assertFrames(_ actual: [RecordedFrame], _ expected: [RecordedFrame], _ message: String = "", line: UInt = #line) {
+        XCTAssertEqual(actual.count, expected.count, "frame count. \(message)", line: line)
+        if let first = zip(actual, expected).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset {
+            XCTFail("frame \(first) differs. \(message)", line: line)
+        }
+    }
+
+    func testEveryFrameComesBackExactlyWithItsInputAudioAndState() throws {
+        let state = Data("state".utf8)
+        let frames = (0..<90).map { frame($0, state: $0 == 0 || $0 == 60 ? state : nil) }
+        let file = try record(frames)
+
+        let reader = try GameplayRecordingReader(data: file)
+        XCTAssertEqual(reader.header, header)
+        XCTAssertEqual(reader.chunks.map(\.frameCount), [60, 30], "a frame with a state starts a chunk")
+        XCTAssertEqual(reader.durationNanoseconds, frameNanoseconds * 90)
+        assertFrames(try readAll(file), frames)
+    }
+
+    func testStillAndScrollingFramesCompressFarBelowTheirRawSize() throws {
+        let file = try record((0..<60).map { frame($0) })
+        let raw = 60 * 160 * 144 * 4
+        XCTAssertLessThan(file.count, raw / 20, "video and audio for a second of play")
+    }
+
+    func testAChunkClosesWhenTheFrameSizeChangesOrItsColorsRunOut() throws {
+        let sized = [frame(0), frame(1, width: 256, height: 224), frame(2, width: 256, height: 224)]
+        XCTAssertEqual(try GameplayRecordingReader(data: record(sized)).chunks.map(\.frameCount), [1, 2])
+
+        // Each frame brings 23,040 new colors, so the third would pass 65,536.
+        let colorful = (0..<3).map { frame($0, unique: true) }
+        let file = try record(colorful)
+        XCTAssertEqual(try GameplayRecordingReader(data: file).chunks.map(\.frameCount), [2, 1])
+        assertFrames(try readAll(file), colorful)
+    }
+
+    func testAChunkClosesAtItsFrameLimitWithoutAState() throws {
+        let file = try record((0..<(GameplayRecorder.maximumChunkFrames + 5)).map { frame($0) })
+        XCTAssertEqual(try GameplayRecordingReader(data: file).chunks.map(\.frameCount), [GameplayRecorder.maximumChunkFrames, 5])
+    }
+
+    func testARecordingCutShortKeepsEveryFinishedChunk() throws {
+        let frames = (0..<30).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) }
+        let file = try record(frames)
+        let cut = file.prefix(file.count - 10)
+        let reader = try GameplayRecordingReader(data: cut)
+        XCTAssertEqual(reader.chunks.map(\.frameCount), [10, 10])
+        assertFrames(try readAll(Data(cut)), Array(frames.prefix(20)))
+    }
+
+    func testADamagedChunkIsReportedByIndex() throws {
+        var file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
+        let reader = try GameplayRecordingReader(data: file)
+        let payload = reader.chunks[1].payloadRange
+        file[payload.lowerBound + payload.count / 2] ^= 0xFF
+        let damaged = try GameplayRecordingReader(data: file)
+        XCTAssertNoThrow(try damaged.frames(in: damaged.chunks[0]))
+        XCTAssertThrowsError(try damaged.frames(in: damaged.chunks[1])) {
+            XCTAssertEqual($0 as? GameplayRecordingError, .damagedChunk(index: 1))
+        }
+    }
+
+    func testOtherFilesAndLaterVersionsAreRefused() throws {
+        XCTAssertThrowsError(try GameplayRecordingReader(data: Data("not a recording".utf8))) {
+            XCTAssertEqual($0 as? GameplayRecordingError, .notARecording)
+        }
+        var file = try record([frame(0)])
+        file[4] = 9
+        XCTAssertThrowsError(try GameplayRecordingReader(data: file)) {
+            XCTAssertEqual($0 as? GameplayRecordingError, .unsupportedVersion(9))
+        }
+    }
+
+    func testTheRecentBufferStartsARecordingBeforeItWasAskedFor() throws {
+        let second = frameNanoseconds * 60
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: 2 * second)
+        let frames = (0..<400).map { frame($0, state: $0 % 60 == 0 ? Data([UInt8($0 / 60)]) : nil) }
+        // Nothing comes back while only the buffer is filling.
+        for frame in frames.prefix(330) { XCTAssertEqual(try recorder.append(frame), Data()) }
+        XCTAssertEqual(recorder.recentAvailableNanoseconds, frameNanoseconds * (120 + 30), "two whole chunks and the open one")
+
+        var file = try recorder.start(includingRecent: true)
+        for frame in frames.suffix(70) { file.append(try recorder.append(frame)) }
+        XCTAssertEqual(recorder.recordedNanoseconds, frameNanoseconds * 220)
+        file.append(try recorder.stop())
+
+        let read = try readAll(file)
+        assertFrames(read, Array(frames[180..<400]), "from the oldest kept chunk's state, with no gap or repeat")
+        XCTAssertEqual(read.first?.state, Data([3]))
+    }
+
+    func testWithoutTheRecentBufferARecordingStartsAtTheNextFrame() throws {
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: 0)
+        for n in 0..<50 { _ = try recorder.append(frame(n)) }
+        XCTAssertEqual(recorder.recentAvailableNanoseconds, frameNanoseconds * 50, "only the open chunk")
+        var file = try recorder.start(includingRecent: false)
+        let later = (50..<60).map { frame($0, state: $0 == 50 ? Data([7]) : nil) }
+        for frame in later { file.append(try recorder.append(frame)) }
+        file.append(try recorder.stop())
+        assertFrames(try readAll(file), later)
+        XCTAssertFalse(recorder.isRecording)
+        XCTAssertEqual(recorder.recordedNanoseconds, 0)
+    }
+}
