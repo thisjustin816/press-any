@@ -345,9 +345,7 @@ public struct MigrateGBStudioSave: Sendable {
         else { return .unavailable(.sourceUnavailable) }
         // Variables only ever move between Builds of one Game, whatever the profiles point at.
         let gameID = destinationProfile.gameID
-        guard sourceProfile.gameID == gameID,
-              try builds.fetchBuild(id: sourceBuildID)?.gameID == gameID,
-              try builds.fetchBuild(id: destinationBuildID)?.gameID == gameID
+        guard sourceProfile.gameID == gameID, try builds.fetchBuild(id: destinationBuildID)?.gameID == gameID
         else { return .unavailable(.sourceUnavailable) }
         guard let sourceGlobals = try globals(of: sourceBuildID) else {
             return .unavailable(.missingVariableMap(buildID: sourceBuildID))
@@ -376,9 +374,12 @@ public struct MigrateGBStudioSave: Sendable {
 
     /// The Build that wrote a profile's save. A save imported as a file records none, so the Build in
     /// the Game whose ROM holds the save's signature stands in: GB Studio writes that signature into
-    /// every save, and each build's ROM holds only its own.
+    /// every save, and each build's ROM holds only its own. A recorded writer from another Game
+    /// counts as none, so one Game's ROM and map never read another's save.
     private func writerID(of profile: SaveProfile) throws -> UUID? {
-        if let recorded = profile.saveWrittenByBuildID { return recorded }
+        if let recorded = profile.saveWrittenByBuildID {
+            return try builds.fetchBuild(id: recorded)?.gameID == profile.gameID ? recorded : nil
+        }
         guard profile.persistentSaveAssetID != nil, let save = try saves.loadPersistentSave(for: profile) else { return nil }
         return try builds.fetchBuilds(gameID: profile.gameID).first { build in
             guard let image = try? images.readImage(buildID: build.id) else { return false }

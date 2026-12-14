@@ -121,6 +121,22 @@ final class GameplayRecordingTests: XCTestCase {
         }
     }
 
+    func testAChunkWhosePayloadInflatesToOtherThanItsHeaderSaysIsDamaged() throws {
+        let file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
+        let second = try GameplayRecordingReader(data: file).chunks[1]
+        let header = second.payloadRange.lowerBound - GameplayRecordingFormat.chunkHeaderLength
+        for delta in [-1, 1] {
+            var forged = file
+            let value = UInt32(second.rawLength + delta).littleEndian
+            withUnsafeBytes(of: value) { forged.replaceSubrange((header + 8)..<(header + 12), with: $0) }
+            let reader = try GameplayRecordingReader(data: forged)
+            XCTAssertNoThrow(try reader.frames(in: reader.chunks[0]))
+            XCTAssertThrowsError(try reader.frames(in: reader.chunks[1]), "delta \(delta)") {
+                XCTAssertEqual($0 as? GameplayRecordingError, .damagedChunk(index: 1))
+            }
+        }
+    }
+
     func testADamagedChunkIsReportedByIndex() throws {
         var file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
         let reader = try GameplayRecordingReader(data: file)

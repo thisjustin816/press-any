@@ -52,7 +52,9 @@ pass 65,536, or after 600 frames.
 
 A reader refuses a chunk header that claims more frames than that, or a payload that inflates to
 more than its frames, colors and a 16 MB state could fill or more than zlib could make of its
-compressed bytes, since the inflated payload is allocated before it is decoded.
+compressed bytes. It grows the inflated payload only as zlib fills it, so a header that lies
+costs no more memory than its payload really holds. Frames are at most 256 pixels a side and
+carry at most 16,384 samples.
 
 ## Recent gameplay
 

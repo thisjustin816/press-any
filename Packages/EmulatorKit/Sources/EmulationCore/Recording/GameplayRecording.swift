@@ -45,20 +45,22 @@ enum GameplayRecordingFormat {
     static let version: UInt16 = 1
     /// magic, compressed length, raw length, frame count, duration, width, height.
     static let chunkHeaderLength = 4 + 4 + 4 + 4 + 8 + 4 + 4
-    /// Frames larger than this aren't a Game Boy's, so a reader treats them as damage.
-    static let maximumDimension = 1024
+    /// Frames larger than a Super Game Boy's bordered screen aren't a Game Boy's, so a reader
+    /// treats them as damage.
+    static let maximumDimension = 256
     /// A frame's indices are 16-bit, so a chunk holds at most this many colors.
     static let maximumColors = 1 << 16
-    /// Far more audio than one frame produces at any supported rate.
-    static let maximumSamplesPerFrame = 1 << 16
+    /// Far more audio than one frame produces at any supported rate: about a third of a second
+    /// at 48 kHz, where a frame makes about 800.
+    static let maximumSamplesPerFrame = 1 << 14
     /// The longest state a chunk may carry, far above any core's.
     static let maximumStateBytes = 16 << 20
     /// zlib inflates at most about 1032 bytes from each compressed byte.
     static let maximumInflateRatio = 1032
 
     /// The most a chunk's payload can inflate to: no more than its frames, colors and state could
-    /// fill, and no more than zlib could make of its compressed bytes. A reader allocates the
-    /// inflated payload before decoding it, so a header claiming more is refused.
+    /// fill, and no more than zlib could make of its compressed bytes. A header claiming more is
+    /// refused.
     static func maximumRawLength(payloadLength: Int, frameCount: Int, pixels: Int) -> Int {
         let perFrame = 8 + 1 + 4 + maximumSamplesPerFrame * 4 + 4 + pixels * 2
         let shape = 4 + maximumStateBytes + maximumColors * 4 + frameCount * perFrame

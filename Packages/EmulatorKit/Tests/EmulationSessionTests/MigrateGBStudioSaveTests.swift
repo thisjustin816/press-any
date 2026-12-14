@@ -401,6 +401,19 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         ), "a ROM that reads the save as it is needs no migration")
     }
 
+    func testASaveWrittenByAnotherGamesBuildIsNotCarriedIntoQuickPlay() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        var moved = h.oldBuild
+        moved.gameID = UUID()
+        try h.builds.updateBuildMetadata(moved)
+        XCTAssertEqual(try h.builds.fetchBuild(id: h.oldBuild.id)?.gameID, moved.gameID)
+
+        XCTAssertNil(try h.migration.carryIntoQuickPlay(
+            gameID: h.game.id, romImage: Harness.newROMImage(), globals: Harness.newGlobals, donor: Harness.donor()
+        ))
+    }
+
     func testASafetyCopyIsNotWhatGetsCarriedIntoQuickPlay() throws {
         let h = try Harness.make()
         defer { h.cleanUp() }

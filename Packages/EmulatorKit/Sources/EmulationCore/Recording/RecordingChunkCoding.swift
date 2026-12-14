@@ -179,27 +179,37 @@ enum RecordingChunkDecoder {
         let error: Error
     }
 
-    /// Inflates exactly `rawLength` bytes, so a damaged chunk can't claim more memory than its
-    /// header said it needs.
+    /// Inflates exactly `rawLength` bytes. The output grows only as zlib fills it, so a header
+    /// claiming more than its payload holds costs no more memory than the payload produces.
     private static func inflate(_ input: Data, rawLength: Int) throws -> Data {
         var stream = z_stream()
         guard inflateInit_(&stream, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
             throw GameplayRecordingError.invalidFrame
         }
         defer { inflateEnd(&stream) }
-        var output = Data(count: max(rawLength, 1))
-        let status: Int32 = input.withUnsafeBytes { source in
-            output.withUnsafeMutableBytes { destination in
-                stream.next_in = UnsafeMutablePointer(mutating: source.bindMemory(to: Bytef.self).baseAddress)
-                stream.avail_in = uInt(input.count)
-                stream.next_out = destination.bindMemory(to: Bytef.self).baseAddress
-                stream.avail_out = uInt(destination.count)
-                return CZlib.inflate(&stream, Z_FINISH)
+        var output = Data(count: min(max(rawLength, 1), 1 << 16))
+        var status: Int32 = Z_OK
+        try input.withUnsafeBytes { source in
+            stream.next_in = UnsafeMutablePointer(mutating: source.bindMemory(to: Bytef.self).baseAddress)
+            stream.avail_in = uInt(input.count)
+            while status != Z_STREAM_END {
+                let produced = Int(stream.total_out)
+                if produced == output.count {
+                    guard output.count < rawLength else { throw GameplayRecordingError.invalidFrame }
+                    output.count = min(output.count * 2, rawLength)
+                }
+                status = output.withUnsafeMutableBytes { destination in
+                    stream.next_out = destination.bindMemory(to: Bytef.self).baseAddress! + produced
+                    stream.avail_out = uInt(destination.count - produced)
+                    return CZlib.inflate(&stream, Z_NO_FLUSH)
+                }
+                guard status == Z_OK || status == Z_STREAM_END else { throw GameplayRecordingError.invalidFrame }
+                if status == Z_OK, stream.avail_in == 0, Int(stream.total_out) < output.count {
+                    throw GameplayRecordingError.invalidFrame
+                }
             }
         }
-        guard status == Z_STREAM_END, Int(stream.total_out) == rawLength else {
-            throw GameplayRecordingError.invalidFrame
-        }
+        guard Int(stream.total_out) == rawLength else { throw GameplayRecordingError.invalidFrame }
         output.count = rawLength
         return output
     }
