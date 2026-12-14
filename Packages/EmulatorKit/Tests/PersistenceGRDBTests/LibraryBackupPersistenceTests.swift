@@ -217,18 +217,22 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try database(), repos = db.makeRepositories()
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", createdAt: date, modifiedAt: date)
+        var game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", createdAt: date, modifiedAt: date)
         let original = SaveProfile(id: UUID(), gameID: game.id, displayName: "Original", createdAt: date, modifiedAt: date)
-        let pending = SaveProfile(id: UUID(), gameID: game.id, displayName: "Waiting", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        let empty = SaveProfile(id: UUID(), gameID: game.id, displayName: "Waiting", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        let copied = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        let copy = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied before import", copiedFromProfileID: copied.id, createdAt: date, modifiedAt: date)
+        game.preferredSaveProfileID = empty.id
         try repos.games.insertGame(game)
-        try repos.saveProfiles.insertSaveProfile(original)
-        try repos.saveProfiles.insertSaveProfile(pending)
+        for profile in [original, empty, copied, copy] { try repos.saveProfiles.insertSaveProfile(profile) }
         let store = try ManagedFileStore(rootURL: root.appendingPathComponent("Library"))
         let service = LibraryBackupService(repository: repos.backup, assetStore: store)
         let prepared = try service.prepare(from: try service.export(to: root, displayName: "Test", appVersion: "1", appBuild: "1"))
-        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, pending.id])
+        // The empty one is left out and its Game chooses the original again; one a copy names stays.
+        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, copied.id, copy.id])
+        #expect(prepared.snapshot.games.map(\.preferredSaveProfileID) == [original.id])
         #expect(prepared.snapshot.profiles.allSatisfy { $0.pendingMigrationFromProfileID == nil })
-        #expect(try repos.saveProfiles.fetchSaveProfile(id: pending.id)?.pendingMigrationFromProfileID == original.id)
+        #expect(try repos.saveProfiles.fetchSaveProfile(id: empty.id)?.pendingMigrationFromProfileID == original.id)
     }
 
     @Test func deletedCopyLineageIsOmittedFromBackupAndPreservedByMerge() throws {

@@ -73,12 +73,6 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
             BackupManualPosition(gameID: $0.key, position: $0.value)
         }.sorted { $0.gameID.uuidString < $1.gameID.uuidString }
         value.builds = try repositories.builds.fetchAllBuilds()
-        // A migration waiting for a first save belongs to this device's profiles, which a restore may rename.
-        value.profiles = try repositories.saveProfiles.fetchAllSaveProfiles().map {
-            var profile = $0
-            profile.pendingMigrationFromProfileID = nil
-            return profile
-        }
         value.states = try SaveStateRecord.fetchAll(db, sql: """
             SELECT state.* FROM save_states state
             JOIN builds build ON build.id = state.build_id
@@ -92,6 +86,8 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
             WHERE capture.deletion_id IS NULL AND game.deletion_id IS NULL
             ORDER BY capture.created_at, capture.id
             """).map { try $0.domain() }
+
+        try addProfiles(to: &value, from: repositories.saveProfiles.fetchAllSaveProfiles())
 
         let liveBuildIDs = Set(value.builds.map(\.id))
         var declarations = Set<BuildSaveDeclaration>()
@@ -154,6 +150,41 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         value.retained = RetainedLibraryRecords(recordIDs: try deletedRecordIDs(db: db),
             assets: inventory.filter { !assetIDs.contains($0.id) }.sorted { $0.id.uuidString < $1.id.uuidString })
         return value
+    }
+
+    /// A migration waiting for a first save belongs to this device's profiles, which a restore may
+    /// rename, so no profile carries the marker. One still empty and used by nothing is left out,
+    /// and whatever chose it chooses its source again: the new Build then can't read that save, and
+    /// offers the migration again on the restored device. One that holds play stays as an ordinary
+    /// profile, its source beside it.
+    private func addProfiles(to value: inout LibraryBackupSnapshot, from all: [SaveProfile]) {
+        let games = Dictionary(all.map { ($0.id, $0.gameID) }, uniquingKeysWith: { first, _ in first })
+        var used = Set(value.states.map(\.saveProfileID))
+        used.formUnion(value.captures.compactMap(\.saveProfileID))
+        used.formUnion(all.compactMap(\.copiedFromProfileID))
+        used.formUnion(all.compactMap(\.migratedFromProfileID))
+        var sources: [UUID: UUID] = [:]
+        for profile in all {
+            guard let source = profile.pendingMigrationFromProfileID, profile.persistentSaveAssetID == nil,
+                  !used.contains(profile.id), games[source] == profile.gameID
+            else { continue }
+            sources[profile.id] = source
+        }
+        value.profiles = all.filter { sources[$0.id] == nil }.map {
+            var profile = $0
+            profile.pendingMigrationFromProfileID = nil
+            return profile
+        }
+        for index in value.games.indices {
+            if let id = value.games[index].preferredSaveProfileID, let source = sources[id] {
+                value.games[index].preferredSaveProfileID = source
+            }
+        }
+        for index in value.builds.indices {
+            if let id = value.builds[index].preferredSaveProfileID, let source = sources[id] {
+                value.builds[index].preferredSaveProfileID = source
+            }
+        }
     }
 
     private func deletedRecordIDs(db: Database) throws -> Set<UUID> {

@@ -834,7 +834,10 @@ choices stay.
   their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
   be read, nothing moves, this Build keeps its own save and the report says why.
 - The pending marker belongs to the device and isn't kept in backups. If the game closes without
-  finishing, the next launch of the profile finishes it.
+  finishing, the next launch of the profile finishes it. A backup leaves out a pending profile that
+  has no save and nothing using it, and whatever had chosen it chooses the original save again, so
+  the restored device offers the migration again. A pending profile that already holds play is kept
+  as an ordinary save beside the original.
 
 Version gating: only GB Studio saves whose slots hold the signature and variable layouts above
 migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and migrate nothing.
