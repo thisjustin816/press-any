@@ -9,7 +9,7 @@ out=${OUT_DIR:-$here/out}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$here/main.c" "$here/config.h" "$tmp/"
+cp "$here/main.c" "$here/config.h" "$here/../button-status.h" "$tmp/"
 cd "$tmp"
 "${gbdk}/bin/lcc" -DREV=0  -Wm-yn"REV TEST V1.0" -o "$out/gbdk450-rev-v1.0.gb" main.c
 "${gbdk}/bin/lcc" -DREV=1  -Wm-yn"REV TEST V1.1" -o "$out/gbdk450-rev-v1.1.gb" main.c

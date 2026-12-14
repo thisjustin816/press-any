@@ -85,7 +85,8 @@ def make_background():
         for tx in range(20):
             tiles.add(bg.crop((tx * 8, ty * 8, tx * 8 + 8, ty * 8 + 8)).tobytes())
     print("unique bg tiles:", len(tiles))
-    assert len(tiles) <= 192, len(tiles)
+    if len(tiles) > 192:
+        raise AssertionError(len(tiles))
     write(
         "assets/backgrounds/main.png.gbsres",
         {

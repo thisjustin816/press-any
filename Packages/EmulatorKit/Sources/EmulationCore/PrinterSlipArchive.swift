@@ -6,9 +6,13 @@ public enum PrinterSlipArchive {
     public enum ArchiveError: Error, Equatable {
         case unsupportedVersion(Int)
         case invalidRows
+        case fileTooLarge
     }
 
     static let version = 1
+    // A full roll has at most 327,680 luminance bytes. This allows for base64, JSON escaping
+    // and section headers even if every row is stored as a separate section.
+    public static let maximumEncodedBytes = 2 * 1_048_576
 
     private struct File: Codable {
         let version: Int
@@ -37,6 +41,7 @@ public enum PrinterSlipArchive {
     }
 
     public static func decode(_ data: Data, id: UUID) throws -> PrinterSlip {
+        guard data.count <= maximumEncodedBytes else { throw ArchiveError.fileTooLarge }
         let file = try JSONDecoder().decode(File.self, from: data)
         guard file.version == version else { throw ArchiveError.unsupportedVersion(file.version) }
         let sections = try file.sections.map { section in

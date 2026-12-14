@@ -24,6 +24,8 @@ public struct SaveState: Identifiable, Codable, Equatable, Sendable {
     public var label: String?
     public let playtimeSeconds: Double
     public let createdAt: Date
+    /// Local restore provenance. Backup files cannot declare that their timestamps are trusted.
+    public var restoredFromBackup: Bool
 
     public init(
         id: UUID,
@@ -40,7 +42,8 @@ public struct SaveState: Identifiable, Codable, Equatable, Sendable {
         autoSequence: Int? = nil,
         label: String? = nil,
         playtimeSeconds: Double,
-        createdAt: Date
+        createdAt: Date,
+        restoredFromBackup: Bool = false
     ) {
         self.id = id
         self.buildID = buildID
@@ -57,6 +60,7 @@ public struct SaveState: Identifiable, Codable, Equatable, Sendable {
         self.label = label
         self.playtimeSeconds = playtimeSeconds
         self.createdAt = createdAt
+        self.restoredFromBackup = restoredFromBackup
     }
 
     private enum CodingKeys: String, CodingKey {

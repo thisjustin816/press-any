@@ -24,6 +24,10 @@ public struct PatchRecipeItem: Codable, Equatable, Sendable {
 }
 
 public struct PatchRecipe: Identifiable, Codable, Equatable, Sendable {
+    /// Each recipe and each of its steps consumes one unit of rebuild work.
+    public static let maximumReconstructionWork = 64
+    public var reconstructionWork: Int { 1 + items.count }
+
     public let id: UUID
     public let resultBuildID: UUID
     public let baseBuildID: UUID

@@ -18,6 +18,14 @@ BUNDLE_ID = "com.thisjustin816.PressAny"
 API = "https://api.appstoreconnect.apple.com/v1"
 
 
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+API_OPENER = urllib.request.build_opener(NoRedirectHandler())
+
+
 def base64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
@@ -72,6 +80,8 @@ class Client:
         self.key_path = key_path
 
     def request(self, method, path, body=None):
+        if not path.startswith("/") or path.startswith("//"):
+            raise ValueError("App Store Connect requests require an API-relative path")
         bearer = token(self.key_id, self.issuer_id, self.key_path)
         request = urllib.request.Request(
             f"{API}{path}",
@@ -79,7 +89,7 @@ class Client:
             data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"Bearer {bearer}", "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with API_OPENER.open(request, timeout=60) as response:
             payload = response.read()
             return json.loads(payload) if payload else {}
 

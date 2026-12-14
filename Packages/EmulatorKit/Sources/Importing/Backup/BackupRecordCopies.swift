@@ -35,13 +35,15 @@ extension SaveProfile {
 
 extension SaveState {
     func backupCopy(id: UUID? = nil, profileID: UUID? = nil, assetID: UUID? = nil,
-                    thumbnailID: UUID? = nil, asManual: Bool = false, label: String? = nil) -> SaveState {
+                    thumbnailID: UUID? = nil, asManual: Bool = false, label: String? = nil,
+                    restoredFromBackup: Bool? = nil) -> SaveState {
         SaveState(id: id ?? self.id, buildID: buildID, saveProfileID: profileID ?? saveProfileID,
             core: core, stateSerializationVersion: stateSerializationVersion,
             stateAssetID: assetID ?? stateAssetID, screenshotAssetID: thumbnailID ?? screenshotAssetID,
             kind: asManual ? .manual : kind, slot: asManual ? nil : slot,
             isPinned: asManual ? true : isPinned, isTimed: isTimed, autoSequence: asManual ? nil : autoSequence,
-            label: label ?? self.label, playtimeSeconds: playtimeSeconds, createdAt: createdAt)
+            label: label ?? self.label, playtimeSeconds: playtimeSeconds, createdAt: createdAt,
+            restoredFromBackup: restoredFromBackup ?? self.restoredFromBackup)
     }
 }
 

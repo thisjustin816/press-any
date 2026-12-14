@@ -9,7 +9,7 @@ out=${OUT_DIR:-$here/out}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$here/main.c" "$here/config.h" "$tmp/"
+cp "$here/main.c" "$here/config.h" "$here/../button-status.h" "$tmp/"
 cd "$tmp"
 "${gbdk}/bin/lcc"  -Wm-yn"BAD CHECKSUM" -o "$out/gbdk450-badsum.gb" main.c
 # Corrupt the header checksum at 0x14D on purpose: flip every bit of the correct value.
@@ -20,7 +20,8 @@ rom = bytearray(open(path, "rb").read())
 good = 0
 for b in rom[0x134:0x14D]:
     good = (good - b - 1) & 0xFF
-assert rom[0x14D] == good, "unexpected checksum before corruption"
+if rom[0x14D] != good:
+    raise ValueError("unexpected checksum before corruption")
 rom[0x14D] = good ^ 0xFF
 open(path, "wb").write(rom)
 PY

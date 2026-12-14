@@ -38,9 +38,8 @@ public struct ROMImportAnalyzer: Sendable {
     }
 
     public func analyzeROM(at sourceURL: URL, targetGameID: UUID?, originalFilename: String? = nil) throws -> ROMImportAnalysis {
-        try ImportSizeLimit.rom.check(fileAt: sourceURL)
         let transactionID = makeTransactionID()
-        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID)
+        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID, limit: .rom)
         do {
             let data = try Data(contentsOf: stagedURL, options: .mappedIfSafe)
             let sha256 = try assetStore.hashFile(at: stagedURL)

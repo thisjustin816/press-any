@@ -17,6 +17,7 @@ import Testing
         #expect(review.conflicts.isEmpty)
         let report = try destination.service.restore(prepared, review: review, choices: [:])
         #expect(report.missingROMs.isEmpty)
+        #expect(try destination.repository.readSnapshot { $0.states.allSatisfy(\.restoredFromBackup) })
         #expect(try destination.repository.readSnapshot { try BackupSnapshotCodec.canonical($0) }
                 == BackupSnapshotCodec.canonical(fixture.snapshot))
         for asset in fixture.snapshot.assets where asset.kind != .generatedImage {
@@ -34,14 +35,14 @@ import Testing
         var snapshot = LibraryBackupSnapshot(migrationID: "test")
         snapshot.fingerprints = [BackupImageFingerprint(fingerprint)]
         var files = try BackupSnapshotCodec.canonical(snapshot)
-        #expect(try BackupSnapshotCodec.decode(files, migrationID: "test").fingerprints.map(\.fingerprint) == [fingerprint])
+        #expect(try BackupSnapshotCodec.decode(migrationID: "test") { files[$0] }.fingerprints.map(\.fingerprint) == [fingerprint])
 
         files["fingerprints.json"] = nil
-        #expect(try BackupSnapshotCodec.decode(files, migrationID: "test").fingerprints.isEmpty)
+        #expect(try BackupSnapshotCodec.decode(migrationID: "test") { files[$0] }.fingerprints.isEmpty)
 
         // A damaged hash or a bank size the table refuses is an invalid archive, not a failed restore.
         files["fingerprints.json"] = Data(#"[{"imageSHA256":"x","bankSize":1,"bankHashes":["12"],"headerTitle":"T","cartridgeType":0,"ramSizeCode":0,"cgbFlag":0}]"#.utf8)
-        #expect(throws: (any Error).self) { try BackupSnapshotCodec.decode(files, migrationID: "test") }
+        #expect(throws: (any Error).self) { try BackupSnapshotCodec.decode(migrationID: "test") { files[$0] } }
         var invalid = snapshot
         invalid.fingerprints[0].fingerprint = ImageFingerprint(imageSHA256: "x", bankSize: 0, bankHashes: [],
             headerTitle: "T", cartridgeType: 0, ramSizeCode: 0, cgbFlag: 0)
@@ -400,7 +401,7 @@ import Testing
         let index = try #require(library.assets.firstIndex { $0.kind == .sourceImage })
         let rom = library.assets[index]
         library.assets[index] = ManagedAsset(id: rom.id, kind: rom.kind, storageClass: rom.storageClass, contentSHA256: rom.contentSHA256,
-            byteLength: LibraryBackupService.maximumArchiveBytes, relativePath: rom.relativePath, createdAt: rom.createdAt)
+            byteLength: Int64.max, relativePath: rom.relativePath, createdAt: rom.createdAt)
         let service = LibraryBackupService(repository: InMemoryLibraryBackupRepository(library), assetStore: fixture.store)
         #expect(try service.summary(includeROMs: true).isTooLarge)
         #expect(try !service.summary(includeROMs: false).isTooLarge)
@@ -632,7 +633,9 @@ private struct QuickHashStore: AssetStore {
     init(_ base: ManagedFileStore) { self.base = base }
 
     var rootURL: URL { base.rootURL }
-    func stageCopy(from sourceURL: URL, transactionID: UUID) throws -> URL { try base.stageCopy(from: sourceURL, transactionID: transactionID) }
+    func stageCopy(from sourceURL: URL, transactionID: UUID, limit: ImportSizeLimit) throws -> URL {
+        try base.stageCopy(from: sourceURL, transactionID: transactionID, limit: limit)
+    }
     func hashFile(at url: URL) throws -> String { hashData(try Data(contentsOf: url, options: .alwaysMapped)) }
     func hashData(_ data: Data) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325

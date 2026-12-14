@@ -461,27 +461,31 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     /// as G, and the model within it, such as M for a Game Boy Pocket. Nil when the state has no
     /// readable BESS footer.
     private static func stateModelCode(_ state: Data) -> (family: UInt8, model: UInt8)? {
-        let bytes = [UInt8](state)
-        func uint32LE(_ offset: Int) -> Int? {
-            guard offset >= 0, offset + 4 <= bytes.count else { return nil }
-            return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]) << 16 | Int(bytes[offset + 3]) << 24
-        }
-        func tag(_ offset: Int) -> String? {
-            guard offset >= 0, offset + 4 <= bytes.count else { return nil }
-            return String(bytes: bytes[offset..<offset + 4], encoding: .ascii)
-        }
-        guard bytes.count >= 8, tag(bytes.count - 4) == "BESS", var offset = uint32LE(bytes.count - 8) else {
+        state.withUnsafeBytes { bytes in
+            func uint32LE(_ offset: Int) -> UInt32 {
+                UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
+                    | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
+            }
+            let footer = bytes.count - 8
+            guard footer >= 0, uint32LE(footer + 4) == 0x5353_4542 else { return nil } // BESS
+            var offset = Int(uint32LE(footer))
+            // This is a hardware hint, so a state with an unusually long block list can skip it.
+            // A normal BESS state names the hardware in the first few blocks.
+            for _ in 0..<256 {
+                guard offset <= footer - 8 else { return nil }
+                let tag = uint32LE(offset)
+                let size = Int(uint32LE(offset + 4))
+                guard size <= footer - offset - 8 else { return nil }
+                if tag == 0x2044_4e45 { return nil } // END
+                if tag == 0x4552_4f43 { // CORE
+                    // The payload starts with major and minor versions, then the model.
+                    guard size >= 6 else { return nil }
+                    return (bytes[offset + 12], bytes[offset + 13])
+                }
+                offset += 8 + size
+            }
             return nil
         }
-        while let name = tag(offset), let size = uint32LE(offset + 4), name != "END " {
-            if name == "CORE" {
-                // After the block header come the major and minor versions, then the model.
-                guard offset + 13 < bytes.count else { return nil }
-                return (bytes[offset + 12], bytes[offset + 13])
-            }
-            offset += 8 + size
-        }
-        return nil
     }
 
     @discardableResult

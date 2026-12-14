@@ -1,6 +1,11 @@
 import CZlib
 import EmulatorApplication
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// A file or folder in a zip archive. Folder paths end in `/` and have empty data.
 public struct ZipArchiveEntry: Equatable, Sendable {
@@ -117,16 +122,20 @@ public enum ZipArchiveReader {
             } ?? false
         }
         let directory = try directory(in: archive, limit: maximumArchiveBytes, wanted: wanted)
-        var entries: [ZipArchiveEntry] = []
-        for entry in directory {
-            guard let filename = filename(of: entry.path) else { continue }
-            guard entries.count < maximumMatchingEntries else { throw ZipArchiveError.tooManyEntries }
+        guard directory.count <= maximumMatchingEntries else { throw ZipArchiveError.tooManyEntries }
+        var total = 0
+        let selected = try directory.compactMap { entry -> (ArchivedEntry, String)? in
+            guard let filename = filename(of: entry.path) else { return nil }
             guard Int64(entry.size) <= limit((filename as NSString).pathExtension.lowercased()) else {
                 throw ZipArchiveError.entryTooLarge(filename)
             }
-            entries.append(ZipArchiveEntry(filename: filename, relativePath: entry.path, data: try extract(entry, from: archive)))
+            guard entry.size <= maximumArchiveBytes - total else { throw ZipArchiveError.totalSizeTooLarge }
+            total += entry.size
+            return (entry, filename)
         }
-        return entries
+        return try selected.map { entry, filename in
+            ZipArchiveEntry(filename: filename, relativePath: entry.path, data: try extract(entry, from: archive))
+        }
     }
 
     /// Reads every backup entry with its relative path, including folders and empty files.
@@ -140,6 +149,50 @@ public enum ZipArchiveReader {
     /// or ROM matching cap. This identifies the container, not the validity of its manifest data.
     public static func isLibraryBackup(_ archive: Data) throws -> Bool {
         try !directory(in: archive, limit: maximumBackupArchiveBytes, wanted: { $0 == "backup-manifest.json" }).isEmpty
+    }
+
+    /// Probes the root manifest of a large picked file before spending disk space on staging.
+    /// Full local-header and payload validation still runs after copying the file into the app.
+    public static func hasBackupManifest(at url: URL) throws -> Bool {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard (status.st_mode & S_IFMT) == S_IFREG, status.st_size >= 0 else { throw ZipArchiveError.notAZip }
+        guard Int64(status.st_size) <= Int64(maximumBackupArchiveBytes) else { throw ZipArchiveError.archiveTooLarge }
+        let size = Int(status.st_size)
+
+        func read(at offset: Int, count: Int) throws -> Data {
+            try file.seek(toOffset: UInt64(offset))
+            guard let bytes = try file.read(upToCount: count), bytes.count == count else { throw ZipArchiveError.damaged }
+            return bytes
+        }
+        let tailOffset = max(0, size - (22 + 65_535))
+        let tail = try read(at: tailOffset, count: size - tailOffset)
+        let end = try endOfCentralDirectory(in: tail, fileOffset: tailOffset, allowsTrailingBytes: true)
+        guard end.entryCount <= maximumEntries else { throw ZipArchiveError.tooManyEntries }
+        let directoryEnd = end.directoryOffset + end.directorySize
+        let name = Data("backup-manifest.json".utf8)
+        var offset = end.directoryOffset
+        for _ in 0..<end.entryCount {
+            guard offset <= directoryEnd - 46 else { throw ZipArchiveError.damaged }
+            let header = try read(at: offset, count: 46)
+            guard try uint32(header, 0) == 0x0201_4b50 else { throw ZipArchiveError.damaged }
+            let nameLength = Int(try uint16(header, 28))
+            let extraLength = Int(try uint16(header, 30))
+            let commentLength = Int(try uint16(header, 32))
+            let nameOffset = offset + 46
+            offset = nameOffset + nameLength + extraLength + commentLength
+            guard offset <= directoryEnd else { throw ZipArchiveError.damaged }
+            let fileType = (try uint32(header, 38) >> 16) & 0xf000
+            if fileType != 0xa000, nameLength == name.count, try read(at: nameOffset, count: nameLength) == name {
+                return true
+            }
+        }
+        guard offset == directoryEnd else { throw ZipArchiveError.damaged }
+        return false
     }
 
     private struct ArchivedEntry: Sendable {
@@ -305,7 +358,7 @@ public enum ZipArchiveReader {
         return String(last)
     }
 
-    private static func endOfCentralDirectory(in archive: Data, allowsTrailingBytes: Bool) throws
+    private static func endOfCentralDirectory(in archive: Data, fileOffset: Int = 0, allowsTrailingBytes: Bool) throws
         -> (entryCount: Int, directoryOffset: Int, directorySize: Int) {
         // The record is 22 bytes, followed by a comment of at most 65,535.
         guard archive.count >= 22 else { throw ZipArchiveError.notAZip }
@@ -325,7 +378,7 @@ public enum ZipArchiveReader {
                 guard try uint16(archive, offset + 4) == 0, try uint16(archive, offset + 6) == 0,
                       try uint16(archive, offset + 8) == entryCount,
                       entryCount != 0xffff, directoryOffset != 0xffff_ffff, directorySize != 0xffff_ffff,
-                      directoryOffset + directorySize == offset else {
+                      directoryOffset + directorySize == fileOffset + offset else {
                     // Trailing bytes can contain the signature by chance; keep looking before them.
                     if allowsTrailingBytes && recordEnd < archive.count {
                         offset -= 1

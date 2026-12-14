@@ -172,6 +172,7 @@ public struct CreatePatchedBuild: Sendable {
             patcher: patcher,
             inFlight: inFlight
         )
+        try resolver.validateAdditionalRecipe(baseBuildID: baseBuild.id, itemCount: input.patches.count)
         var output = try resolver.readImage(buildID: baseBuild.id)
         // Held until the records are in, so Check Library Files doesn't take the placed files
         // for orphans.
@@ -319,9 +320,8 @@ public struct CreatePatchedBuild: Sendable {
     }
 
     private func importPatch(at sourceURL: URL, lease: InFlightFiles.Lease?) throws -> ImportedPatch {
-        try ImportSizeLimit.patch.check(fileAt: sourceURL)
         let transactionID = makeID()
-        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID)
+        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID, limit: .patch)
         defer { try? assetStore.removeIfExists(stagedURL.deletingLastPathComponent()) }
 
         let sha = try assetStore.hashFile(at: stagedURL)

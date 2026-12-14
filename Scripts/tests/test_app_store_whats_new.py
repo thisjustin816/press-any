@@ -8,6 +8,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
@@ -61,6 +62,27 @@ class StubClient(appstoreconnect.Client):
 
     def writes(self):
         return [call for call in self.calls if call[0] != "GET"]
+
+
+class AppStoreConnectClientTests(unittest.TestCase):
+    def test_only_api_relative_paths_are_accepted(self):
+        client = appstoreconnect.Client("key", "issuer", "/nonexistent")
+        with mock.patch.object(appstoreconnect, "token") as sign:
+            with self.assertRaises(ValueError):
+                client.request("GET", "apps")
+            sign.assert_not_called()
+
+    def test_signed_request_stays_on_the_configured_api(self):
+        client = appstoreconnect.Client("key", "issuer", "/nonexistent")
+        with mock.patch.object(appstoreconnect, "token", return_value="test-token"), \
+                mock.patch.object(appstoreconnect.API_OPENER, "open") as open_request:
+            open_request.return_value.__enter__.return_value.read.return_value = b'{"data":[]}'
+            self.assertEqual(client.request("GET", "/apps"), {"data": []})
+        request = open_request.call_args.args[0]
+        self.assertEqual(request.full_url, appstoreconnect.API + "/apps")
+        self.assertIsNone(appstoreconnect.NoRedirectHandler().redirect_request(
+            request, None, 302, "Found", {}, appstoreconnect.API + "/builds",
+        ))
 
 
 class AppStoreWhatsNewTests(unittest.TestCase):

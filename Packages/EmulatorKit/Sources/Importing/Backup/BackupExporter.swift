@@ -45,9 +45,15 @@ struct BackupExporter {
         let records = try BackupSnapshotCodec.records(snapshot)
         let carried = snapshot.assets.filter { carriesFile($0, includesROMs: includesROMs) }
         let manifest = 1_024 + 160 * (records.count + carried.count)
-        let payload = records.values.reduce(0) { $0 + $1.count } + carried.reduce(0) { $0 + Int($1.byteLength) } + manifest
         let paths = Array(records.keys) + carried.map(\.relativePath) + ["backup-manifest.json"]
-        return Int64(ZipArchiveWriter.archiveByteLength(paths: paths, payloadBytes: payload))
+        var estimate = Int64(ZipArchiveWriter.archiveByteLength(paths: paths, payloadBytes: manifest))
+        for size in records.values.map({ Int64($0.count) }) + carried.map(\.byteLength) {
+            guard size >= 0 else { throw LibraryBackupError.invalidArchive("negative file length") }
+            let (sum, overflow) = estimate.addingReportingOverflow(size)
+            if overflow { return Int64.max }
+            estimate = sum
+        }
+        return estimate
     }
 
     func write(_ request: Request, to directory: URL, progress: @Sendable (Double) -> Void) throws -> URL {
@@ -165,8 +171,12 @@ struct BackupExporter {
             files: inventory, notCarriedOver: omissions + files.omissions, missingFiles: files.missingFiles.sorted())
         var items = records.map { ZipArchiveWriter.Item(relativePath: $0.key, content: .data($0.value)) }
         items += files.included.map { ZipArchiveWriter.Item(relativePath: $0.asset.relativePath, content: .file($0.url)) }
-        items.append(ZipArchiveWriter.Item(relativePath: "backup-manifest.json",
-            content: .data(try BackupSnapshotCodec.encoder().encode(manifest))))
+        let manifestData = try BackupSnapshotCodec.encoder().encode(manifest)
+        let metadataBytes = records.values.reduce(Int64(manifestData.count)) { $0 + Int64($1.count) }
+        guard metadataBytes <= LibraryBackupService.maximumMetadataBytes else {
+            throw LibraryBackupError.cannotBackUp("the backup has too much library metadata")
+        }
+        items.append(ZipArchiveWriter.Item(relativePath: "backup-manifest.json", content: .data(manifestData)))
         items.sort { $0.relativePath < $1.relativePath }
         let partial = staging.appendingPathComponent("backup.zip")
         do {

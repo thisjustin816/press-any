@@ -50,6 +50,21 @@ final class GameplayPrinterFeedTests: XCTestCase {
         XCTAssertEqual(saved.lock.withLock { saved.failures }, 1)
     }
 
+    func testLongSessionsCanKeepMoreThanOneHundredPrints() throws {
+        final class Saved: @unchecked Sendable {
+            let lock = NSLock()
+            var count = 0
+        }
+        let saved = Saved()
+        let output = try PrinterOutput(height: 8, luminance: Data(count: 1280), topMargin: 1, bottomMargin: 3, exposure: 64)
+        let prints = GameplayPrints(gameID: nil) { _ in saved.lock.withLock { saved.count += 1 } }
+        for _ in 0..<101 {
+            prints.keep([PrinterSlip(output: output)]) {}
+            prints.finish()
+        }
+        XCTAssertEqual(saved.lock.withLock { saved.count }, 101)
+    }
+
     func testADiscardedPrintIsRemovedAfterEarlierSavesAndNeverSavedAgain() throws {
         final class Kept: @unchecked Sendable {
             let lock = NSLock()

@@ -10,6 +10,7 @@ public enum ResolveImageForLaunchError: Error, Equatable {
     case stepInputMismatch(position: Int, expected: String, actual: String)
     case cyclicBuildLineage(UUID)
     case patchFilenameMissing(UUID)
+    case reconstructionLimitExceeded
 }
 
 public struct ResolveImageForLaunch: Sendable {
@@ -46,20 +47,51 @@ public struct ResolveImageForLaunch: Sendable {
     public func resolve(buildID: UUID) throws -> URL {
         let lease = inFlight?.lease()
         defer { lease?.end() }
-        return try resolve(buildID: buildID, visited: [], lease: lease)
+        return try resolve(buildID: buildID, visited: [], remainingWork: PatchRecipe.maximumReconstructionWork, lease: lease)
     }
 
     public func readImage(buildID: UUID) throws -> Data {
         let lease = inFlight?.lease()
         defer { lease?.end() }
-        return try assetStore.readData(at: resolve(buildID: buildID, visited: [], lease: lease))
+        return try assetStore.readData(at: resolve(buildID: buildID, visited: [], remainingWork: PatchRecipe.maximumReconstructionWork, lease: lease))
+    }
+
+    /// Reads a verified image already on disk. Automatic matching can use it without rebuilding
+    /// a patch recipe or writing to the library.
+    public func readStoredImage(buildID: UUID) throws -> Data? {
+        let lease = inFlight?.lease()
+        defer { lease?.end() }
+        guard let build = try builds.fetchBuild(id: buildID),
+              let asset = try assets.fetchAsset(id: build.imageAssetID) else { return nil }
+        lease?.hold(asset.relativePath)
+        let url = try assetStore.managedURL(relativePath: asset.relativePath)
+        guard assetStore.fileExists(at: url) else { return nil }
+        try ImportSizeLimit.rom.check(byteCount: assetStore.fileByteLength(at: url))
+        let data = try assetStore.readData(at: url)
+        guard assetStore.hashData(data) == build.imageSHA256 else { return nil }
+        return data
     }
 
     public func resolveImageForLaunch(buildID: UUID) throws -> URL {
         try resolve(buildID: buildID)
     }
 
-    private func resolve(buildID: UUID, visited: Set<UUID>, lease: InFlightFiles.Lease?) throws -> URL {
+    /// Check the complete chain before adding another recipe, even when its base has a cached image.
+    func validateAdditionalRecipe(baseBuildID: UUID, itemCount: Int) throws {
+        var remaining = PatchRecipe.maximumReconstructionWork - 1 - itemCount
+        var cursor = baseBuildID
+        var visited: Set<UUID> = []
+        while let build = try builds.fetchBuild(id: cursor), build.sourceKind == .patchRecipe,
+              let recipe = try recipes.fetchPatchRecipe(resultBuildID: cursor) {
+            guard visited.insert(cursor).inserted else { throw ResolveImageForLaunchError.cyclicBuildLineage(cursor) }
+            remaining -= recipe.reconstructionWork
+            guard remaining >= 0 else { throw ResolveImageForLaunchError.reconstructionLimitExceeded }
+            cursor = recipe.baseBuildID
+        }
+        guard remaining >= 0 else { throw ResolveImageForLaunchError.reconstructionLimitExceeded }
+    }
+
+    private func resolve(buildID: UUID, visited: Set<UUID>, remainingWork: Int, lease: InFlightFiles.Lease?) throws -> URL {
         guard !visited.contains(buildID) else {
             throw ResolveImageForLaunchError.cyclicBuildLineage(buildID)
         }
@@ -73,6 +105,7 @@ public struct ResolveImageForLaunch: Sendable {
         lease?.hold(asset.relativePath)
         let assetURL = try assetStore.managedURL(relativePath: asset.relativePath)
         if assetStore.fileExists(at: assetURL) {
+            try ImportSizeLimit.rom.check(byteCount: assetStore.fileByteLength(at: assetURL))
             let actual = try assetStore.hashFile(at: assetURL)
             if actual == build.imageSHA256 { return assetURL }
             if build.sourceKind == .importedImage {
@@ -86,9 +119,13 @@ public struct ResolveImageForLaunch: Sendable {
             throw ResolveImageForLaunchError.recipeNotFound(build.id)
         }
 
+        guard recipe.reconstructionWork <= remainingWork else {
+            throw ResolveImageForLaunchError.reconstructionLimitExceeded
+        }
         var nextVisited = visited
         nextVisited.insert(buildID)
-        let baseURL = try resolve(buildID: recipe.baseBuildID, visited: nextVisited, lease: lease)
+        let baseURL = try resolve(buildID: recipe.baseBuildID, visited: nextVisited,
+                                  remainingWork: remainingWork - recipe.reconstructionWork, lease: lease)
         var output = try assetStore.readData(at: baseURL)
 
         for item in recipe.items.filter(\.enabled).sorted(by: { $0.position < $1.position }) {
@@ -107,6 +144,7 @@ public struct ResolveImageForLaunch: Sendable {
             guard assetStore.fileExists(at: patchURL) else {
                 throw ResolveImageForLaunchError.assetNotFound(item.patchAssetID)
             }
+            try ImportSizeLimit.patch.check(byteCount: assetStore.fileByteLength(at: patchURL))
             let actualPatchHash = try assetStore.hashFile(at: patchURL)
             guard actualPatchHash == patchAsset.contentSHA256 else {
                 throw ResolveImageForLaunchError.integrityMismatch(
@@ -154,6 +192,7 @@ extension ResolveImageForLaunch: BuildImageResolving {
 
 extension ResolveImageForLaunchError: LocalizedError {
     public var errorDescription: String? {
+        if case .reconstructionLimitExceeded = self { return "This Build has too many patch steps to rebuild." }
         guard case let .stepInputMismatch(position, expected, actual) = self else { return nil }
         return "Patch step \(position + 1) received a different input.\nExpected SHA-256: \(expected)\nActual SHA-256: \(actual)"
     }

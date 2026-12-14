@@ -1,3 +1,4 @@
+import EmulatorApplication
 import EmulatorKitTestSupport
 import Foundation
 import XCTest
@@ -113,6 +114,20 @@ final class ManagedFileStoreTests: XCTestCase {
         XCTAssertEqual(stagedROM.lastPathComponent, "staged.gb")
         XCTAssertEqual(stagedOdd.lastPathComponent, "staged")
         XCTAssertEqual(try Data(contentsOf: stagedOdd), Data([2]))
+    }
+
+    func testStagingUsesTheImportKindLimit() throws {
+        let harness = try StorageHarness.make()
+        let source = try harness.write(Data([1, 2, 3]), named: "game.gb")
+        let transactionID = UUID()
+        XCTAssertThrowsError(try harness.store.stageCopy(
+            from: source, transactionID: transactionID, limit: ImportSizeLimit(bytes: 2)
+        )) {
+            XCTAssertEqual($0 as? ImportSizeError, .fileTooLarge(limit: 2))
+        }
+        XCTAssertTrue(ImportTestFiles.stagedItems(under: harness.store.rootURL).isEmpty)
+        let staged = try harness.store.stageCopy(from: source, transactionID: transactionID, limit: ImportSizeLimit(bytes: 3))
+        XCTAssertEqual(try Data(contentsOf: staged), Data([1, 2, 3]))
     }
 
     func testStagingRefusesAnythingButARegularFile() throws {

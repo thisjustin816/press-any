@@ -39,6 +39,7 @@ import Testing
         #expect(prepared.snapshot.states == [expected])
         _ = try backup.restore(prepared, review: backup.review(prepared), choices: [:])
         let restored = try #require(try repos.saveStates.fetchSaveState(id: state.id))
+        expected.restoredFromBackup = true
         #expect(restored == expected)
         #expect(restored.displayName == "Boss")
         #expect(restored.kindName == "Auto State")

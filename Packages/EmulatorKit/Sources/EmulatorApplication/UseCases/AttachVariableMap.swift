@@ -41,8 +41,7 @@ public struct AttachVariableMap: Sendable {
 
     public func execute(buildID: UUID, sourceURL: URL) throws -> BuildVariableMap {
         guard try builds.fetchBuild(id: buildID) != nil else { throw AttachVariableMapError.buildNotFound(buildID) }
-        try ImportSizeLimit.variableMap.check(fileAt: sourceURL)
-        let staged = try assetStore.stageCopy(from: sourceURL, transactionID: makeID())
+        let staged = try assetStore.stageCopy(from: sourceURL, transactionID: makeID(), limit: .variableMap)
         defer { try? assetStore.removeIfExists(staged.deletingLastPathComponent()) }
 
         guard let format = Self.format(of: try assetStore.readData(at: staged)) else {

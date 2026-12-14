@@ -21,6 +21,13 @@ import Testing
         #expect(try ZipArchiveReader.entries(in: rom, extensions: ["gb"]) { _ in 10 } == [ZipArchiveEntry(relativePath: "folder/game.gb", data: Data([1]))])
         let nested = try ZipArchiveWriter.archive(entries: [ZipArchiveEntry(relativePath: "folder/backup-manifest.json", data: Data())])
         #expect(try !ZipArchiveReader.isLibraryBackup(nested))
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for (bytes, expected) in [(backup, true), (rom, false), (nested, false)] {
+            try bytes.write(to: file)
+            #expect(try ZipArchiveReader.hasBackupManifest(at: file) == expected)
+        }
     }
 
     @Test(arguments: ["../save.sav", "/save.sav", "folder/../save.sav", "folder\\save.sav", "folder//save.sav"])
@@ -55,6 +62,7 @@ import Testing
             ZipArchiveWriter.Item(relativePath: "Source/ROM/moon.rom", content: .file(source)),
             ZipArchiveWriter.Item(relativePath: "backup-manifest.json", content: .data(Data("{}".utf8))),
         ], to: archive)
+        #expect(try ZipArchiveReader.hasBackupManifest(at: archive))
         let backup = try ZipArchiveReader.BackupArchive(contentsOf: archive)
         #expect(backup.paths == ["Source/ROM/moon.rom", "backup-manifest.json"])
         #expect(try backup.data(at: "Source/ROM/moon.rom") == large)

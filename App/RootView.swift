@@ -700,6 +700,7 @@ struct RootView: View {
                 cheatsBuildID: launch.context.buildID,
                 prints: GameplayPrints(
                     gameID: launch.context.gameID,
+                    storageRoot: container.fileStore.rootURL,
                     save: { [captures = container.printCaptures, context = launch.context] slip in
                         _ = try captures.save(slip, gameID: context.gameID, buildID: context.buildID, saveProfileID: context.saveProfileID)
                     },
@@ -790,6 +791,7 @@ struct RootView: View {
             cheatsBuildID: nil,
             prints: GameplayPrints(
                 gameID: nil,
+                storageRoot: container.fileStore.rootURL,
                 save: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] slip in try prints.save(slip) },
                 discard: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] id in try prints.discard(id: id) }
             ),
