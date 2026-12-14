@@ -836,7 +836,7 @@ choices stay.
 - The pending marker belongs to the device and isn't kept in backups. If the game closes without
   finishing, the next launch of the profile finishes it. In a backup, whatever had chosen a pending
   profile with no save chooses the original save again, so the restored device offers the migration
-  again; the profile itself is left out unless a state, capture or copy uses it. A pending profile
+  again; the profile itself is left out unless it was played or a state, capture or copy uses it. A pending profile
   that already holds a save is kept as an ordinary save beside the original.
 
 Version gating: only GB Studio saves whose slots hold the signature and variable layouts above

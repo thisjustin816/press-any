@@ -222,14 +222,17 @@ import Testing
         let empty = SaveProfile(id: UUID(), gameID: game.id, displayName: "Waiting", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
         let copied = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
         let copy = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied before import", copiedFromProfileID: copied.id, createdAt: date, modifiedAt: date)
+        var played = SaveProfile(id: UUID(), gameID: game.id, displayName: "Played", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        played.sessionCount = 1
         game.preferredSaveProfileID = copied.id
         try repos.games.insertGame(game)
-        for profile in [original, empty, copied, copy] { try repos.saveProfiles.insertSaveProfile(profile) }
+        for profile in [original, empty, copied, copy, played] { try repos.saveProfiles.insertSaveProfile(profile) }
         let store = try ManagedFileStore(rootURL: root.appendingPathComponent("Library"))
         let service = LibraryBackupService(repository: repos.backup, assetStore: store)
         let prepared = try service.prepare(from: try service.export(to: root, displayName: "Test", appVersion: "1", appBuild: "1"))
-        // The empty one is left out; one a copy names stays, but its Game chooses the original again.
-        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, copied.id, copy.id])
+        // The empty one is left out; one a copy names or that was played stays, but its Game
+        // chooses the original again.
+        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, copied.id, copy.id, played.id])
         #expect(prepared.snapshot.games.map(\.preferredSaveProfileID) == [original.id])
         #expect(prepared.snapshot.profiles.allSatisfy { $0.pendingMigrationFromProfileID == nil })
         #expect(try repos.saveProfiles.fetchSaveProfile(id: empty.id)?.pendingMigrationFromProfileID == original.id)

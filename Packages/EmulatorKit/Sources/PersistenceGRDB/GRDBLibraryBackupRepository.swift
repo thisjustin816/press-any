@@ -155,7 +155,8 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
     /// A migration waiting for a first save belongs to this device's profiles, which a restore may
     /// rename, so no profile carries the marker. Whatever chose one still without a save chooses
     /// its source again: the new Build then can't read that save, and offers the migration again
-    /// on the restored device. Such a profile is left out unless a state, capture or copy uses it.
+    /// on the restored device. Such a profile is left out unless it has been played or a state,
+    /// capture or copy uses it.
     /// One that holds a save stays chosen, as an ordinary profile beside its source.
     private func addProfiles(to value: inout LibraryBackupSnapshot, from all: [SaveProfile]) {
         let games = Dictionary(all.map { ($0.id, $0.gameID) }, uniquingKeysWith: { first, _ in first })
@@ -163,6 +164,7 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         used.formUnion(value.captures.compactMap(\.saveProfileID))
         used.formUnion(all.compactMap(\.copiedFromProfileID))
         used.formUnion(all.compactMap(\.migratedFromProfileID))
+        used.formUnion(all.filter { $0.sessionCount > 0 || $0.totalPlaytimeSeconds > 0 }.map(\.id))
         var sources: [UUID: UUID] = [:]
         for profile in all {
             guard let source = profile.pendingMigrationFromProfileID, profile.persistentSaveAssetID == nil,
