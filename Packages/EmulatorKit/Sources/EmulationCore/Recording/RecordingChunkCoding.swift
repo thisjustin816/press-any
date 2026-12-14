@@ -211,7 +211,7 @@ enum RecordingChunkDecoder {
                 }
             }
         }
-        guard Int(stream.total_out) == rawLength else { throw GameplayRecordingError.invalidFrame }
+        guard Int(stream.total_out) == rawLength, stream.avail_in == 0 else { throw GameplayRecordingError.invalidFrame }
         output.count = rawLength
         return output
     }

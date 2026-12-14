@@ -137,6 +137,20 @@ final class GameplayRecordingTests: XCTestCase {
         }
     }
 
+    func testAChunkWithBytesAfterItsCompressedStreamIsDamaged() throws {
+        let file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
+        let second = try GameplayRecordingReader(data: file).chunks[1]
+        let header = second.payloadRange.lowerBound - GameplayRecordingFormat.chunkHeaderLength
+        var forged = file
+        forged.insert(0, at: second.payloadRange.upperBound)
+        let length = UInt32(second.payloadRange.count + 1).littleEndian
+        withUnsafeBytes(of: length) { forged.replaceSubrange((header + 4)..<(header + 8), with: $0) }
+        let reader = try GameplayRecordingReader(data: forged)
+        XCTAssertThrowsError(try reader.frames(in: reader.chunks[1])) {
+            XCTAssertEqual($0 as? GameplayRecordingError, .damagedChunk(index: 1))
+        }
+    }
+
     func testAChunkThatInflatesToExactlyAFullBufferReadsBack() throws {
         // One 16×16 frame of two colors and 800 samples adds 3,737 bytes to the 4-byte state length.
         for target in [1 << 16, 1 << 17] {
