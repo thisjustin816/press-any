@@ -524,6 +524,20 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertNil(try h.profiles.fetchSaveProfile(id: context.saveProfileID)?.pendingMigrationFromProfileID)
     }
 
+    func testFinishNeverCarriesVariablesIntoAnotherGamesProfile() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        var pending = SaveProfile(
+            id: UUID(), gameID: UUID(), displayName: "Elsewhere",
+            pendingMigrationFromProfileID: h.oldProfile.id, createdAt: Harness.now, modifiedAt: Harness.now
+        )
+        try h.profiles.insertSaveProfile(pending)
+        pending = try h.saves.replacePersistentSaveData(h.donorSave, profileID: pending.id, writtenByBuildID: h.newBuild.id)
+
+        XCTAssertEqual(try h.migration.finish(profileID: pending.id), .unavailable(.sourceUnavailable))
+        XCTAssertEqual(try h.readSave(of: pending.id), h.donorSave)
+    }
+
     func testFinishReportsAMissingMapWithoutChangingTheSave() throws {
         let h = try Harness.make(attachOldMap: false)
         defer { h.cleanUp() }

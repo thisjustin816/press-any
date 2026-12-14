@@ -93,8 +93,12 @@ public struct GameplayRecordingReader: Sendable {
             let width = Int(try reader.read(UInt32.self))
             let height = Int(try reader.read(UInt32.self))
             let limit = GameplayRecordingFormat.maximumDimension
-            guard frameCount > 0, (1...limit).contains(width), (1...limit).contains(height),
-                  reader.remaining >= payloadLength
+            guard (1...GameplayRecorder.maximumChunkFrames).contains(frameCount),
+                  (1...limit).contains(width), (1...limit).contains(height),
+                  reader.remaining >= payloadLength,
+                  rawLength <= GameplayRecordingFormat.maximumRawLength(
+                      payloadLength: payloadLength, frameCount: frameCount, pixels: width * height
+                  )
             else { return nil }
             let payloadStart = reader.offset
             _ = try reader.bytes(payloadLength)

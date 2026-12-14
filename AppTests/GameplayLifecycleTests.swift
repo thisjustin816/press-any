@@ -432,7 +432,7 @@ final class GameplayLifecycleTests: XCTestCase {
         )
         gameplay.recordings = GameplayRecordings(
             destination: .init(
-                fileURL: { FileManager.default.temporaryDirectory.appendingPathComponent("\($0.uuidString).recording") },
+                fileURL: { id, _ in FileManager.default.temporaryDirectory.appendingPathComponent("\(id.uuidString).recording") },
                 keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"
             ),
             sampleRate: 48_000

@@ -343,6 +343,12 @@ public struct MigrateGBStudioSave: Sendable {
               let sourceImage = try? images.readImage(buildID: sourceBuildID),
               let destinationImage = try? images.readImage(buildID: destinationBuildID)
         else { return .unavailable(.sourceUnavailable) }
+        // Variables only ever move between Builds of one Game, whatever the profiles point at.
+        let gameID = destinationProfile.gameID
+        guard sourceProfile.gameID == gameID,
+              try builds.fetchBuild(id: sourceBuildID)?.gameID == gameID,
+              try builds.fetchBuild(id: destinationBuildID)?.gameID == gameID
+        else { return .unavailable(.sourceUnavailable) }
         guard let sourceGlobals = try globals(of: sourceBuildID) else {
             return .unavailable(.missingVariableMap(buildID: sourceBuildID))
         }

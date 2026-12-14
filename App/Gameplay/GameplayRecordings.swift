@@ -16,8 +16,8 @@ final class GameplayRecordings: @unchecked Sendable {
 
     /// Where a recording lives while it runs, and what becomes of it once it stops.
     struct Destination: Sendable {
-        /// The file to write the recording with this ID to.
-        let fileURL: @Sendable (UUID) throws -> URL
+        /// The file to write the recording with this ID, started at this time, to.
+        let fileURL: @Sendable (UUID, Date) throws -> URL
         /// Keeps the finished file, dated when the recording started.
         let keep: @Sendable (URL, UUID, Date) throws -> Void
         /// Removes a file that holds nothing worth keeping.
@@ -115,7 +115,8 @@ final class GameplayRecordings: @unchecked Sendable {
     /// once if writing fails before the recording stops; what was written so far is kept.
     func start(includingRecent: Bool, onFailure: @escaping @Sendable () -> Void) throws {
         let id = UUID()
-        let url = try destination.fileURL(id)
+        let startedAt = Date()
+        let url = try destination.fileURL(id, startedAt)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard try MeasureLibraryStorage.leavesRoom(for: 0, onVolumeOf: url.deletingLastPathComponent()) else {
             throw CocoaError(.fileWriteOutOfSpace)
@@ -124,7 +125,6 @@ final class GameplayRecordings: @unchecked Sendable {
             throw CocoaError(.fileWriteUnknown)
         }
         let file = try FileHandle(forWritingTo: url)
-        let startedAt = Date()
         lock.withLock {
             self.onFailure = onFailure
             recordingSnapshot = (startedAt, 0)
@@ -229,24 +229,20 @@ final class GameplayRecordings: @unchecked Sendable {
 }
 
 extension GameplayRecordings {
-    /// Records into a library Game's Captures. A recording is written to a temporary file while it
-    /// runs and copied in when it stops.
+    /// Records into a library Game's Captures. A recording is written beside them while it runs and
+    /// copied in when it stops; one the app never finished is kept at the next launch.
     static func library(captures: RecordingCaptures, context: LaunchContext) -> GameplayRecordings {
         GameplayRecordings(
             destination: Destination(
-                fileURL: { id in
-                    FileManager.default.temporaryDirectory
-                        .appendingPathComponent("Recordings", isDirectory: true)
-                        .appendingPathComponent("\(id.uuidString.lowercased()).recording")
-                },
-                keep: { url, id, startedAt in
-                    try captures.save(
-                        recordingAt: url, id: id, gameID: context.gameID, buildID: context.buildID,
-                        saveProfileID: context.saveProfileID, recordedAt: startedAt
+                fileURL: { id, startedAt in
+                    try captures.beginRecording(
+                        id: id, gameID: context.gameID, buildID: context.buildID,
+                        saveProfileID: context.saveProfileID, startedAt: startedAt
                     )
-                    try? FileManager.default.removeItem(at: url)
                 },
-                discard: { url in try? FileManager.default.removeItem(at: url) },
+                keep: { _, id, _ in _ = try captures.finishRecording(id: id) },
+                // Finishing already removes a recording with nothing in it.
+                discard: { _ in },
                 keptMessage: "Recording saved to this Game’s Captures."
             ),
             sampleRate: AudioOutputEngine.sampleRate
@@ -259,7 +255,7 @@ extension GameplayRecordings {
         let recordings = QuickPlayRecordings(session: session, files: files)
         return GameplayRecordings(
             destination: Destination(
-                fileURL: { recordings.url(for: $0) },
+                fileURL: { id, _ in recordings.url(for: id) },
                 keep: { url, _, _ in
                     let reader = try GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe))
                     guard reader.frameCount > 0 else { throw RecordingCapturesError.emptyRecording }

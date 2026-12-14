@@ -50,6 +50,10 @@ by a crash keeps every chunk it finished, and a reader stops at the first incomp
 A chunk starts on a frame that brings a state, when a frame's size changes, when its colors would
 pass 65,536, or after 600 frames.
 
+A reader refuses a chunk header that claims more frames than that, or a payload that inflates to
+more than its frames, colors and a 16 MB state could fill or more than zlib could make of its
+compressed bytes, since the inflated payload is allocated before it is decoded.
+
 ## Recent gameplay
 
 While nothing is recording, the recorder keeps the newest chunks that together cover the recent

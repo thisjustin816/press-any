@@ -1543,7 +1543,8 @@ final class GameplayViewController: UIViewController {
         prints?.finish()
         if let outcome = recordings?.finish() {
             endRecordingIndicator()
-            // The screen is closing, so there's nowhere to say it.
+            // The screen is closing, so there's nowhere to say it. A library recording stays where
+            // it was written, and the next launch keeps it.
             if case .failed = outcome {
                 Logger(subsystem: "Gameplay", category: "Recording").error("A recording couldn’t be kept when the game closed")
             }

@@ -17,7 +17,8 @@ final class RecordingChunkEncoder {
 
     init(width: Int, height: Int, state: Data?) throws {
         guard (1...GameplayRecordingFormat.maximumDimension).contains(width),
-              (1...GameplayRecordingFormat.maximumDimension).contains(height)
+              (1...GameplayRecordingFormat.maximumDimension).contains(height),
+              (state?.count ?? 0) <= GameplayRecordingFormat.maximumStateBytes
         else { throw GameplayRecordingError.invalidFrame }
         self.width = width
         self.height = height
@@ -127,6 +128,7 @@ enum RecordingChunkDecoder {
         do {
             var reader = RecordingByteReader(raw)
             let stateLength = Int(try reader.read(UInt32.self))
+            guard stateLength <= GameplayRecordingFormat.maximumStateBytes else { throw GameplayRecordingError.invalidFrame }
             var state: Data? = stateLength > 0 ? try reader.bytes(stateLength) : nil
             var palette: [UInt32] = []
             let pixels = width * height

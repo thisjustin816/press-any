@@ -108,7 +108,7 @@ struct BackupMerge {
         result.cheats = try records(archive.cheats, library.cheats, kind: "Cheat", key: { $0.id.uuidString },
             name: { "\($0.name) for \(names.build($0.buildID))" }, date: { $0.modifiedAt }, choices: choices)
         result.captures = try records(archive.captures, library.captures, kind: "Capture", key: { $0.id.uuidString },
-            name: { "Print in \(names.game($0.gameID))" }, date: { $0.modifiedAt }, equivalent: { a, b in
+            name: { "\($0.kind.displayName) in \(names.game($0.gameID))" }, date: { $0.modifiedAt }, equivalent: { a, b in
                 a == b && sameBytes(a.assetID, b.assetID)
             }, choices: choices)
         result.reports = try records(archive.reports, library.reports, kind: "Toolchain Report", key: { $0.identity },

@@ -360,7 +360,10 @@ final class AppContainer {
         let clearGBDKRevisions = ClearGBDKHeaderRevisions(builds: repositories.builds, assets: repositories.assets,
             reports: repositories.toolchainReports, images: launchImageResolver, knownDumps: knownDumps,
             transactions: repositories.transactions)
+        let recordings = recordingCaptures
+        let launchedAt = Date()
         backgroundMaintenance = Task.detached(priority: .utility) {
+            recordings.recoverUnfinished(startedBefore: launchedAt)
             _ = try? trimCache.execute()
             _ = try? fillSHA1.execute()
             _ = try? fillFingerprints.execute()

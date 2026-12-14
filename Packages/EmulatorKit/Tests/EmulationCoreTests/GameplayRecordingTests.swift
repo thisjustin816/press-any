@@ -109,6 +109,18 @@ final class GameplayRecordingTests: XCTestCase {
         assertFrames(try readAll(Data(cut)), Array(frames.prefix(20)))
     }
 
+    func testAChunkHeaderClaimingMoreThanItsPayloadCanHoldIsRefusedBeforeAnyAllocation() throws {
+        let file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
+        let second = try GameplayRecordingReader(data: file).chunks[1]
+        // The header's raw length sits 8 bytes in, its frame count 12 bytes in.
+        let header = second.payloadRange.lowerBound - GameplayRecordingFormat.chunkHeaderLength
+        for (offset, value) in [(8, UInt32.max), (12, UInt32(GameplayRecorder.maximumChunkFrames + 1))] {
+            var forged = file
+            withUnsafeBytes(of: value.littleEndian) { forged.replaceSubrange((header + offset)..<(header + offset + 4), with: $0) }
+            XCTAssertEqual(try GameplayRecordingReader(data: forged).chunks.map(\.frameCount), [10], "offset \(offset)")
+        }
+    }
+
     func testADamagedChunkIsReportedByIndex() throws {
         var file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
         let reader = try GameplayRecordingReader(data: file)

@@ -85,6 +85,36 @@ import Testing
         #expect((try? FileManager.default.contentsOfDirectory(atPath: captures.path))?.isEmpty ?? true)
     }
 
+    @Test func aRecordingLeftUnfinishedIsKeptAtTheNextLaunchAndAnEmptyOneIsDropped() throws {
+        let library = try RestoreLibrary()
+        defer { library.remove() }
+        let recordings = library.recordings()
+        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let kept = UUID()
+        let url = try recordings.beginRecording(id: kept, gameID: library.rom.game.id, buildID: library.rom.build.id,
+            saveProfileID: nil, startedAt: startedAt)
+        try Data(contentsOf: Self.recordingFile(in: library.root, frames: 12)).write(to: url)
+        let empty = UUID()
+        _ = try recordings.beginRecording(id: empty, gameID: library.rom.game.id, buildID: nil, saveProfileID: nil, startedAt: startedAt)
+        // A note whose recording never got a byte, as when the app ended at once.
+        let blank = UUID()
+        try Data().write(to: try recordings.beginRecording(id: blank, gameID: library.rom.game.id, buildID: nil,
+            saveProfileID: nil, startedAt: startedAt))
+
+        let running = UUID()
+        _ = try recordings.beginRecording(id: running, gameID: library.rom.game.id, buildID: nil, saveProfileID: nil,
+            startedAt: startedAt.addingTimeInterval(60))
+        #expect(recordings.recoverUnfinished(startedBefore: startedAt.addingTimeInterval(30)) == 1)
+        let capture = try #require(try library.repos.captures.fetchCapture(id: kept))
+        #expect(capture.kind == .recording && capture.buildID == library.rom.build.id && capture.createdAt == startedAt)
+        #expect(try GameplayRecordingReader(data: Data(contentsOf: recordings.recordingURL(for: capture))).frameCount == 12)
+        #expect(try library.prints().captures(gameID: library.rom.game.id).count == 1)
+        let folder = url.deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["\(running.uuidString.lowercased()).json"],
+            "a recording this run started is left alone, and nothing else is left to recover again")
+        #expect(recordings.recoverUnfinished(startedBefore: startedAt.addingTimeInterval(30)) == 0)
+    }
+
     @Test func recordingsNeverCountTowardThePrintsAGameKeeps() throws {
         let library = try RestoreLibrary()
         defer { library.remove() }

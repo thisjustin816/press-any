@@ -51,6 +51,19 @@ enum GameplayRecordingFormat {
     static let maximumColors = 1 << 16
     /// Far more audio than one frame produces at any supported rate.
     static let maximumSamplesPerFrame = 1 << 16
+    /// The longest state a chunk may carry, far above any core's.
+    static let maximumStateBytes = 16 << 20
+    /// zlib inflates at most about 1032 bytes from each compressed byte.
+    static let maximumInflateRatio = 1032
+
+    /// The most a chunk's payload can inflate to: no more than its frames, colors and state could
+    /// fill, and no more than zlib could make of its compressed bytes. A reader allocates the
+    /// inflated payload before decoding it, so a header claiming more is refused.
+    static func maximumRawLength(payloadLength: Int, frameCount: Int, pixels: Int) -> Int {
+        let perFrame = 8 + 1 + 4 + maximumSamplesPerFrame * 4 + 4 + pixels * 2
+        let shape = 4 + maximumStateBytes + maximumColors * 4 + frameCount * perFrame
+        return min(shape, payloadLength * maximumInflateRatio + 64)
+    }
 
     static func inputBits(_ input: EmulatorInputState) -> UInt8 {
         var bits: UInt8 = 0

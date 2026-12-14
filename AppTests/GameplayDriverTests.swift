@@ -56,7 +56,7 @@ final class GameplayDriverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let recordings = GameplayRecordings(
             destination: .init(
-                fileURL: { folder.appendingPathComponent("\($0.uuidString).recording") },
+                fileURL: { id, _ in folder.appendingPathComponent("\(id.uuidString).recording") },
                 keep: { _, _, _ in },
                 discard: { _ in },
                 keptMessage: "Kept"
