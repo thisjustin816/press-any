@@ -137,6 +137,17 @@ final class GameplayRecordingTests: XCTestCase {
         }
     }
 
+    func testAChunkThatInflatesToExactlyAFullBufferReadsBack() throws {
+        // One 16×16 frame of two colors and 800 samples adds 3,737 bytes to the 4-byte state length.
+        for target in [1 << 16, 1 << 17] {
+            let state = Data(repeating: 0x5A, count: target - 4 - 3_737)
+            let file = try record([frame(0, width: 16, height: 16, state: state)])
+            let reader = try GameplayRecordingReader(data: file)
+            XCTAssertEqual(reader.chunks.map(\.rawLength), [target])
+            XCTAssertEqual(try reader.frames(in: reader.chunks[0]).first?.state, state, "\(target)")
+        }
+    }
+
     func testADamagedChunkIsReportedByIndex() throws {
         var file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
         let reader = try GameplayRecordingReader(data: file)

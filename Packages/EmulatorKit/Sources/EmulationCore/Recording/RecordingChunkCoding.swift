@@ -195,8 +195,10 @@ enum RecordingChunkDecoder {
             while status != Z_STREAM_END {
                 let produced = Int(stream.total_out)
                 if produced == output.count {
-                    guard output.count < rawLength else { throw GameplayRecordingError.invalidFrame }
-                    output.count = min(output.count * 2, rawLength)
+                    // zlib may stop at a buffer of exactly rawLength before reading its trailer, so
+                    // it gets one spare byte; filling that means the header lied.
+                    guard output.count <= rawLength else { throw GameplayRecordingError.invalidFrame }
+                    output.count = output.count < rawLength ? min(output.count * 2, rawLength) : rawLength + 1
                 }
                 status = output.withUnsafeMutableBytes { destination in
                     stream.next_out = destination.bindMemory(to: Bytef.self).baseAddress! + produced
