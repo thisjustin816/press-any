@@ -6,7 +6,7 @@ import UIKit
 final class RecordingExportModel: ObservableObject {
     struct SharedVideo: Identifiable {
         let id = UUID()
-        let file: SharedFile
+        let file: ExportedFile
     }
 
     /// The share of frames written while an export runs.
@@ -22,7 +22,7 @@ final class RecordingExportModel: ObservableObject {
         task = Task.detached(priority: .userInitiated) { [self] in
             var reported = 0.0
             let result = Result {
-                try SharedFile(filename: "Recording.mp4") { movie in
+                try ExportedFile(filename: "Recording.mp4") { movie in
                     try RecordingVideoExport().write(recordingAt: url, to: movie) { fraction in
                         guard fraction - reported >= 0.01 || fraction >= 1 else { return }
                         reported = fraction
@@ -38,7 +38,7 @@ final class RecordingExportModel: ObservableObject {
         task?.cancel()
     }
 
-    private func finish(_ result: Result<SharedFile, Error>) {
+    private func finish(_ result: Result<ExportedFile, Error>) {
         task = nil
         progress = nil
         switch result {
@@ -119,7 +119,7 @@ struct RecordingCaptureView: View {
             } message: {
                 Text("It moves to Recently Deleted.")
             }
-            .sheet(item: $export.shared) { video in SharedFileSheet(file: video.file) }
+            .sheet(item: $export.shared) { video in ExportedFileSheet(file: video.file) }
             .alert("Couldn’t Export Video", isPresented: Binding(
                 get: { export.errorMessage != nil }, set: { if !$0 { export.errorMessage = nil } }
             )) {

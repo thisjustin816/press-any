@@ -238,7 +238,7 @@ struct PrinterPreview: View {
             } message: {
                 Text("The image could not be saved for sharing. Check available storage and try again.")
             }
-            .sheet(item: $shared) { image in SharedFileSheet(file: image.file) }
+            .sheet(item: $shared) { image in ExportedFileSheet(file: image.file) }
             .plusSheet(isPresented: $showsPlus, store: plus)
         }
     }
@@ -471,8 +471,8 @@ struct PrinterPreview: View {
 
 private final class PrinterSharedImage: Identifiable, Sendable {
     let id = UUID()
-    let file: SharedFile
-    init(png: Data) throws { file = try SharedFile(png: png, filename: "Printer Slip.png") }
+    let file: ExportedFile
+    init(png: Data) throws { file = try ExportedFile(png: png, filename: "Printer Slip.png") }
 }
 
 /// The Printer background's tile: a gray printer with its smoked lid, the paper rising from the

@@ -67,8 +67,8 @@ final class GameplayCaptureTests: XCTestCase {
     func testSharingKeepsSeparateFilesAndRemovesOnlyItsOwnTemporaryDirectory() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let first = try SharedFile(png: Data([1]), temporaryDirectory: root)
-        var second: SharedFile? = try SharedFile(png: Data([2]), temporaryDirectory: root)
+        let first = try ExportedFile(png: Data([1]), temporaryDirectory: root)
+        var second: ExportedFile? = try ExportedFile(png: Data([2]), temporaryDirectory: root)
         let secondURL = try XCTUnwrap(second).url
         XCTAssertEqual(first.url.pathExtension, "png")
         XCTAssertNotEqual(first.url, secondURL)

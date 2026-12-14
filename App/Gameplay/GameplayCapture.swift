@@ -32,7 +32,7 @@ struct GameplayArtworkTarget {
 
 /// Keeps a file to share, such as a screenshot or an exported video, until the share sheet
 /// finishes, including when it is canceled.
-final class SharedFile: Sendable {
+final class ExportedFile: Sendable {
     let url: URL
     private let directory: URL
 
@@ -61,8 +61,8 @@ final class SharedFile: Sendable {
 }
 
 /// The system share sheet for a shared file, which removes the file once the sheet finishes.
-struct SharedFileSheet: UIViewControllerRepresentable {
-    let file: SharedFile
+struct ExportedFileSheet: UIViewControllerRepresentable {
+    let file: ExportedFile
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
         controller.completionWithItemsHandler = { _, _, _, _ in file.discard() }

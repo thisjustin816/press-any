@@ -689,7 +689,7 @@ final class GameplayViewController: UIViewController {
     func shareScreenshot() {
         guard presentedViewController == nil else { return }
         do {
-            let screenshot = try SharedFile(png: currentFramePNG())
+            let screenshot = try ExportedFile(png: currentFramePNG())
             let sheet = UIActivityViewController(activityItems: [screenshot.url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, _, _, _ in screenshot.discard() }
             sheet.popoverPresentationController?.sourceView = view
