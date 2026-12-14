@@ -1849,8 +1849,9 @@ Captures on Add to Library. Closing the game stops a recording and keeps it. A l
 the app couldn't finish, because it ended mid-recording or the copy into Captures failed, is kept
 at the next launch with every chunk it wrote. A recording stopped
 before a frame was recorded is not kept, and one that can't be written says so once; what was
-written before the failure is kept when it stops. A recording doesn't start, and stops writing,
-when it would leave less than 500 MB free, so battery saves always have room. Recording is free.
+written before the failure is kept when it stops. A recording stops writing when it would leave
+less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
+one whose ending couldn't be written says so when it stops. Recording is free.
 
 A recording in Captures shows its first frame, length and date. **Export Video** writes an MP4 at
 four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at

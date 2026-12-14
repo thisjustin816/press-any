@@ -13,6 +13,9 @@ final class GameplayRecordings: @unchecked Sendable {
     static let recentNanoseconds: UInt64 = 10_000_000_000
     /// Frames between states, so memory readouts can start from close to any point.
     static let framesPerState = 120
+    /// Room a recording needs above the free-space floor to start: the recent buffer, a few MB,
+    /// and some minutes of recording after it.
+    static let startingRoomBytes: Int64 = 64 << 20
 
     /// Where a recording lives while it runs, and what becomes of it once it stops.
     struct Destination: Sendable {
@@ -118,7 +121,7 @@ final class GameplayRecordings: @unchecked Sendable {
         let startedAt = Date()
         let url = try destination.fileURL(id, startedAt)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard try MeasureLibraryStorage.leavesRoom(for: 0, onVolumeOf: url.deletingLastPathComponent()) else {
+        guard try MeasureLibraryStorage.leavesRoom(for: Self.startingRoomBytes, onVolumeOf: url.deletingLastPathComponent()) else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
@@ -182,7 +185,7 @@ final class GameplayRecordings: @unchecked Sendable {
         publish()
         do {
             try destination.keep(current.url, current.id, current.startedAt)
-            return .kept(message: destination.keptMessage)
+            return .kept(message: wrote ? destination.keptMessage : "Recording kept without its last moments, which couldn’t be written. Free up space on your iPhone.")
         } catch RecordingCapturesError.emptyRecording {
             destination.discard(current.url)
             return wrote ? .empty : .failed
