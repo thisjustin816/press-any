@@ -64,7 +64,7 @@ oldest kept chunk's first frame, and the chunk still filling carries on into the
 
 The app keeps 10 seconds. It takes a state every 120 frames, after a state loads and after the game
 restarts, so a chunk starts at each. A recording started without the recent gameplay opens on the
-first frame that brings a state, which the app asks for as the recording starts.
+next frame the game runs, which brings a state the app asks for as the recording starts.
 
 Encoding and writing run on a queue of their own. The frame loop hands each frame over and waits
 only when 60 frames are already waiting, which can happen at unlimited fast-forward.

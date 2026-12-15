@@ -82,7 +82,12 @@ final class GameplayRecordings: @unchecked Sendable {
 
     func append(_ frame: RecordedFrame) {
         framesSinceState = frame.state == nil ? framesSinceState + 1 : 1
-        waiting.wait()
+        if waiting.wait(timeout: .now()) == .timedOut {
+            // A semaphore lends the frame loop's priority to nothing, so a full queue would hold
+            // the game behind work running at utility priority. Waiting on the queue itself lends it.
+            queue.sync {}
+            waiting.wait()
+        }
         queue.async { [self] in
             defer { waiting.signal() }
             if waitingForState {
@@ -137,17 +142,18 @@ final class GameplayRecordings: @unchecked Sendable {
             writeFailed = false
             do {
                 let bytes = try recorder.start(includingRecent: includingRecent)
-                if !includingRecent {
-                    waitingForState = true
-                    // Asked for only now, so no frame queued before the start brings it.
-                    requestState()
-                }
+                if !includingRecent { waitingForState = true }
                 write(bytes)
             } catch {
                 fail()
             }
             publish()
         }
+        // Asked for after the start is queued, so the frame that brings the state is queued behind
+        // it, and the recording opens on the next frame however far behind this queue runs. Asked
+        // for before, a frame could take the state ahead of the start and leave the recording
+        // waiting for one that never comes.
+        if !includingRecent { requestState() }
     }
 
     /// Stops recording and keeps what was recorded, then calls `completion` on the main thread.

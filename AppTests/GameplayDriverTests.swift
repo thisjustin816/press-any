@@ -70,9 +70,9 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
         let startedAt = runtime.frameCount
         try recordings.start(includingRecent: false) {}
-        // A loaded queue can still hold frames from before the start, and those are left out, so
-        // this waits for recorded time rather than a count of frames run.
-        XCTAssertTrue(refreshes.send(until: { (recordings.recordedNanoseconds ?? 0) >= 10 * 16_742_706 }))
+        // Only a frame already running at the start is left out, so this doesn't wait on the
+        // recording queue.
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
         driver.stop()
 
         guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
@@ -89,6 +89,55 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(frames.dropFirst().allSatisfy { $0.state == nil })
         XCTAssertTrue(frames.allSatisfy { $0.input == EmulatorInputState(a: true) })
         XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
+    }
+
+    func testARecordingOpensOnTheNextFrameWhileItsQueueIsBehind() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stalled = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let keeps = Counter(), files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                // Keeping runs on the recording queue, so holding the first keep holds the queue.
+                keep: { _, _, _ in
+                    keeps.increment()
+                    if keeps.value == 1 {
+                        stalled.signal()
+                        release.wait()
+                    }
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer {
+            release.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        try recordings.start(includingRecent: false) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
+
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false) {}
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
+        driver.stop()
+        release.signal()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        XCTAssertGreaterThanOrEqual(frames.count, 10, "every frame after the start is recorded")
+        XCTAssertNotNil(frames.first?.state)
     }
 
     func testTimedStateUsesSaveQueueAndFramesContinueDuringTheWrite() throws {
@@ -160,6 +209,13 @@ private final class Counter: @unchecked Sendable {
     private var count = 0
     var value: Int { lock.withLock { count } }
     func increment() { lock.withLock { count += 1 } }
+}
+
+private final class URLList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    var last: URL? { lock.withLock { urls.last } }
+    func add(_ url: URL) -> URL { lock.withLock { urls.append(url) }; return url }
 }
 
 /// Stands in for the display link: each `send` reports one 60 Hz refresh.
