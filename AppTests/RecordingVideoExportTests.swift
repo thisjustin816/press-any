@@ -90,20 +90,41 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path), "closing the share sheet keeps the movie")
     }
 
-    func testOnlyTheMostRecentMovieIsKept() throws {
+    func testPastTheLimitTheMovieUsedLongestAgoGoesFirst() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let cache = RecordingMovieCache(root: folder)
-        let older = UUID(), newer = UUID()
+        var cache = RecordingMovieCache(root: folder)
+        cache.limit = 2
+        let watchedAgain = UUID(), untouched = UUID(), newest = UUID()
 
-        _ = try cache.make(for: older) { try Data([1]).write(to: $0) }
-        let kept = try cache.make(for: newer) { try Data([2]).write(to: $0) }
+        _ = try cache.make(for: watchedAgain) { try Data([1]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+        _ = try cache.make(for: untouched) { try Data([2]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertNotNil(cache.movie(for: watchedAgain), "two movies fit within the limit")
+        Thread.sleep(forTimeInterval: 0.05)
+        _ = try cache.make(for: newest) { try Data([3]).write(to: $0) }
 
-        XCTAssertNil(cache.movie(for: older))
-        XCTAssertEqual(cache.movie(for: newer), kept)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
-        cache.remove(for: newer)
-        XCTAssertNil(cache.movie(for: newer))
+        XCTAssertNil(cache.movie(for: untouched))
+        XCTAssertNotNil(cache.movie(for: watchedAgain))
+        XCTAssertNotNil(cache.movie(for: newest))
+        cache.remove(for: newest)
+        XCTAssertNil(cache.movie(for: newest))
+    }
+
+    func testAMovieLargerThanTheLimitIsStillKept() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var cache = RecordingMovieCache(root: folder)
+        cache.limit = 2
+        let earlier = UUID(), large = UUID()
+        _ = try cache.make(for: earlier) { try Data([1]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+
+        let kept = try cache.make(for: large) { try Data([1, 2, 3]).write(to: $0) }
+
+        XCTAssertEqual(cache.movie(for: large), kept)
+        XCTAssertNil(cache.movie(for: earlier))
     }
 
     func testAMovieCutShortIsNotKeptAndLeavesTheOneBeforeIt() throws {
