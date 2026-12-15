@@ -7,7 +7,8 @@ import UIKit
 typealias PrinterPreviewController = PrinterSheetController<PrinterPreview>
 typealias PrinterLogController = PrinterSheetController<PrinterLogView>
 
-/// A printer sheet over the paused game, which tells the game when it has gone.
+/// A sheet over the paused game, such as a print or the Game's Captures, which tells the game
+/// when it has gone.
 @MainActor
 final class PrinterSheetController<Content: View>: UIHostingController<Content>, UIAdaptivePresentationControllerDelegate {
     var onClose: (() -> Void)?

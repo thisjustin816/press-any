@@ -22,8 +22,14 @@ final class GameplayViewController: UIViewController {
     /// When the last printer problem was shown, so a game repeating one isn't announced each frame.
     private var lastPrinterProblem: (message: String, at: Date)?
     private let printerStatus = PrinterStatusView()
-    private let recordingIndicator = UILabel()
+    private let recordingIndicator = GameplayBanner()
     private var recordingIndicatorTimer: Timer?
+    /// The printer, the recording and brief messages, placed from the controller layout.
+    private let notices = GameplayNoticeArea()
+    private var noticesCenterX: NSLayoutConstraint?
+    private var noticesTop: NSLayoutConstraint?
+    /// The brief message showing, which a newer one replaces.
+    private weak var briefNotice: GameplayBanner?
     private let camera: GameplayCamera
     private var renderer: MetalRenderer?
     private let autoResumePolicy: AutoResumePolicy
@@ -350,30 +356,34 @@ final class GameplayViewController: UIViewController {
         NSLayoutConstraint.activate([centerX, centerY])
         pausedOverlayCenterX = centerX
         pausedOverlayCenterY = centerY
-        printerStatus.translatesAutoresizingMaskIntoConstraints = false
+        notices.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(notices)
+        // The layout moves these onto the game picture; until then notices sit at the top.
+        let noticesCenterX = notices.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor)
+        noticesCenterX.priority = .defaultHigh
+        let noticesTop = notices.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12)
+        NSLayoutConstraint.activate([
+            noticesCenterX, noticesTop,
+            notices.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            notices.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+        ])
+        self.noticesCenterX = noticesCenterX
+        self.noticesTop = noticesTop
         printerStatus.onViewPrint = { [weak self] in self?.showPrinterPrints() }
-        view.addSubview(printerStatus)
-        NSLayoutConstraint.activate([
-            printerStatus.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            printerStatus.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            printerStatus.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            printerStatus.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-        ])
-        recordingIndicator.translatesAutoresizingMaskIntoConstraints = false
-        recordingIndicator.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .semibold)
-        recordingIndicator.textColor = .white
-        recordingIndicator.backgroundColor = UIColor.systemRed.withAlphaComponent(0.85)
-        recordingIndicator.textAlignment = .center
-        recordingIndicator.layer.cornerRadius = 11
-        recordingIndicator.layer.masksToBounds = true
+        notices.addArrangedSubview(printerStatus)
+        let dot = UIImageView(image: UIImage(systemName: "record.circle.fill"))
+        dot.tintColor = .systemRed
+        dot.accessibilityElementsHidden = true
+        recordingIndicator.setMark(dot)
+        recordingIndicator.message.font = .monospacedDigitSystemFont(
+            ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold
+        )
+        recordingIndicator.setAction("Stop", image: "stop.fill")
+        recordingIndicator.action.isHidden = false
+        recordingIndicator.action.accessibilityLabel = "Stop Recording"
+        recordingIndicator.onAction = { [weak self] in self?.stopRecording() }
         recordingIndicator.isHidden = true
-        view.addSubview(recordingIndicator)
-        NSLayoutConstraint.activate([
-            recordingIndicator.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            recordingIndicator.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            recordingIndicator.heightAnchor.constraint(equalToConstant: 22),
-            recordingIndicator.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
-        ])
+        notices.addArrangedSubview(recordingIndicator)
     }
 
     private lazy var gameMenu = makeGameMenu()
@@ -591,7 +601,7 @@ final class GameplayViewController: UIViewController {
         guard let recordings, recordings.recordedNanoseconds != nil else { return }
         endRecordingIndicator()
         recordings.stop { [weak self] outcome in
-            MainActor.assumeIsolated { self?.showTransientMessage(Self.recordingMessage(outcome)) }
+            MainActor.assumeIsolated { self?.showRecordingOutcome(outcome) }
         }
     }
 
@@ -600,8 +610,8 @@ final class GameplayViewController: UIViewController {
             endRecordingIndicator()
             return
         }
-        recordingIndicator.text = "● \(Self.recordingTime(recorded))"
-        recordingIndicator.accessibilityLabel = "Recording, \(Self.recordingTime(recorded))"
+        recordingIndicator.message.text = Self.recordingTime(recorded)
+        recordingIndicator.message.accessibilityLabel = "Recording, \(Self.recordingTime(recorded))"
         recordingIndicator.isHidden = false
     }
 
@@ -1100,6 +1110,7 @@ final class GameplayViewController: UIViewController {
         if screen.width > 0 {
             pausedOverlayCenterX?.constant = screen.x + screen.width / 2
             pausedOverlayCenterY?.constant = screen.y + screen.height / 2
+            placeNotices(for: layout)
         }
         placeMenuButtons(over: layout.menuAreas)
         // A paused game draws only when asked, so a new layout redraws the held picture in place.
@@ -1589,29 +1600,68 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    private func showTransientMessage(_ text: String) {
-        let label = UILabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.text = text
-        label.textColor = .white
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.75)
-        label.font = .preferredFont(forTextStyle: .footnote)
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.layer.cornerRadius = 10
-        label.layer.masksToBounds = true
-        view.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.82),
-            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
-        ])
-        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
-            label.alpha = 0
-        } completion: { _ in
-            label.removeFromSuperview()
+    /// A brief message in the notice area, replacing any brief one showing. One without an action
+    /// fades after a moment; one with an action stays until it is used or closed.
+    private func showTransientMessage(_ text: String, action: (title: String, image: String, run: () -> Void)? = nil) {
+        briefNotice?.removeFromSuperview()
+        let notice = GameplayBanner()
+        notice.message.text = text
+        notice.message.numberOfLines = 0
+        notices.addArrangedSubview(notice)
+        briefNotice = notice
+        UIAccessibility.post(notification: .announcement, argument: text)
+        if let action {
+            notice.setAction(action.title, image: action.image)
+            notice.action.isHidden = false
+            notice.dismissButton.isHidden = false
+            notice.onAction = { [weak notice] in
+                notice?.removeFromSuperview()
+                action.run()
+            }
+            notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
+            return
         }
+        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
+            notice.alpha = 0
+        } completion: { _ in
+            notice.removeFromSuperview()
+        }
+    }
+
+    /// Centers the notices on the game picture: below its screen when the layout leaves room
+    /// above the controls, and otherwise just inside the top of the picture.
+    private func placeNotices(for layout: TouchControlLayout) {
+        func rect(_ r: TouchRect) -> CGRect { CGRect(x: r.x, y: r.y, width: r.width, height: r.height) }
+        let guides = ([layout.alignmentGuide].compactMap { $0 } + layout.additionalAlignmentGuides).flatMap { [$0.bar, $0.tab] }
+        let controls = [layout.dpad, layout.a, layout.b, layout.start, layout.select] + (layout.logo.map { [$0] } ?? [])
+            + layout.menuAreas + layout.additionalButtons.map(\.area) + guides
+        let anchor = GameplayNoticeArea.anchor(
+            screen: rect(layout.screen), frame: layout.bezel.map(rect), controls: controls.map(rect),
+            viewHeight: view.bounds.height
+        )
+        noticesCenterX?.isActive = false
+        noticesTop?.isActive = false
+        let centerX = notices.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: anchor.x)
+        centerX.priority = .defaultHigh
+        let top = notices.topAnchor.constraint(equalTo: view.topAnchor, constant: anchor.y)
+        NSLayoutConstraint.activate([centerX, top])
+        noticesCenterX = centerX
+        noticesTop = top
+    }
+
+    /// A kept recording offers this Game's Captures, where it can be played back and exported.
+    private func showRecordingOutcome(_ outcome: GameplayRecordings.Outcome) {
+        let message = Self.recordingMessage(outcome)
+        guard case .kept = outcome, makeCapturesView != nil else { return showTransientMessage(message) }
+        showTransientMessage(message, action: (title: "View", image: "photo.on.rectangle", run: { [weak self] in self?.showCaptures() }))
+    }
+
+    private func showCaptures() {
+        guard presentedViewController == nil, let makeCapturesView else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: makeCapturesView())
+        sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
+        present(sheet, animated: true)
     }
 }
 

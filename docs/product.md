@@ -1842,15 +1842,17 @@ reads the photo library. Sharing and setting artwork are free.
 
 The Capture submenu also offers **Start Recording**, and **Start Recording from Earlier**, which
 begins up to 10 seconds before it was chosen: while a game runs, the app keeps its last 10 seconds.
-That action is unavailable until a second has played. While recording, a red time counter shows in
-the top corner, the Capture submenu reads Recording, and **Stop Recording** shows the time so far.
+That action is unavailable until a second has played. While recording, a banner shows a red dot,
+the time so far and **Stop**; the Capture submenu reads Recording, and **Stop Recording** shows the
+time too.
 Time counts the game's own time: a pause adds nothing, and fast-forward or slow motion records
 frames at their normal length.
 
 A recording keeps the game's frames, buttons, sound and a state every two seconds rather than a
 rendered video (`docs/screen-recording.md`), so exports can apply display choices later, as prints
 do with backgrounds. In library play, stopping saves it to the Game's **Captures** with the Build and
-Save Profile it was made with. In Quick Play it stays with the session and moves to the Game's
+Save Profile it was made with, and the banner that says so offers **View**, which opens Captures over
+the paused game. In Quick Play it stays with the session and moves to the Game's
 Captures on Add to Library. Closing the game stops a recording and keeps it. A library recording
 the app couldn't finish, because it ended mid-recording or the copy into Captures failed, is kept
 at the next launch with every chunk it wrote. A recording stopped
@@ -1881,6 +1883,10 @@ commands. A progress banner shows **Receiving print...** and **Printing...** whi
 and printed. When output arrives, **View Print** opens the preview directly; the game keeps
 running until that action is tapped. The ready banner stays until viewed or dismissed.
 **View Prints** in the game menu also opens the preview over the paused game. Closing the preview leaves the game paused until Resume.
+
+The printer, a recording and brief messages share one banner style and one place: centered on the
+game picture, below its screen when the controls leave room there, and otherwise just inside the
+top of the picture. A banner with an action stays until it is used or closed; one without fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
 join the next command when it has no top margin. A command's copies stay on one slip, with its top
