@@ -255,6 +255,41 @@ final class SaveCompatibilityTests: XCTestCase {
         XCTAssertEqual(try fixture.builds.fetchBuild(id: b.id)?.preferredSaveProfileID, blank.id)
     }
 
+    func testANewSaveForThePreferredBuildBecomesTheGamesPreferredSaveAndOtherBuildsKeepTheOldOne() throws {
+        let fixture = try Fixture()
+        let old = try fixture.addBuild(title: "OLD")
+        let pinned = try fixture.addBuild(title: "PINNED")
+        let new = try fixture.addBuild(title: "NEW")
+        let original = try fixture.addProfile(writtenBy: old.id, battery: Data([9]))
+        let other = try fixture.addEmptyProfile()
+        try fixture.prefer(build: new, save: original)
+        var withOwnSave = pinned
+        withOwnSave.preferredSaveProfileID = other.id
+        try fixture.builds.updateBuildMetadata(withOwnSave)
+
+        let context = try fixture.choose.playWithNewSave(LaunchContext(gameID: fixture.gameID, buildID: new.id, saveProfileID: original.id))
+
+        XCTAssertEqual(try fixture.games.fetchGame(id: fixture.gameID)?.preferredSaveProfileID, context.saveProfileID)
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: new.id)?.preferredSaveProfileID, context.saveProfileID)
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: old.id)?.preferredSaveProfileID, original.id,
+                       "a Build that played the Game's preferred save keeps playing it")
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: pinned.id)?.preferredSaveProfileID, other.id)
+    }
+
+    func testACopyForAnotherBuildLeavesTheGamesPreferredSave() throws {
+        let fixture = try Fixture()
+        let preferred = try fixture.addBuild(title: "PREFERRED")
+        let other = try fixture.addBuild(title: "OTHER")
+        let original = try fixture.addProfile(writtenBy: preferred.id, battery: Data([1]))
+        try fixture.prefer(build: preferred, save: original)
+
+        let context = try fixture.choose.playWithCopy(LaunchContext(gameID: fixture.gameID, buildID: other.id, saveProfileID: original.id))
+
+        XCTAssertEqual(try fixture.games.fetchGame(id: fixture.gameID)?.preferredSaveProfileID, original.id)
+        XCTAssertEqual(try fixture.builds.fetchBuild(id: other.id)?.preferredSaveProfileID, context.saveProfileID)
+        XCTAssertNil(try fixture.builds.fetchBuild(id: preferred.id)?.preferredSaveProfileID)
+    }
+
     // MARK: Pinning a GB Studio Build to its save
 
     func testMarkingAnotherSaveAsPreferredFreesAGBStudioBuildsAutomaticPin() throws {
@@ -413,6 +448,14 @@ private final class Fixture: @unchecked Sendable {
             )
         }
         return build
+    }
+
+    /// Makes `build` the Game's preferred Build and `save` its preferred save.
+    func prefer(build: Build, save: SaveProfile) throws {
+        var game = try XCTUnwrap(games.fetchGame(id: gameID))
+        game.preferredBuildID = build.id
+        game.preferredSaveProfileID = save.id
+        try games.updateGame(game)
     }
 
     func addEmptyProfile() throws -> SaveProfile {

@@ -306,16 +306,11 @@ public struct MigrateGBStudioSave: Sendable {
     }
 
     /// The migrated save becomes the Game's preferred save when the Build it was made for is the
-    /// Game's preferred Build, since that is the Build Play launches. When another Build is the
-    /// preferred one, Play would launch it with a save it can't read, so only the new Build is
-    /// pinned to the save. A failure to record this never fails the migration.
+    /// Game's preferred Build (`MakeSaveGamePreferred`). A failure to record this never fails the
+    /// migration.
     private func makeGamePreferred(_ profileID: UUID, playedBy build: Build) {
-        guard let games, var game = try? games.fetchGame(id: build.gameID),
-              game.preferredBuildID == build.id, game.preferredSaveProfileID != profileID
-        else { return }
-        game.preferredSaveProfileID = profileID
-        game.modifiedAt = now()
-        try? games.updateGame(game)
+        guard let games else { return }
+        try? MakeSaveGamePreferred(games: games, builds: builds, now: now).execute(profileID: profileID, playedBy: build)
     }
 
     /// Completes a pending migration once the Build has saved. Nil when the profile isn't pending.

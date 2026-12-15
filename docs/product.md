@@ -751,7 +751,9 @@ Use "<profile>" Anyway, or Cancel. Always Use Saves Between These Builds records
 for the pair and launches with the same profile; it's available when the two Builds belong to
 the same Game. Use Anyway applies to that launch alone. The prompt says that using the profile here first
 keeps its current save as a copy. A copy or a new save becomes that
-Build's default. A save with no recorded writer, or an inferred check that fails, never blocks
+Build's default, and the Game's preferred save when that Build is the Game's preferred Build; each
+other Build that played the Game's preferred save is then pinned to the save it had. A migrated
+copy follows the same rule. A save with no recorded writer, or an inferred check that fails, never blocks
 play. Detection adds caution and never proves two saves compatible.
 
 Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is copied to

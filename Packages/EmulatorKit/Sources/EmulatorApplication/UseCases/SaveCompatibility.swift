@@ -243,7 +243,8 @@ public struct ReleaseGBStudioPins: Sendable {
 }
 
 /// Chooses a save for a risky launch: a copy, a blank save, or a declared share of the current
-/// profile. A copy or blank save becomes the Build's default profile.
+/// profile. A copy or blank save becomes the Build's default profile, and the Game's preferred save
+/// when the Build is the Game's preferred Build.
 public struct ChooseSaveForBuild: Sendable {
     private let games: any GameRepository
     private let builds: any BuildRepository
@@ -307,6 +308,7 @@ public struct ChooseSaveForBuild: Sendable {
         updated.preferredSaveProfileID = profile.id
         updated.modifiedAt = now()
         try builds.updateBuildMetadata(updated)
+        try MakeSaveGamePreferred(games: games, builds: builds, now: now).execute(profileID: profile.id, playedBy: updated)
         return LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: profile.id)
     }
 }
