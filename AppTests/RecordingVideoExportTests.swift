@@ -42,8 +42,10 @@ final class RecordingVideoExportTests: XCTestCase {
         try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
 
         let asset = AVURLAsset(url: movieURL)
-        let audio = try XCTUnwrap(try await asset.loadTracks(withMediaType: .audio).first)
-        let video = try XCTUnwrap(try await asset.loadTracks(withMediaType: .video).first)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let video = try XCTUnwrap(videoTracks.first)
         let audioSeconds = try await audio.load(.timeRange).duration.seconds
         let videoSeconds = try await video.load(.timeRange).duration.seconds
         XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.1, "sound after a silent stretch stays with its picture")
