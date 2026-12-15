@@ -46,8 +46,8 @@ final class GameplayNoticeAreaTests: XCTestCase {
                         XCTAssertLessThanOrEqual(placement.top.y + GameplayNoticeArea.compactHeight, guide.bar.y + guide.bar.height,
                                                  "\(name) stays above the tile")
                     }
-                    let height = placement.isCompact ? GameplayNoticeArea.compactHeight : GameplayNoticeArea.regularHeight
-                    let notice = CGRect(x: placement.top.x - placement.maxWidth / 2, y: placement.top.y, width: placement.maxWidth, height: height)
+                    let noticeHeight = placement.isCompact ? GameplayNoticeArea.compactHeight : GameplayNoticeArea.regularHeight
+                    let notice = CGRect(x: placement.top.x - placement.maxWidth / 2, y: placement.top.y, width: placement.maxWidth, height: noticeHeight)
                     XCTAssertTrue(safe.contains(notice), name)
                     for drawn in [layout.bezel ?? layout.screen, layout.screen, layout.dpad, layout.a, layout.b, layout.start, layout.select] {
                         XCTAssertFalse(notice.intersects(rect(drawn)), "\(name) covers \(drawn)")

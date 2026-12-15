@@ -70,6 +70,7 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path))
     }
 
+    @MainActor
     func testOpeningARecordingAgainSharesTheMovieKeptFromBefore() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -122,6 +123,7 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
     }
 
+    @MainActor
     func testGoingToTheBackgroundPausesTheMovieAndReturningFinishesIt() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -185,6 +187,7 @@ final class RecordingVideoExportTests: XCTestCase {
     }
 
     /// The movie `model` plays once it has been told to play a recording.
+    @MainActor
     private func playedMovie(of model: RecordingExportModel) async throws -> URL {
         let deadline = Date().addingTimeInterval(60)
         while model.player == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
