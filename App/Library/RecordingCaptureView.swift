@@ -1,7 +1,9 @@
+import AVKit
 import SwiftUI
 import UIKit
 
-/// Exports a recording as a movie off the main thread, then offers it to share.
+/// Makes a recording's movie off the main thread, once, then plays it or offers it to share, so
+/// what plays is exactly what is shared.
 @MainActor
 final class RecordingExportModel: ObservableObject {
     struct SharedVideo: Identifiable {
@@ -9,14 +11,25 @@ final class RecordingExportModel: ObservableObject {
         let file: ExportedFile
     }
 
-    /// The share of frames written while an export runs.
+    enum Purpose { case play, share }
+
+    /// The share of frames written while the movie is made, and what it is being made for.
     @Published private(set) var progress: Double?
+    @Published private(set) var purpose = Purpose.play
+    @Published private(set) var player: AVPlayer?
     @Published var shared: SharedVideo?
     @Published var errorMessage: String?
+    /// Kept while the sheet is open, and removed with this model.
+    private var movie: ExportedFile?
     private var task: Task<Void, Never>?
 
-    func export(_ recording: CapturedRecording) {
+    func play(_ recording: CapturedRecording) { prepare(recording, for: .play) }
+    func share(_ recording: CapturedRecording) { prepare(recording, for: .share) }
+
+    private func prepare(_ recording: CapturedRecording, for purpose: Purpose) {
+        if let movie { return use(movie, for: purpose) }
         guard task == nil else { return }
+        self.purpose = purpose
         progress = 0
         let url = recording.url
         task = Task.detached(priority: .userInitiated) { [self] in
@@ -30,30 +43,43 @@ final class RecordingExportModel: ObservableObject {
                     }
                 }
             }
-            await finish(result)
+            await finish(result, for: purpose)
         }
     }
 
     func cancel() {
         task?.cancel()
+        player?.pause()
     }
 
-    private func finish(_ result: Result<ExportedFile, Error>) {
+    private func use(_ movie: ExportedFile, for purpose: Purpose) {
+        switch purpose {
+        case .play:
+            if player == nil { player = AVPlayer(url: movie.url) }
+            player?.play()
+        case .share:
+            player?.pause()
+            shared = SharedVideo(file: movie)
+        }
+    }
+
+    private func finish(_ result: Result<ExportedFile, Error>, for purpose: Purpose) {
         task = nil
         progress = nil
         switch result {
         case .success(let file):
-            shared = SharedVideo(file: file)
+            movie = file
+            use(file, for: purpose)
         case .failure(let error) where error is CancellationError:
             break
         case .failure:
-            errorMessage = "Couldn’t export the video. Free up space on your iPhone, then try again."
+            errorMessage = "Couldn’t make the video. Free up space on your iPhone, then try again."
         }
     }
 }
 
-/// A recording in a Game's Captures: its first frame, length and date, with Export Video and
-/// Delete.
+/// A recording in a Game's Captures: its first frame until it plays, its length and date, with
+/// Play, Export Video and Delete. Playing makes the same movie Export Video shares.
 struct RecordingCaptureView: View {
     let recording: CapturedRecording
     let onDelete: () -> Void
@@ -64,20 +90,10 @@ struct RecordingCaptureView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                Group {
-                    if let image = recording.thumbnail {
-                        Image(uiImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                    } else {
-                        Image(systemName: "video").font(.largeTitle).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: 360)
-                .background(Color.black)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .accessibilityHidden(true)
+                picture
+                    .frame(maxWidth: .infinity, maxHeight: 360)
+                    .background(Color.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 VStack(spacing: 4) {
                     Text(recording.durationText).font(.title2.monospacedDigit().weight(.semibold))
                     Text(recording.capture.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -85,17 +101,19 @@ struct RecordingCaptureView: View {
                 }
                 .accessibilityElement(children: .combine)
                 if let progress = export.progress {
-                    ProgressView(value: progress) { Text("Exporting Video…") }
+                    ProgressView(value: progress) {
+                        Text(export.purpose == .play ? "Preparing Video…" : "Exporting Video…")
+                    }
                     Button("Cancel", role: .cancel) { export.cancel() }
                 } else {
-                    Button { export.export(recording) } label: {
+                    Button { export.share(recording) } label: {
                         Label("Export Video", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
-                Text("An MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.")
+                Text("Play shows the video Export Video shares: an MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -119,7 +137,7 @@ struct RecordingCaptureView: View {
             } message: {
                 Text("It moves to Recently Deleted.")
             }
-            .sheet(item: $export.shared) { video in ExportedFileSheet(file: video.file) }
+            .sheet(item: $export.shared) { video in ExportedFileSheet(file: video.file, discardsWhenFinished: false) }
             .alert("Couldn’t Export Video", isPresented: Binding(
                 get: { export.errorMessage != nil }, set: { if !$0 { export.errorMessage = nil } }
             )) {
@@ -128,6 +146,36 @@ struct RecordingCaptureView: View {
                 Text(export.errorMessage ?? "")
             }
             .onDisappear { export.cancel() }
+        }
+    }
+
+    /// The movie once it has been made, and until then the first frame with a Play button.
+    @ViewBuilder private var picture: some View {
+        if let player = export.player {
+            VideoPlayer(player: player)
+                .aspectRatio(recording.thumbnail.map { $0.size.width / $0.size.height } ?? CGFloat(10) / 9, contentMode: .fit)
+        } else {
+            ZStack {
+                if let image = recording.thumbnail {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "video").font(.largeTitle).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                if export.progress == nil {
+                    Button { export.play(recording) } label: {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 56))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.5))
+                    }
+                    .accessibilityLabel("Play Recording")
+                }
+            }
         }
     }
 }

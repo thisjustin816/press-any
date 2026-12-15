@@ -1750,7 +1750,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   thumbnails with **Show All**. Captures shows them newest first in a grid, each print with its
   paper and margins and each recording with its first frame and length, and a Build menu when
   captures came from more than one Build. Tapping a print opens the print preview with its
-  backgrounds, Save or Share and Discard; tapping a recording opens it with Export Video and Delete
+  backgrounds, Save or Share and Discard; tapping a recording opens it with Play, Export Video and Delete
   (see Screen recording). Touch and hold a print to **Pin** or **Delete** it, and a recording to
   **Delete** it.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
@@ -1861,11 +1861,13 @@ written before the failure is kept when it stops. A recording stops writing when
 less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
 one whose ending couldn't be written says so when it stops. Recording is free.
 
-A recording in Captures shows its first frame, length and date. **Export Video** writes an MP4 at
+A recording in Captures shows its first frame, length and date. **Play** makes the movie and plays it
+in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at
 four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
-the game's own speed; a progress bar shows while it runs and Cancel stops it. The system share sheet
-then offers Save Video, which adds it to Photos, Save to Files and the other share actions. The
-temporary movie is removed when the sheet closes. **Delete** moves the recording to Recently
+the game's own speed; a progress bar shows while either makes the movie and Cancel stops it. The
+movie is made once per opening, so playing then exporting, or exporting again, doesn't wait twice.
+The system share sheet offers Save Video, which adds it to Photos, Save to Files and the other share
+actions. The temporary movie is removed when the recording closes. **Delete** moves the recording to Recently
 Deleted. Recordings never count toward the print limit.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,

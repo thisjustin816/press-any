@@ -1,5 +1,6 @@
 import AVFoundation
 import EmulationCore
+import EmulatorDomain
 import Foundation
 import XCTest
 @testable import PressAny
@@ -49,6 +50,34 @@ final class RecordingVideoExportTests: XCTestCase {
         let audioSeconds = try await audio.load(.timeRange).duration.seconds
         let videoSeconds = try await video.load(.timeRange).duration.seconds
         XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.1, "sound after a silent stretch stays with its picture")
+    }
+
+    @MainActor
+    func testPlayingThenExportingSharesTheMovieThatPlayedWithoutMakingItAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 30).write(to: recordingURL)
+        let capture = Capture(
+            id: UUID(), gameID: UUID(), buildID: nil, saveProfileID: nil, kind: .recording, assetID: UUID(),
+            createdAt: .now, modifiedAt: .now
+        )
+        let recorded = CapturedRecording(capture: capture, url: recordingURL, thumbnail: nil, durationNanoseconds: frameNanoseconds * 30)
+        let model = RecordingExportModel()
+
+        model.play(recorded)
+        XCTAssertNotNil(model.progress)
+        let deadline = Date().addingTimeInterval(60)
+        while model.player == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let player = try XCTUnwrap(model.player)
+        let played = try XCTUnwrap((player.currentItem?.asset as? AVURLAsset)?.url)
+        model.cancel()
+
+        model.share(recorded)
+        XCTAssertNil(model.progress, "the movie already made is shared as it is")
+        XCTAssertEqual(model.shared?.file.url, played)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: played.path))
     }
 
     func testARecordingWithoutFramesIsRefusedAndLeavesNoMovie() throws {
