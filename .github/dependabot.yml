@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Workflows pin actions by commit; updates move the pin and its version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: swift
+    directory: /Packages/EmulatorKit
+    schedule:
+      interval: weekly
