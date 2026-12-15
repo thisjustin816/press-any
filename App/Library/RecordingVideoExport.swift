@@ -67,11 +67,19 @@ struct RecordingVideoExport {
                 try Task.checkCancellation()
                 queue.frames.append((frame.video, CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)))
                 videoNanoseconds &+= frame.video.emulatedNanoseconds
-                if !frame.samples.isEmpty {
+                var samples = frame.samples
+                if samples.isEmpty {
+                    // The writer keeps its tracks level, so a frame without sound gets silence for
+                    // its length: otherwise the writer waits for sound that isn't coming, and the
+                    // sound after it would play early.
+                    let end = Int64(videoNanoseconds * UInt64(sampleRate) / 1_000_000_000)
+                    samples = Array(repeating: StereoSample(left: 0, right: 0), count: Int(max(0, end - audioFrames)))
+                }
+                if !samples.isEmpty {
                     queue.sounds.append(try Self.audioBuffer(
-                        frame.samples, startingAt: audioFrames, sampleRate: sampleRate, format: audioFormat
+                        samples, startingAt: audioFrames, sampleRate: sampleRate, format: audioFormat
                     ))
-                    audioFrames += Int64(frame.samples.count)
+                    audioFrames += Int64(samples.count)
                 }
                 try queue.drain(keeping: Queue.depth)
                 written += 1
