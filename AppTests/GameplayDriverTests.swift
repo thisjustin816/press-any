@@ -70,7 +70,9 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
         let startedAt = runtime.frameCount
         try recordings.start(includingRecent: false) {}
-        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 10 }))
+        // A loaded queue can still hold frames from before the start, and those are left out, so
+        // this waits for recorded time rather than a count of frames run.
+        XCTAssertTrue(refreshes.send(until: { (recordings.recordedNanoseconds ?? 0) >= 10 * 16_742_706 }))
         driver.stop()
 
         guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
