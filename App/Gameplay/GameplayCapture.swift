@@ -34,7 +34,14 @@ struct GameplayArtworkTarget {
 /// finishes, including when it is canceled.
 final class ExportedFile: Sendable {
     let url: URL
-    private let directory: URL
+    /// Nil for a file something else keeps, which is never removed here.
+    private let directory: URL?
+
+    /// Shares a file that something else keeps and removes.
+    init(keeping url: URL) {
+        self.url = url
+        directory = nil
+    }
 
     convenience init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
         try self.init(filename: filename, temporaryDirectory: temporaryDirectory) { try png.write(to: $0, options: .atomic) }
@@ -42,7 +49,8 @@ final class ExportedFile: Sendable {
 
     /// Makes the file with `write`, given the URL to write it to.
     init(filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory, write: (URL) throws -> Void) throws {
-        directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        self.directory = directory
         url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
@@ -56,6 +64,7 @@ final class ExportedFile: Sendable {
     deinit { discard() }
 
     func discard() {
+        guard let directory else { return }
         try? FileManager.default.removeItem(at: directory)
     }
 }

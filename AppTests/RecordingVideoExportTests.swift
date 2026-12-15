@@ -54,30 +54,106 @@ final class RecordingVideoExportTests: XCTestCase {
 
     @MainActor
     func testPlayingThenExportingSharesTheMovieThatPlayedWithoutMakingItAgain() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let recordingURL = folder.appendingPathComponent("game.recording")
-        try recording(frames: 30).write(to: recordingURL)
-        let capture = Capture(
-            id: UUID(), gameID: UUID(), buildID: nil, saveProfileID: nil, kind: .recording, assetID: UUID(),
-            createdAt: .now, modifiedAt: .now
-        )
-        let recorded = CapturedRecording(capture: capture, url: recordingURL, thumbnail: nil, durationNanoseconds: frameNanoseconds * 30)
-        let model = RecordingExportModel()
+        let recorded = try capturedRecording(in: folder)
+        let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
 
         model.play(recorded)
         XCTAssertNotNil(model.progress)
-        let deadline = Date().addingTimeInterval(60)
-        while model.player == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        let player = try XCTUnwrap(model.player)
-        let played = try XCTUnwrap((player.currentItem?.asset as? AVURLAsset)?.url)
+        let played = try await playedMovie(of: model)
         model.cancel()
 
         model.share(recorded)
         XCTAssertNil(model.progress, "the movie already made is shared as it is")
         XCTAssertEqual(model.shared?.file.url, played)
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path))
+    }
+
+    func testOpeningARecordingAgainSharesTheMovieKeptFromBefore() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let cache = RecordingMovieCache(root: folder.appendingPathComponent("Movies"))
+        let first = RecordingExportModel(cache: cache)
+        first.play(recorded)
+        let played = try await playedMovie(of: first)
+        first.cancel()
+
+        let reopened = RecordingExportModel(cache: cache)
+        reopened.share(recorded)
+
+        XCTAssertNil(reopened.progress, "the kept movie is shared without making it again")
+        XCTAssertEqual(reopened.shared?.file.url, played)
+        reopened.shared = nil
+        XCTAssertTrue(FileManager.default.fileExists(atPath: played.path), "closing the share sheet keeps the movie")
+    }
+
+    func testOnlyTheMostRecentMovieIsKept() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = RecordingMovieCache(root: folder)
+        let older = UUID(), newer = UUID()
+
+        _ = try cache.make(for: older) { try Data([1]).write(to: $0) }
+        let kept = try cache.make(for: newer) { try Data([2]).write(to: $0) }
+
+        XCTAssertNil(cache.movie(for: older))
+        XCTAssertEqual(cache.movie(for: newer), kept)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+        cache.remove(for: newer)
+        XCTAssertNil(cache.movie(for: newer))
+    }
+
+    func testAMovieCutShortIsNotKeptAndLeavesTheOneBeforeIt() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = RecordingMovieCache(root: folder)
+        let earlier = UUID(), interrupted = UUID()
+        let kept = try cache.make(for: earlier) { try Data([1]).write(to: $0) }
+
+        XCTAssertThrowsError(try cache.make(for: interrupted) { movie in
+            try Data([2]).write(to: movie)
+            throw CancellationError()
+        })
+
+        XCTAssertNil(cache.movie(for: interrupted))
+        XCTAssertEqual(cache.movie(for: earlier), kept)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+    }
+
+    func testGoingToTheBackgroundPausesTheMovieAndReturningFinishesIt() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
+
+        model.share(recorded)
+        model.suspend()
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(model.errorMessage, "an export stopped by the background isn't reported as failing")
+        XCTAssertNil(model.shared)
+        XCTAssertNotNil(model.progress, "the progress bar stays while the app is away")
+
+        model.resume()
+        let deadline = Date().addingTimeInterval(60)
+        while model.shared == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNotNil(model.shared)
+    }
+
+    func testOnlyRunningOutOfStorageAsksToFreeSpace() {
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        let wrapped = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.unknown.rawValue,
+                              userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(full)))
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(wrapped)))
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(NSError(domain: AVFoundationErrorDomain, code: AVError.Code.diskFull.rawValue)))
+
+        let encoderStopped = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.operationInterrupted.rawValue)
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(encoderStopped)))
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(nil)))
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.stalled))
     }
 
     func testARecordingWithoutFramesIsRefusedAndLeavesNoMovie() throws {
@@ -90,6 +166,30 @@ final class RecordingVideoExportTests: XCTestCase {
 
         XCTAssertThrowsError(try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in })
         XCTAssertFalse(FileManager.default.fileExists(atPath: movieURL.path))
+    }
+
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private func capturedRecording(in folder: URL) throws -> CapturedRecording {
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 30).write(to: recordingURL)
+        let capture = Capture(
+            id: UUID(), gameID: UUID(), buildID: nil, saveProfileID: nil, kind: .recording, assetID: UUID(),
+            createdAt: .now, modifiedAt: .now
+        )
+        return CapturedRecording(capture: capture, url: recordingURL, thumbnail: nil, durationNanoseconds: frameNanoseconds * 30)
+    }
+
+    /// The movie `model` plays once it has been told to play a recording.
+    private func playedMovie(of model: RecordingExportModel) async throws -> URL {
+        let deadline = Date().addingTimeInterval(60)
+        while model.player == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let player = try XCTUnwrap(model.player)
+        return try XCTUnwrap((player.currentItem?.asset as? AVURLAsset)?.url)
     }
 
     /// A bar moving across a 160×144 screen, with a tone of 800 samples a frame except on the

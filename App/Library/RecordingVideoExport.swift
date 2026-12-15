@@ -14,6 +14,25 @@ struct RecordingVideoExport {
         case stalled
     }
 
+    /// Raise this when a change alters the movie this writes, so movies kept from the earlier
+    /// export are made again.
+    static let formatVersion = 1
+
+    /// Whether `error` came from the device running out of storage, the one failure that freeing
+    /// space can fix.
+    static func isOutOfSpace(_ error: Error?) -> Bool {
+        guard let error else { return false }
+        if case ExportError.writer(let underlying) = error { return isOutOfSpace(underlying) }
+        let failure = error as NSError
+        switch (failure.domain, failure.code) {
+        case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError), (NSPOSIXErrorDomain, Int(ENOSPC)),
+             (AVFoundationErrorDomain, AVError.Code.diskFull.rawValue):
+            return true
+        default:
+            return isOutOfSpace(failure.userInfo[NSUnderlyingErrorKey] as? Error)
+        }
+    }
+
     /// Each game pixel becomes this many pixels a side: 640×576 for a Game Boy screen.
     var scale = 4
 

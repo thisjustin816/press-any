@@ -369,6 +369,9 @@ Those checks remain unchecked above.
   the Game Boy layout and with Playtiles, the recording banner, the print banner and the
   "State saved." message never cover the game picture, its frame or a control; Stop ends the
   recording, and the saved banner's View opens the recording in Captures, where Play shows it.
+- [ ] Export a recording, close it, and open it again: Play and Export Video start without
+  preparing. Start exporting another recording and switch to the Home Screen partway: on return the
+  progress bar starts again and the share sheet opens, with no error.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention

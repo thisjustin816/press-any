@@ -2,8 +2,8 @@ import AVKit
 import SwiftUI
 import UIKit
 
-/// Makes a recording's movie off the main thread, once, then plays it or offers it to share, so
-/// what plays is exactly what is shared.
+/// Makes a recording's movie off the main thread, or finds the one kept from before, then plays it
+/// or offers it to share, so what plays is exactly what is shared.
 @MainActor
 final class RecordingExportModel: ObservableObject {
     struct SharedVideo: Identifiable {
@@ -19,37 +19,64 @@ final class RecordingExportModel: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published var shared: SharedVideo?
     @Published var errorMessage: String?
-    /// Kept while the sheet is open, and removed with this model.
+    private let cache: RecordingMovieCache
     private var movie: ExportedFile?
     private var task: Task<Void, Never>?
+    /// The movie being made, so it can be started again after the app returns from the background.
+    private var making: (recording: CapturedRecording, purpose: Purpose)?
+    /// Set while the app is in the background, which stops video encoding.
+    private var isSuspended = false
+
+    init(cache: RecordingMovieCache = .standard) {
+        self.cache = cache
+    }
 
     func play(_ recording: CapturedRecording) { prepare(recording, for: .play) }
     func share(_ recording: CapturedRecording) { prepare(recording, for: .share) }
 
     private func prepare(_ recording: CapturedRecording, for purpose: Purpose) {
+        if movie == nil, let kept = cache.movie(for: recording.id) { movie = ExportedFile(keeping: kept) }
         if let movie { return use(movie, for: purpose) }
         guard task == nil else { return }
         self.purpose = purpose
+        making = (recording, purpose)
         progress = 0
+        guard !isSuspended else { return }
         let url = recording.url
+        let cache = cache
         task = Task.detached(priority: .userInitiated) { [self] in
             var reported = 0.0
             let result = Result {
-                try ExportedFile(filename: "Recording.mp4") { movie in
+                try ExportedFile(keeping: cache.make(for: recording.id) { movie in
                     try RecordingVideoExport().write(recordingAt: url, to: movie) { fraction in
                         guard fraction - reported >= 0.01 || fraction >= 1 else { return }
                         reported = fraction
                         Task { @MainActor in self.progress = fraction }
                     }
-                }
+                })
             }
             await finish(result, for: purpose)
         }
     }
 
     func cancel() {
+        making = nil
         task?.cancel()
         player?.pause()
+    }
+
+    /// Stops a movie being made when the app goes to the background, where it would fail, and
+    /// keeps the progress bar so it carries on when the app returns.
+    func suspend() {
+        isSuspended = true
+        task?.cancel()
+    }
+
+    /// Starts the interrupted movie again from its first frame.
+    func resume() {
+        isSuspended = false
+        guard let making, task == nil else { return }
+        prepare(making.recording, for: making.purpose)
     }
 
     private func use(_ movie: ExportedFile, for purpose: Purpose) {
@@ -65,15 +92,25 @@ final class RecordingExportModel: ObservableObject {
 
     private func finish(_ result: Result<ExportedFile, Error>, for purpose: Purpose) {
         task = nil
+        // The encoder can fail before the background notice arrives, so a failure while the app
+        // isn't active counts as an interruption too.
+        if isSuspended || UIApplication.shared.applicationState == .background, making != nil,
+           case .failure = result {
+            isSuspended = true
+            return
+        }
         progress = nil
+        making = nil
         switch result {
         case .success(let file):
             movie = file
             use(file, for: purpose)
         case .failure(let error) where error is CancellationError:
             break
-        case .failure:
-            errorMessage = "Couldn’t make the video. Free up space on your iPhone, then try again."
+        case .failure(let error):
+            errorMessage = RecordingVideoExport.isOutOfSpace(error)
+                ? "Couldn’t make the video. Free up space on your iPhone, then try again."
+                : "Couldn’t make the video. Try again."
         }
     }
 }
@@ -146,6 +183,12 @@ struct RecordingCaptureView: View {
                 Text(export.errorMessage ?? "")
             }
             .onDisappear { export.cancel() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                export.suspend()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                export.resume()
+            }
         }
     }
 

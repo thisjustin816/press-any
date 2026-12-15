@@ -136,6 +136,7 @@ final class CapturesModel: ObservableObject {
         do {
             let deletion = container.libraryDeletion
             try deletion.delete(deletion.planCaptureDeletion(captureIDs: [item.id]))
+            RecordingMovieCache.standard.remove(for: item.id)
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         } catch {
             errorMessage = container.libraryDeletion.failureMessage(for: error, title: item.capture.kind.displayName)

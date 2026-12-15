@@ -1867,10 +1867,14 @@ A recording in Captures shows its first frame, length and date. **Play** makes t
 in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at
 four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
 the game's own speed; a progress bar shows while either makes the movie and Cancel stops it. The
-movie is made once per opening, so playing then exporting, or exporting again, doesn't wait twice.
-The system share sheet offers Save Video, which adds it to Photos, Save to Files and the other share
-actions. The temporary movie is removed when the recording closes. **Delete** moves the recording to Recently
-Deleted. Recordings never count toward the print limit.
+movie for the most recently played or exported recording is kept, so playing then exporting,
+exporting again, or opening that recording again later doesn't wait twice. Only that one movie is
+kept, in storage the system can reclaim; making another replaces it, and deleting the recording
+removes it. Leaving the app while the movie is being made pauses it, because iOS stops video
+encoding in the background, and it starts again from the beginning on return. A failure says to
+free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
+which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
+to Recently Deleted. Recordings never count toward the print limit.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected
