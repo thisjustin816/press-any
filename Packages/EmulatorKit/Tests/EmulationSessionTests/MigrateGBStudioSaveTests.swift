@@ -688,6 +688,8 @@ private struct Harness {
                 data[4] = UInt8(blobLength & 0xFF)
                 data[5] = UInt8(blobLength >> 8)
                 for offset in 6..<(9 + GBStudioSaveMigration.bankSize / 8) { data[offset] = 0 }
+                // The three bytes the 4.3 engine writes before the variables.
+                data[6] = 0x00; data[7] = 0x0E; data[8] = 0x00
                 base = 9
             }
             for (index, value) in values {

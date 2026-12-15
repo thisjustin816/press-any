@@ -126,6 +126,15 @@ final class GBStudioSaveMigrationTests: XCTestCase {
         XCTAssertEqual(result.save[0x1000], 0x22)
     }
 
+    func testAnOlderSaveWhoseFirstVariableLooksLikeA43LengthStaysTheOlderLayout() throws {
+        // 5,325 in the first variable puts a plausible 4.3 blob length at bytes 4 and 5.
+        let old = save(signature: oldSignature, values: [0: 5325, 1: 20], runtime: 0x11)
+        let donor = save(signature: newSignature, values: [0: 1, 1: 2], runtime: 0x22)
+        let result = try migrate(old, donor, oldVars: ["VAR_SCORE": 0, "VAR_COINS": 1], newVars: ["VAR_SCORE": 0, "VAR_COINS": 1])
+        XCTAssertEqual(word(result.save, index: 0), 5325)
+        XCTAssertEqual(word(result.save, index: 1), 20)
+    }
+
     func testEverythingButTheNamedVariablesIsTheNewBuildsFirstBootSave() throws {
         let oldVars = ["VAR_EDITION": 0, "VAR_FIT_PARTS": 1, "VAR_GOT_PART_A": 2, "VAR_INTRO_SHOP": 5, "VAR_GONE": 6]
         let newVars = ["VAR_EDITION": 0, "VAR_NEW": 1, "VAR_FIT_PARTS": 2, "VAR_GOT_PART_A": 3, "VAR_INTRO_SHOP": 6]

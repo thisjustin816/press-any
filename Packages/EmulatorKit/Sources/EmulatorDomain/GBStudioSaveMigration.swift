@@ -183,15 +183,17 @@ public enum GBStudioSaveMigration {
         return seen
     }
 
-    /// Where a slot's variables start, or nil when the slot is shaped like neither known layout.
-    /// The 4.3 layout stores the blob's length as a 16-bit value right after the signature, and
-    /// that is always more than `script_memory` alone; a variable's value in the older layout
-    /// would have to equal such a length to be mistaken for it.
+    /// Where a slot's variables start. The 4.3 layout follows the signature with the blob's
+    /// 16-bit length, then each saved block's 16-bit size and 1-byte ID, and `script_memory` is
+    /// the first block, ID 0. A slot counts as 4.3 only when all three agree, so the older
+    /// layout's first variables would have to spell out that whole header to be mistaken for it.
     static func variableOffset(in save: Data, bank: Int) -> (offset: Int, blobLength: Int?) {
         let start = save.startIndex + bank * bankSize
         guard start + sizedVariableOffset <= save.endIndex else { return (legacyVariableOffset, nil) }
         let length = Int(save[start + 4]) | Int(save[start + 5]) << 8
-        if length >= sizedVariableOffset + scriptMemoryByteCount, length <= bankSize {
+        let firstBlock = Int(save[start + 6]) | Int(save[start + 7]) << 8
+        if length >= sizedVariableOffset + scriptMemoryByteCount, length <= bankSize,
+           firstBlock == scriptMemoryByteCount, save[start + 8] == 0 {
             return (sizedVariableOffset, length)
         }
         return (legacyVariableOffset, nil)
