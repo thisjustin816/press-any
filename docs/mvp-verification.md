@@ -365,6 +365,10 @@ Those checks remain unchecked above.
   confirm the banner stays on Receiving/Printing until the last page, then shows View Print once, with page numbers from the second page. Dismiss a ready banner and print again;
   the new progress and View Print action appear. Repeat after pausing and resuming, and in landscape.
 - [x] Generate more than 10 separate prints and confirm the oldest leaves the session feed.
+- [ ] Start a recording, then print and save a state while it runs. In portrait and landscape, on
+  the Game Boy layout and with Playtiles, the recording banner, the print banner and the
+  "State saved." message never cover the game picture, its frame or a control; Stop ends the
+  recording, and the saved banner's View opens the recording in Captures, where Play shows it.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention

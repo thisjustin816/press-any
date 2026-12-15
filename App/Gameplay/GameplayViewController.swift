@@ -28,6 +28,9 @@ final class GameplayViewController: UIViewController {
     private let notices = GameplayNoticeArea()
     private var noticesCenterX: NSLayoutConstraint?
     private var noticesTop: NSLayoutConstraint?
+    private lazy var noticesWidth = notices.widthAnchor.constraint(lessThanOrEqualToConstant: 10_000)
+    /// Whether the layout leaves room only for compact notices.
+    private var noticesAreCompact = false
     /// The brief message showing, which a newer one replaces.
     private weak var briefNotice: GameplayBanner?
     private let camera: GameplayCamera
@@ -363,7 +366,7 @@ final class GameplayViewController: UIViewController {
         noticesCenterX.priority = .defaultHigh
         let noticesTop = notices.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12)
         NSLayoutConstraint.activate([
-            noticesCenterX, noticesTop,
+            noticesCenterX, noticesTop, noticesWidth,
             notices.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             notices.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ])
@@ -1605,8 +1608,8 @@ final class GameplayViewController: UIViewController {
     private func showTransientMessage(_ text: String, action: (title: String, image: String, run: () -> Void)? = nil) {
         briefNotice?.removeFromSuperview()
         let notice = GameplayBanner()
+        notice.isCompact = noticesAreCompact
         notice.message.text = text
-        notice.message.numberOfLines = 0
         notices.addArrangedSubview(notice)
         briefNotice = notice
         UIAccessibility.post(notification: .announcement, argument: text)
@@ -1628,25 +1631,24 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    /// Centers the notices on the game picture: below its screen when the layout leaves room
-    /// above the controls, and otherwise just inside the top of the picture.
+    /// Puts the notices in free space beside the game picture, never over it
+    /// (`GameplayNoticeArea.placement`). With no room anywhere they stay hidden; the game menu
+    /// still shows a recording.
     private func placeNotices(for layout: TouchControlLayout) {
-        func rect(_ r: TouchRect) -> CGRect { CGRect(x: r.x, y: r.y, width: r.width, height: r.height) }
-        let guides = ([layout.alignmentGuide].compactMap { $0 } + layout.additionalAlignmentGuides).flatMap { [$0.bar, $0.tab] }
-        let controls = [layout.dpad, layout.a, layout.b, layout.start, layout.select] + (layout.logo.map { [$0] } ?? [])
-            + layout.menuAreas + layout.additionalButtons.map(\.area) + guides
-        let anchor = GameplayNoticeArea.anchor(
-            screen: rect(layout.screen), frame: layout.bezel.map(rect), controls: controls.map(rect),
-            viewHeight: view.bounds.height
-        )
+        let placement = GameplayNoticeArea.placement(for: layout, in: view.bounds.inset(by: view.safeAreaInsets))
+        notices.isHidden = placement == nil
+        guard let placement else { return }
         noticesCenterX?.isActive = false
         noticesTop?.isActive = false
-        let centerX = notices.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: anchor.x)
+        let centerX = notices.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.top.x)
         centerX.priority = .defaultHigh
-        let top = notices.topAnchor.constraint(equalTo: view.topAnchor, constant: anchor.y)
+        let top = notices.topAnchor.constraint(equalTo: view.topAnchor, constant: placement.top.y)
         NSLayoutConstraint.activate([centerX, top])
         noticesCenterX = centerX
         noticesTop = top
+        noticesWidth.constant = placement.maxWidth
+        noticesAreCompact = placement.isCompact
+        for case let banner as GameplayBanner in notices.arrangedSubviews { banner.isCompact = placement.isCompact }
     }
 
     /// A kept recording offers this Game's Captures, where it can be played back and exported.

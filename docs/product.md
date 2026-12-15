@@ -1888,9 +1888,13 @@ and printed. When output arrives, **View Print** opens the preview directly; the
 running until that action is tapped. The ready banner stays until viewed or dismissed.
 **View Prints** in the game menu also opens the preview over the paused game. Closing the preview leaves the game paused until Resume.
 
-The printer, a recording and brief messages share one banner style and one place: centered on the
-game picture, below its screen when the controls leave room there, and otherwise just inside the
-top of the picture. A banner with an action stays until it is used or closed; one without fades.
+The printer, a recording and brief messages share one banner style and one place, which is never
+over the game picture or its frame and never over a control. It is the free space nearest the
+bottom of the screen's frame: the band below it on most portrait layouts, an open corner beside
+the controls in landscape. Where only a thin gap is free, the banner is compact, with its action
+shown as a symbol. With Playtiles, banners stay in what the tiles leave visible; a layout with no
+such room shows none, and the game menu still shows a recording. A banner with an action stays
+until it is used or closed; one without fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
 join the next command when it has no top margin. A command's copies stay on one slip, with its top
