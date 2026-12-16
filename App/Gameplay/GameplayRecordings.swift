@@ -156,6 +156,21 @@ final class GameplayRecordings: @unchecked Sendable {
         if !includingRecent { requestState() }
     }
 
+    /// Writes the frames recorded so far before the app is suspended, where iOS can end it without
+    /// warning, and asks for a state so the recording picks up from one when the game returns.
+    func writeOpenChunk() {
+        let recording = queue.sync { [self] () -> Bool in
+            guard current != nil else { return false }
+            do {
+                write(try recorder.finishChunk())
+            } catch {
+                fail()
+            }
+            return true
+        }
+        if recording { requestState() }
+    }
+
     /// Stops recording and keeps what was recorded, then calls `completion` on the main thread.
     func stop(completion: @escaping @Sendable (Outcome) -> Void) {
         queue.async { [self] in

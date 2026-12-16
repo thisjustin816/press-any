@@ -1309,6 +1309,7 @@ final class GameplayViewController: UIViewController {
         defer {
             if saving != .invalid { UIApplication.shared.endBackgroundTask(saving) }
         }
+        recordings?.writeOpenChunk()
         do { try runtime.background() }
         catch { presentRuntimeError(error) }
     }

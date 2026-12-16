@@ -109,6 +109,29 @@ final class GameplayRecordingTests: XCTestCase {
         assertFrames(try readAll(Data(cut)), Array(frames.prefix(20)))
     }
 
+    func testFinishingTheOpenChunkPutsEveryFrameSoFarInTheFile() throws {
+        let frames = (0..<25).map { frame($0, state: $0 == 0 ? Data([1]) : nil) }
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: 0)
+        var file = try recorder.start(includingRecent: false)
+        for frame in frames.prefix(15) { file.append(try recorder.append(frame)) }
+
+        file.append(try recorder.finishChunk())
+        assertFrames(try readAll(file), Array(frames.prefix(15)), "a recording ended here keeps every frame")
+        XCTAssertEqual(try recorder.finishChunk(), Data(), "an empty chunk adds nothing")
+
+        for frame in frames.dropFirst(15) { file.append(try recorder.append(frame)) }
+        file.append(try recorder.stop())
+        assertFrames(try readAll(file), frames)
+        XCTAssertEqual(recorder.recordedNanoseconds, 0)
+    }
+
+    func testFinishingTheOpenChunkWhileNothingRecordsKeepsTheRecentBuffer() throws {
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: 10 * frameNanoseconds)
+        for n in 0..<5 { _ = try recorder.append(frame(n)) }
+        XCTAssertEqual(try recorder.finishChunk(), Data())
+        XCTAssertEqual(recorder.recentAvailableNanoseconds, 5 * frameNanoseconds)
+    }
+
     func testAChunkHeaderClaimingMoreThanItsPayloadCanHoldIsRefusedBeforeAnyAllocation() throws {
         let file = try record((0..<20).map { frame($0, state: $0 % 10 == 0 ? Data([1]) : nil) })
         let second = try GameplayRecordingReader(data: file).chunks[1]

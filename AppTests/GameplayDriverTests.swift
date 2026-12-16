@@ -198,6 +198,41 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertEqual(numbers, (0..<frames.count).map { (numbers[0] + $0) % 256 }, "no frame is lost while the game waits")
     }
 
+    func testGoingToTheBackgroundWritesEveryRecordedFrameBeforeTheAppCanBeEnded() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                keep: { _, _, _ in },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer { driver.stop() }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false) {}
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 21 }))
+        driver.stop()
+
+        recordings.writeOpenChunk()
+
+        // Read while still recording, as the file is left when iOS ends the app.
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        XCTAssertGreaterThanOrEqual(frames.count, 20, "the frames recorded so far are in the file")
+        XCTAssertNotNil(recordings.recordedNanoseconds, "the recording carries on")
+    }
+
     func testTimedStateUsesSaveQueueAndFramesContinueDuringTheWrite() throws {
         let runtime = BlockingTimedStateRuntime()
         let refreshes = ManualRefreshes()

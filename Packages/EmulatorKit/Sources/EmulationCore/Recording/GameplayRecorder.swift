@@ -66,6 +66,15 @@ public final class GameplayRecorder {
         return data
     }
 
+    /// Closes the chunk being filled and returns its bytes, so a recording that ends without
+    /// `stop`, because iOS ended the app, still holds every frame so far. The next frame starts a
+    /// new chunk. Empty when nothing is recording or the chunk holds no frames.
+    public func finishChunk() throws -> Data {
+        guard isRecording, let open = encoder else { return Data() }
+        encoder = nil
+        return take(try open.finish())
+    }
+
     /// Ends the recording and returns its last bytes. The recent buffer starts again from the
     /// next frame.
     public func stop() throws -> Data {

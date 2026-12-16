@@ -1855,9 +1855,10 @@ rendered video (`docs/screen-recording.md`), so exports can apply display choice
 do with backgrounds. In library play, stopping saves it to the Game's **Captures** with the Build and
 Save Profile it was made with, and the banner that says so offers **View**, which opens Captures over
 the paused game. In Quick Play it stays with the session and moves to the Game's
-Captures on Add to Library. Closing the game stops a recording and keeps it. A library recording
-the app couldn't finish, because it ended mid-recording or the copy into Captures failed, is kept
-at the next launch with every chunk it wrote. A recording stopped
+Captures on Add to Library. Closing the game stops a recording and keeps it. Leaving the app
+writes every frame recorded so far before iOS can end it. A library recording the app couldn't
+finish, because it ended mid-recording or the copy into Captures failed, is kept at the next launch
+with every chunk it wrote. A recording stopped
 before a frame was recorded is not kept, and one that can't be written says so once; what was
 written before the failure is kept when it stops. A recording stops writing when it would leave
 less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
