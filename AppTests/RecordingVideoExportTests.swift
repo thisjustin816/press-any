@@ -52,6 +52,24 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.1, "sound after a silent stretch stays with its picture")
     }
 
+    func testAQueueShorterThanTheWritersInterleavingStillWritesTheWholeMovie() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 300).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("game.mp4")
+
+        // The writer holds one track until the other has run about half a second ahead, far more
+        // than eight frames, so an export that waited for the held track to drain before reading
+        // on would never give the writer what it is waiting for.
+        var export = RecordingVideoExport()
+        export.queueDepth = 8
+        try export.write(recordingAt: recordingURL, to: movieURL) { _ in }
+
+        let seconds = try await AVURLAsset(url: movieURL).load(.duration).seconds
+        XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05)
+    }
+
     @MainActor
     func testPlayingThenExportingSharesTheMovieThatPlayedWithoutMakingItAgain() async throws {
         let folder = try makeFolder()
@@ -207,7 +225,7 @@ final class RecordingVideoExportTests: XCTestCase {
         let encoderStopped = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.operationInterrupted.rawValue)
         XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(encoderStopped)))
         XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(nil)))
-        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.stalled))
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.stalled("")))
     }
 
     func testARecordingWithoutFramesIsRefusedAndLeavesNoMovie() throws {

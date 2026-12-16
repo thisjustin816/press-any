@@ -10,8 +10,9 @@ struct RecordingVideoExport {
     enum ExportError: Error {
         case noFrames
         case writer(Error?)
-        /// The writer stopped taking frames and never failed.
-        case stalled
+        /// The writer stopped taking frames and never failed. Carries what was waiting and which
+        /// tracks the writer would take, which is all that tells one stall from another.
+        case stalled(String)
     }
 
     /// Raise this when a change alters the movie this writes, so movies kept from the earlier
@@ -35,6 +36,10 @@ struct RecordingVideoExport {
 
     /// Each game pixel becomes this many pixels a side: 640×576 for a Game Boy screen.
     var scale = 4
+
+    /// How many frames, and how many frames' sound, may wait before reading stops for the writer
+    /// to catch up: about two seconds of play, four times the writer's interleaving.
+    var queueDepth = 120
 
     /// Writes the recording at `recordingURL` as a movie at `movieURL`, reporting the share of
     /// frames written. Stops with `CancellationError` when the task running it is cancelled.
@@ -100,7 +105,7 @@ struct RecordingVideoExport {
                     ))
                     audioFrames += Int64(samples.count)
                 }
-                try queue.drain(keeping: Queue.depth)
+                try queue.drain(keeping: queueDepth)
                 written += 1
                 progress(Double(written) / Double(reader.frameCount))
             }
@@ -164,9 +169,10 @@ struct RecordingVideoExport {
     /// is appended as soon as it is ready, and frames wait at the game's size, so the one held
     /// back can fall well behind without stopping the reading that feeds the other.
     private struct Queue {
-        /// How many of each may wait before reading stops for the writer to catch up: about two
-        /// seconds of play, four times the writer's interleaving.
-        static let depth = 120
+        /// The most of either that may wait while the writer asks for the other: ten seconds of
+        /// play, about 55 MB of Game Boy frames. Past it the writer is holding a track for a
+        /// reason reading can't fix.
+        static let ceiling = 600
 
         let video: AVAssetWriterInput
         let pixels: AVAssetWriterInputPixelBufferAdaptor
@@ -177,8 +183,9 @@ struct RecordingVideoExport {
         var frames: [(EmulatorVideoFrame, CMTime)] = []
         var sounds: [CMSampleBuffer] = []
 
-        /// Appends until no more than `limit` of each wait. With a limit of zero, each input is
-        /// marked finished once it has nothing left, which frees the writer to take the other's.
+        /// Appends until no more than `limit` of each wait, or until the writer wants a track
+        /// that has nothing waiting. With a limit of zero, each input is marked finished once it
+        /// has nothing left, which frees the writer to take the other's.
         mutating func drain(keeping limit: Int) throws {
             var deadline = Date().addingTimeInterval(10)
             var videoFinished = false, audioFinished = false
@@ -206,7 +213,21 @@ struct RecordingVideoExport {
                 }
                 if writer.status == .failed { throw ExportError.writer(writer.error) }
                 try Task.checkCancellation()
-                guard Date() < deadline else { throw ExportError.stalled }
+                let wantsFrames = video.isReadyForMoreMediaData, wantsSound = audio.isReadyForMoreMediaData
+                // A track the writer would take, with nothing waiting for it, is the one the
+                // writer may be holding the other back for. Only reading brings more of it, so
+                // waiting here for the held track to drain would leave each waiting on the other.
+                if limit > 0, max(frames.count, sounds.count) < Queue.ceiling,
+                   (frames.isEmpty && wantsFrames) || (sounds.isEmpty && wantsSound) {
+                    return
+                }
+                guard Date() < deadline else {
+                    throw ExportError.stalled(
+                        "\(frames.count) frames waiting, writer \(wantsFrames ? "taking" : "holding") them; "
+                            + "\(sounds.count) sounds waiting, writer \(wantsSound ? "taking" : "holding") them; "
+                            + (limit == 0 ? "finishing" : "reading")
+                    )
+                }
                 Thread.sleep(forTimeInterval: 0.002)
             }
             if limit == 0 {
