@@ -1,7 +1,7 @@
 name: Accuracy
 
-# Runs Blargg's and the Mooneye Test Suite's ROMs through SameBoyBridge and compares the results
-# with Scripts/tests/accuracy-expected.txt. The suites are pinned, so a result can only change
+# Runs Blargg's, the Mooneye Test Suite's and vibe-gb-tests' ROMs through SameBoyBridge and
+# compares the results with Scripts/tests/accuracy-expected.txt. The suites are pinned, so a result can only change
 # when SameBoy, the bridge, the boot ROMs or the harness do; the job runs for those changes alone.
 
 on:

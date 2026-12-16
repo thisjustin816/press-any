@@ -8,7 +8,7 @@
 # usage: Scripts/test-accuracy-roms.sh [--update]
 #   --update  rewrite the expected results instead of comparing with them
 #
-# Needs git, a C compiler, cmake and make for wla-dx, and RGBDS for the boot ROMs when
+# Needs git, curl, Python 3, a C compiler, cmake and make for wla-dx, and RGBDS for the boot ROMs when
 # Packages/EmulatorKit/Sources/SameBoyAdapter/Resources/BootROMs has none. TEST_ROMS_DIR keeps the
 # fetched suites between runs.
 set -euo pipefail
@@ -30,6 +30,9 @@ CC="${CC:-cc}"
 BLARGG_COMMIT=c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
 WLA_DX_COMMIT=89a90a56be5c2b8cf19a9afa3e1b32384ddb1a97
 MOONEYE_COMMIT=443f6e1f2a8d83ad9da051cbb960311c5aaaea66
+# vibe-gb-tests ships built ROMs, so the release archive is pinned by its SHA-256.
+VIBE_URL=https://github.com/vulcandth/vibe-gb-tests/releases/download/v1.0.0/vibe-gb-tests-verify.zip
+VIBE_SHA256=9bb112fa138f39835c64f39055ad53c3ea74f5ace182c6a933e0a14ff9ea641f
 
 fetch() {
   local dir="$CACHE/$1" url="$2" commit="$3"
@@ -44,6 +47,14 @@ fetch() {
 fetch blargg https://github.com/retrio/gb-test-roms "$BLARGG_COMMIT"
 fetch wla-dx https://github.com/vhelin/wla-dx "$WLA_DX_COMMIT"
 fetch mooneye https://github.com/Gekkio/mooneye-test-suite "$MOONEYE_COMMIT"
+if [[ "$(cat "$CACHE/vibe/.sha256" 2>/dev/null)" != "$VIBE_SHA256" ]]; then
+  rm -rf "$CACHE/vibe"
+  mkdir -p "$CACHE/vibe"
+  curl -fsSL -o "$CACHE/vibe.zip" "$VIBE_URL"
+  echo "$VIBE_SHA256  $CACHE/vibe.zip" | sha256sum -c --quiet -
+  python3 -I -m zipfile -e "$CACHE/vibe.zip" "$CACHE/vibe"
+  echo "$VIBE_SHA256" >"$CACHE/vibe/.sha256"
+fi
 
 if [[ ! -x "$CACHE/wla-dx/binaries/wla-gb" ]]; then
   (cd "$CACHE/wla-dx" && cmake . >/dev/null && make wla-gb wlalink >/dev/null)
@@ -88,6 +99,14 @@ done < <(find "$SAMEBOY/Core" -maxdepth 1 -name '*.c' -print | sort)
       echo "dmg mooneye 123 $rom"
       echo "cgb mooneye 123 $rom"
     done
+  # vibe-gb-tests run in CGB mode only, for the time its manifest allows. A test that also expects
+  # a picture is judged on its serial line.
+  python3 -I - "$CACHE/vibe/manifest.json" <<'PY'
+import json, sys
+for test in json.load(open(sys.argv[1]))["tests"]:
+    if test["hardware_mode"] == "CGB":
+        print(f"cgb line {test['timeout_seconds']} vibe/{test['rom']}")
+PY
 } > "$BUILD/runs.txt"
 
 run_one() {

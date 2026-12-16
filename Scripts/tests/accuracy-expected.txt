@@ -113,6 +113,10 @@ cgb mooneye/build/misc/boot_hwio-C.gb: pass
 cgb mooneye/build/misc/boot_regs-A.gb: fail: the test reported a failure
 cgb mooneye/build/misc/boot_regs-cgb.gb: pass
 cgb mooneye/build/misc/ppu/vblank_stat_intr-C.gb: pass
+cgb vibe/ppu/oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc: fail: the test reported FAIL TIME CGB 3037 3037 081C 00
+cgb vibe/ppu/oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc: fail: the test reported FAIL SLOT
+cgb vibe/ppu/oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc: fail: the test reported FAIL CGB 5F7D AAC4 FDBA 00
+cgb vibe/ppu/window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc: pass
 dmg blargg/cpu_instrs/cpu_instrs.gb: pass
 dmg blargg/instr_timing/instr_timing.gb: pass
 dmg blargg/mem_timing-2/mem_timing.gb: pass

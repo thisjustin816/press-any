@@ -1,13 +1,15 @@
 // Runs one Game Boy test ROM through SameBoyBridge, the way the app runs a game, and prints
 // "pass" or "fail" with a reason. Scripts/test-accuracy-roms.sh runs every suite with it.
 //
-// usage: sameboy_test_roms <dmg|cgb> <boot-rom> <blargg|mooneye> <seconds> <rom>
+// usage: sameboy_test_roms <dmg|cgb> <boot-rom> <blargg|mooneye|line> <seconds> <rom>
 //
 // blargg:  the test prints "Passed" or "Failed" over the serial port, or, in the newer tests,
 //          leaves its result code at $A000 behind the signature DE B0 61 at $A001, with 0 a pass
 //          and $80 still running.
 // mooneye: the test leaves 3, 5, 8, 13, 21, 34 in B, C, D, E, H and L when it passes, and 0x42 in
 //          all six when it fails (Mooneye Test Suite and SameSuite).
+// line:    the test sends one ASCII line over the serial port, ending in LF, that starts with PASS
+//          or FAIL (vibe-gb-tests). A test that also checks a picture is judged on its line alone.
 
 #include "SameBoyBridge.h"
 
@@ -35,11 +37,12 @@ static uint8_t *read_file(const char *path, size_t *size)
 int main(int argc, char **argv)
 {
     if (argc != 6) {
-        fprintf(stderr, "usage: %s <dmg|cgb> <boot-rom> <blargg|mooneye> <seconds> <rom>\n", argv[0]);
+        fprintf(stderr, "usage: %s <dmg|cgb> <boot-rom> <blargg|mooneye|line> <seconds> <rom>\n", argv[0]);
         return 2;
     }
     SBModel model = strcmp(argv[1], "cgb") == 0 ? SB_MODEL_CGB : SB_MODEL_DMG;
     bool blargg = strcmp(argv[3], "blargg") == 0;
+    bool line = strcmp(argv[3], "line") == 0;
     double seconds = atof(argv[4]);
 
     size_t boot_size = 0, rom_size = 0;
@@ -55,16 +58,29 @@ int main(int argc, char **argv)
         printf("fail: the bridge didn't load the ROM\n");
         return 1;
     }
-    SBCaptureSerial(instance, blargg);
+    SBCaptureSerial(instance, blargg || line);
 
     char serial[8192] = {0};
     size_t serial_length = 0;
     uint64_t limit = (uint64_t)(seconds * 1e9);
     uint64_t elapsed = 0;
     const char *result = NULL;
+    char reported[8300];
     while (elapsed < limit && !result) {
         elapsed += SBRunFrame(instance).emulated_nanoseconds;
-        if (blargg) {
+        if (line) {
+            serial_length += SBDrainSerial(instance, (uint8_t *)serial + serial_length, sizeof(serial) - 1 - serial_length);
+            serial[serial_length] = '\0';
+            char *end = strchr(serial, '\n');
+            if (end) {
+                *end = '\0';
+                if (strncmp(serial, "PASS", 4) == 0) result = "pass";
+                else {
+                    snprintf(reported, sizeof(reported), "fail: the test reported %s", serial);
+                    result = reported;
+                }
+            }
+        } else if (blargg) {
             serial_length += SBDrainSerial(instance, (uint8_t *)serial + serial_length, sizeof(serial) - 1 - serial_length);
             serial[serial_length] = '\0';
             bool signed_result = SBReadMemory(instance, 0xa001) == 0xde && SBReadMemory(instance, 0xa002) == 0xb0

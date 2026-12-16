@@ -153,7 +153,9 @@ link cable and printer declared, and a missing one is a failed cast. Accuracy te
 tests and the Mooneye Test Suite run through the bridge on DMG-B and CGB-E in CI whenever the core
 or bridge changes, against recorded results; every test for those models passes except Mooneye's
 boot_div, boot_hwio and boot_sclk_align, likely because SameBoy's open boot ROMs don't hand off on
-the same cycle as Nintendo's. Screenshot suites (dmg-acid2, cgb-acid2, Mealybug Tearoom, Blargg's
+the same cycle as Nintendo's. vibe-gb-tests' OAM DMA and window timing tests run on CGB-E, judged
+by their serial line alone; SameBoy passes the window test and fails the three OAM DMA tests, as
+the suite's own results for SameBoy show. Screenshot suites (dmg-acid2, cgb-acid2, Mealybug Tearoom, Blargg's
 halt_bug, interrupt_time and sound tests) and SameSuite remain.
 
 ### Persistence / storage

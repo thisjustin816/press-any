@@ -115,7 +115,9 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
 - Projects: [Blargg's test ROMs](https://github.com/retrio/gb-test-roms) and the
   [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite) (MIT), assembled with
   [WLA DX](https://github.com/vhelin/wla-dx), at the commits
-  [game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) v7.0 uses.
+  [game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) v7.0 uses, and
+  [vibe-gb-tests](https://github.com/vulcandth/vibe-gb-tests) (MIT) from its v1.0.0 release
+  archive, pinned by SHA-256.
 - Usage: `Scripts/test-accuracy-roms.sh` fetches and builds them at run time to check the core's
   results. None of them is committed here or ships in the app.
 
