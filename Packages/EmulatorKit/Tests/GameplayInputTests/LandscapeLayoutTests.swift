@@ -40,7 +40,7 @@ final class LandscapeLayoutTests: XCTestCase {
                     XCTAssertEqual(bezel.center.x, layout.screen.center.x, accuracy: 0.001)
                     let menu = layout.menuAreas[0]
                     XCTAssertGreaterThanOrEqual(menu.x - (bezel.x + bezel.width), 24 - 0.001)
-                    XCTAssertEqual(menu.x - (bezel.x + bezel.width), phone.width - right - menu.x - menu.width, accuracy: 0.001, "centered between the bezel and the safe edge")
+                    XCTAssertEqual(menu.x - (bezel.x + bezel.width), phone.width - min(right, 12) - menu.x - menu.width, accuracy: 0.001, "centered between the bezel and the rounded corner")
                     XCTAssertEqual(menu.y + menu.height, bezel.y + bezel.height, accuracy: 0.001)
                     XCTAssertLessThan(layout.dpad.center.y, phone.height / 2)
                     XCTAssertLessThan(layout.dpadHitArea.x + layout.dpadHitArea.width, bezel.x)

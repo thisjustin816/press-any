@@ -375,9 +375,10 @@ Those checks remain unchecked above.
   recording with +1. Check the classic and dark controllers, portrait and both
   landscape layouts, Reduce Motion, and VoiceOver reading "Game Menu" with the activity and Stop
   Recording as its own control.
-- [ ] In Game Boy landscape, the logo sits centered under the A and B buttons, with the same space
-  to the picture's frame as to the screen's edge. Start recording: the capsule widens evenly on both
-  sides in one smooth move, its shadow and corners with it, the wordmark fading out first and the
+- [ ] In Game Boy landscape, the logo sits centered between the picture's frame and the rounded
+  corner, a little right of the A and B buttons. Start recording: the capsule widens evenly on both
+  sides in one smooth move, past the safe edge to about 24 points from the glass, its right end
+  clear of the rounded corner with the camera on either side, its shadow and corners with it, the wordmark fading out first and the
   time and Stop fading in as it settles, with clear space to the frame. Stop: it reads Saving… and
   then Saved with a green check and View in place, without shrinking in between, and after five
   seconds shrinks back to the wordmark in one move. View opens Captures. Repeat on the smallest

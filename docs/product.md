@@ -1114,7 +1114,9 @@ is the chosen layout.
 The Game Boy layout uses the Game Boy Advance (AGB-001) arrangement in landscape: the
 picture centered in its bezel at Screen Scaling's size, the D-pad on the left, A and B on the right,
 and the Press Any button near the bottom, centered horizontally in the space between the bezel
-and the screen's right edge, including the space inside the side safe-area inset. Its bottom aligns
+and the screen's right edge. That space runs past the side safe-area inset, which leaves room for
+the Dynamic Island at mid-height, to 12 points from the glass, clear of the rounded corner; the
+activity capsule grows to fill it (see Activity on the logo). Its bottom aligns
 with the bezel's bottom, and it clears the bezel by at least 24 points. The picture uses the full available
 height between the safe areas and bezel margins. START and
 SELECT are the Game Boy Advance's small round buttons, START above SELECT, right of the D-pad's
@@ -1935,7 +1937,9 @@ the capsule except its end button opens the game menu, as the logo does. The cap
 recording first, then the printer, with **+1** when both are going on; the game menu shows both.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
-where the logo is and never covers the game picture, its frame or a control. It takes the logo's
+where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
+that space ends 12 points before the rounded corner, past the safe-area inset, so on an iPhone 16
+Pro the capsule reaches about 195 points. It takes the logo's
 own size back when the activity ends. A capsule still under 180 points is compact: its button
 shows only a symbol, the printer reads **Page 2** or **Ready**, and **+1** is left to the menu.
 Its fill is the same dark color on every controller theme. Growing and shrinking is one move of
