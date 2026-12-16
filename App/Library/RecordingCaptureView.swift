@@ -47,12 +47,10 @@ final class RecordingExportModel: ObservableObject {
         task = Task.detached(priority: .userInitiated) { [self] in
             var reported = 0.0
             let result = Result {
-                try ExportedFile(keeping: cache.make(for: recording.id) { movie in
-                    try RecordingVideoExport().write(recordingAt: url, to: movie) { fraction in
-                        guard fraction - reported >= 0.01 || fraction >= 1 else { return }
-                        reported = fraction
-                        Task { @MainActor in self.progress = fraction }
-                    }
+                try ExportedFile(keeping: cache.movie(for: recording.id, recordingAt: url) { fraction in
+                    guard fraction - reported >= 0.01 || fraction >= 1 else { return }
+                    reported = fraction
+                    Task { @MainActor in self.progress = fraction }
                 })
             }
             await finish(result, for: purpose)
@@ -219,6 +217,17 @@ struct RecordingCaptureView: View {
                     .accessibilityLabel("Play Recording")
                 }
             }
+        }
+    }
+}
+
+extension RecordingMovieCache {
+    /// The recording's movie: the one kept from before, or one made now, telling `progress` the
+    /// share of frames written. Making it takes a while, so call it off the main thread.
+    func movie(for captureID: UUID, recordingAt url: URL, progress: (Double) -> Void) throws -> URL {
+        if let kept = movie(for: captureID) { return kept }
+        return try make(for: captureID) { movie in
+            try RecordingVideoExport().write(recordingAt: url, to: movie, progress: progress)
         }
     }
 }

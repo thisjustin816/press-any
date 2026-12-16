@@ -90,6 +90,37 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path), "closing the share sheet keeps the movie")
     }
 
+    @MainActor
+    func testSharingSeveralCapturesGivesEachPrintAsItsImageAndEachRecordingAsItsMovie() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let slip = PrinterSlip(output: try PrinterOutput(height: 8, luminance: Data(count: 1280), topMargin: 1, bottomMargin: 3, exposure: 64))
+        let printCapture = Capture(
+            id: UUID(), gameID: recorded.capture.gameID, buildID: nil, saveProfileID: nil, kind: .print, assetID: UUID(),
+            createdAt: .now, modifiedAt: .now
+        )
+        let cache = RecordingMovieCache(root: folder.appendingPathComponent("Movies"))
+        let model = CapturesShareModel(cache: cache)
+
+        model.share(
+            [.print(CapturedPrint(capture: printCapture, slip: slip, thumbnail: nil)), .recording(recorded)],
+            chosen: .wood, gate: PlusGate(isUnlocked: false), artworkURL: nil
+        )
+        XCTAssertEqual(model.count, 2)
+        XCTAssertNotNil(model.progress)
+        let deadline = Date().addingTimeInterval(60)
+        while model.shared == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.progress)
+        let files = try XCTUnwrap(model.shared?.files)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(try Data(contentsOf: files[0].url), try PrinterPreviewBackground.transparent.png(slip, custom: nil, artworkURL: nil),
+            "the print is the image Save or Share writes, on Transparent since Wood needs Plus")
+        XCTAssertEqual(files[1].url, cache.movie(for: recorded.id), "the recording is its kept movie")
+    }
+
     func testPastTheLimitTheMovieUsedLongestAgoGoesFirst() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

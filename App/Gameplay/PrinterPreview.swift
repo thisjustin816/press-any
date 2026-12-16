@@ -70,6 +70,41 @@ enum PrinterPreviewBackground: String, CaseIterable, Sendable {
     static func shown(_ chosen: Self, available: [Self], gate: PlusGate) -> Self {
         available.contains(chosen) && !gate.isLocked(chosen.needsPlus) ? chosen : .transparent
     }
+
+    /// Every background, less Game Artwork without the Game's artwork and Custom without a saved image.
+    static func available(hasArtwork: Bool, hasCustom: Bool) -> [Self] {
+        allCases.filter {
+            switch $0 {
+            case .gameArtwork: hasArtwork
+            case .custom: hasCustom
+            default: true
+            }
+        }
+    }
+
+    /// The print on this background as the PNG Save or Share writes. It decodes and draws, so call
+    /// it off the main thread.
+    func png(_ slip: PrinterSlip, custom: PrinterBackgroundImage?, artworkURL: URL?) throws -> Data {
+        if self == .printer {
+            guard let data = PrinterScene.render(slip)?.pngData() else { throw PrinterBackgroundStore.ImageError.invalidImage }
+            return data
+        }
+        let image: PrinterSlipRenderer.Image
+        switch self {
+        case .wood: image = PrinterSlipRenderer.render(slip, image: try PrinterBackgroundStore.wood())
+        case .custom:
+            guard let custom else { throw PrinterBackgroundStore.ImageError.invalidImage }
+            image = PrinterSlipRenderer.render(slip, image: custom)
+        case .gameArtwork:
+            guard let artworkURL else { throw PrinterBackgroundStore.ImageError.invalidImage }
+            image = PrinterSlipRenderer.render(slip, image: try PrinterBackgroundStore.decode(PrinterBackgroundStore.readFile(artworkURL)))
+        default: image = PrinterSlipRenderer.render(slip, background: flat)
+        }
+        return try PNGFrameEncoder(preservesAlpha: true).encode(EmulatorVideoFrame(
+            width: image.width, height: image.height,
+            bgra8888: image.bgra8888, emulatedNanoseconds: 0
+        ))
+    }
 }
 
 struct PrinterPreview: View {
@@ -137,13 +172,7 @@ struct PrinterPreview: View {
     }
     private var renderKey: String { "\(selected)-\(background.rawValue)-\(retry)-\(loadedCustom)-\(discarded.count)" }
     private var available: [PrinterPreviewBackground] {
-        PrinterPreviewBackground.allCases.filter {
-            switch $0 {
-            case .gameArtwork: gameArtworkURL != nil
-            case .custom: customImage != nil
-            default: true
-            }
-        }
+        PrinterPreviewBackground.available(hasArtwork: gameArtworkURL != nil, hasCustom: customImage != nil)
     }
     private var background: PrinterPreviewBackground {
         PrinterPreviewBackground.shown(chosen, available: available, gate: plus.gate)
@@ -441,25 +470,7 @@ struct PrinterPreview: View {
         let artworkURL = gameArtworkURL
         do {
             let data = try await Task.detached(priority: .userInitiated) {
-                if background == .printer {
-                    guard let data = PrinterScene.render(slip)?.pngData() else { throw PrinterBackgroundStore.ImageError.invalidImage }
-                    return data
-                }
-                let image: PrinterSlipRenderer.Image
-                switch background {
-                case .wood: image = PrinterSlipRenderer.render(slip, image: try PrinterBackgroundStore.wood())
-                case .custom:
-                    guard let custom else { throw PrinterBackgroundStore.ImageError.invalidImage }
-                    image = PrinterSlipRenderer.render(slip, image: custom)
-                case .gameArtwork:
-                    guard let artworkURL else { throw PrinterBackgroundStore.ImageError.invalidImage }
-                    image = PrinterSlipRenderer.render(slip, image: try PrinterBackgroundStore.decode(PrinterBackgroundStore.readFile(artworkURL)))
-                default: image = PrinterSlipRenderer.render(slip, background: background.flat)
-                }
-                return try PNGFrameEncoder(preservesAlpha: true).encode(EmulatorVideoFrame(
-                    width: image.width, height: image.height,
-                    bgra8888: image.bgra8888, emulatedNanoseconds: 0
-                ))
+                try background.png(slip, custom: custom, artworkURL: artworkURL)
             }.value
             try Task.checkCancellation()
             png = data

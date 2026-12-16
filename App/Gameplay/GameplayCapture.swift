@@ -69,15 +69,26 @@ final class ExportedFile: Sendable {
     }
 }
 
-/// The system share sheet for a shared file, which removes the file once the sheet finishes unless
-/// something else still uses it.
+/// The system share sheet for shared files, which removes them once the sheet finishes unless
+/// something else still uses them.
 struct ExportedFileSheet: UIViewControllerRepresentable {
-    let file: ExportedFile
+    let files: [ExportedFile]
     var discardsWhenFinished = true
+
+    init(file: ExportedFile, discardsWhenFinished: Bool = true) {
+        self.init(files: [file], discardsWhenFinished: discardsWhenFinished)
+    }
+
+    init(files: [ExportedFile], discardsWhenFinished: Bool = true) {
+        self.files = files
+        self.discardsWhenFinished = discardsWhenFinished
+    }
+
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: files.map(\.url), applicationActivities: nil)
         let discards = discardsWhenFinished
-        controller.completionWithItemsHandler = { _, _, _, _ in if discards { file.discard() } }
+        let files = files
+        controller.completionWithItemsHandler = { _, _, _, _ in if discards { files.forEach { $0.discard() } } }
         return controller
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

@@ -180,6 +180,123 @@ final class CapturesModel: ObservableObject {
     }
 }
 
+/// Makes the files to share several captures: each print as Save or Share writes it, on the
+/// remembered background, and each recording's movie. Movies are kept once made, so starting
+/// again after the app returns from the background, which stops video encoding, redoes little.
+@MainActor
+final class CapturesShareModel: ObservableObject {
+    struct Shared: Identifiable {
+        let id = UUID()
+        let files: [ExportedFile]
+    }
+
+    private struct Job: Sendable {
+        let items: [CapturedItem]
+        let chosen: PrinterPreviewBackground
+        let gate: PlusGate
+        let artworkURL: URL?
+    }
+
+    /// The share of the captures prepared so far, nil when none are being prepared.
+    @Published private(set) var progress: Double?
+    @Published private(set) var count = 0
+    @Published var shared: Shared?
+    @Published var errorMessage: String?
+    private let cache: RecordingMovieCache
+    private var job: Job?
+    private var task: Task<Void, Never>?
+    private var isSuspended = false
+
+    init(cache: RecordingMovieCache = .standard) {
+        self.cache = cache
+    }
+
+    func share(_ items: [CapturedItem], chosen: PrinterPreviewBackground, gate: PlusGate, artworkURL: URL?) {
+        guard task == nil, job == nil, !items.isEmpty else { return }
+        job = Job(items: items, chosen: chosen, gate: gate, artworkURL: artworkURL)
+        count = items.count
+        progress = 0
+        if !isSuspended { start() }
+    }
+
+    func cancel() {
+        job = nil
+        task?.cancel()
+        if task == nil { progress = nil }
+    }
+
+    func suspend() {
+        isSuspended = true
+        task?.cancel()
+    }
+
+    func resume() {
+        isSuspended = false
+        guard job != nil, task == nil else { return }
+        start()
+    }
+
+    private func start() {
+        guard let job else { return }
+        let cache = cache
+        task = Task.detached(priority: .userInitiated) { [self] in
+            let result = Result { () throws -> [ExportedFile] in
+                let custom = try? PrinterBackgroundStore().load()
+                let background = PrinterPreviewBackground.shown(
+                    job.chosen,
+                    available: PrinterPreviewBackground.available(hasArtwork: job.artworkURL != nil, hasCustom: custom != nil),
+                    gate: job.gate
+                )
+                let count = Double(job.items.count)
+                var files: [ExportedFile] = []
+                for (index, item) in job.items.enumerated() {
+                    try Task.checkCancellation()
+                    switch item {
+                    case .print(let print):
+                        let png = try background.png(print.slip, custom: custom, artworkURL: job.artworkURL)
+                        files.append(try ExportedFile(png: png, filename: "Printer Slip.png"))
+                    case .recording(let recording):
+                        var reported = 0.0
+                        let movie = try cache.movie(for: recording.id, recordingAt: recording.url) { fraction in
+                            guard fraction - reported >= 0.01 || fraction >= 1 else { return }
+                            reported = fraction
+                            Task { @MainActor in self.progress = (Double(index) + fraction) / count }
+                        }
+                        files.append(ExportedFile(keeping: movie))
+                    }
+                    let done = Double(index + 1) / count
+                    Task { @MainActor in self.progress = done }
+                }
+                return files
+            }
+            await finish(result)
+        }
+    }
+
+    private func finish(_ result: Result<[ExportedFile], Error>) {
+        task = nil
+        // The encoder can fail before the background notice arrives, so a failure while the app
+        // isn't active counts as an interruption too.
+        if isSuspended || UIApplication.shared.applicationState == .background, job != nil,
+           case .failure = result {
+            isSuspended = true
+            return
+        }
+        progress = nil
+        job = nil
+        switch result {
+        case .success(let files):
+            shared = Shared(files: files)
+        case .failure(let error) where error is CancellationError:
+            break
+        case .failure(let error):
+            errorMessage = RecordingVideoExport.isOutOfSpace(error)
+                ? "Couldn’t make the videos. Free up space on your iPhone, then try again."
+                : "Couldn’t prepare them to share. Try again."
+        }
+    }
+}
+
 /// The Game's Captures: its prints and recordings in a grid, filterable by the Build they came
 /// from.
 struct CapturesView: View {
@@ -188,6 +305,9 @@ struct CapturesView: View {
     /// Nil shows every Build.
     @State private var buildFilter: UUID?
     @State private var opened: CapturedItem?
+    @StateObject private var sharing = CapturesShareModel()
+    /// The background prints are shared on, as the print preview last chose.
+    @AppStorage(PrinterPreviewBackground.storageKey) private var printBackground = PrinterPreviewBackground.transparent
 
     init(container: AppContainer, gameID: UUID) {
         _model = StateObject(wrappedValue: CapturesModel(container: container, gameID: gameID))
@@ -227,9 +347,31 @@ struct CapturesView: View {
                     }
                 }
             }
+            .disabled(sharing.progress != nil)
+            .overlay {
+                if let progress = sharing.progress {
+                    VStack(spacing: 12) {
+                        ProgressView(value: progress) {
+                            Text(sharing.count == 1 ? "Preparing to Share…" : "Preparing \(sharing.count) to Share…")
+                        }
+                        Button("Cancel", role: .cancel) { sharing.cancel() }
+                    }
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .padding()
+                }
+            }
             .navigationTitle("Captures")
             .navigationBarTitleDisplayMode(.inline)
-            .selectionControls(selection: $model.selection, available: Set(shown.map(\.id)), selectAll: true) {
+            .selectionControls(
+                selection: $model.selection, available: Set(shown.map(\.id)), selectAll: true,
+                share: {
+                    sharing.share(
+                        model.items.filter { model.selection.ids.contains($0.id) }, chosen: printBackground,
+                        gate: model.plus.gate, artworkURL: model.artworkURL()
+                    )
+                }
+            ) {
                 model.requestDeletion(of: model.selection.ids)
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: model.pendingBatchNoun) { batch in
@@ -263,6 +405,21 @@ struct CapturesView: View {
                 case .recording(let recording):
                     RecordingCaptureView(recording: recording) { Task { await model.delete(item) } }
                 }
+            }
+            .sheet(item: $sharing.shared) { shared in ExportedFileSheet(files: shared.files) }
+            .alert("Couldn’t Share", isPresented: Binding(
+                get: { sharing.errorMessage != nil }, set: { if !$0 { sharing.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(sharing.errorMessage ?? "")
+            }
+            .onDisappear { sharing.cancel() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                sharing.suspend()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                sharing.resume()
             }
             .alert("Couldn’t Update Captures", isPresented: Binding(
                 get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }

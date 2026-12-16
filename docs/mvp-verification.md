@@ -398,7 +398,11 @@ Those checks remain unchecked above.
   each shows a check while the rest dim and tapping one doesn't open it. Delete asks once with the
   count and kind ("Delete 3 Recordings?" when all are recordings), and they leave the grid and
   appear in Recently Deleted. Select All marks only what the Build menu shows, and VoiceOver reads
-  a marked one as selected.
+  a marked one as selected. Mark two recordings and a print and tap Share: a progress bar with
+  Cancel shows while the videos are made, then one share sheet offers all three; Save to Photos
+  keeps both videos and the print on the background the print preview last used. Switch to the
+  Home Screen partway through and return: the progress starts again and the share sheet opens.
+  On the smallest iPhone, Deselect All, Share and Delete fit in the bottom bar.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention
