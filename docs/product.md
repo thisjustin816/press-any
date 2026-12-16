@@ -1907,7 +1907,8 @@ deleting a recording removes its movie. Leaving the app while the movie is being
 encoding in the background, and it starts again from the beginning on return. A failure says to
 free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
 which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
-to Recently Deleted. Recordings never count toward the print limit.
+to Recently Deleted. Recordings never count toward the print limit and are never cleaned up: a
+recording stays, taking about 9 MB a minute, until the player deletes it, so they have no Pin.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected
