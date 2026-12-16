@@ -219,7 +219,9 @@ final class GameplayViewController: UIViewController {
         configureRuntimeLoop()
         if runtime.hasCamera { driver.cameraFrames = camera.frames }
         driver.recordings = recordings
-        if recordings?.continueLeftOpen(onFailure: recordingFailureHandler()) == true { beginRecordingIndicator() }
+        if recordings?.continueLeftOpen(limitNanoseconds: plusGate.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
+            beginRecordingIndicator()
+        }
         if runtime.hasTiltSensor {
             tilt = GameplayTilt()
             driver.tilt = tilt
@@ -557,7 +559,10 @@ final class GameplayViewController: UIViewController {
         let recent = recordings.recentAvailableNanoseconds
         let recentSeconds = Int(recent / 1_000_000_000)
         return [
-            UIAction(title: "Start Recording", image: UIImage(systemName: "record.circle")) { [weak self] _ in
+            UIAction(
+                title: "Start Recording", subtitle: Self.recordingLimitNote(plusGate),
+                image: UIImage(systemName: "record.circle")
+            ) { [weak self] _ in
                 self?.startRecording(includingRecent: false)
             },
             UIAction(
@@ -572,7 +577,10 @@ final class GameplayViewController: UIViewController {
     private func startRecording(includingRecent: Bool) {
         guard let recordings, recordings.recordedNanoseconds == nil else { return }
         do {
-            try recordings.start(includingRecent: includingRecent, onFailure: recordingFailureHandler())
+            try recordings.start(
+                includingRecent: includingRecent, limitNanoseconds: plusGate.recordingLimitNanoseconds,
+                onFailure: recordingFailureHandler()
+            )
         } catch {
             showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
             return
@@ -596,20 +604,29 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    private func stopRecording() {
+    private func stopRecording(atLimit: Bool = false) {
         guard let recordings, recordings.recordedNanoseconds != nil else { return }
         endRecordingIndicator()
         recordings.stop { [weak self] outcome in
-            MainActor.assumeIsolated { self?.showRecordingOutcome(outcome) }
+            MainActor.assumeIsolated { self?.showRecordingOutcome(outcome, atLimit: atLimit) }
         }
     }
 
     private func updateRecordingIndicator() {
-        guard recordings?.recordedNanoseconds != nil else {
+        guard let recordings, recordings.recordedNanoseconds != nil else {
             endRecordingIndicator()
             return
         }
+        if recordings.reachedLimit { return stopRecording(atLimit: true) }
         updateMenuActivity()
+    }
+
+    private var plusGate: PlusGate { (plus ?? .fixed(ownsPlus: false)).gate }
+
+    /// Says how long a recording can run when there's a limit, so it doesn't come as a surprise.
+    static func recordingLimitNote(_ gate: PlusGate) -> String? {
+        guard let limit = gate.recordingLimitNanoseconds else { return nil }
+        return "Up to \(recordingTime(limit)) without Plus"
     }
 
     private func endRecordingIndicator() {
@@ -661,8 +678,10 @@ final class GameplayViewController: UIViewController {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    static func recordingMessage(_ outcome: GameplayRecordings.Outcome) -> String {
+    static func recordingMessage(_ outcome: GameplayRecordings.Outcome, atLimit: Bool = false) -> String {
         switch outcome {
+        case .kept(let message) where atLimit:
+            "Recording stopped at \(recordingTime(PlusGate.freeRecordingNanoseconds)). " + message
         case .kept(let message): message
         case .empty: "Nothing was recorded. Play for a moment before stopping."
         case .failed: "Couldn’t keep the recording. Free up space on your iPhone and record again."
@@ -1699,8 +1718,8 @@ final class GameplayViewController: UIViewController {
     }
 
     /// A kept recording offers this Game's Captures, where it can be played back and exported.
-    private func showRecordingOutcome(_ outcome: GameplayRecordings.Outcome) {
-        let message = Self.recordingMessage(outcome)
+    private func showRecordingOutcome(_ outcome: GameplayRecordings.Outcome, atLimit: Bool) {
+        let message = Self.recordingMessage(outcome, atLimit: atLimit)
         guard case .kept = outcome, makeCapturesView != nil else { return showTransientMessage(message) }
         showTransientMessage(message, action: (title: "View", image: "photo.on.rectangle", run: { [weak self] in self?.showCaptures() }))
     }

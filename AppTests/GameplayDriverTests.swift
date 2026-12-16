@@ -69,7 +69,7 @@ final class GameplayDriverTests: XCTestCase {
         defer { driver.stop() }
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
         let startedAt = runtime.frameCount
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
         // Only a frame already running at the start is left out, so this doesn't wait on the
         // recording queue.
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
@@ -122,12 +122,12 @@ final class GameplayDriverTests: XCTestCase {
             driver.stop()
         }
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
         recordings.stop { _ in }
         XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
 
         let startedAt = runtime.frameCount
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
         driver.stop()
         release.signal()
@@ -170,11 +170,11 @@ final class GameplayDriverTests: XCTestCase {
             driver.stop()
         }
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
         recordings.stop { _ in }
         XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
         let startedAt = runtime.frameCount
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
 
         // The queue takes 60 frames, so the next one runs and then waits for room.
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 61 }))
@@ -219,7 +219,7 @@ final class GameplayDriverTests: XCTestCase {
         defer { driver.stop() }
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
         let startedAt = runtime.frameCount
-        try recordings.start(includingRecent: false) {}
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 21 }))
         driver.stop()
 
@@ -251,7 +251,7 @@ final class GameplayDriverTests: XCTestCase {
         firstDriver.start()
         XCTAssertTrue(firstRefreshes.send(until: { firstRuntime.frameCount >= 10 }))
         let startedAt = firstRuntime.frameCount
-        try first.start(includingRecent: false) {}
+        try first.start(includingRecent: false, limitNanoseconds: nil) {}
         XCTAssertTrue(firstRefreshes.send(until: { firstRuntime.frameCount >= startedAt + 21 }))
         firstDriver.stop()
         first.writeOpenChunk()

@@ -13,6 +13,9 @@ public final class GameplayRecorder {
     /// How much gameplay the recent buffer keeps while nothing is recording. Zero keeps none.
     public let recentNanoseconds: UInt64
     public private(set) var isRecording = false
+    /// The most emulated time a recording holds, counted from its first frame, buffered ones
+    /// included. Frames that arrive once it's reached are left out. Nil records without end.
+    public var limitNanoseconds: UInt64?
     private var encoder: RecordingChunkEncoder?
     private var recent: [RecordingChunk] = []
     private var writtenNanoseconds: UInt64 = 0
@@ -28,6 +31,12 @@ public final class GameplayRecorder {
         return writtenNanoseconds &+ (encoder?.durationNanoseconds ?? 0)
     }
 
+    /// The recording holds as much as `limitNanoseconds` allows, and takes no more frames.
+    public var reachedLimit: Bool {
+        guard isRecording, let limitNanoseconds else { return false }
+        return recordedNanoseconds >= limitNanoseconds
+    }
+
     /// Emulated time the recent buffer could add to a recording started now.
     public var recentAvailableNanoseconds: UInt64 {
         recent.reduce(encoder?.durationNanoseconds ?? 0) { $0 &+ $1.durationNanoseconds }
@@ -36,6 +45,7 @@ public final class GameplayRecorder {
     /// Adds a frame. Returns the bytes to append to the recording: empty unless a chunk finished
     /// while recording.
     public func append(_ frame: RecordedFrame) throws -> Data {
+        guard !reachedLimit else { return Data() }
         if let encoder, encoder.frameCount < Self.maximumChunkFrames, try encoder.append(frame) {
             return Data()
         }

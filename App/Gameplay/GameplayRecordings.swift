@@ -44,7 +44,7 @@ final class GameplayRecordings: @unchecked Sendable {
 
     /// Guarded by `lock`.
     private var stateRequested = true
-    private var recordingSnapshot: (startedAt: Date, nanoseconds: UInt64)?
+    private var recordingSnapshot: (startedAt: Date, nanoseconds: UInt64, reachedLimit: Bool)?
     private var recentSnapshot: UInt64 = 0
     /// Called on the queue when a recording fails mid-way. Guarded by `lock`.
     private var onFailure: (@Sendable () -> Void)?
@@ -118,14 +118,18 @@ final class GameplayRecordings: @unchecked Sendable {
     /// Emulated time recorded so far, or nil when nothing is recording.
     var recordedNanoseconds: UInt64? { lock.withLock { recordingSnapshot?.nanoseconds } }
 
+    /// The recording holds as much as its limit allows and takes no more frames.
+    var reachedLimit: Bool { lock.withLock { recordingSnapshot?.reachedLimit ?? false } }
+
     /// Emulated time a recording started now could begin before this moment.
     var recentAvailableNanoseconds: UInt64 { lock.withLock { recentSnapshot } }
 
     // MARK: Main thread
 
-    /// Starts recording, from the recent gameplay when `includingRecent`. `onFailure` is called
-    /// once if writing fails before the recording stops; what was written so far is kept.
-    func start(includingRecent: Bool, onFailure: @escaping @Sendable () -> Void) throws {
+    /// Starts recording, from the recent gameplay when `includingRecent`, holding at most
+    /// `limitNanoseconds` of play. `onFailure` is called once if writing fails before the recording
+    /// stops; what was written so far is kept.
+    func start(includingRecent: Bool, limitNanoseconds: UInt64?, onFailure: @escaping @Sendable () -> Void) throws {
         let id = UUID()
         let startedAt = Date()
         let url = try destination.fileURL(id, startedAt)
@@ -139,12 +143,13 @@ final class GameplayRecordings: @unchecked Sendable {
         let file = try FileHandle(forWritingTo: url)
         lock.withLock {
             self.onFailure = onFailure
-            recordingSnapshot = (startedAt, 0)
+            recordingSnapshot = (startedAt, 0, false)
         }
         queue.async { [self] in
             current = (id, url, file, startedAt)
             writeFailed = false
             do {
+                recorder.limitNanoseconds = limitNanoseconds
                 let bytes = try recorder.start(includingRecent: includingRecent)
                 if !includingRecent { waitingForState = true }
                 write(bytes)
@@ -164,15 +169,16 @@ final class GameplayRecordings: @unchecked Sendable {
     /// the last whole chunk in its file, with its time so far. It picks up on the next frame, which
     /// brings a state. Returns whether a recording carries on; one whose file can't be opened is
     /// kept as a stopped recording would be. Call before the game runs.
-    func continueLeftOpen(onFailure: @escaping @Sendable () -> Void) -> Bool {
+    func continueLeftOpen(limitNanoseconds: UInt64?, onFailure: @escaping @Sendable () -> Void) -> Bool {
         guard let leftOpen else { return false }
         self.leftOpen = nil
         lock.withLock {
             self.onFailure = onFailure
-            recordingSnapshot = (leftOpen.startedAt, 0)
+            recordingSnapshot = (leftOpen.startedAt, 0, false)
         }
         let resumed = queue.sync { [self] () -> Bool in
             do {
+                recorder.limitNanoseconds = limitNanoseconds
                 let file = try recorder.resume(fileAt: leftOpen.fileURL)
                 current = (leftOpen.id, leftOpen.fileURL, file, leftOpen.startedAt)
                 writeFailed = false
@@ -292,8 +298,9 @@ final class GameplayRecordings: @unchecked Sendable {
     private func publish() {
         let recorded = recorder.recordedNanoseconds
         let recent = recorder.recentAvailableNanoseconds
+        let reachedLimit = recorder.reachedLimit
         lock.withLock {
-            if let snapshot = recordingSnapshot { recordingSnapshot = (snapshot.startedAt, recorded) }
+            if let snapshot = recordingSnapshot { recordingSnapshot = (snapshot.startedAt, recorded, reachedLimit) }
             recentSnapshot = recorder.isRecording ? 0 : recent
         }
     }

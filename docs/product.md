@@ -88,11 +88,14 @@ In the v1.1 development build, Plus includes:
   compatibility). Migrating makes something new from a save that stays as it was, so without Plus
   that save still plays, copies, backs up and exports, and Start a New Save is free. A migration
   that has started finishes without Plus, and a migrated save stays when Plus is lost.
+- **Longer recordings**: screen recordings past a minute (see Screen recording). Without Plus a
+  recording stops and is kept at 1:00; recording, playing and exporting are free.
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
-Fast Forward, Frame Blending, Screen Colors, the layouts, and the Game Boy Printer with its
-Transparent, Light and Dark backgrounds, Save or Share, Captures, pins and the Printer Log.
+Fast Forward, Frame Blending, Screen Colors, the layouts, screen recordings up to a minute, and the
+Game Boy Printer with its Transparent, Light and Dark backgrounds, Save or Share, Captures, pins
+and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
@@ -1868,7 +1871,7 @@ the paused game. In Quick Play it stays with the session and moves to the Game's
 Captures on Add to Library. Closing the game stops a recording and keeps it. Leaving the app
 writes every frame recorded so far before iOS can end it. When iOS ends the app while a library
 game that is recording is in the background, and the next launch reopens that game from the Auto
-State it wrote as it left, the recording carries on in the same file: the banner shows it with its
+State it wrote as it left, the recording carries on in the same file: the logo shows it with its
 time so far, and it picks up on the reopened game's first frame. If the reopened game starts over
 or can't restore that Auto State, or another game opens first, the recording is kept in Captures as
 it stands. Any other library recording the app couldn't finish, because it ended mid-recording or
@@ -1876,7 +1879,14 @@ the copy into Captures failed, is kept at the next launch with every chunk it wr
 stopped before a frame was recorded is not kept, and one that can't be written says so once; what
 was written before the failure is kept when it stops. A recording stops writing when it would leave
 less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
-one whose ending couldn't be written says so when it stops. Recording is free.
+one whose ending couldn't be written says so when it stops.
+
+Without Plus, a recording holds up to a minute of play, counted from its first frame, so the
+seconds Start Recording from Earlier adds count toward it, as does the time a carried-on recording
+already has. Start Recording says "Up to 1:00 without Plus". At a minute the recording stops on its
+own and is kept, and the banner says it stopped at 1:00; nothing offers Plus during play. With
+Plus a recording runs until it's stopped. Whether Plus is owned is read when a recording starts or
+carries on, and recordings already made keep their full length, play and export without Plus.
 
 A recording in Captures shows its first frame, length and date. **Play** makes the movie and plays it
 in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at

@@ -159,6 +159,10 @@ struct PlusGate: Equatable {
         isLocked(needsPlus) ? "\(name) (Plus)" : name
     }
 
+    /// The most play a new recording holds: a minute without Plus, no limit with it.
+    var recordingLimitNanoseconds: UInt64? { isUnlocked ? nil : Self.freeRecordingNanoseconds }
+    static let freeRecordingNanoseconds: UInt64 = 60_000_000_000
+
     /// How many unpinned Auto States a game keeps: the chosen number with Plus, the newest without.
     func keptAutoStates(_ choice: KeepAutoStates) -> Int {
         isLocked(choice.needsPlus) ? 1 : choice.rawValue

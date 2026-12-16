@@ -11,7 +11,7 @@ import XCTest
 final class PlusTests: XCTestCase {
     func testRoadmapListsWhatPlusHoldsAndWhatsComing() {
         XCTAssertFalse(PlusRoadmap.upcoming.isEmpty)
-        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Model", "Print Backgrounds", "Print History", "GB Studio Save Migration"])
+        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "GB Studio Save Migration"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
         XCTAssertEqual(PlusRoadmap.alsoPlanned.map(\.title), ["Game Boy Advance"])
         let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming + PlusRoadmap.alsoPlanned
@@ -19,6 +19,20 @@ final class PlusTests: XCTestCase {
         for item in items {
             XCTAssertFalse(item.detail.isEmpty, "\(item.title) has a description")
         }
+    }
+
+    func testRecordingsRunAMinuteWithoutPlusAndWithoutLimitWithIt() {
+        let locked = PlusGate(isUnlocked: false)
+        XCTAssertEqual(locked.recordingLimitNanoseconds, 60_000_000_000)
+        XCTAssertEqual(GameplayViewController.recordingLimitNote(locked), "Up to 1:00 without Plus")
+        XCTAssertEqual(
+            GameplayViewController.recordingMessage(.kept(message: "Recording saved."), atLimit: true),
+            "Recording stopped at 1:00. Recording saved."
+        )
+        let unlocked = PlusGate(isUnlocked: true)
+        XCTAssertNil(unlocked.recordingLimitNanoseconds)
+        XCTAssertNil(GameplayViewController.recordingLimitNote(unlocked))
+        XCTAssertEqual(GameplayViewController.recordingMessage(.kept(message: "Recording saved.")), "Recording saved.")
     }
 
     func testStoredDisplayFilterRendersWithoutPlus() throws {

@@ -275,4 +275,50 @@ final class GameplayRecordingTests: XCTestCase {
         XCTAssertFalse(recorder.isRecording)
         XCTAssertEqual(recorder.recordedNanoseconds, 0)
     }
+
+    func testARecordingStopsTakingFramesAtItsLimit() throws {
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: 0)
+        recorder.limitNanoseconds = frameNanoseconds * 50
+        let frames = (0..<80).map { frame($0, state: $0 % 30 == 0 ? Data([UInt8($0)]) : nil) }
+        var file = try recorder.start(includingRecent: false)
+        for frame in frames.prefix(49) { file.append(try recorder.append(frame)) }
+        XCTAssertFalse(recorder.reachedLimit)
+        for frame in frames.dropFirst(49) { file.append(try recorder.append(frame)) }
+        XCTAssertTrue(recorder.reachedLimit)
+        XCTAssertEqual(recorder.recordedNanoseconds, frameNanoseconds * 50)
+        file.append(try recorder.stop())
+        XCTAssertFalse(recorder.reachedLimit, "a stopped recorder has no recording to fill")
+        assertFrames(try readAll(file), Array(frames.prefix(50)))
+    }
+
+    func testTheRecentBufferCountsTowardTheLimit() throws {
+        let recorder = GameplayRecorder(header: header, recentNanoseconds: frameNanoseconds * 60)
+        recorder.limitNanoseconds = frameNanoseconds * 50
+        let frames = (0..<100).map { frame($0, state: $0 == 0 ? Data([1]) : nil) }
+        for frame in frames.prefix(20) { _ = try recorder.append(frame) }
+        var file = try recorder.start(includingRecent: true)
+        for frame in frames.dropFirst(20) { file.append(try recorder.append(frame)) }
+        file.append(try recorder.stop())
+        assertFrames(try readAll(file), Array(frames.prefix(50)), "20 from before it started and 30 after")
+    }
+
+    func testAResumedRecordingCountsItsTimeSoFarTowardTheLimit() throws {
+        let frames = (0..<40).map { frame($0, state: $0 == 0 || $0 == 20 ? Data([UInt8($0)]) : nil) }
+        let first = GameplayRecorder(header: header, recentNanoseconds: 0)
+        var written = try first.start(includingRecent: false)
+        for frame in frames.prefix(20) { written.append(try first.append(frame)) }
+        written.append(try first.finishChunk())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try written.write(to: url)
+
+        let reopened = GameplayRecorder(header: header, recentNanoseconds: 0)
+        reopened.limitNanoseconds = frameNanoseconds * 30
+        let file = try reopened.resume(fileAt: url)
+        for frame in frames.dropFirst(20) { try file.write(contentsOf: reopened.append(frame)) }
+        XCTAssertTrue(reopened.reachedLimit)
+        try file.write(contentsOf: reopened.stop())
+        try file.close()
+        assertFrames(try readAll(Data(contentsOf: url)), Array(frames.prefix(30)))
+    }
 }

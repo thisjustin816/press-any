@@ -17,6 +17,7 @@ enum PlusRoadmap {
         Item(title: "Model", detail: "Run Game Boy and Game Boy Color games on a Game Boy, Game Boy Pocket, Super Game Boy, Game Boy Color, Game Boy Advance or Game Boy Player, with Super Game Boy colors."),
         Item(title: "Print Backgrounds", detail: "Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer prints. Transparent, Light and Dark are free."),
         Item(title: "Print History", detail: "Keep 25, 50 or 100 prints for each Game. Without Plus, the latest 10 are kept."),
+        Item(title: "Longer Recordings", detail: "Record gameplay for as long as you play. Without Plus, a recording stops and is kept at one minute."),
         Item(title: "GB Studio Save Migration", detail: "Carry a GB Studio game’s progress into a new version of it. Your original save is never changed."),
     ]
 
