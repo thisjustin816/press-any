@@ -364,7 +364,9 @@ extension TouchControlLayout {
         let b = TouchPoint(x: a.x - aToBX, y: a.y + aToBY)
         let buttonReach = min(buttonSize + 14, aToBX - 4)
         let menuWidth = min(180, rightEnd - rightEdge - 32)
-        let menuCenterX = (bezel.x + bezel.width + width) / 2
+        // Centered in the column the A and B buttons use, between the bezel and the safe edge, so
+        // the logo sits under them and a capsule grown from it has the same room on both sides.
+        let menuCenterX = (bezel.x + bezel.width + width - safeRight) / 2
         let logo = TouchRect(x: menuCenterX - (menuWidth - 20) / 2, y: bezel.y + bezel.height - 28,
                              width: menuWidth - 20, height: 24)
         // Right of the D-pad's center, toward the picture, but never into the bezel.

@@ -4,6 +4,7 @@ import EmulatorDomain
 import GameplayInput
 import AVFoundation
 import GameController
+import SwiftUI
 import UIKit
 import XCTest
 @testable import PressAny
@@ -505,7 +506,8 @@ final class GameplayLifecycleTests: XCTestCase {
         let wordmarkArea = try XCTUnwrap(gameplay.touchControlLayout.menuAreas.first)
 
         XCTAssertLessThan(wordmarkArea.width, 120, "the landscape wordmark alone is too narrow for the time and Stop")
-        XCTAssertGreaterThanOrEqual(logo.frame.width, 139)
+        XCTAssertGreaterThanOrEqual(logo.frame.width, 130)
+        XCTAssertEqual(Double(logo.frame.midX), wordmarkArea.x + wordmarkArea.width / 2, accuracy: 0.5, "it grows evenly from the logo")
         XCTAssertEqual(Double(logo.frame.minY), wordmarkArea.y, accuracy: 0.5)
         XCTAssertEqual(stop.frame.width, stop.frame.height, accuracy: 0.5, "a narrow capsule's Stop is a round symbol")
         XCTAssertNil(stop.configuration?.title)
@@ -513,6 +515,44 @@ final class GameplayLifecycleTests: XCTestCase {
 
         stop.sendActions(for: .touchUpInside)
         XCTAssertEqual(Double(logo.frame.width), wordmarkArea.width, accuracy: 0.5, "the wordmark gets its own area back")
+    }
+
+    func testAStoppedRecordingSavesInTheLogoAndThenOffersView() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: url)
+        defer { recordings.finish() }
+        gameplay.makeCapturesView = { AnyView(EmptyView()) }
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 667, height: 375)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let action = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+        let recordingFrame = logo.frame
+
+        action.sendActions(for: .touchUpInside)
+        XCTAssertEqual(logo.activity?.kind, .recordingSaving, "the logo keeps the recording's place while it saves")
+        XCTAssertEqual(logo.frame, recordingFrame, "it doesn't shrink and grow again")
+        XCTAssertTrue(action.isHidden)
+
+        let saved = expectation(description: "the recording is saved")
+        func check() {
+            if logo.activity?.kind == .recordingSaved { saved.fulfill() } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check() }
+            }
+        }
+        check()
+        wait(for: [saved], timeout: 5)
+        XCTAssertEqual(logo.activity, GameplayViewController.savedRecordingActivity(atLimit: false, message: "Kept"))
+        XCTAssertEqual(logo.accessibilityValue, "Kept", "VoiceOver hears the whole message")
+        XCTAssertEqual(logo.frame, recordingFrame)
+        XCTAssertFalse(action.isHidden)
+        XCTAssertEqual(action.accessibilityLabel, "View Recording")
+    }
+
+    func testASavedRecordingSaysWhenItStoppedAtTheLimit() {
+        XCTAssertEqual(GameplayViewController.savedRecordingActivity(atLimit: true, message: "").text, "Saved at 1:00")
+        XCTAssertEqual(GameplayViewController.savedRecordingActivity(atLimit: false, message: "").text, "Recording saved")
+        XCTAssertEqual(GameplayViewController.savedRecordingActivity(atLimit: true, message: "").shortText, "Saved")
     }
 
     func testTheLogoShowsTheRecordingBeforeAReadyPrintThenThePrintWithAViewButton() throws {

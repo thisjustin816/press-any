@@ -5,6 +5,10 @@ import UIKit
 struct GameMenuActivity: Equatable {
     enum Kind: Equatable {
         case recording
+        /// A stopped recording on its way into Captures.
+        case recordingSaving
+        /// A recording in Captures, for a moment after it stops.
+        case recordingSaved
         case printing
         case printReady
     }
@@ -24,8 +28,11 @@ struct GameMenuActivity: Equatable {
         case .recording:
             return Action(title: nil, image: "stop.fill", compactImage: "stop.fill", label: "Stop Recording",
                           identifier: "gameMenu.stopRecording", color: .systemRed)
-        case .printing:
+        case .recordingSaving, .printing:
             return nil
+        case .recordingSaved:
+            return Action(title: "View", image: nil, compactImage: "photo.on.rectangle", label: "View Recording",
+                          identifier: "gameMenu.viewRecording", color: AppBrand.Colors.button)
         case .printReady:
             return Action(title: "View", image: nil, compactImage: "doc.richtext", label: "View Print",
                           identifier: "printer.viewPrint", color: AppBrand.Colors.button)
@@ -128,15 +135,17 @@ final class GameMenuActivityFace: UIView {
         more.text = "+\(activity.others)"
         more.isHidden = activity.others == 0 || isCompact
         content.spacing = isCompact ? 4 : 6
-        if activity.kind == .printing {
+        switch activity.kind {
+        case .printing, .recordingSaving:
             mark.isHidden = true
             spinner.startAnimating()
-        } else {
+        case .recording, .recordingSaved, .printReady:
             spinner.stopAnimating()
-            mark.isHidden = isCompact && !recording
-            let symbol = recording ? "circle.fill" : "printer.fill"
+            let saved = activity.kind == .recordingSaved
+            mark.isHidden = isCompact && !recording && !saved
+            let symbol = recording ? "circle.fill" : saved ? "checkmark.circle.fill" : "printer.fill"
             mark.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: recording ? 10 : 13))
-            mark.tintColor = recording ? .systemRed : .white
+            mark.tintColor = recording ? .systemRed : saved ? .systemGreen : .white
         }
         pulse(recording)
     }

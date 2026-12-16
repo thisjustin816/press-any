@@ -375,11 +375,18 @@ Those checks remain unchecked above.
   recording with +1. Check the classic and dark controllers, portrait and both
   landscape layouts, Reduce Motion, and VoiceOver reading "Game Menu" with the activity and Stop
   Recording as its own control.
+- [ ] In Game Boy landscape, the logo sits centered under the A and B buttons, with the same space
+  to the picture's frame as to the screen's edge. Start recording: the capsule widens evenly on both
+  sides in one smooth move, its shadow and corners with it, the wordmark fading out first and the
+  time and Stop fading in as it settles, with clear space to the frame. Stop: it reads Saving… and
+  then Saved with a green check and View in place, without shrinking in between, and after five
+  seconds shrinks back to the wordmark in one move. View opens Captures. Repeat on the smallest
+  and largest phones, with the camera on either side, and with Reduce Motion, which only fades.
 - [x] Generate more than 10 separate prints and confirm the oldest leaves the session feed.
 - [ ] Start a recording, then print and save a state while it runs. In portrait and landscape, on
   the Game Boy layout and with Playtiles, the recording banner, the print banner and the
   "State saved." message never cover the game picture, its frame or a control; Stop ends the
-  recording, and the saved banner's View opens the recording in Captures, where Play shows it.
+  recording, and View on the logo opens the recording in Captures, where Play shows it.
 - [ ] Export a recording, close it, and open it again: Play and Export Video start without
   preparing. Start exporting another recording and switch to the Home Screen partway: on return the
   progress bar starts again and the share sheet opens, with no error.

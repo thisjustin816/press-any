@@ -1866,8 +1866,10 @@ frames at their normal length.
 A recording keeps the game's frames, buttons, sound and a state every two seconds rather than a
 rendered video (`docs/screen-recording.md`), so exports can apply display choices later, as prints
 do with backgrounds. In library play, stopping saves it to the Game's **Captures** with the Build and
-Save Profile it was made with, and the banner that says so offers **View**, which opens Captures over
-the paused game. In Quick Play it stays with the session and moves to the Game's
+Save Profile it was made with. The logo keeps the recording's place: it reads **Saving…**, then
+**Recording saved** (**Saved** when compact) with a green check and **View**, which opens Captures
+over the paused game, for five seconds before the wordmark comes back. Where Captures can't open
+over the game, a banner says where the recording is kept instead. In Quick Play it stays with the session and moves to the Game's
 Captures on Add to Library. Closing the game stops a recording and keeps it. Leaving the app
 writes every frame recorded so far before iOS can end it. When iOS ends the app while a library
 game that is recording is in the background, and the next launch reopens that game from the Auto
@@ -1884,7 +1886,7 @@ one whose ending couldn't be written says so when it stops.
 Without Plus, a recording holds up to a minute of play, counted from its first frame, so the
 seconds Start Recording from Earlier adds count toward it, as does the time a carried-on recording
 already has. Start Recording says "Up to 1:00 without Plus". At a minute the recording stops on its
-own and is kept, and the banner says it stopped at 1:00; nothing offers Plus during play. With
+own and is kept, and the logo reads **Saved at 1:00**; nothing offers Plus during play. With
 Plus a recording runs until it's stopped. Whether Plus is owned is read when a recording starts or
 carries on, and recordings already made keep their full length, play and export without Plus.
 
@@ -1924,12 +1926,16 @@ While something is going on, the wordmark logo on the controller turns into a da
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
 recording first, then the printer, with **+1** when both are going on; the game menu shows both.
-Where the logo is narrow, as in landscape, the capsule grows sideways into the free space beside it,
-never over the game picture, its frame or a control, and takes the logo's own size back when the
-activity ends. A capsule still under 180 points is compact: its button shows only a symbol, the
-printer reads **Page 2** or **Ready**, and **+1** is left to the menu.
-Its fill is the same dark color on every controller theme. It appears and disappears with a
-cross-fade, and the recording dot pulses slowly unless Reduce Motion is on. VoiceOver reads the
+Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
+space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
+where the logo is and never covers the game picture, its frame or a control. It takes the logo's
+own size back when the activity ends. A capsule still under 180 points is compact: its button
+shows only a symbol, the printer reads **Page 2** or **Ready**, and **+1** is left to the menu.
+Its fill is the same dark color on every controller theme. Growing and shrinking is one move of
+about a third of a second, with the shadow following: the wordmark fades out as the capsule starts
+to widen and the activity fades in as it settles, and the reverse when the activity ends. One
+activity giving way to another, such as a recording to **Saving…**, dissolves in place. With Reduce
+Motion the capsule changes size at once and only fades, and the recording dot doesn't pulse. VoiceOver reads the
 activity as the Game Menu button's value, and the end button is its own control, such as
 **Stop Recording** or **View Print**.
 

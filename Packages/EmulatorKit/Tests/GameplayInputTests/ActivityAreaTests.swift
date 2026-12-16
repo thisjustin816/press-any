@@ -18,7 +18,8 @@ final class ActivityAreaTests: XCTestCase {
                     let logo = try XCTUnwrap(layout.menuAreas.first)
                     let area = try XCTUnwrap(layout.activityArea(width: 200, within: bounds))
 
-                    XCTAssertGreaterThanOrEqual(area.width, 139, "\(name) leaves room for the time and Stop")
+                    XCTAssertGreaterThanOrEqual(area.width, 130, "\(name) leaves room for the A, the time and a round Stop")
+                    XCTAssertEqual(area.x + area.width / 2, logo.x + logo.width / 2, accuracy: 0.001, "\(name) grows evenly from the logo")
                     XCTAssertGreaterThanOrEqual(area.width, logo.width, name)
                     XCTAssertEqual(area.y, logo.y, name)
                     XCTAssertEqual(area.height, logo.height, name)
@@ -28,11 +29,38 @@ final class ActivityAreaTests: XCTestCase {
                     let drawn = [layout.screen] + [layout.bezel].compactMap { $0 }
                         + [TouchControl.dpad, .a, .b, .start, .select].compactMap(layout.drawnRect)
                     for rect in drawn where !overlaps(rect, logo) {
-                        XCTAssertFalse(overlaps(rect, area), "\(name) grows over \(rect)")
+                        XCTAssertFalse(overlaps(rect, area.insetBy(-11.999)), "\(name) grows to within 12 points of \(rect)")
                     }
                 }
             }
         }
+    }
+
+    func testTheGameBoyLandscapeLogoCentersInTheColumnBesideThePicture() throws {
+        for phone in landscape {
+            let layout = TouchControlLayout.make(.gameBoy, width: phone.width, height: phone.height,
+                safeBottom: phone.bottom, safeLeft: phone.side, safeRight: phone.side)
+            let bezel = try XCTUnwrap(layout.bezel)
+            let logo = try XCTUnwrap(layout.logo)
+            let column = (bezel.x + bezel.width + phone.width - phone.side) / 2
+            XCTAssertEqual(logo.x + logo.width / 2, column, accuracy: 0.001, "\(phone.width) centers between the bezel and the safe edge")
+        }
+    }
+
+    func testTheTighterSideSetsHowFarTheCapsuleGrowsSoItStaysCentered() throws {
+        let layout = TouchControlLayout.make(.gameBoy, width: 852, height: 393, safeBottom: 21, safeLeft: 59, safeRight: 59)
+        let bezel = try XCTUnwrap(layout.bezel)
+        let logo = try XCTUnwrap(layout.menuAreas.first)
+        let center = logo.x + logo.width / 2
+        // More room on the right than the bezel leaves on the left.
+        let wide = try XCTUnwrap(layout.activityArea(width: 200, within: TouchRect(x: 0, y: 0, width: 852, height: 372)))
+        XCTAssertEqual(wide.x, bezel.x + bezel.width + 12, accuracy: 0.001)
+        XCTAssertEqual(wide.x + wide.width / 2, center, accuracy: 0.001)
+        // Less room on the right than on the left.
+        let edge = center + 66
+        let narrow = try XCTUnwrap(layout.activityArea(width: 200, within: TouchRect(x: 0, y: 0, width: edge + 12, height: 372)))
+        XCTAssertEqual(narrow.x + narrow.width, edge, accuracy: 0.001)
+        XCTAssertEqual(narrow.x + narrow.width / 2, center, accuracy: 0.001)
     }
 
     func testAPortraitLogoAlreadyWideEnoughStaysAsItIs() throws {
@@ -44,5 +72,11 @@ final class ActivityAreaTests: XCTestCase {
 
     private func overlaps(_ a: TouchRect, _ b: TouchRect) -> Bool {
         a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+    }
+}
+
+private extension TouchRect {
+    func insetBy(_ amount: Double) -> TouchRect {
+        TouchRect(x: x - amount, y: y - amount, width: width + amount * 2, height: height + amount * 2)
     }
 }

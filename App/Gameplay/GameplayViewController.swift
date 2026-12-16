@@ -23,6 +23,9 @@ final class GameplayViewController: UIViewController {
     private var lastPrinterProblem: (message: String, at: Date)?
     let printerStatus = PrinterStatus()
     private var recordingIndicatorTimer: Timer?
+    /// A stopped recording the logo shows while it saves and for a moment after, with View.
+    private var savedRecording: GameMenuActivity?
+    private var savedRecordingTimer: Timer?
     /// The printer, the recording and brief messages, placed from the controller layout.
     private let notices = GameplayNoticeArea()
     private var noticesCenterX: NSLayoutConstraint?
@@ -585,6 +588,10 @@ final class GameplayViewController: UIViewController {
             showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
             return
         }
+        // The new recording takes the saved one's place in the logo without shrinking in between.
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = nil
+        savedRecording = nil
         beginRecordingIndicator()
     }
 
@@ -606,6 +613,12 @@ final class GameplayViewController: UIViewController {
 
     private func stopRecording(atLimit: Bool = false) {
         guard let recordings, recordings.recordedNanoseconds != nil else { return }
+        // Where Captures can open over the game, the logo keeps the recording's place while it
+        // saves and then offers View there, rather than a banner squeezed beside the picture.
+        if makeCapturesView != nil {
+            savedRecordingTimer?.invalidate()
+            savedRecording = GameMenuActivity(kind: .recordingSaving, text: "Saving…", shortText: "Saving…", spokenText: "Saving recording")
+        }
         endRecordingIndicator()
         recordings.stop { [weak self] outcome in
             MainActor.assumeIsolated { self?.showRecordingOutcome(outcome, atLimit: atLimit) }
@@ -639,10 +652,12 @@ final class GameplayViewController: UIViewController {
     /// going on. It grows into the space beside it when an activity appears and shrinks back
     /// when the last one ends.
     private func updateMenuActivity() {
+        guard let logo = menuButtons.first else { return }
         let shown = currentMenuActivity()
-        let changesSize = (shown == nil) != (menuButtons.first?.activity == nil)
-        menuButtons.first?.show(shown)
-        if changesSize { placeMenuButtons(for: touchControls.layout) }
+        let changesSize = (shown == nil) != (logo.activity == nil)
+        logo.show(shown) { [self] in
+            if changesSize { placeMenuButtons(for: touchControls.layout) }
+        }
     }
 
     private func currentMenuActivity() -> GameMenuActivity? {
@@ -651,6 +666,7 @@ final class GameplayViewController: UIViewController {
             let time = Self.recordingTime(recorded)
             activities.append(GameMenuActivity(kind: .recording, text: time, shortText: time, spokenText: "Recording, \(time)"))
         }
+        if let savedRecording { activities.append(savedRecording) }
         switch printerStatus.state {
         case .hidden: break
         case .working(let text, let page):
@@ -667,8 +683,11 @@ final class GameplayViewController: UIViewController {
     private func performMenuActivityAction(_ kind: GameMenuActivity.Kind) {
         switch kind {
         case .recording: stopRecording()
+        case .recordingSaved:
+            clearSavedRecording()
+            showCaptures()
         case .printReady: showPrinterPrints()
-        case .printing: break
+        case .recordingSaving, .printing: break
         }
     }
 
@@ -1720,8 +1739,33 @@ final class GameplayViewController: UIViewController {
     /// A kept recording offers this Game's Captures, where it can be played back and exported.
     private func showRecordingOutcome(_ outcome: GameplayRecordings.Outcome, atLimit: Bool) {
         let message = Self.recordingMessage(outcome, atLimit: atLimit)
-        guard case .kept = outcome, makeCapturesView != nil else { return showTransientMessage(message) }
-        showTransientMessage(message, action: (title: "View", image: "photo.on.rectangle", run: { [weak self] in self?.showCaptures() }))
+        guard case .kept = outcome, makeCapturesView != nil else {
+            clearSavedRecording()
+            return showTransientMessage(message)
+        }
+        UIAccessibility.post(notification: .announcement, argument: message)
+        savedRecording = Self.savedRecordingActivity(atLimit: atLimit, message: message)
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = Timer.scheduledTimer(withTimeInterval: Self.savedRecordingSeconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clearSavedRecording() }
+        }
+        updateMenuActivity()
+    }
+
+    /// How long the logo offers View for a saved recording before the wordmark comes back.
+    static let savedRecordingSeconds: TimeInterval = 5
+
+    static func savedRecordingActivity(atLimit: Bool, message: String) -> GameMenuActivity {
+        let text = atLimit ? "Saved at \(recordingTime(PlusGate.freeRecordingNanoseconds))" : "Recording saved"
+        return GameMenuActivity(kind: .recordingSaved, text: text, shortText: "Saved", spokenText: message)
+    }
+
+    private func clearSavedRecording() {
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = nil
+        guard savedRecording != nil else { return }
+        savedRecording = nil
+        updateMenuActivity()
     }
 
     private func showCaptures() {
@@ -1859,7 +1903,7 @@ final class GameMenuButton: UIButton {
         return "\(windowed), hidden \(isHidden), alpha \(alpha), frame \(frame), \(placement), superview \(superview == nil ? "none" : "set"), \(display)"
     }
 
-    private let face = CAGradientLayer()
+    private let face = GradientView()
     private let wordmark = UIImageView()
     private var palette: ControllerPalette?
     private let activityFace = GameMenuActivityFace()
@@ -1885,7 +1929,8 @@ final class GameMenuButton: UIButton {
         preferredMenuElementOrder = .fixed
         accessibilityLabel = "Game Menu"
         accessibilityHint = "Pauses the game and opens the menu"
-        layer.insertSublayer(face, at: 0)
+        face.isUserInteractionEnabled = false
+        insertSubview(face, at: 0)
         wordmark.isUserInteractionEnabled = false
         wordmark.contentMode = .center
         addSubview(wordmark)
@@ -1926,8 +1971,8 @@ final class GameMenuButton: UIButton {
         face.isHidden = palette == nil
         wordmark.isHidden = palette == nil
         if let palette {
-            face.borderColor = palette.logo.withAlphaComponent(0.35).cgColor
-            face.borderWidth = 1
+            face.layer.borderColor = palette.logo.withAlphaComponent(0.35).cgColor
+            face.layer.borderWidth = 1
             activityFace.configure(palette: palette)
         }
         updateActivityAppearance(animated: false)
@@ -1947,7 +1992,7 @@ final class GameMenuButton: UIButton {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        face.colors = isHighlighted
+        face.gradient.colors = isHighlighted
             ? [palette.bodyBottom.cgColor, palette.bodyBottom.cgColor]
             : [palette.bodyTop.cgColor, palette.bodyBottom.cgColor]
         layer.shadowOpacity = isHighlighted ? 0.15 : 0.4
@@ -1958,11 +2003,23 @@ final class GameMenuButton: UIButton {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // The face is a view, so it follows the button when a resize is animated. The shadow's
+        // path is a layer property UIKit doesn't animate, so it's given the same animation.
+        face.frame = bounds
+        face.layer.cornerRadius = bounds.height / 2
+        let shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+        let duration = UIView.inheritedAnimationDuration
+        if duration > 0, let from = layer.presentation()?.shadowPath ?? layer.shadowPath, from != shadowPath {
+            let animation = CABasicAnimation(keyPath: "shadowPath")
+            animation.fromValue = from
+            animation.toValue = shadowPath
+            animation.duration = duration
+            animation.timingFunction = Self.resizeTiming
+            layer.add(animation, forKey: "shadowPath")
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        face.frame = bounds
-        face.cornerRadius = bounds.height / 2
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+        layer.shadowPath = shadowPath
         CATransaction.commit()
         wordmark.bounds = bounds
         wordmark.center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -2010,19 +2067,45 @@ final class GameMenuButton: UIButton {
         return !(yieldsTouch?(convert(point, to: superview)) ?? false)
     }
 
+    /// How long the capsule takes to grow or shrink, and its pace, which the shadow follows too.
+    static let resizeDuration: TimeInterval = 0.35
+    static let resizeTiming = CAMediaTimingFunction(name: .easeInEaseOut)
+
     /// Shows `activity` in place of the wordmark, or the wordmark again for nil. Only the logo,
-    /// which has a palette, shows one.
-    func show(_ activity: GameMenuActivity?) {
+    /// which has a palette, shows one. `resize` moves the button to fit what it now shows: when an
+    /// activity appears or ends on screen, the capsule changes size in the same move that fades
+    /// the wordmark out and the activity in, or back. With Reduce Motion it only fades.
+    func show(_ activity: GameMenuActivity?, resize: () -> Void = {}) {
         guard activity != self.activity else { return }
-        let appearing = (activity == nil) != (self.activity == nil)
+        let previous = self.activity
+        let appearing = (activity == nil) != (previous == nil)
+        let onScreen = window != nil && !isHidden && palette != nil
         self.activity = activity
         if let activity {
-            activityFace.show(activity)
-            activityAction.configure(for: activity, compact: activityFace.isCompact)
+            let update = { [self] in
+                activityFace.show(activity)
+                activityAction.configure(for: activity, compact: activityFace.isCompact)
+            }
+            // One activity giving way to another, such as a recording to its saved result,
+            // dissolves rather than swapping in a single frame.
+            if onScreen, let previous, previous.kind != activity.kind {
+                UIView.transition(with: activityFace, duration: 0.25, options: .transitionCrossDissolve, animations: update)
+                UIView.transition(with: activityAction, duration: 0.25, options: .transitionCrossDissolve, animations: nil)
+            } else {
+                update()
+            }
         }
-        setNeedsLayout()
-        layoutIfNeeded()
-        updateActivityAppearance(animated: appearing && window != nil)
+        if appearing, onScreen, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: Self.resizeDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                resize()
+                self.layoutIfNeeded()
+            }
+        } else {
+            resize()
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+        updateActivityAppearance(animated: appearing && onScreen)
     }
 
     private var showsActivity: Bool { activity != nil && palette != nil }
@@ -2042,7 +2125,18 @@ final class GameMenuButton: UIButton {
             finish()
             return
         }
-        UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut],
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut],
+                           animations: apply) { _ in finish() }
+            return
+        }
+        // What's leaving fades quickly as the capsule starts to change size, and what's arriving
+        // fades in as it settles, so the two never sit on top of each other half drawn.
+        let leave = { [self] in
+            if shows { wordmark.alpha = 0 } else { activityFace.alpha = 0; activityAction.alpha = 0 }
+        }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: leave)
+        UIView.animate(withDuration: 0.2, delay: 0.15, options: [.beginFromCurrentState, .curveEaseOut],
                        animations: apply) { _ in finish() }
     }
 
@@ -2053,7 +2147,8 @@ final class GameMenuButton: UIButton {
     private func layoutActivity() {
         activityFace.frame = bounds
         let compact = bounds.width < Self.compactActivityWidth
-        if compact != activityFace.isCompact {
+        // An activity that has ended keeps its look while it fades out.
+        if activity != nil, compact != activityFace.isCompact {
             activityFace.isCompact = compact
             if let activity { activityAction.configure(for: activity, compact: compact) }
         }
@@ -2088,4 +2183,10 @@ final class GameMenuButton: UIButton {
     override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
         contextMenuInteraction?.location(in: self) ?? super.menuAttachmentPoint(for: configuration)
     }
+}
+
+/// A view drawn as a gradient, so its fill resizes with it in an animation.
+final class GradientView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    var gradient: CAGradientLayer { layer as! CAGradientLayer }
 }
