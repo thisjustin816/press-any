@@ -52,6 +52,26 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.1, "sound after a silent stretch stays with its picture")
     }
 
+    func testSoundThatRunsShortOfItsFramesIsFilledSoItEndsWithThePicture() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("short.recording")
+        // About 100 samples short a frame: well over half a second behind by the end.
+        try recording(frames: 300, samplesPerFrame: 700).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("short.mp4")
+
+        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
+
+        let asset = AVURLAsset(url: movieURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let video = try XCTUnwrap(videoTracks.first)
+        let audioSeconds = try await audio.load(.timeRange).duration.seconds
+        let videoSeconds = try await video.load(.timeRange).duration.seconds
+        XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.15, "never more than a tenth of a second behind, plus encoder rounding")
+    }
+
     func testAQueueShorterThanTheWritersInterleavingStillWritesTheWholeMovie() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -267,7 +287,7 @@ final class RecordingVideoExportTests: XCTestCase {
 
     /// A bar moving across a 160×144 screen, with a tone of 800 samples a frame except on the
     /// `silent` frames, which carry no samples.
-    private func recording(frames count: Int, silent: Range<Int> = 0..<0) throws -> Data {
+    private func recording(frames count: Int, silent: Range<Int> = 0..<0, samplesPerFrame: Int = 800) throws -> Data {
         let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
         var file = try recorder.start(includingRecent: false)
         for n in 0..<count {
@@ -278,7 +298,7 @@ final class RecordingVideoExportTests: XCTestCase {
                     out.storeBytes(of: lit ? UInt32(0xFF00_0000) : 0xFFFF_FFFF, toByteOffset: pixel * 4, as: UInt32.self)
                 }
             }
-            let samples: [StereoSample] = silent.contains(n) ? [] : (0..<800).map { StereoSample(left: $0 % 100 < 50 ? 4_000 : -4_000, right: 0) }
+            let samples: [StereoSample] = silent.contains(n) ? [] : (0..<samplesPerFrame).map { StereoSample(left: $0 % 100 < 50 ? 4_000 : -4_000, right: 0) }
             file.append(try recorder.append(RecordedFrame(
                 video: EmulatorVideoFrame(width: 160, height: 144, bgra8888: bgra, emulatedNanoseconds: frameNanoseconds),
                 input: EmulatorInputState(), samples: samples

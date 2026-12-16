@@ -17,7 +17,7 @@ struct RecordingVideoExport {
 
     /// Raise this when a change alters the movie this writes, so movies kept from the earlier
     /// export are made again.
-    static let formatVersion = 1
+    static let formatVersion = 2
 
     /// Whether `error` came from the device running out of storage, the one failure that freeing
     /// space can fix.
@@ -92,12 +92,15 @@ struct RecordingVideoExport {
                 queue.frames.append((frame.video, CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000)))
                 videoNanoseconds &+= frame.video.emulatedNanoseconds
                 var samples = frame.samples
-                if samples.isEmpty {
-                    // The writer keeps its tracks level, so a frame without sound gets silence for
-                    // its length: otherwise the writer waits for sound that isn't coming, and the
-                    // sound after it would play early.
-                    let end = Int64(videoNanoseconds * UInt64(sampleRate) / 1_000_000_000)
-                    samples = Array(repeating: StereoSample(left: 0, right: 0), count: Int(max(0, end - audioFrames)))
+                // The writer keeps its tracks level, so a frame without sound gets silence for its
+                // length: otherwise the writer waits for sound that isn't coming, and the sound
+                // after it would play early. Sound that runs short of its frames for more than a
+                // tenth of a second gets the same; a smaller shortfall evens out over the next
+                // frames, where padding every frame would put clicks between them.
+                let end = Int64(videoNanoseconds * UInt64(sampleRate) / 1_000_000_000)
+                let behind = end - audioFrames - Int64(samples.count)
+                if samples.isEmpty || behind > Int64(sampleRate / 10) {
+                    samples += Array(repeating: StereoSample(left: 0, right: 0), count: Int(max(0, behind)))
                 }
                 if !samples.isEmpty {
                     queue.sounds.append(try Self.audioBuffer(
@@ -119,7 +122,15 @@ struct RecordingVideoExport {
         writer.endSession(atSourceTime: CMTime(value: Int64(videoNanoseconds), timescale: 1_000_000_000))
         let finished = DispatchSemaphore(value: 0)
         writer.finishWriting { finished.signal() }
-        finished.wait()
+        // Finishing a long movie takes a while, and Cancel still stops it then.
+        while finished.wait(timeout: .now() + 0.1) == .timedOut {
+            guard Task.isCancelled else { continue }
+            // Cancelling blocks until the writer has stopped and removed its file, so a retry
+            // writing to the same place can't be disturbed by this one.
+            if writer.status == .writing { writer.cancelWriting() }
+            try? FileManager.default.removeItem(at: movieURL)
+            throw CancellationError()
+        }
         guard writer.status == .completed else {
             try? FileManager.default.removeItem(at: movieURL)
             throw ExportError.writer(writer.error)
