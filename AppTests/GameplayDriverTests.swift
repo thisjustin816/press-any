@@ -140,6 +140,64 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertNotNil(frames.first?.state)
     }
 
+    func testAFullRecordingQueueHoldsTheGameUntilItCatchesUpAndKeepsEveryFrame() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stalled = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let keeps = Counter(), files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                keep: { _, _, _ in
+                    keeps.increment()
+                    if keeps.value == 1 {
+                        stalled.signal()
+                        release.wait()
+                    }
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer {
+            release.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        try recordings.start(includingRecent: false) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false) {}
+
+        // The queue takes 60 frames, so the next one runs and then waits for room.
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 61 }))
+        Thread.sleep(forTimeInterval: 0.3)
+        let held = runtime.frameCount
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(runtime.frameCount, held, "the game waits while the queue is full")
+        XCTAssertLessThanOrEqual(held, startedAt + 62)
+        release.signal()
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 70 }))
+        driver.stop()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        let numbers = frames.map { Int($0.video.bgra8888[0]) }
+        XCTAssertGreaterThanOrEqual(frames.count, 69)
+        // Refreshes sent while the game waited can run many frames once it resumes, and the test
+        // runtime numbers frames in one byte.
+        XCTAssertEqual(numbers, (0..<frames.count).map { (numbers[0] + $0) % 256 }, "no frame is lost while the game waits")
+    }
+
     func testTimedStateUsesSaveQueueAndFramesContinueDuringTheWrite() throws {
         let runtime = BlockingTimedStateRuntime()
         let refreshes = ManualRefreshes()
