@@ -273,7 +273,10 @@ struct ImportBuildDetailsSections: View {
         if !model.isExactDuplicate {
             if model.analysis.knownDump == nil {
                 Section("Match Game") {
+                    // On this row alone: a List applies a Section's modifiers to every row, and a
+                    // sheet presented from several rows at once closes as it opens.
                     Button("Match Game…") { showMatchGame = true }
+                        .sheet(isPresented: $showMatchGame) { MatchGameView(model: model) }
                     if let base = model.baseGameReference {
                         LabeledContent("Base Game", value: base.title)
                         Toggle("ROM Hack", isOn: $model.matchedAsHack)
@@ -282,7 +285,6 @@ struct ImportBuildDetailsSections: View {
                         Button("Clear Match", role: .destructive) { model.clearMatch() }
                     }
                 }
-                .sheet(isPresented: $showMatchGame) { MatchGameView(model: model) }
             }
             Section {
                 metadataField("Region", text: $model.region)
