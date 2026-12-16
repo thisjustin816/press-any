@@ -1806,6 +1806,9 @@ final class GameMenuButton: UIButton {
     /// Set when a request arrived under an active menu and waits for the menu to close.
     private var placementWaits = false
     private var paletteWaits = false
+    /// An activity shown under an active menu, with what moves the button to fit it. It waits so
+    /// the new look and size arrive together, in one animated move, once the menu has closed.
+    private var pendingActivity: (activity: GameMenuActivity?, resize: () -> Void)?
 
     /// Persists on the device, so a later crash report can be read beside what the button was
     /// doing when its menu opened and closed: `log collect --device --last 1h`, category GameMenu.
@@ -1867,6 +1870,10 @@ final class GameMenuButton: UIButton {
 
     private func menuDidDismiss() {
         isMenuDismissing = false
+        if let pending = pendingActivity {
+            pendingActivity = nil
+            show(pending.activity, resize: pending.resize)
+        }
         if placementWaits { applyRequestedPlacement() }
         if paletteWaits { applyRequestedPalette() }
         onMenuDismissed?()
@@ -2077,6 +2084,13 @@ final class GameMenuButton: UIButton {
     /// activity appears or ends on screen, the capsule changes size in the same move that fades
     /// the wordmark out and the activity in, or back. With Reduce Motion it only fades.
     func show(_ activity: GameMenuActivity?, resize: @escaping () -> Void = {}) {
+        // Starting a recording from the menu lands here while the menu closes into the button,
+        // which then can't move (issue #199). Changing the look now and the size afterwards
+        // would show the activity squeezed into the wordmark's space and then jump.
+        guard !isMenuActive else {
+            pendingActivity = (activity, resize)
+            return
+        }
         guard activity != self.activity else { return }
         let previous = self.activity
         let appearing = (activity == nil) != (previous == nil)

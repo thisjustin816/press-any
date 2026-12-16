@@ -223,6 +223,30 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(button.frame, portrait)
     }
 
+    /// Start Recording is chosen in the menu, so the recording appears while the menu closes into
+    /// the logo, which can't move then. The logo keeps its wordmark and size until the menu has
+    /// closed, then grows into the recording in one animated move rather than showing it squeezed
+    /// and jumping wider.
+    func testAnActivityStartedFromTheMenuWaitsForItToCloseThenGrowsInOneMove() throws {
+        let (button, interaction, configuration) = menuButtonInAWindow(palette: .classic)
+        let small = button.frame
+        let wide = CGRect(x: small.minX - 30, y: small.minY, width: small.width + 60, height: small.height)
+        let recording = GameMenuActivity(kind: .recording, text: "0:00", shortText: "0:00", spokenText: "Recording, 0:00")
+        button.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: nil)
+        let animator = MenuDismissalAnimator()
+        button.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+
+        button.show(recording) { button.place(in: wide) }
+        XCTAssertNil(button.activity, "the wordmark stays while the menu closes into it")
+        XCTAssertEqual(button.frame, small)
+
+        animator.complete()
+        XCTAssertEqual(button.activity, recording)
+        XCTAssertEqual(button.frame, wide)
+        XCTAssertTrue(button.layer.animationKeys()?.contains { $0.hasPrefix("bounds") || $0 == "position" } == true,
+            "the capsule grows rather than jumping")
+    }
+
     func testTheMenuButtonKeepsItsLookWhileItsMenuIsOpenAndHidesOnlyAfterItCloses() throws {
         let button = GameMenuButton(menu: UIMenu(children: []))
         button.place(in: CGRect(x: 10, y: 20, width: 180, height: 44))
