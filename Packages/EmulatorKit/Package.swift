@@ -27,7 +27,7 @@ let package = Package(
         .library(name: "PersistenceGRDB", targets: ["PersistenceGRDB"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
     ],
     targets: [
         .target(name: "EmulatorDomain"),
