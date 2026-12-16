@@ -152,6 +152,7 @@ struct PendingPlusAction: Identifiable {
     let otherwise: () -> Void
 
     /// Called once the Plus screen closes.
+    @MainActor
     func finish() {
         if store.isUnlocked { run() } else { otherwise() }
     }
