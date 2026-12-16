@@ -360,10 +360,17 @@ Those checks remain unchecked above.
   the game; output from another run starts new paper. Closing and reopening clears the feed.
 - [x] Save a state while a print is printing, wait, then load it: exactly one print comes out. Print
   again: the printer answers and prints.
-- [x] While receiving and printing, verify the progress banner is visible. When output arrives,
-  tap View Print directly, without opening the game menu. With a game's multi-part print,
-  confirm the banner stays on Receiving/Printing until the last page, then shows View Print once, with page numbers from the second page. Dismiss a ready banner and print again;
-  the new progress and View Print action appear. Repeat after pausing and resuming, and in landscape.
+- [ ] While receiving and printing, the logo shows the printer working with a spinner. When output
+  arrives, tap View directly, without opening the game menu. With a game's multi-part print,
+  confirm the logo stays on Receiving/Printing until the last page, then shows Print ready once,
+  with page numbers from the second page. Print again while Print ready shows: the new progress
+  replaces it. Repeat after pausing and resuming, and in landscape.
+- [ ] The logo turns into the activity capsule: while recording it shows the pink A key, a pulsing
+  red dot, the time and a red Stop button; Stop ends the recording without opening the menu, and
+  tapping the A key or the time opens the menu. Record and print together: the capsule shows the
+  recording with +1. Check the classic and dark controllers, portrait and both
+  landscape layouts, Reduce Motion, and VoiceOver reading "Game Menu" with the activity and Stop
+  Recording as its own control.
 - [x] Generate more than 10 separate prints and confirm the oldest leaves the session feed.
 - [ ] Start a recording, then print and save a state while it runs. In portrait and landscape, on
   the Game Boy layout and with Playtiles, the recording banner, the print banner and the

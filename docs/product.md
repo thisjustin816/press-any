@@ -1844,9 +1844,9 @@ reads the photo library. Sharing and setting artwork are free.
 
 The Capture submenu also offers **Start Recording**, and **Start Recording from Earlier**, which
 begins up to 10 seconds before it was chosen: while a game runs, the app keeps its last 10 seconds.
-That action is unavailable until a second has played. While recording, a banner shows a red dot,
-the time so far and **Stop**; the Capture submenu reads Recording, and **Stop Recording** shows the
-time too.
+That action is unavailable until a second has played. While recording, the logo shows a red dot,
+the time so far and a red **Stop** button; the Capture submenu reads Recording, and **Stop Recording**
+shows the time too.
 Time counts the game's own time: a pause adds nothing, and fast-forward or slow motion records
 frames at their normal length.
 
@@ -1892,17 +1892,29 @@ Game notes and timestamped gameplay notes; each Build already has a plain-text n
 
 The game menu offers **Game Boy Printer** in library play and Quick Play. **Connect Printer**
 toggles the attachment for the current session; it starts connected. The game prints through its normal link-port
-commands. A progress banner shows **Receiving print...** and **Printing...** while data is transferred
-and printed. When output arrives, **View Print** opens the preview directly; the game keeps
-running until that action is tapped. The ready banner stays until viewed or dismissed.
+commands. The logo shows **Receiving print...** and **Printing...** with a spinner while data is
+transferred and printed. When output arrives it shows **Print ready** and a **View** button, which
+opens the preview directly; the game keeps running until that button is tapped. Print ready stays
+until the print is viewed or the next one starts.
 **View Prints** in the game menu also opens the preview over the paused game. Closing the preview leaves the game paused until Resume.
 
-The printer, a recording and brief messages share one banner style and one place, which is never
+### Activity on the logo
+
+While something is going on, the wordmark logo on the controller turns into a dark capsule that
+shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
+the capsule except its end button opens the game menu, as the logo does. The capsule shows a
+recording first, then the printer, with **+1** when both are going on; the game menu shows both.
+Its fill is the same dark color on every controller theme. It appears and disappears with a
+cross-fade, and the recording dot pulses slowly unless Reduce Motion is on. VoiceOver reads the
+activity as the Game Menu button's value, and the end button is its own control, such as
+**Stop Recording** or **View Print**.
+
+Brief messages share one banner style and one place, which is never
 over the game picture or its frame and never over a control. It is the free space nearest the
 bottom of the screen's frame: the band below it on most portrait layouts, an open corner beside
 the controls in landscape. Where only a thin gap is free, the banner is compact, with its action
 shown as a symbol. With Playtiles, banners stay in what the tiles leave visible; a layout with no
-such room shows none, and the game menu still shows a recording. A banner with an action stays
+such room shows none. A banner with an action stays
 until it is used or closed; one without fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
@@ -1994,9 +2006,9 @@ complete printer packet, it is using the link port for something else, such as a
 so its traffic is logged without a message.
 
 The core reports idle, receiving and printing activity for an indeterminate progress display.
-Games that print several pages go idle between them, so the banner changes to **View Print** only
+Games that print several pages go idle between them, so the logo changes to **Print ready** only
 after the printer stays idle for about a second and a half; more data in that time keeps the
-progress display. From the second page the banner reads **Receiving page 2...** and **Printing
+progress display. From the second page the logo reads **Receiving page 2...** and **Printing
 page 2...**, and ends with **Print ready**, since pages without a feed margin between them join into one slip. A game does not announce how many pages it will send,
 so no total is shown.
 **Game Artwork** uses the Game's library artwork as the background when it has any; it is offered

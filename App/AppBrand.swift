@@ -41,6 +41,19 @@ enum AppBrand {
                 image.draw(in: CGRect(origin: .zero, size: canvas))
             }
         }
+
+        /// Where the pink A sits across the artwork's width.
+        private static let accentLetterSpan: ClosedRange<CGFloat> = 0.63...0.745
+
+        /// The wordmark's pink A on its own, `size` points tall.
+        static func accentLetter(size: CGFloat, appearance: UIUserInterfaceStyle) -> UIImage {
+            let full = artwork(size: size, appearance: appearance)
+            let left = full.size.width * accentLetterSpan.lowerBound
+            let width = full.size.width * (accentLetterSpan.upperBound - accentLetterSpan.lowerBound)
+            return UIGraphicsImageRenderer(size: CGSize(width: width, height: full.size.height)).image { _ in
+                full.draw(at: CGPoint(x: -left, y: 0))
+            }
+        }
     }
 }
 

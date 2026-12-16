@@ -448,6 +448,83 @@ final class GameplayLifecycleTests: XCTestCase {
     func testARecordingLeftOpenWhenTheAppEndedShowsAsRecordingWithItsTimeSoFar() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
         defer { try? FileManager.default.removeItem(at: url) }
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: url)
+        gameplay.loadViewIfNeeded()
+
+        let titles = gameplay.prepareGameMenu().allActions.map(\.title)
+        XCTAssertFalse(titles.contains("Start Recording"))
+        let stop = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Stop Recording" })
+        XCTAssertEqual(stop.subtitle, "0:02", "the time counts on from what the file holds")
+        recordings.finish()
+    }
+
+    func testTheLogoShowsARecordingWithAStopButtonThatEndsItWithoutTheMenu() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: url)
+        defer { recordings.finish() }
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let stop = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .recording, text: "0:02", spokenText: "Recording, 0:02"))
+        XCTAssertEqual(logo.accessibilityLabel, "Game Menu")
+        XCTAssertEqual(logo.accessibilityValue, "Recording, 0:02")
+        XCTAssertFalse(stop.isHidden)
+        XCTAssertEqual(stop.accessibilityLabel, "Stop Recording")
+        XCTAssertTrue(logo.frame.contains(stop.frame), "Stop sits on the capsule's end")
+        XCTAssertFalse(logo.isMenuPresented)
+
+        stop.sendActions(for: .touchUpInside)
+        XCTAssertNil(logo.activity, "the wordmark comes back")
+        XCTAssertNil(logo.accessibilityValue)
+        XCTAssertTrue(stop.isHidden)
+        XCTAssertFalse(logo.isMenuPresented, "Stop never opens the menu")
+        let started = expectation(description: "the recording stops")
+        func check() {
+            if gameplay.prepareGameMenu().allActions.contains(where: { $0.title == "Start Recording" }) {
+                started.fulfill()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check() }
+            }
+        }
+        check()
+        wait(for: [started], timeout: 5)
+    }
+
+    func testTheLogoShowsTheRecordingBeforeAReadyPrintThenThePrintWithAViewButton() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: url)
+        defer { recordings.finish() }
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let action = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+
+        gameplay.printerStatus.showActivity(.printing)
+        XCTAssertEqual(logo.activity?.kind, .recording)
+        XCTAssertEqual(logo.activity?.others, 1, "the printer waits behind the recording")
+        gameplay.printerStatus.showReadyPrint()
+        XCTAssertEqual(logo.activity?.others, 1)
+
+        action.sendActions(for: .touchUpInside)
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printReady, text: "Print ready", spokenText: "Print ready"))
+        XCTAssertFalse(action.isHidden)
+        XCTAssertEqual(action.accessibilityLabel, "View Print")
+        XCTAssertEqual(action.accessibilityIdentifier, "printer.viewPrint")
+
+        gameplay.printerStatus.showActivity(.receiving)
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print...", spokenText: "Receiving print..."))
+        XCTAssertTrue(action.isHidden, "a printer at work has nothing to act on")
+        gameplay.printerStatus.dismissReadyPrint()
+        XCTAssertNil(logo.activity)
+    }
+
+    /// A gameplay screen whose recording carries on from a file holding 150 frames, about 2.5
+    /// seconds.
+    private func gameplayCarryingOnARecording(at url: URL) throws -> (GameplayViewController, GameplayRecordings) {
         let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
         var file = try recorder.start(includingRecent: false)
         for n in 0..<150 {
@@ -473,13 +550,7 @@ final class GameplayLifecycleTests: XCTestCase {
             )
         )
         gameplay.recordings = recordings
-        gameplay.loadViewIfNeeded()
-
-        let titles = gameplay.prepareGameMenu().allActions.map(\.title)
-        XCTAssertFalse(titles.contains("Start Recording"))
-        let stop = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Stop Recording" })
-        XCTAssertEqual(stop.subtitle, "0:02", "the time counts on from what the file holds")
-        recordings.finish()
+        return (gameplay, recordings)
     }
 
     func testCaptureMenuNeedsAFrameAndArtworkNeedsALibraryGame() throws {

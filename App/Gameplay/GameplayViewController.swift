@@ -21,8 +21,7 @@ final class GameplayViewController: UIViewController {
     private let printerLog = GameplayPrinterLog()
     /// When the last printer problem was shown, so a game repeating one isn't announced each frame.
     private var lastPrinterProblem: (message: String, at: Date)?
-    private let printerStatus = PrinterStatusView()
-    private let recordingIndicator = GameplayBanner()
+    let printerStatus = PrinterStatus()
     private var recordingIndicatorTimer: Timer?
     /// The printer, the recording and brief messages, placed from the controller layout.
     private let notices = GameplayNoticeArea()
@@ -373,21 +372,7 @@ final class GameplayViewController: UIViewController {
         ])
         self.noticesCenterX = noticesCenterX
         self.noticesTop = noticesTop
-        printerStatus.onViewPrint = { [weak self] in self?.showPrinterPrints() }
-        notices.addArrangedSubview(printerStatus)
-        let dot = UIImageView(image: UIImage(systemName: "record.circle.fill"))
-        dot.tintColor = .systemRed
-        dot.accessibilityElementsHidden = true
-        recordingIndicator.setMark(dot)
-        recordingIndicator.message.font = .monospacedDigitSystemFont(
-            ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold
-        )
-        recordingIndicator.setAction("Stop", image: "stop.fill")
-        recordingIndicator.action.isHidden = false
-        recordingIndicator.action.accessibilityLabel = "Stop Recording"
-        recordingIndicator.onAction = { [weak self] in self?.stopRecording() }
-        recordingIndicator.isHidden = true
-        notices.addArrangedSubview(recordingIndicator)
+        printerStatus.onChange = { [weak self] _ in self?.updateMenuActivity() }
     }
 
     private lazy var gameMenu = makeGameMenu()
@@ -618,19 +603,43 @@ final class GameplayViewController: UIViewController {
     }
 
     private func updateRecordingIndicator() {
-        guard let recorded = recordings?.recordedNanoseconds else {
+        guard recordings?.recordedNanoseconds != nil else {
             endRecordingIndicator()
             return
         }
-        recordingIndicator.message.text = Self.recordingTime(recorded)
-        recordingIndicator.message.accessibilityLabel = "Recording, \(Self.recordingTime(recorded))"
-        recordingIndicator.isHidden = false
+        updateMenuActivity()
     }
 
     private func endRecordingIndicator() {
         recordingIndicatorTimer?.invalidate()
         recordingIndicatorTimer = nil
-        recordingIndicator.isHidden = true
+        updateMenuActivity()
+    }
+
+    /// The logo shows the recording first, then the printer, with a count of whatever else is
+    /// going on.
+    private func updateMenuActivity() {
+        var activities: [GameMenuActivity] = []
+        if recordingIndicatorTimer != nil, let recorded = recordings?.recordedNanoseconds {
+            let time = Self.recordingTime(recorded)
+            activities.append(GameMenuActivity(kind: .recording, text: time, spokenText: "Recording, \(time)"))
+        }
+        switch printerStatus.state {
+        case .hidden: break
+        case .working(let text): activities.append(GameMenuActivity(kind: .printing, text: text, spokenText: text))
+        case .ready: activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", spokenText: "Print ready"))
+        }
+        var shown = activities.first
+        shown?.others = activities.count - 1
+        menuButtons.first?.show(shown)
+    }
+
+    private func performMenuActivityAction(_ kind: GameMenuActivity.Kind) {
+        switch kind {
+        case .recording: stopRecording()
+        case .printReady: showPrinterPrints()
+        case .printing: break
+        }
     }
 
     /// Minutes and seconds of emulated time.
@@ -1145,6 +1154,7 @@ final class GameplayViewController: UIViewController {
                 guard let self, self.touchControls.showsControls else { return false }
                 return !self.touchControls.layout.opensMenu(at: TouchPoint(x: point.x, y: point.y))
             }
+            button.onActivityAction = { [weak self] kind in self?.performMenuActivityAction(kind) }
             view.insertSubview(button, aboveSubview: touchControls)
             menuButtons.append(button)
         }
@@ -1160,6 +1170,7 @@ final class GameplayViewController: UIViewController {
             button.accessibilityValue = screenshotInputPlayed ? ScreenshotScene.readyMessage : nil
         }
         updateMenuButtonAppearance()
+        updateMenuActivity()
     }
 
     private func updateMenuButtonAppearance() {
@@ -1806,11 +1817,19 @@ final class GameMenuButton: UIButton {
     private let face = CAGradientLayer()
     private let wordmark = UIImageView()
     private var palette: ControllerPalette?
+    private let activityFace = GameMenuActivityFace()
+    private let activityAction = GameMenuActivityActionButton(type: .system)
+    /// What the logo shows in place of the wordmark, if anything.
+    private(set) var activity: GameMenuActivity?
+    /// Called by the button at the end of the activity capsule, such as Stop.
+    var onActivityAction: ((GameMenuActivity.Kind) -> Void)?
     /// The width the wordmark image was drawn for, so layout redraws it only when that changes. A
     /// new palette clears it.
     private var drawnWordmarkWidth: CGFloat?
     /// Whether a point in the superview belongs to something under the button instead.
-    var yieldsTouch: ((CGPoint) -> Bool)?
+    var yieldsTouch: ((CGPoint) -> Bool)? {
+        didSet { activityAction.yieldsTouch = yieldsTouch }
+    }
 
     init(menu: UIMenu) {
         super.init(frame: .zero)
@@ -1825,6 +1844,13 @@ final class GameMenuButton: UIButton {
         wordmark.isUserInteractionEnabled = false
         wordmark.contentMode = .center
         addSubview(wordmark)
+        activityFace.alpha = 0
+        addSubview(activityFace)
+        activityAction.isHidden = true
+        activityAction.addAction(UIAction { [weak self] _ in
+            guard let self, let kind = self.activity?.kind else { return }
+            self.onActivityAction?(kind)
+        }, for: .touchUpInside)
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowRadius = 2
         for name in [UIAccessibility.reduceMotionStatusDidChangeNotification,
@@ -1857,7 +1883,9 @@ final class GameMenuButton: UIButton {
         if let palette {
             face.borderColor = palette.logo.withAlphaComponent(0.35).cgColor
             face.borderWidth = 1
+            activityFace.configure(palette: palette)
         }
+        updateActivityAppearance(animated: false)
         drawnWordmarkWidth = nil
         updatePressedAppearance()
         setNeedsLayout()
@@ -1893,6 +1921,7 @@ final class GameMenuButton: UIButton {
         CATransaction.commit()
         wordmark.bounds = bounds
         wordmark.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        layoutActivity()
         if let palette, drawnWordmarkWidth != bounds.width {
             wordmark.image = Self.debossedWordmark(fitting: bounds.width - 16, palette: palette)
             drawnWordmarkWidth = bounds.width
@@ -1934,6 +1963,73 @@ final class GameMenuButton: UIButton {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard super.point(inside: point, with: event) else { return false }
         return !(yieldsTouch?(convert(point, to: superview)) ?? false)
+    }
+
+    /// Shows `activity` in place of the wordmark, or the wordmark again for nil. Only the logo,
+    /// which has a palette, shows one.
+    func show(_ activity: GameMenuActivity?) {
+        guard activity != self.activity else { return }
+        let appearing = (activity == nil) != (self.activity == nil)
+        self.activity = activity
+        if let activity {
+            activityFace.show(activity)
+            activityAction.configure(for: activity)
+        }
+        setNeedsLayout()
+        layoutIfNeeded()
+        updateActivityAppearance(animated: appearing && window != nil)
+    }
+
+    private var showsActivity: Bool { activity != nil && palette != nil }
+
+    private func updateActivityAppearance(animated: Bool) {
+        let shows = showsActivity
+        let showsAction = shows && activity?.action != nil && !isHidden
+        if showsAction { activityAction.isHidden = false }
+        let apply = { [self] in
+            activityFace.alpha = shows ? 1 : 0
+            wordmark.alpha = shows ? 0 : 1
+            activityAction.alpha = showsAction ? 1 : 0
+        }
+        let finish = { [self] in activityAction.isHidden = !(showsActivity && activity?.action != nil && !isHidden) }
+        guard animated else {
+            apply()
+            finish()
+            return
+        }
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut],
+                       animations: apply) { _ in finish() }
+    }
+
+    /// The action button sits over the capsule's trailing end, in the superview beside the button.
+    private func layoutActivity() {
+        activityFace.frame = bounds
+        guard let superview, activity?.action != nil else {
+            activityFace.trailingInset = 0
+            return
+        }
+        let height = max(0, bounds.height - 8)
+        let width = max(height + 12, activityAction.intrinsicContentSize.width)
+        activityFace.trailingInset = width + 4
+        activityAction.frame = convert(CGRect(x: bounds.maxX - 4 - width, y: 4, width: width, height: height), to: superview)
+    }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        if let superview {
+            superview.insertSubview(activityAction, aboveSubview: self)
+        } else {
+            activityAction.removeFromSuperview()
+        }
+    }
+
+    override var isHidden: Bool {
+        didSet { if isHidden != oldValue { updateActivityAppearance(animated: false) } }
+    }
+
+    override var accessibilityValue: String? {
+        get { showsActivity ? activity?.spokenText : super.accessibilityValue }
+        set { super.accessibilityValue = newValue }
     }
 
     override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
