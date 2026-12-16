@@ -267,9 +267,9 @@ final class GameplayDriverTests: XCTestCase {
             startedAt: Date(), fileURL: url
         )
         let recordings = GameplayRecordings(destination: destination, sampleRate: 48_000, continuing: leftOpen)
-        XCTAssertTrue(recordings.continueLeftOpen {})
+        XCTAssertTrue(recordings.continueLeftOpen(limitNanoseconds: nil) {})
         XCTAssertEqual(recordings.recordedNanoseconds, before.durationNanoseconds, "the time counts on from the file's")
-        XCTAssertFalse(recordings.continueLeftOpen {}, "it carries on once")
+        XCTAssertFalse(recordings.continueLeftOpen(limitNanoseconds: nil) {}, "it carries on once")
         let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
         driver.recordings = recordings
         driver.start()
