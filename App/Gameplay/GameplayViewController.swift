@@ -222,7 +222,7 @@ final class GameplayViewController: UIViewController {
         configureRuntimeLoop()
         if runtime.hasCamera { driver.cameraFrames = camera.frames }
         driver.recordings = recordings
-        if recordings?.continueLeftOpen(limitNanoseconds: plusGate.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
+        if recordings?.continueLeftOpen(limitNanoseconds: plusOwnership.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
             beginRecordingIndicator()
         }
         if runtime.hasTiltSensor {
@@ -581,7 +581,7 @@ final class GameplayViewController: UIViewController {
         guard let recordings, recordings.recordedNanoseconds == nil else { return }
         do {
             try recordings.start(
-                includingRecent: includingRecent, limitNanoseconds: plusGate.recordingLimitNanoseconds,
+                includingRecent: includingRecent, limitNanoseconds: plusOwnership.recordingLimitNanoseconds,
                 onFailure: recordingFailureHandler()
             )
         } catch {
@@ -635,6 +635,7 @@ final class GameplayViewController: UIViewController {
     }
 
     private var plusGate: PlusGate { (plus ?? .fixed(ownsPlus: false)).gate }
+    private var plusOwnership: PlusOwnership { (plus ?? .fixed(ownsPlus: false)).ownership }
 
     /// Says how long a recording can run when there's a limit, so it doesn't come as a surprise.
     static func recordingLimitNote(_ gate: PlusGate) -> String? {
@@ -2082,17 +2083,16 @@ final class GameMenuButton: UIButton {
         let onScreen = window != nil && !isHidden && palette != nil
         self.activity = activity
         if let activity {
-            let update = { [self] in
-                activityFace.show(activity)
-                activityAction.configure(for: activity, compact: activityFace.isCompact)
-            }
+            let showFace = { [self] in activityFace.show(activity) }
+            let configureAction = { [self] in activityAction.configure(for: activity, compact: activityFace.isCompact) }
             // One activity giving way to another, such as a recording to its saved result,
             // dissolves rather than swapping in a single frame.
             if onScreen, let previous, previous.kind != activity.kind {
-                UIView.transition(with: activityFace, duration: 0.25, options: .transitionCrossDissolve, animations: update)
-                UIView.transition(with: activityAction, duration: 0.25, options: .transitionCrossDissolve, animations: nil)
+                UIView.transition(with: activityFace, duration: 0.25, options: .transitionCrossDissolve, animations: showFace)
+                UIView.transition(with: activityAction, duration: 0.25, options: .transitionCrossDissolve, animations: configureAction)
             } else {
-                update()
+                showFace()
+                configureAction()
             }
         }
         if appearing, onScreen, !UIAccessibility.isReduceMotionEnabled {

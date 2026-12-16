@@ -35,6 +35,12 @@ final class PlusTests: XCTestCase {
         XCTAssertEqual(GameplayViewController.recordingMessage(.kept(message: "Recording saved.")), "Recording saved.")
     }
 
+    func testARecordingIsntCutShortBeforeTheAppStoreAnswers() {
+        XCTAssertNil(PlusOwnership(false, resolved: false).recordingLimitNanoseconds, "an owner's recording carried on at launch keeps going")
+        XCTAssertEqual(PlusOwnership(false).recordingLimitNanoseconds, 60_000_000_000)
+        XCTAssertNil(PlusOwnership(true).recordingLimitNanoseconds)
+    }
+
     func testStoredDisplayFilterRendersWithoutPlus() throws {
         let fixture = try LCDFixture(plus: .fixed(ownsPlus: false))
         defer { fixture.remove() }

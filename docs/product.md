@@ -1888,7 +1888,9 @@ seconds Start Recording from Earlier adds count toward it, as does the time a ca
 already has. Start Recording says "Up to 1:00 without Plus". At a minute the recording stops on its
 own and is kept, and the logo reads **Saved at 1:00**; nothing offers Plus during play. With
 Plus a recording runs until it's stopped. Whether Plus is owned is read when a recording starts or
-carries on, and recordings already made keep their full length, play and export without Plus.
+carries on; until the App Store has answered at launch it records without a limit, so an owner's
+long recording carried on at launch keeps going. Recordings already made keep their full length,
+play and export without Plus.
 
 A recording in Captures shows its first frame, length and date. **Play** makes the movie and plays it
 in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at

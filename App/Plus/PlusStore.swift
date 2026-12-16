@@ -137,6 +137,13 @@ final class PlusOwnership: @unchecked Sendable {
     /// StoreKit hasn't answered yet refuses its resume point, so an unanswered question keeps it.
     var appliesHardwareModel: Bool { lock.withLock { owned || !resolved } }
 
+    /// The most play a recording started or carried on now may hold. Cutting an owner's recording
+    /// at a minute because StoreKit hasn't answered yet would end a long one carried on at launch
+    /// the moment it resumed, so an unanswered question records without a limit.
+    var recordingLimitNanoseconds: UInt64? {
+        lock.withLock { owned || !resolved } ? nil : PlusGate.freeRecordingNanoseconds
+    }
+
     func set(_ owned: Bool) {
         lock.withLock {
             self.owned = owned
