@@ -2076,7 +2076,7 @@ final class GameMenuButton: UIButton {
     /// which has a palette, shows one. `resize` moves the button to fit what it now shows: when an
     /// activity appears or ends on screen, the capsule changes size in the same move that fades
     /// the wordmark out and the activity in, or back. With Reduce Motion it only fades.
-    func show(_ activity: GameMenuActivity?, resize: () -> Void = {}) {
+    func show(_ activity: GameMenuActivity?, resize: @escaping () -> Void = {}) {
         guard activity != self.activity else { return }
         let previous = self.activity
         let appearing = (activity == nil) != (previous == nil)
