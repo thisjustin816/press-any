@@ -289,11 +289,13 @@ final class GameplayViewController: UIViewController {
     private func screenshotInputFinished() {
         screenshotInputPlayed = true
         ScreenshotScene.log(ScreenshotScene.readyMessage)
-        placeMenuButtons(over: touchControls.layout.menuAreas)
+        placeMenuButtons(for: touchControls.layout)
     }
 
     /// Whether the touch controls are showing, for tests.
     var showsTouchControls: Bool { touchControls.showsControls }
+    /// The touch controls' layout, for tests.
+    var touchControlLayout: TouchControlLayout { touchControls.layout }
     /// Whether gameplay is paused behind the paused overlay, for tests.
     var isShowingPaused: Bool { !pausedOverlay.isHidden }
     /// Where the paused overlay sits, for tests.
@@ -617,21 +619,32 @@ final class GameplayViewController: UIViewController {
     }
 
     /// The logo shows the recording first, then the printer, with a count of whatever else is
-    /// going on.
+    /// going on. It grows into the space beside it when an activity appears and shrinks back
+    /// when the last one ends.
     private func updateMenuActivity() {
+        let shown = currentMenuActivity()
+        let changesSize = (shown == nil) != (menuButtons.first?.activity == nil)
+        menuButtons.first?.show(shown)
+        if changesSize { placeMenuButtons(for: touchControls.layout) }
+    }
+
+    private func currentMenuActivity() -> GameMenuActivity? {
         var activities: [GameMenuActivity] = []
         if recordingIndicatorTimer != nil, let recorded = recordings?.recordedNanoseconds {
             let time = Self.recordingTime(recorded)
-            activities.append(GameMenuActivity(kind: .recording, text: time, spokenText: "Recording, \(time)"))
+            activities.append(GameMenuActivity(kind: .recording, text: time, shortText: time, spokenText: "Recording, \(time)"))
         }
         switch printerStatus.state {
         case .hidden: break
-        case .working(let text): activities.append(GameMenuActivity(kind: .printing, text: text, spokenText: text))
-        case .ready: activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", spokenText: "Print ready"))
+        case .working(let text, let page):
+            activities.append(GameMenuActivity(kind: .printing, text: text, shortText: page.map { "Page \($0)" } ?? "Printing",
+                                               spokenText: text))
+        case .ready:
+            activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", shortText: "Ready", spokenText: "Print ready"))
         }
         var shown = activities.first
         shown?.others = activities.count - 1
-        menuButtons.first?.show(shown)
+        return shown
     }
 
     private func performMenuActivityAction(_ kind: GameMenuActivity.Kind) {
@@ -1133,13 +1146,26 @@ final class GameplayViewController: UIViewController {
             pausedOverlayCenterY?.constant = screen.y + screen.height / 2
             placeNotices(for: layout)
         }
-        placeMenuButtons(over: layout.menuAreas)
+        placeMenuButtons(for: layout)
         // A paused game draws only when asked, so a new layout redraws the held picture in place.
         metalView.setNeedsDisplay()
     }
 
     /// The menu buttons sit under the paused overlay and above the touch controls, which pass
     /// touches through with a controller connected, so the logo opens the menu either way.
+    /// The logo's area, grown into the free space beside it while it shows an activity, which
+    /// needs more room than the wordmark in landscape.
+    private func placeMenuButtons(for layout: TouchControlLayout) {
+        var areas = layout.menuAreas
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        if currentMenuActivity() != nil, !areas.isEmpty,
+           let wide = layout.activityArea(width: 200, within: TouchRect(
+               x: safe.minX, y: safe.minY, width: safe.width, height: safe.height)) {
+            areas[0] = wide
+        }
+        placeMenuButtons(over: areas)
+    }
+
     private func placeMenuButtons(over areas: [TouchRect]) {
         while menuButtons.count < areas.count {
             let button = GameMenuButton(menu: gameMenu)
@@ -1973,7 +1999,7 @@ final class GameMenuButton: UIButton {
         self.activity = activity
         if let activity {
             activityFace.show(activity)
-            activityAction.configure(for: activity)
+            activityAction.configure(for: activity, compact: activityFace.isCompact)
         }
         setNeedsLayout()
         layoutIfNeeded()
@@ -2002,14 +2028,22 @@ final class GameMenuButton: UIButton {
     }
 
     /// The action button sits over the capsule's trailing end, in the superview beside the button.
+    /// Below this width, as in landscape, the capsule is compact.
+    static let compactActivityWidth: CGFloat = 180
+
     private func layoutActivity() {
         activityFace.frame = bounds
+        let compact = bounds.width < Self.compactActivityWidth
+        if compact != activityFace.isCompact {
+            activityFace.isCompact = compact
+            if let activity { activityAction.configure(for: activity, compact: compact) }
+        }
         guard let superview, activity?.action != nil else {
             activityFace.trailingInset = 0
             return
         }
         let height = max(0, bounds.height - 8)
-        let width = max(height + 12, activityAction.intrinsicContentSize.width)
+        let width = compact ? height : max(height + 12, activityAction.intrinsicContentSize.width)
         activityFace.trailingInset = width + 4
         activityAction.frame = convert(CGRect(x: bounds.maxX - 4 - width, y: 4, width: width, height: height), to: superview)
     }

@@ -7,7 +7,8 @@ import UIKit
 final class PrinterStatus {
     enum State: Equatable {
         case hidden
-        case working(String)
+        /// What the printer is doing, and from a job's second page the page it is on.
+        case working(String, page: Int?)
         case ready
     }
 
@@ -40,8 +41,9 @@ final class PrinterStatus {
         }
         settleTask?.cancel()
         let verb = activity == .receiving ? "Receiving" : "Printing"
-        state = .working(pagesReceived == 0 ? (activity == .receiving ? "Receiving print..." : "Printing...")
-            : "\(verb) page \(pagesReceived + 1)...")
+        state = pagesReceived == 0
+            ? .working(activity == .receiving ? "Receiving print..." : "Printing...", page: nil)
+            : .working("\(verb) page \(pagesReceived + 1)...", page: pagesReceived + 1)
     }
 
     private func scheduleReady() {

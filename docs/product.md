@@ -1904,6 +1904,10 @@ While something is going on, the wordmark logo on the controller turns into a da
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
 recording first, then the printer, with **+1** when both are going on; the game menu shows both.
+Where the logo is narrow, as in landscape, the capsule grows sideways into the free space beside it,
+never over the game picture, its frame or a control, and takes the logo's own size back when the
+activity ends. A capsule still under 180 points is compact: its button shows only a symbol, the
+printer reads **Page 2** or **Ready**, and **+1** is left to the menu.
 Its fill is the same dark color on every controller theme. It appears and disappears with a
 cross-fade, and the recording dot pulses slowly unless Reduce Motion is on. VoiceOver reads the
 activity as the Game Menu button's value, and the end button is its own control, such as

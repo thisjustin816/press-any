@@ -468,7 +468,7 @@ final class GameplayLifecycleTests: XCTestCase {
         let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
         let stop = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
 
-        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .recording, text: "0:02", spokenText: "Recording, 0:02"))
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .recording, text: "0:02", shortText: "0:02", spokenText: "Recording, 0:02"))
         XCTAssertEqual(logo.accessibilityLabel, "Game Menu")
         XCTAssertEqual(logo.accessibilityValue, "Recording, 0:02")
         XCTAssertFalse(stop.isHidden)
@@ -493,6 +493,28 @@ final class GameplayLifecycleTests: XCTestCase {
         wait(for: [started], timeout: 5)
     }
 
+    func testInLandscapeTheLogoGrowsForARecordingWithACompactStopAndShrinksBackAfter() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: url)
+        defer { recordings.finish() }
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 667, height: 375)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let stop = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+        let wordmarkArea = try XCTUnwrap(gameplay.touchControlLayout.menuAreas.first)
+
+        XCTAssertLessThan(wordmarkArea.width, 120, "the landscape wordmark alone is too narrow for the time and Stop")
+        XCTAssertGreaterThanOrEqual(logo.frame.width, 139)
+        XCTAssertEqual(Double(logo.frame.minY), wordmarkArea.y, accuracy: 0.5)
+        XCTAssertEqual(stop.frame.width, stop.frame.height, accuracy: 0.5, "a narrow capsule's Stop is a round symbol")
+        XCTAssertNil(stop.configuration?.title)
+        XCTAssertTrue(logo.frame.contains(stop.frame))
+
+        stop.sendActions(for: .touchUpInside)
+        XCTAssertEqual(Double(logo.frame.width), wordmarkArea.width, accuracy: 0.5, "the wordmark gets its own area back")
+    }
+
     func testTheLogoShowsTheRecordingBeforeAReadyPrintThenThePrintWithAViewButton() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -510,13 +532,13 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(logo.activity?.others, 1)
 
         action.sendActions(for: .touchUpInside)
-        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printReady, text: "Print ready", spokenText: "Print ready"))
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printReady, text: "Print ready", shortText: "Ready", spokenText: "Print ready"))
         XCTAssertFalse(action.isHidden)
         XCTAssertEqual(action.accessibilityLabel, "View Print")
         XCTAssertEqual(action.accessibilityIdentifier, "printer.viewPrint")
 
         gameplay.printerStatus.showActivity(.receiving)
-        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print...", spokenText: "Receiving print..."))
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print...", shortText: "Printing", spokenText: "Receiving print..."))
         XCTAssertTrue(action.isHidden, "a printer at work has nothing to act on")
         gameplay.printerStatus.dismissReadyPrint()
         XCTAssertNil(logo.activity)

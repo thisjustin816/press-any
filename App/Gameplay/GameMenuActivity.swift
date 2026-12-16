@@ -11,6 +11,8 @@ struct GameMenuActivity: Equatable {
 
     var kind: Kind
     var text: String
+    /// The text in a narrow capsule, as in landscape.
+    var shortText: String
     /// What VoiceOver reads as the menu button's value.
     var spokenText: String
     /// How many other activities are going on behind this one.
@@ -20,12 +22,12 @@ struct GameMenuActivity: Equatable {
     var action: Action? {
         switch kind {
         case .recording:
-            return Action(title: nil, image: "stop.fill", label: "Stop Recording",
+            return Action(title: nil, image: "stop.fill", compactImage: "stop.fill", label: "Stop Recording",
                           identifier: "gameMenu.stopRecording", color: .systemRed)
         case .printing:
             return nil
         case .printReady:
-            return Action(title: "View", image: nil, label: "View Print",
+            return Action(title: "View", image: nil, compactImage: "doc.richtext", label: "View Print",
                           identifier: "printer.viewPrint", color: AppBrand.Colors.button)
         }
     }
@@ -33,6 +35,8 @@ struct GameMenuActivity: Equatable {
     struct Action {
         var title: String?
         var image: String?
+        /// The symbol alone, in a narrow capsule.
+        var compactImage: String
         /// What VoiceOver reads for the button.
         var label: String
         var identifier: String
@@ -58,6 +62,12 @@ final class GameMenuActivityFace: UIView {
     private var drawnLetterHeight: CGFloat?
     /// Room at the trailing end left for the action button.
     var trailingInset: CGFloat = 0 { didSet { setNeedsLayout() } }
+    /// A narrow capsule, as in landscape, shows short text and drops the printer symbol and the
+    /// count of other activities.
+    var isCompact = false {
+        didSet { if isCompact != oldValue, let activity { show(activity) } }
+    }
+    private var activity: GameMenuActivity?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -78,7 +88,7 @@ final class GameMenuActivityFace: UIView {
         spinner.hidesWhenStopped = true
         label.textColor = .white
         label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.7
+        label.minimumScaleFactor = 0.6
         more.font = .systemFont(ofSize: 10, weight: .bold)
         more.textColor = .white
         more.textAlignment = .center
@@ -91,7 +101,7 @@ final class GameMenuActivityFace: UIView {
         content.setCustomSpacing(4, after: label)
         addSubview(content)
         NSLayoutConstraint.activate([
-            mark.widthAnchor.constraint(equalToConstant: 16),
+            mark.widthAnchor.constraint(equalToConstant: 12),
             mark.heightAnchor.constraint(equalToConstant: 16),
             more.widthAnchor.constraint(greaterThanOrEqualToConstant: 22),
             more.heightAnchor.constraint(equalToConstant: 16),
@@ -109,19 +119,21 @@ final class GameMenuActivityFace: UIView {
     }
 
     func show(_ activity: GameMenuActivity) {
+        self.activity = activity
         let recording = activity.kind == .recording
-        label.text = activity.text
+        label.text = isCompact ? activity.shortText : activity.text
         label.font = recording
             ? .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
             : .systemFont(ofSize: 14, weight: .semibold)
         more.text = "+\(activity.others)"
-        more.isHidden = activity.others == 0
+        more.isHidden = activity.others == 0 || isCompact
+        content.spacing = isCompact ? 4 : 6
         if activity.kind == .printing {
             mark.isHidden = true
             spinner.startAnimating()
         } else {
             spinner.stopAnimating()
-            mark.isHidden = false
+            mark.isHidden = isCompact && !recording
             let symbol = recording ? "circle.fill" : "printer.fill"
             mark.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: recording ? 10 : 13))
             mark.tintColor = recording ? .systemRed : .white
@@ -164,8 +176,9 @@ final class GameMenuActivityFace: UIView {
             letter.image = AppBrand.Wordmark.accentLetter(size: side * 0.6, appearance: palette.wordmarkAppearance)
             drawnLetterHeight = side
         }
-        let left = key.frame.maxX + 8
-        let right = bounds.width - trailingInset - 8
+        let gap: CGFloat = isCompact ? 6 : 8
+        let left = key.frame.maxX + gap
+        let right = bounds.width - trailingInset - gap
         content.frame = CGRect(x: left, y: 0, width: max(0, right - left), height: bounds.height)
     }
 }
@@ -181,17 +194,19 @@ final class GameMenuActivityActionButton: UIButton {
         return !(yieldsTouch?(convert(point, to: superview)) ?? false)
     }
 
-    func configure(for activity: GameMenuActivity) {
+    /// A compact button shows only its symbol, in a circle.
+    func configure(for activity: GameMenuActivity, compact: Bool) {
         guard let action = activity.action else { return }
         var configuration = UIButton.Configuration.filled()
         configuration.cornerStyle = .capsule
         configuration.baseBackgroundColor = action.color
         configuration.baseForegroundColor = .white
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
-        configuration.image = action.image.flatMap {
+        configuration.contentInsets = compact ? .zero : NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        let symbol: String? = compact ? action.compactImage : action.image
+        configuration.image = symbol.flatMap {
             UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
         }
-        configuration.attributedTitle = action.title.map {
+        configuration.attributedTitle = compact ? nil : action.title.map {
             AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14, weight: .semibold)]))
         }
         self.configuration = configuration
