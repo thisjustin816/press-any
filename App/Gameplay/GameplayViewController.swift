@@ -220,6 +220,7 @@ final class GameplayViewController: UIViewController {
         configureRuntimeLoop()
         if runtime.hasCamera { driver.cameraFrames = camera.frames }
         driver.recordings = recordings
+        if recordings?.continueLeftOpen(onFailure: recordingFailureHandler()) == true { beginRecordingIndicator() }
         if runtime.hasTiltSensor {
             tilt = GameplayTilt()
             driver.tilt = tilt
@@ -584,15 +585,23 @@ final class GameplayViewController: UIViewController {
     private func startRecording(includingRecent: Bool) {
         guard let recordings, recordings.recordedNanoseconds == nil else { return }
         do {
-            try recordings.start(includingRecent: includingRecent) { [weak self] in
-                DispatchQueue.main.async {
-                    self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
-                }
-            }
+            try recordings.start(includingRecent: includingRecent, onFailure: recordingFailureHandler())
         } catch {
             showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
             return
         }
+        beginRecordingIndicator()
+    }
+
+    private func recordingFailureHandler() -> @Sendable () -> Void {
+        { [weak self] in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
+            }
+        }
+    }
+
+    private func beginRecordingIndicator() {
         updateRecordingIndicator()
         recordingIndicatorTimer?.invalidate()
         recordingIndicatorTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in

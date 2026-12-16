@@ -78,7 +78,8 @@ public struct RecordingCaptures: Sendable {
 
     /// Where a library recording is written while it runs, with a note of the Game, Build and Save
     /// Profile it belongs to. A recording left there because the app ended, or its copy into
-    /// Captures failed, is kept by `recoverUnfinished()` at the next launch.
+    /// Captures failed, is kept by `recoverUnfinished()` at the next launch, unless the session it
+    /// belongs to reopens and carries it on (`leftOpen(reopening:startedBefore:)`).
     public func beginRecording(id: UUID, gameID: UUID, buildID: UUID?, saveProfileID: UUID?, startedAt: Date) throws -> URL {
         let note = UnfinishedRecording(id: id, gameID: gameID, buildID: buildID, saveProfileID: saveProfileID, startedAt: startedAt)
         try FileManager.default.createDirectory(at: unfinishedFolder, withIntermediateDirectories: true)
@@ -91,7 +92,13 @@ public struct RecordingCaptures: Sendable {
     /// both for the next launch.
     @discardableResult
     public func finishRecording(id: UUID) throws -> Capture? {
-        let note = try JSONDecoder().decode(UnfinishedRecording.self, from: assetStore.readData(at: noteURL(id)))
+        var note = try JSONDecoder().decode(UnfinishedRecording.self, from: assetStore.readData(at: noteURL(id)))
+        if note.stopped != true {
+            // A recording whose copy fails stays behind for the next launch, which must keep it
+            // rather than carry it on.
+            note.stopped = true
+            try? assetStore.writeDataAtomically(try JSONEncoder().encode(note), to: noteURL(id))
+        }
         do {
             let capture = try save(
                 recordingAt: unfinishedURL(id), id: id, gameID: note.gameID, buildID: note.buildID,
@@ -110,23 +117,42 @@ public struct RecordingCaptures: Sendable {
     }
 
     /// Keeps every recording a previous run left unfinished: those started before `launchedAt`, so
-    /// one this run is still writing is left alone. Returns how many were kept.
+    /// one this run is still writing is left alone, other than `except`, which a reopened session
+    /// may carry on. Returns how many were kept.
     @discardableResult
-    public func recoverUnfinished(startedBefore launchedAt: Date) -> Int {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: unfinishedFolder.path) else { return 0 }
+    public func recoverUnfinished(startedBefore launchedAt: Date, except: UUID? = nil) -> Int {
         var kept = 0
-        for name in names where name.hasSuffix(".json") {
-            guard let id = UUID(uuidString: String(name.dropLast(5))) else { continue }
-            guard let data = try? assetStore.readData(at: noteURL(id)),
-                  let note = try? JSONDecoder().decode(UnfinishedRecording.self, from: data),
-                  note.startedAt < launchedAt else { continue }
-            if !assetStore.fileExists(at: unfinishedURL(id)) {
-                removeUnfinished(id)
+        for note in unfinishedNotes() where note.startedAt < launchedAt && note.id != except {
+            if !assetStore.fileExists(at: unfinishedURL(note.id)) {
+                removeUnfinished(note.id)
                 continue
             }
-            if (try? finishRecording(id: id)) != nil { kept += 1 }
+            if (try? finishRecording(id: note.id)) != nil { kept += 1 }
         }
         return kept
+    }
+
+    /// The recording that was running when `context` went to the background and iOS ended the app,
+    /// for the reopened session to carry on: the newest one a previous run left unfinished for that
+    /// Build and Save Profile and never stopped. Nil when there is none.
+    public func leftOpen(reopening context: LaunchContext, startedBefore launchedAt: Date) -> RecordingLeftOpen? {
+        unfinishedNotes()
+            .filter {
+                $0.stopped != true && $0.startedAt < launchedAt && $0.gameID == context.gameID
+                    && $0.buildID == context.buildID && $0.saveProfileID == context.saveProfileID
+                    && assetStore.fileExists(at: unfinishedURL($0.id))
+            }
+            .max { $0.startedAt < $1.startedAt }
+            .map { RecordingLeftOpen(id: $0.id, context: context, startedAt: $0.startedAt, fileURL: unfinishedURL($0.id)) }
+    }
+
+    private func unfinishedNotes() -> [UnfinishedRecording] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: unfinishedFolder.path) else { return [] }
+        return names.compactMap { name in
+            guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))),
+                  let data = try? assetStore.readData(at: noteURL(id)) else { return nil }
+            return try? JSONDecoder().decode(UnfinishedRecording.self, from: data)
+        }
     }
 
     private var unfinishedFolder: URL {
@@ -153,6 +179,33 @@ public struct RecordingCaptures: Sendable {
     }
 }
 
+/// A library recording that was running when its game went to the background and iOS ended the
+/// app. The reopened session carries it on only when it resumed from an Auto State taken after the
+/// recording started, so the recording runs on from where the game left off; otherwise it is kept
+/// in Captures as it stands.
+public struct RecordingLeftOpen: Equatable, Sendable {
+    public let id: UUID
+    public let context: LaunchContext
+    public let startedAt: Date
+    /// The file to append to.
+    public let fileURL: URL
+
+    public init(id: UUID, context: LaunchContext, startedAt: Date, fileURL: URL) {
+        self.id = id
+        self.context = context
+        self.startedAt = startedAt
+        self.fileURL = fileURL
+    }
+
+    /// Whether a session started for `launched`, which resumed from `restored`, carries this
+    /// recording on. Nil means the session booted without a state.
+    public func continues(in launched: LaunchContext, restoring restored: SaveState?) -> Bool {
+        guard let restored, restored.kind == .auto, launched == context,
+              restored.buildID == context.buildID, restored.saveProfileID == context.saveProfileID else { return false }
+        return startedAt < restored.createdAt
+    }
+}
+
 /// The Game, Build and Save Profile an unfinished library recording belongs to.
 private struct UnfinishedRecording: Codable {
     let id: UUID
@@ -160,4 +213,6 @@ private struct UnfinishedRecording: Codable {
     let buildID: UUID?
     let saveProfileID: UUID?
     let startedAt: Date
+    /// Set once the recording stops, so one whose copy into Captures fails is never carried on.
+    var stopped: Bool?
 }

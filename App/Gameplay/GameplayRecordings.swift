@@ -62,8 +62,12 @@ final class GameplayRecordings: @unchecked Sendable {
     /// asked for when it started. Frames already on their way are left out.
     private var waitingForState = false
 
-    init(destination: Destination, sampleRate: Int) {
+    /// The recording to carry on when the game opens. Main thread only.
+    private var leftOpen: RecordingLeftOpen?
+
+    init(destination: Destination, sampleRate: Int, continuing leftOpen: RecordingLeftOpen? = nil) {
         self.destination = destination
+        self.leftOpen = leftOpen
         recorder = GameplayRecorder(
             header: GameplayRecordingHeader(sampleRate: sampleRate), recentNanoseconds: Self.recentNanoseconds
         )
@@ -154,6 +158,49 @@ final class GameplayRecordings: @unchecked Sendable {
         // for before, a frame could take the state ahead of the start and leave the recording
         // waiting for one that never comes.
         if !includingRecent { requestState() }
+    }
+
+    /// Carries on the recording this game was making when iOS ended the app in the background, from
+    /// the last whole chunk in its file, with its time so far. It picks up on the next frame, which
+    /// brings a state. Returns whether a recording carries on; one whose file can't be opened is
+    /// kept as a stopped recording would be. Call before the game runs.
+    func continueLeftOpen(onFailure: @escaping @Sendable () -> Void) -> Bool {
+        guard let leftOpen else { return false }
+        self.leftOpen = nil
+        lock.withLock {
+            self.onFailure = onFailure
+            recordingSnapshot = (leftOpen.startedAt, 0)
+        }
+        let resumed = queue.sync { [self] () -> Bool in
+            do {
+                let file = try recorder.resume(fileAt: leftOpen.fileURL)
+                current = (leftOpen.id, leftOpen.fileURL, file, leftOpen.startedAt)
+                writeFailed = false
+                waitingForState = true
+                publish()
+                return true
+            } catch {
+                return false
+            }
+        }
+        guard resumed else {
+            lock.withLock {
+                self.onFailure = nil
+                recordingSnapshot = nil
+            }
+            queue.async { [destination] in
+                do {
+                    try destination.keep(leftOpen.fileURL, leftOpen.id, leftOpen.startedAt)
+                } catch RecordingCapturesError.emptyRecording {
+                    destination.discard(leftOpen.fileURL)
+                } catch {
+                    // A library recording stays where it was written, and the next launch keeps it.
+                }
+            }
+            return false
+        }
+        requestState()
+        return true
     }
 
     /// Writes the frames recorded so far before the app is suspended, where iOS can end it without
@@ -254,8 +301,11 @@ final class GameplayRecordings: @unchecked Sendable {
 
 extension GameplayRecordings {
     /// Records into a library Game's Captures. A recording is written beside them while it runs and
-    /// copied in when it stops; one the app never finished is kept at the next launch.
-    static func library(captures: RecordingCaptures, context: LaunchContext) -> GameplayRecordings {
+    /// copied in when it stops; one the app never finished is kept at the next launch, or carried on
+    /// as `continuing` by the session it was left open in.
+    static func library(
+        captures: RecordingCaptures, context: LaunchContext, continuing leftOpen: RecordingLeftOpen? = nil
+    ) -> GameplayRecordings {
         GameplayRecordings(
             destination: Destination(
                 fileURL: { id, startedAt in
@@ -269,7 +319,8 @@ extension GameplayRecordings {
                 discard: { _ in },
                 keptMessage: "Recording saved to this Game’s Captures."
             ),
-            sampleRate: AudioOutputEngine.sampleRate
+            sampleRate: AudioOutputEngine.sampleRate,
+            continuing: leftOpen
         )
     }
 

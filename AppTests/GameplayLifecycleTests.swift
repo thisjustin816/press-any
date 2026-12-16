@@ -1,4 +1,5 @@
 import EmulationCore
+import EmulatorApplication
 import EmulatorDomain
 import GameplayInput
 import AVFoundation
@@ -442,6 +443,43 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(titles.contains("Start Recording"))
         XCTAssertTrue(titles.contains("Start Recording from Earlier"))
         XCTAssertFalse(titles.contains("Stop Recording"))
+    }
+
+    func testARecordingLeftOpenWhenTheAppEndedShowsAsRecordingWithItsTimeSoFar() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
+        var file = try recorder.start(includingRecent: false)
+        for n in 0..<150 {
+            file.append(try recorder.append(RecordedFrame(
+                video: EmulatorVideoFrame(width: 1, height: 1, bgra8888: Data([UInt8(truncatingIfNeeded: n), 0, 0, 255]),
+                    emulatedNanoseconds: 16_742_706),
+                input: EmulatorInputState(), samples: [], state: n == 0 ? Data([1]) : nil
+            )))
+        }
+        file.append(try recorder.finishChunk())
+        try file.write(to: url)
+
+        let gameplay = GameplayViewController(
+            runtime: LifecycleRuntime(), autoResumePolicy: .always,
+            controllerMonitor: PhysicalControllerMonitor(connectedControllers: { [] })
+        )
+        let recordings = GameplayRecordings(
+            destination: .init(fileURL: { _, _ in url }, keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"),
+            sampleRate: 48_000,
+            continuing: RecordingLeftOpen(
+                id: UUID(), context: LaunchContext(gameID: UUID(), buildID: UUID(), saveProfileID: UUID()),
+                startedAt: Date(), fileURL: url
+            )
+        )
+        gameplay.recordings = recordings
+        gameplay.loadViewIfNeeded()
+
+        let titles = gameplay.prepareGameMenu().allActions.map(\.title)
+        XCTAssertFalse(titles.contains("Start Recording"))
+        let stop = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Stop Recording" })
+        XCTAssertEqual(stop.subtitle, "0:02", "the time counts on from what the file holds")
+        recordings.finish()
     }
 
     func testCaptureMenuNeedsAFrameAndArtworkNeedsALibraryGame() throws {

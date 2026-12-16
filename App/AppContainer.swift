@@ -71,6 +71,9 @@ final class AppContainer {
 
     private(set) var activeSession: EmulationSession?
     private var activeContext: LaunchContext?
+    /// The recording the reopened session was making when iOS ended the app, held out of launch
+    /// recovery until the next game starts and settles whether it carries on.
+    private var recordingLeftOpen: RecordingLeftOpen?
 
     var storageUsage: MeasureLibraryStorage {
         MeasureLibraryStorage(assets: repositories.assets, assetStore: fileStore)
@@ -362,8 +365,12 @@ final class AppContainer {
             transactions: repositories.transactions)
         let recordings = recordingCaptures
         let launchedAt = Date()
+        let leftOpen = (try? launchHistory.reopeningContext()).flatMap {
+            recordings.leftOpen(reopening: $0, startedBefore: launchedAt)
+        }
+        recordingLeftOpen = leftOpen
         backgroundMaintenance = Task.detached(priority: .utility) {
-            recordings.recoverUnfinished(startedBefore: launchedAt)
+            recordings.recoverUnfinished(startedBefore: launchedAt, except: leftOpen?.id)
             _ = try? trimCache.execute()
             _ = try? fillSHA1.execute()
             _ = try? fillFingerprints.execute()
@@ -604,14 +611,32 @@ final class AppContainer {
         )
     }
 
-    func start(_ launch: PreparedLaunch, resume: Bool) throws -> AutoStateRestore {
+    /// Starts the game, and returns how its Auto State restore went with the recording it carries
+    /// on, if any.
+    func start(
+        _ launch: PreparedLaunch, resume: Bool
+    ) throws -> (restore: AutoStateRestore, continuedRecording: RecordingLeftOpen?) {
         let restore = try launch.session.start(
             context: launch.context,
             resumeFrom: resume ? launch.autoState : nil
         )
         activeSession = launch.session
         activeContext = launch.context
-        return restore
+        return (restore, settleRecordingLeftOpen(started: launch.context, restore: restore))
+    }
+
+    /// The recording left open carries on in the game it was made in when that game resumed from an
+    /// Auto State taken after the recording started. Any other first game keeps it in Captures, as
+    /// launch recovery would have.
+    private func settleRecordingLeftOpen(started context: LaunchContext, restore: AutoStateRestore) -> RecordingLeftOpen? {
+        guard let leftOpen = recordingLeftOpen else { return nil }
+        recordingLeftOpen = nil
+        var restored: SaveState?
+        if case .restored(let state) = restore { restored = state }
+        if leftOpen.continues(in: context, restoring: restored) { return leftOpen }
+        let recordings = recordingCaptures
+        Task.detached(priority: .utility) { _ = try? recordings.finishRecording(id: leftOpen.id) }
+        return nil
     }
 
     func launchRestoration() throws -> SessionLaunchAction {

@@ -34,6 +34,8 @@ public enum GameplayRecordingError: Error, Equatable {
     case unsupportedVersion(Int)
     case damagedChunk(index: Int)
     case invalidFrame
+    /// The file's header isn't the recorder's, so its chunks can't carry on with this recorder's.
+    case differentHeader
 }
 
 /// The byte layout every recording shares. A recording is its header followed by chunks, and each

@@ -125,6 +125,43 @@ final class GameplayRecordingTests: XCTestCase {
         XCTAssertEqual(recorder.recordedNanoseconds, 0)
     }
 
+    func testAResumedRecordingCarriesOnAfterItsLastWholeChunkWithItsTimeSoFar() throws {
+        let frames = (0..<25).map { frame($0, state: $0 == 0 || $0 == 15 ? Data([UInt8($0)]) : nil) }
+        let first = GameplayRecorder(header: header, recentNanoseconds: 0)
+        var written = try first.start(includingRecent: false)
+        for frame in frames.prefix(15) { written.append(try first.append(frame)) }
+        written.append(try first.finishChunk())
+        // The start of a chunk the app was writing when it ended.
+        _ = try first.append(frame(99, state: Data([9])))
+        written.append(try first.finishChunk().prefix(40))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try written.write(to: url)
+
+        let reopened = GameplayRecorder(header: header, recentNanoseconds: 0)
+        let file = try reopened.resume(fileAt: url)
+        XCTAssertTrue(reopened.isRecording)
+        XCTAssertEqual(reopened.recordedNanoseconds, frameNanoseconds * 15, "the time counts on from the file's")
+        for frame in frames.dropFirst(15) { try file.write(contentsOf: reopened.append(frame)) }
+        try file.write(contentsOf: reopened.stop())
+        try file.close()
+
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(try GameplayRecordingReader(data: data).chunks.map(\.frameCount), [15, 10], "one header, and the cut chunk is gone")
+        assertFrames(try readAll(data), frames)
+    }
+
+    func testAFileWithAnotherHeaderIsNotResumed() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).recording")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let original = try record((0..<3).map { frame($0, state: $0 == 0 ? Data([1]) : nil) })
+        try original.write(to: url)
+        let other = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 32_768), recentNanoseconds: 0)
+        XCTAssertThrowsError(try other.resume(fileAt: url)) { XCTAssertEqual($0 as? GameplayRecordingError, .differentHeader) }
+        XCTAssertFalse(other.isRecording)
+        XCTAssertEqual(try Data(contentsOf: url), original, "the file is left as it was")
+    }
+
     func testFinishingTheOpenChunkWhileNothingRecordsKeepsTheRecentBuffer() throws {
         let recorder = GameplayRecorder(header: header, recentNanoseconds: 10 * frameNanoseconds)
         for n in 0..<5 { _ = try recorder.append(frame(n)) }

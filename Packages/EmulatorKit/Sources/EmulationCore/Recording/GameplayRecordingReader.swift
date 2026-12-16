@@ -16,6 +16,8 @@ public struct GameplayRecordingReader: Sendable {
 
     public let header: GameplayRecordingHeader
     public let chunks: [Chunk]
+    /// Bytes the header and the whole chunks take. Anything after them is a chunk cut short.
+    public let readableLength: Int
     private let data: Data
 
     public init(data: Data) throws {
@@ -39,11 +41,14 @@ public struct GameplayRecordingReader: Sendable {
         }
 
         var chunks: [Chunk] = []
+        var readableEnd = reader.offset
         while reader.remaining >= GameplayRecordingFormat.chunkHeaderLength {
             guard let chunk = Self.chunk(&reader, index: chunks.count) else { break }
             chunks.append(chunk)
+            readableEnd = reader.offset
         }
         self.chunks = chunks
+        readableLength = readableEnd - data.startIndex
         self.data = data
     }
 

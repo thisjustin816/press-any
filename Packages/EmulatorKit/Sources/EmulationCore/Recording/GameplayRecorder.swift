@@ -66,6 +66,33 @@ public final class GameplayRecorder {
         return data
     }
 
+    /// Carries on the recording in the file at `url`, which a recorder with this header started and
+    /// never stopped, as when iOS ended the app. Anything after the file's last whole chunk is cut
+    /// off, the header isn't written again, and the time recorded counts on from what the file
+    /// holds. Returns the file, positioned to append what `append` hands back; the next frame starts
+    /// a new chunk.
+    public func resume(fileAt url: URL) throws -> FileHandle {
+        let (length, duration) = try { () throws -> (Int, UInt64) in
+            // Read in its own scope, so the mapped file is let go before it is cut.
+            let reader = try GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe))
+            guard reader.header == header else { throw GameplayRecordingError.differentHeader }
+            return (reader.readableLength, reader.durationNanoseconds)
+        }()
+        let file = try FileHandle(forWritingTo: url)
+        do {
+            try file.truncate(atOffset: UInt64(length))
+            try file.seekToEnd()
+        } catch {
+            try? file.close()
+            throw error
+        }
+        encoder = nil
+        recent = []
+        writtenNanoseconds = duration
+        isRecording = true
+        return file
+    }
+
     /// Closes the chunk being filled and returns its bytes, so a recording that ends without
     /// `stop`, because iOS ended the app, still holds every frame so far. The next frame starts a
     /// new chunk. Empty when nothing is recording or the chunk holds no frames.

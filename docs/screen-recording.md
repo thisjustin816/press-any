@@ -69,6 +69,14 @@ next frame the game runs, which brings a state the app asks for as the recording
 Encoding and writing run on a queue of their own. The frame loop hands each frame over and waits
 only when 60 frames are already waiting, which can happen at unlimited fast-forward.
 
+## Carrying on after the app ends
+
+Going to the background closes the chunk being filled, so the file holds every frame so far, and
+asks for a state, so the next chunk starts on one. A recording carried on after iOS ended the app
+reopens its file for appending: anything after the last whole chunk is cut off, the header isn't
+written again, the recorded time counts on from the chunks' durations, and frames are left out
+until one brings a state. The file stays one recording with one header.
+
 ## Size and cost
 
 Measured on 60 seconds of Jack & Milo Christmas Connection with a release build on Linux:

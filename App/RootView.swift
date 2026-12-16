@@ -675,10 +675,10 @@ struct RootView: View {
         pendingResume = nil
         guard let container = bootstrap.container else { return }
         do {
-            let restore = try container.start(launch, resume: resume)
+            let started = try container.start(launch, resume: resume)
             let values = container.gameplayValues(for: launch.context)
             var message: String?
-            switch restore {
+            switch started.restore {
             case .failed:
                 message = "Couldn’t restore where you left off, so the game started from its battery save. The resume point was kept."
             case .needsOtherHardware(_, let family):
@@ -706,7 +706,9 @@ struct RootView: View {
                     },
                     discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
                 ),
-                recordings: .library(captures: container.recordingCaptures, context: launch.context),
+                recordings: .library(
+                    captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
+                ),
                 display: GameplayDisplaySettings(
                     controlStyle: container.controllerStyle(for: launch.context),
                     orientation: container.orientation(for: launch.context),

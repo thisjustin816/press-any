@@ -115,6 +115,71 @@ import Testing
         #expect(recordings.recoverUnfinished(startedBefore: startedAt.addingTimeInterval(30)) == 0)
     }
 
+    @Test func theRecordingLeftOpenIsTheNewestOneTheReopenedSaveNeverStoppedAndRecoveryLeavesIt() throws {
+        let library = try RestoreLibrary()
+        defer { library.remove() }
+        let recordings = library.recordings()
+        let game = library.rom.game.id, build = library.rom.build.id
+        let context = LaunchContext(gameID: game, buildID: build, saveProfileID: UUID())
+        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        func begin(_ seconds: TimeInterval, profile: UUID? = nil) throws -> UUID {
+            let id = UUID()
+            let url = try recordings.beginRecording(id: id, gameID: game, buildID: build,
+                saveProfileID: profile ?? context.saveProfileID, startedAt: startedAt.addingTimeInterval(seconds))
+            try Data(contentsOf: Self.recordingFile(in: library.root, frames: 3)).write(to: url)
+            return id
+        }
+        let older = try begin(0)
+        let open = try begin(10)
+        let otherSave = try begin(20, profile: UUID())
+        // Stopped, and its copy into Captures failed, so it waits for the next launch as it is.
+        let stopped = try begin(30)
+        let blocked = library.store.captureURL(captureID: stopped, kind: .recording)
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        try Data([1]).write(to: blocked.appendingPathComponent("in-the-way"))
+        #expect(throws: (any Error).self) { try recordings.finishRecording(id: stopped) }
+        // Started by this run, after the launch.
+        _ = try begin(60)
+        let launchedAt = startedAt.addingTimeInterval(45)
+
+        let leftOpen = try #require(recordings.leftOpen(reopening: context, startedBefore: launchedAt))
+        #expect(leftOpen.id == open && leftOpen.context == context && leftOpen.startedAt == startedAt.addingTimeInterval(10))
+        #expect(try GameplayRecordingReader(data: Data(contentsOf: leftOpen.fileURL)).frameCount == 3)
+        #expect(recordings.leftOpen(reopening: LaunchContext(gameID: game, buildID: UUID(), saveProfileID: context.saveProfileID),
+            startedBefore: launchedAt) == nil, "another Build's session doesn't take it")
+
+        #expect(recordings.recoverUnfinished(startedBefore: launchedAt, except: open) == 2)
+        #expect(try library.repos.captures.fetchCapture(id: older) != nil)
+        #expect(try library.repos.captures.fetchCapture(id: otherSave) != nil)
+        #expect(try library.repos.captures.fetchCapture(id: open) == nil)
+        #expect(FileManager.default.fileExists(atPath: leftOpen.fileURL.path), "left for the reopened session")
+        #expect(recordings.leftOpen(reopening: context, startedBefore: launchedAt) == leftOpen)
+
+        try FileManager.default.removeItem(at: blocked)
+        #expect(recordings.recoverUnfinished(startedBefore: launchedAt) == 2, "the stopped one and the one no session carried on")
+        #expect(try library.repos.captures.fetchCapture(id: stopped) != nil && library.repos.captures.fetchCapture(id: open) != nil)
+    }
+
+    @Test func aRecordingLeftOpenCarriesOnOnlyFromItsSavesAutoStateTakenAfterItStarted() {
+        let context = LaunchContext(gameID: UUID(), buildID: UUID(), saveProfileID: UUID())
+        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let leftOpen = RecordingLeftOpen(id: UUID(), context: context, startedAt: startedAt,
+            fileURL: URL(fileURLWithPath: "/unused.recording"))
+        func state(_ kind: SaveStateKind, after seconds: TimeInterval, buildID: UUID? = nil) -> SaveState {
+            SaveState(id: UUID(), buildID: buildID ?? context.buildID, saveProfileID: context.saveProfileID,
+                core: .init(identifier: "fake", version: "1"), stateSerializationVersion: "1", stateAssetID: UUID(),
+                kind: kind, playtimeSeconds: 0, createdAt: startedAt.addingTimeInterval(seconds))
+        }
+
+        #expect(leftOpen.continues(in: context, restoring: state(.auto, after: 5)))
+        #expect(!leftOpen.continues(in: context, restoring: nil), "Start Over, Never, or a state that wouldn't load")
+        #expect(!leftOpen.continues(in: context, restoring: state(.auto, after: -5)), "an Auto State from before the recording")
+        #expect(!leftOpen.continues(in: context, restoring: state(.crashRecovery, after: 5)))
+        #expect(!leftOpen.continues(in: context, restoring: state(.auto, after: 5, buildID: UUID())))
+        let copy = LaunchContext(gameID: context.gameID, buildID: context.buildID, saveProfileID: UUID())
+        #expect(!leftOpen.continues(in: copy, restoring: state(.auto, after: 5)), "a launch moved to another save")
+    }
+
     @Test func recordingsNeverCountTowardThePrintsAGameKeeps() throws {
         let library = try RestoreLibrary()
         defer { library.remove() }

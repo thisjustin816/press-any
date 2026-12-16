@@ -1856,11 +1856,15 @@ do with backgrounds. In library play, stopping saves it to the Game's **Captures
 Save Profile it was made with, and the banner that says so offers **View**, which opens Captures over
 the paused game. In Quick Play it stays with the session and moves to the Game's
 Captures on Add to Library. Closing the game stops a recording and keeps it. Leaving the app
-writes every frame recorded so far before iOS can end it. A library recording the app couldn't
-finish, because it ended mid-recording or the copy into Captures failed, is kept at the next launch
-with every chunk it wrote. A recording stopped
-before a frame was recorded is not kept, and one that can't be written says so once; what was
-written before the failure is kept when it stops. A recording stops writing when it would leave
+writes every frame recorded so far before iOS can end it. When iOS ends the app while a library
+game that is recording is in the background, and the next launch reopens that game from the Auto
+State it wrote as it left, the recording carries on in the same file: the banner shows it with its
+time so far, and it picks up on the reopened game's first frame. If the reopened game starts over
+or can't restore that Auto State, or another game opens first, the recording is kept in Captures as
+it stands. Any other library recording the app couldn't finish, because it ended mid-recording or
+the copy into Captures failed, is kept at the next launch with every chunk it wrote. A recording
+stopped before a frame was recorded is not kept, and one that can't be written says so once; what
+was written before the failure is kept when it stops. A recording stops writing when it would leave
 less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
 one whose ending couldn't be written says so when it stops. Recording is free.
 

@@ -372,6 +372,10 @@ Those checks remain unchecked above.
 - [ ] Export a recording, close it, and open it again: Play and Export Video start without
   preparing. Start exporting another recording and switch to the Home Screen partway: on return the
   progress bar starts again and the share sheet opens, with no error.
+- [ ] Start a recording in a library game, switch to Camera and take a few photos, then return. If
+  the game reopens from where it was, the recording banner shows the time so far and the recording
+  carries on; after Stop, Captures has one recording covering both parts. With Resume Games set to
+  Never, the recording is in Captures ending where the app was left.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention
