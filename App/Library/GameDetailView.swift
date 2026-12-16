@@ -28,6 +28,7 @@ struct GameDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var capturesPreview = CapturesSection.Preview()
+    @State private var showAllCaptures = false
     @State private var newProfileName = "Main"
     @State private var showNewProfile = false
     @State private var fileRequest: FileRequest?
@@ -122,7 +123,7 @@ struct GameDetailView: View {
             buildsSection
             profilesSection
             if !model.selection.isSelecting {
-                CapturesSection(container: container, gameID: model.gameID, preview: capturesPreview)
+                CapturesSection(preview: capturesPreview) { showAllCaptures = true }
                 statisticsSection
             }
         }
@@ -335,6 +336,9 @@ struct GameDetailView: View {
             }
             .sheet(isPresented: $showGameExport) {
                 LibraryBackupView(container: container, gameID: model.gameID)
+            }
+            .sheet(isPresented: $showAllCaptures) {
+                CapturesView(container: container, gameID: model.gameID)
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in

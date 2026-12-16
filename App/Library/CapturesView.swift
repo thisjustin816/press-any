@@ -343,7 +343,9 @@ struct PrintThumbnailView: View {
 }
 
 /// The Captures row in Game Details: the newest captures and a way into all of them. Game Details
-/// loads them, since an empty section has no view to load from.
+/// loads them, since an empty section has no view to load from, and presents all of them: a
+/// List applies a Section's modifiers to each of its rows, so a sheet here would be presented
+/// from both rows at once and close as it opened.
 struct CapturesSection: View {
     struct Preview: Sendable {
         var recent: [CapturedItem] = []
@@ -352,10 +354,8 @@ struct CapturesSection: View {
         var onlyKind: CaptureKind?
     }
 
-    let container: AppContainer
-    let gameID: UUID
     let preview: Preview
-    @State private var showsAll = false
+    let showAll: () -> Void
 
     var body: some View {
         if preview.count > 0 {
@@ -367,12 +367,11 @@ struct CapturesSection: View {
                         }
                     }
                 }
-                .onTapGesture { showsAll = true }
+                .onTapGesture { showAll() }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(preview.count) \(countName.lowercased())")
-                Button(preview.count == 1 ? "Show \(countName)" : "Show All \(preview.count) \(countName)") { showsAll = true }
+                Button(preview.count == 1 ? "Show \(countName)" : "Show All \(preview.count) \(countName)") { showAll() }
             }
-            .sheet(isPresented: $showsAll) { CapturesView(container: container, gameID: gameID) }
         }
     }
 
