@@ -394,6 +394,11 @@ Those checks remain unchecked above.
   the game reopens from where it was, the recording banner shows the time so far and the recording
   carries on; after Stop, Captures has one recording covering both parts. With Resume Games set to
   Never, the recording is in Captures ending where the app was left.
+- [ ] In a Game's Captures with several recordings and prints, tap Select, mark three, and confirm
+  each shows a check while the rest dim and tapping one doesn't open it. Delete asks once with the
+  count and kind ("Delete 3 Recordings?" when all are recordings), and they leave the grid and
+  appear in Recently Deleted. Select All marks only what the Build menu shows, and VoiceOver reads
+  a marked one as selected.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention

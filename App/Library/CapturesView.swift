@@ -98,6 +98,8 @@ final class CapturesModel: ObservableObject {
     /// Unpinned prints the Game keeps, or nil when the setting can't be read and all are kept.
     @Published private(set) var keptPrints: Int?
     @Published var errorMessage: String?
+    @Published var selection = ItemSelection<UUID>()
+    @Published var pendingBatchDeletion: BatchDeletionPlan?
     let gameID: UUID
     private let container: AppContainer
 
@@ -142,6 +144,32 @@ final class CapturesModel: ObservableObject {
             errorMessage = container.libraryDeletion.failureMessage(for: error, title: item.capture.kind.displayName)
         }
         await load()
+    }
+
+    func requestDeletion(of ids: Set<UUID>) {
+        pendingBatchDeletion = container.libraryDeletion.planDeletion(of: items.filter { ids.contains($0.id) }.map {
+            LibraryDeletionTarget(kind: .capture, id: $0.id)
+        })
+    }
+
+    func confirm(_ batch: BatchDeletionPlan) async {
+        let result = container.libraryDeletion.delete(batch)
+        let kept = Set(result.skipped.map(\.target.id))
+        for item in batch.items where !kept.contains(item.target.id) {
+            RecordingMovieCache.standard.remove(for: item.target.id)
+        }
+        NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+        if let message = result.failureMessage(after: batch) { errorMessage = message }
+        await load()
+        selection.ids = kept.intersection(Set(items.map(\.id)))
+    }
+
+    /// "Recordings" or "Prints" when the pending batch holds only one kind, otherwise "Captures".
+    var pendingBatchNoun: String {
+        let ids = Set(pendingBatchDeletion.map { ($0.items.map(\.target) + $0.skipped.map(\.target)).map(\.id) } ?? [])
+        let kinds = Set(items.filter { ids.contains($0.id) }.map(\.capture.kind))
+        guard kinds.count == 1, let kind = kinds.first else { return "Captures" }
+        return kind.pluralDisplayName
     }
 
     var plus: PlusStore { container.plus }
@@ -201,8 +229,16 @@ struct CapturesView: View {
             }
             .navigationTitle("Captures")
             .navigationBarTitleDisplayMode(.inline)
+            .selectionControls(selection: $model.selection, available: Set(shown.map(\.id)), selectAll: true) {
+                model.requestDeletion(of: model.selection.ids)
+            }
+            .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: model.pendingBatchNoun) { batch in
+                Task { await model.confirm(batch) }
+            }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if !model.selection.isSelecting { Button("Done") { dismiss() } }
+                }
                 if capturingBuilds.count > 1 || (capturingBuilds.count == 1 && model.items.contains { $0.capture.buildID == nil }) {
                     ToolbarItem(placement: .topBarLeading) {
                         Picker("Build", selection: $buildFilter) {
@@ -240,9 +276,14 @@ struct CapturesView: View {
     }
 
     private func cell(_ item: CapturedItem) -> some View {
-        Button { opened = item } label: {
+        let selecting = model.selection.isSelecting
+        let selected = model.selection.ids.contains(item.id)
+        return Button {
+            if selecting { model.selection.toggle(item.id) } else { opened = item }
+        } label: {
             ZStack(alignment: .topTrailing) {
                 CaptureThumbnailView(item: item)
+                    .opacity(selecting && !selected ? 0.6 : 1)
                 if item.capture.isPinned {
                     Image(systemName: "pin.fill")
                         .font(.caption)
@@ -252,18 +293,33 @@ struct CapturesView: View {
                         .accessibilityLabel("Pinned")
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if selecting {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, selected ? Color.accentColor : Color.black.opacity(0.35))
+                        // Keeps the empty ring visible on a print's white paper.
+                        .shadow(color: .black.opacity(0.5), radius: 1)
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(Self.accessibilityLabel(item)))
+        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
         .contextMenu {
-            // Pinning keeps a print past the print limit, which recordings don't have.
-            if item.capture.kind == .print {
-                Button(item.capture.isPinned ? "Unpin" : "Pin", systemImage: item.capture.isPinned ? "pin.slash" : "pin") {
-                    Task { await model.setPinned(!item.capture.isPinned, item) }
+            if !selecting {
+                // Pinning keeps a print past the print limit, which recordings don't have.
+                if item.capture.kind == .print {
+                    Button(item.capture.isPinned ? "Unpin" : "Pin", systemImage: item.capture.isPinned ? "pin.slash" : "pin") {
+                        Task { await model.setPinned(!item.capture.isPinned, item) }
+                    }
                 }
-            }
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                Task { await model.delete(item) }
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    Task { await model.delete(item) }
+                }
             }
         }
     }

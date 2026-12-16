@@ -217,6 +217,26 @@ import Testing
         #expect(try library.repos.assets.fetchAsset(id: first.assetID) == nil)
     }
 
+    @Test func selectedCapturesGoToRecentlyDeletedTogetherAndTheRestStay() throws {
+        let library = try RestoreLibrary()
+        defer { library.remove() }
+        let gameID = library.rom.game.id
+        let deletion = library.deletion(prints: true)
+        let source = try Self.recordingFile(in: library.root, frames: 2)
+        let first = try #require(try library.recordings().save(recordingAt: source, id: UUID(), gameID: gameID, buildID: nil, saveProfileID: nil))
+        let second = try #require(try library.recordings().save(recordingAt: source, id: UUID(), gameID: gameID, buildID: nil, saveProfileID: nil))
+        let kept = try #require(try library.recordings().save(recordingAt: source, id: UUID(), gameID: gameID, buildID: nil, saveProfileID: nil))
+        let print = try #require(try library.prints().save(CapturePersistenceTests.slip(rows: 8), gameID: gameID, buildID: nil, saveProfileID: nil))
+
+        let batch = deletion.planDeletion(of: [first.id, second.id, print.id].map { LibraryDeletionTarget(kind: .capture, id: $0) })
+        #expect(batch.items.count == 3 && batch.skipped.isEmpty)
+        let result = deletion.delete(batch)
+
+        #expect(result.skipped.isEmpty)
+        #expect(Set(result.deleted.flatMap(\.records.captureIDs)) == [first.id, second.id, print.id])
+        #expect(try library.prints().captures(gameID: gameID).map(\.id) == [kept.id])
+    }
+
     @Test func recordingsTravelInTheirOwnRecordFileOnlyWhenThereAreSome() throws {
         let library = try RestoreLibrary()
         defer { library.remove() }

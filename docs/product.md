@@ -1767,7 +1767,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   captures came from more than one Build. Tapping a print opens the print preview with its
   backgrounds, Save or Share and Discard; tapping a recording opens it with Play, Export Video and Delete
   (see Screen recording). Touch and hold a print to **Pin** or **Delete** it, and a recording to
-  **Delete** it.
+  **Delete** it. **Select** marks several of those shown, with **Select All**, and **Delete** asks
+  once, naming how many Recordings, Prints or Captures, then moves each to Recently Deleted.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
   its newest 10 unpinned prints. With Plus, Keep Prints in Settings > Playing keeps 25, 50 (the
   default) or 100 for every Game; without it the row reads 10 with a Plus badge, choosing a number
