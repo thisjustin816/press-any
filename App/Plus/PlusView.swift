@@ -142,3 +142,50 @@ extension View {
         }
     }
 }
+
+/// A Plus action chosen without Plus. The Plus screen opens for it; buying Plus there carries the
+/// action out, and closing the screen without buying runs `otherwise`.
+struct PendingPlusAction: Identifiable {
+    let id = UUID()
+    let store: PlusStore
+    let run: () -> Void
+    let otherwise: () -> Void
+
+    /// Called once the Plus screen closes.
+    func finish() {
+        if store.isUnlocked { run() } else { otherwise() }
+    }
+}
+
+extension PlusStore {
+    /// Runs `action` now with Plus. Without it, returns the action for `plusSheet(for:)`.
+    func gated(_ action: @escaping () -> Void, otherwise: @escaping () -> Void = {}) -> PendingPlusAction? {
+        guard !isUnlocked else {
+            action()
+            return nil
+        }
+        return PendingPlusAction(store: self, run: action, otherwise: otherwise)
+    }
+}
+
+extension View {
+    /// The Plus screen as a sheet for an action chosen without Plus.
+    func plusSheet(for pending: Binding<PendingPlusAction?>) -> some View {
+        modifier(PlusActionSheet(pending: pending))
+    }
+}
+
+private struct PlusActionSheet: ViewModifier {
+    @Binding var pending: PendingPlusAction?
+    @State private var shown: PendingPlusAction?
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $pending, onDismiss: {
+            let action = shown
+            shown = nil
+            action?.finish()
+        }) { action in
+            PlusView(store: action.store, inSheet: true).onAppear { shown = action }
+        }
+    }
+}

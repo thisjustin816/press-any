@@ -27,7 +27,8 @@ variable that New Game sets, never on the save existing, and never overwrite a r
 With that in place, importing the new build into a Game that has a save from an older build offers
 to migrate it right away. Without a boot save, Press Any waits for the first save the player makes
 and migrates then, so the player has to play until the game saves before anything carries over.
-Migrating makes a copy and leaves the original save alone. The new build's own boot save supplies
+Migrating makes a copy and leaves the original save alone. It is part of Press Any Plus; without
+Plus the original save keeps working as it is. The new build's own boot save supplies
 the position, because scenes and scripts sit at different addresses in each build, so a game that
 wants the player put back must keep its place in a variable (see "Keeping the player's place").
 

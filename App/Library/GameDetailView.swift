@@ -71,10 +71,15 @@ struct GameDetailView: View {
     @State private var showMigrationTargets = false
     @State private var showNoMigrationTarget = false
     @State private var migrationSummary: GBStudioMigrationSummary?
+    /// A migration chosen without Plus, waiting on the Plus screen.
+    @State private var pendingPlus: PendingPlusAction?
+    /// Read so the Plus mark on Migrate to Build… goes once Plus is bought anywhere.
+    @ObservedObject private var plus: PlusStore
 
     init(container: AppContainer, gameID: UUID, onPlay: @escaping (LaunchContext, LaunchStart) -> Void) {
         self.container = container
         self.onPlay = onPlay
+        _plus = ObservedObject(wrappedValue: container.plus)
         _model = StateObject(wrappedValue: GameDetailViewModel(
             gameID: gameID,
             games: container.repositories.games,
@@ -337,6 +342,7 @@ struct GameDetailView: View {
             .sheet(isPresented: $showGameExport) {
                 LibraryBackupView(container: container, gameID: model.gameID)
             }
+            .plusSheet(for: $pendingPlus)
             .sheet(isPresented: $showAllCaptures) {
                 CapturesView(container: container, gameID: model.gameID)
             }
@@ -775,7 +781,9 @@ struct GameDetailView: View {
             Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
             if profile.persistentSaveAssetID != nil, model.builds.count > 1 {
                 if (try? container.migrateGBStudioSave.isMigrationCandidate(profile)) == true {
-                    Button("Migrate to Build…", systemImage: "arrow.triangle.merge") { chooseMigrationTarget(for: profile) }
+                    Button(plus.gate.label("Migrate to Build…", needsPlus: true), systemImage: "arrow.triangle.merge") {
+                        chooseMigrationTarget(for: profile)
+                    }
                 }
             }
             Button("Duplicate", systemImage: "plus.square.on.square") {
@@ -791,11 +799,19 @@ struct GameDetailView: View {
         Button(role: .destructive) { model.requestDeletion(of: profile) } label: { Label("Delete Save Profile", systemImage: "trash") }
     }
 
-    /// Lists the Builds that can take this profile's GB Studio save, or says why none can.
+    /// Lists the Builds that can take this profile's GB Studio save, or says why none can. Migrating
+    /// is Plus, so the list waits for it; why no Build can take the save is said either way.
     private func chooseMigrationTarget(for profile: SaveProfile) {
-        migratingProfile = profile
-        migrationTargets = (try? container.migrateGBStudioSave.targets(for: profile)) ?? []
-        if migrationTargets.isEmpty { showNoMigrationTarget = true } else { showMigrationTargets = true }
+        let targets = (try? container.migrateGBStudioSave.targets(for: profile)) ?? []
+        guard !targets.isEmpty else {
+            showNoMigrationTarget = true
+            return
+        }
+        pendingPlus = plus.gated {
+            migratingProfile = profile
+            migrationTargets = targets
+            showMigrationTargets = true
+        }
     }
 
     private func migrate(_ profile: SaveProfile, into build: Build) {

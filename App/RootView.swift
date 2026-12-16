@@ -41,6 +41,8 @@ struct RootView: View {
     @State private var pendingRecovery: PreparedLaunch?
     @State private var restoredLaunch = false
     @State private var riskyLaunch: RiskyLaunch?
+    /// Migrate a Copy chosen without Plus, waiting on the Plus screen.
+    @State private var pendingPlus: PendingPlusAction?
     @State private var migrationNotice: GBStudioMigrationSummary?
     /// A migration result to tell the player once the game is on screen, and one to tell them once it
     /// has closed. An alert raised in the same update that presents or dismisses the gameplay cover
@@ -277,8 +279,10 @@ struct RootView: View {
                 set: { if !$0 { riskyLaunch = nil } }
             ), presenting: riskyLaunch) { risky in
                 if risky.canMigrate {
-                    Button("Migrate a Copy") { migrateCopy(for: risky) }
-                        .accessibilityIdentifier("launch.migrateCopy")
+                    Button(bootstrap.container?.plus.gate.label("Migrate a Copy", needsPlus: true) ?? "Migrate a Copy") {
+                        chooseMigrateCopy(for: risky)
+                    }
+                    .accessibilityIdentifier("launch.migrateCopy")
                     Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
                 } else {
                     Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
@@ -298,6 +302,7 @@ struct RootView: View {
             } message: { risky in
                 Text(risky.message)
             }
+            .plusSheet(for: $pendingPlus)
             .alert(migrationNotice?.title ?? "", isPresented: Binding(
                 get: { migrationNotice != nil },
                 set: { if !$0 { migrationNotice = nil } }
@@ -615,6 +620,14 @@ struct RootView: View {
     private static func namesOfBuildsMissingMaps(for context: LaunchContext, container: AppContainer) -> [String] {
         let ids = (try? container.migrateGBStudioSave.buildsMissingMaps(context)) ?? []
         return ids.compactMap { try? container.repositories.builds.fetchBuild(id: $0)?.displayName }
+    }
+
+    /// Migrating is Plus. Without it the Plus screen opens, and closing it without buying brings
+    /// this prompt back so the player can still start a new save.
+    private func chooseMigrateCopy(for risky: RiskyLaunch) {
+        riskyLaunch = nil
+        guard let container = bootstrap.container else { return }
+        pendingPlus = container.plus.gated({ migrateCopy(for: risky) }, otherwise: { riskyLaunch = risky })
     }
 
     private func migrateCopy(for risky: RiskyLaunch) {

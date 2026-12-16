@@ -83,6 +83,11 @@ In the v1.1 development build, Plus includes:
   prints (see Game Boy Printer). Transparent, Light and Dark are free.
 - **Print history**: Keep Prints at 25, 50 or 100 prints per Game (see Library). Without Plus a
   Game keeps its latest 10.
+- **GB Studio save migration**: Migrate a Copy, Migrate to Build… and Quick Play with My Progress,
+  which carry a GB Studio game's saved variables into another Build (see Build switching and
+  compatibility). Migrating makes something new from a save that stays as it was, so without Plus
+  that save still plays, copies, backs up and exports, and Start a New Save is free. A migration
+  that has started finishes without Plus, and a migrated save stays when Plus is lost.
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
@@ -105,7 +110,9 @@ Plus follows these rules:
 - Plus is one entry in Settings, Settings > Press Any Plus. Each Plus setting shows a small Plus
   badge, and a Plus choice in a menu reads "(Plus)".
 - Without Plus, Plus choices stay listed. Choosing one opens the Plus screen once and saves
-  nothing; nothing reminds the player after it closes.
+  nothing; nothing reminds the player after it closes. A Plus action, such as Migrate a Copy, runs
+  once Plus is bought on that screen, and closing it without buying returns to the choice the
+  action was in.
 - A stored Plus choice is kept without Plus, so buying or restoring brings it back. A stored LCD
   filter plays as Off, Timed States stops writing, Keep Auto States reads 1, a stored print
   background shows and exports as Transparent, and Keep Prints reads 10.
@@ -779,7 +786,10 @@ into its own save. When a launch would play a save another Build wrote, both Bui
 globals map, and the new Build's ROM doesn't hold the save's signature, the prompt offers only
 Migrate a Copy, Start a New Save and Cancel: a copy, a shared save or Use Anyway would all start the
 game with no progress. Where a check can't be made, or the Build reads the save as it is, the usual
-choices stay.
+choices stay. Migrating is part of Plus: without it, Migrate a Copy, Migrate to Build… and Quick
+Play with My Progress read "(Plus)" and open the Plus screen, and the rest of this section applies
+once Plus is bought. Saying which Builds lack a globals map, or that no Build can take a save, needs
+no Plus.
 
 - Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
   save are never changed. It first runs the new Build headless for up to ten emulated seconds, with

@@ -19,6 +19,8 @@ struct SharedFileView: View {
     @State private var checkingForMigration = false
     @State private var migrationOffer: GBStudioMigrationOffer?
     @State private var migrationSummary: GBStudioMigrationSummary?
+    /// A migration chosen without Plus, waiting on the Plus screen.
+    @State private var pendingPlus: PendingPlusAction?
 
     var body: some View {
         Group {
@@ -38,7 +40,7 @@ struct SharedFileView: View {
                 .alert("Carry Your Progress Over?", isPresented: Binding(
                     get: { migrationOffer != nil }, set: { if !$0 { dismissOffer() } }
                 )) {
-                    Button("Migrate a Copy") { migrate() }
+                    Button(container.plus.gate.label("Migrate a Copy", needsPlus: true)) { chooseMigrate() }
                     Button("Not Now", role: .cancel) { dismissOffer() }
                 } message: {
                     if let offer = migrationOffer {
@@ -70,8 +72,9 @@ struct SharedFileView: View {
                                     quickPlayWithIncludedSave(save)
                                 }
                                 if file.variableMapURL != nil {
-                                    Button("Quick Play with My Progress", systemImage: "arrow.triangle.merge") {
-                                        quickPlayCarryingProgress(donor: save)
+                                    Button(container.plus.gate.label("Quick Play with My Progress", needsPlus: true),
+                                           systemImage: "arrow.triangle.merge") {
+                                        pendingPlus = container.plus.gated { quickPlayCarryingProgress(donor: save) }
                                     }
                                 }
                             }
@@ -96,6 +99,7 @@ struct SharedFileView: View {
                 }
             }
         }
+        .plusSheet(for: $pendingPlus)
         .interactiveDismissDisabled()
     }
 
@@ -165,9 +169,15 @@ struct SharedFileView: View {
         onFinished()
     }
 
-    private func migrate() {
+    /// Migrating is Plus. Without it the Plus screen opens, and closing it without buying brings the
+    /// offer back, where Not Now finishes the import as usual.
+    private func chooseMigrate() {
         guard let offer = migrationOffer else { return }
         migrationOffer = nil
+        pendingPlus = container.plus.gated({ migrate(offer) }, otherwise: { migrationOffer = offer })
+    }
+
+    private func migrate(_ offer: GBStudioMigrationOffer) {
         do {
             let start = try container.migrateGBStudioSave.begin(offer)
             if let saveID = file.companionSaveFileID { onCompanionSaveUsed(saveID) }
