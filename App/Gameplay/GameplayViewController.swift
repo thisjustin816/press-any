@@ -963,6 +963,7 @@ final class GameplayViewController: UIViewController {
             guard try states.loadingWouldRollBackSave(state) else {
                 self.gameJumped()
                 try states.loadState(state)
+                showLoadedPicture()
                 releaseFrames()
                 showTransientMessage("State loaded.")
                 return
@@ -987,6 +988,7 @@ final class GameplayViewController: UIViewController {
             do {
                 self.gameJumped()
                 try states.loadStateKeepingCopy(state)
+                self.showLoadedPicture()
                 self.showTransientMessage("State loaded. The newer save was kept as a copy.")
             } catch {
                 self.showTransientMessage(Self.stateLoadFailure(error))
@@ -1316,6 +1318,13 @@ final class GameplayViewController: UIViewController {
     private func toggleFastForward() {
         fastForward.toggle()
         applyEmulationSpeed()
+    }
+
+    /// A paused game draws no frame of its own, so a state loaded under the menu or the paused
+    /// overlay would keep showing the picture from before it. Applying the display settings again
+    /// draws the loaded state's picture without advancing the game.
+    private func showLoadedPicture() {
+        applyCoreDisplaySettings()
     }
 
     private func applyCoreDisplaySettings() {

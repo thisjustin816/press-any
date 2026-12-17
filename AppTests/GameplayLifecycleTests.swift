@@ -364,6 +364,16 @@ final class GameplayLifecycleTests: XCTestCase {
         trigger.sendActions(for: .touchUpInside)
     }
 
+    func testLoadingAStateWhilePausedShowsTheLoadedStatesPicture() throws {
+        let runtime = StateMenuRuntime()
+        let gameplay = GameplayViewController(runtime: runtime, autoResumePolicy: .always)
+        gameplay.loadViewIfNeeded()
+        gameplay.saveStateSlots = .three
+        try selectMenuAction("Load Slot 2", in: gameplay)
+        let before = try XCTUnwrap(runtime.refreshesBeforeLoad, "the slot's state loads")
+        XCTAssertGreaterThan(runtime.pictureRefreshes, before, "the picture is drawn again after the load, not before it")
+    }
+
     func testStatesListCallsTimedStatesAutoStatesAndKeepsTheirNote() throws {
         let gameplay = GameplayViewController(runtime: StateMenuRuntime(), autoResumePolicy: .always)
         let timed = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Auto State" })
@@ -1518,9 +1528,15 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
         dmgPalette: DMGPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
-        lock.withLock { displayOptions = (colorCorrection, dmgPalette, advanceColors) }
+        lock.withLock {
+            displayOptions = (colorCorrection, dmgPalette, advanceColors)
+            refreshes += 1
+        }
         return nil
     }
+    private var refreshes = 0
+    /// How many times the picture was drawn again from the game as it stands.
+    var pictureRefreshes: Int { lock.withLock { refreshes } }
     func consumeRumbleAmplitude() throws -> Double { 0 }
     func pause() throws { lock.withLock { paused = true } }
     func resume() throws { lock.withLock { paused = false } }
@@ -1589,7 +1605,8 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
     func saveQuickState() throws -> SaveState { throw NotRunning() }
     func saveSlotState(slot: Int) throws -> SaveState { throw NotRunning() }
     func saveStates() throws -> [SaveState] { saved }
-    func loadState(_ saveState: SaveState) throws {}
+    private(set) var refreshesBeforeLoad: Int?
+    func loadState(_ saveState: SaveState) throws { refreshesBeforeLoad = pictureRefreshes }
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
     func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile { throw NotRunning() }
     func thumbnailData(for state: SaveState) -> Data? { nil }

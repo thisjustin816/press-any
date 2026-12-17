@@ -866,7 +866,8 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   Manual, Quick and slot state actions stop frames until they finish. Loading asks first when the
   game has saved since the battery save was last written, or when the state is older than the
   profile's save. Continuing keeps the current save as "<profile> before loading state". A state that fails
-  partway puts the latest save back in the game.
+  partway puts the latest save back in the game. A state loaded while the game is paused shows its
+  own picture at once, without the game moving on.
 - **Quick Save and Quick Load.** In the game menu's icon row, Quick Save replaces the exact
   Build + Save Profile's Quick State in place, with no naming prompt, and confirms "State saved."
   Quick Load uses the same load checks and backup prompt as loading any state, and is disabled
