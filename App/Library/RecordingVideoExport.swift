@@ -184,6 +184,10 @@ struct RecordingVideoExport {
         /// play, about 55 MB of Game Boy frames. Past it the writer is holding a track for a
         /// reason reading can't fix.
         static let ceiling = 600
+        /// How long the writer may take nothing before export gives up. Once it has everything it
+        /// is waiting for, only the encoder holds it, and a busy device or simulator can keep the
+        /// encoder from taking a frame for well over ten seconds without anything being wrong.
+        static let patience: TimeInterval = 30
 
         let video: AVAssetWriterInput
         let pixels: AVAssetWriterInputPixelBufferAdaptor
@@ -198,7 +202,7 @@ struct RecordingVideoExport {
         /// that has nothing waiting. With a limit of zero, each input is marked finished once it
         /// has nothing left, which frees the writer to take the other's.
         mutating func drain(keeping limit: Int) throws {
-            var deadline = Date().addingTimeInterval(10)
+            var deadline = Date().addingTimeInterval(Queue.patience)
             var videoFinished = false, audioFinished = false
             while frames.count > limit || sounds.count > limit {
                 var progressed = false
@@ -219,7 +223,7 @@ struct RecordingVideoExport {
                     if sounds.isEmpty, !audioFinished { audio.markAsFinished(); audioFinished = true }
                 }
                 if progressed {
-                    deadline = Date().addingTimeInterval(10)
+                    deadline = Date().addingTimeInterval(Queue.patience)
                     continue
                 }
                 if writer.status == .failed { throw ExportError.writer(writer.error) }
