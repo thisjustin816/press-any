@@ -172,6 +172,27 @@ final class QuickPlayTests: XCTestCase {
         XCTAssertEqual(try harness.workspace.temporaryBatteryData(sessionID: session.id), Data([9, 9, 9]))
     }
 
+    func testQuickPlayCanStartFromASaveThatCameWithTheGame() throws {
+        let harness = try QuickPlayHarness.make(seedBattery: Data([1, 2, 3]))
+        let originalHash = try harness.libraryBatteryHash()
+        let rom = try harness.writeExternalROM(TestROM.make(title: "ZIPPED", cgb: true))
+
+        let session = try harness.workspace.start(romURL: rom, initialBattery: Data([7, 7, 7, 7]))
+
+        XCTAssertEqual(try harness.workspace.temporaryBatteryData(sessionID: session.id), Data([7, 7, 7, 7]))
+        XCTAssertNil(session.sourceSaveProfileID, "no library profile is the source of a save that came with the game")
+        XCTAssertEqual(try harness.libraryBatteryHash(), originalHash, "the library is untouched")
+    }
+
+    func testQuickPlayRefusesASaveLargerThanAnyCartridgeSave() throws {
+        let harness = try QuickPlayHarness.make()
+        let rom = try harness.writeExternalROM(TestROM.make(title: "ZIPPED", cgb: true))
+        let tooBig = Data(count: Int(ImportSizeLimit.batterySave.bytes) + 1)
+
+        XCTAssertThrowsError(try harness.workspace.start(romURL: rom, initialBattery: tooBig))
+        XCTAssertEqual(try harness.store.quickPlaySessionIDs(), [], "a refused save leaves no session behind")
+    }
+
     func testQuickPlayRefusesAFileLargerThanAnyCartridge() throws {
         let harness = try QuickPlayHarness.make()
         let huge = try ImportTestFiles.sparse(at: harness.external.appendingPathComponent("huge.gb"), byteCount: 9 * 1_048_576)

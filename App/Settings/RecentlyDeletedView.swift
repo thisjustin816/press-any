@@ -130,7 +130,7 @@ struct RecentlyDeletedView: View {
             let kind = switch deletion.kind {
             case .build: "Build"
             case .saveState: "Save State"
-            case .capture: deletion.records.captureIDs.count == 1 ? "Print" : "Prints"
+            case .capture: "Captures"
             default: "Save Profile"
             }
             if let game = try? games.fetchGame(id: deletion.gameID) {

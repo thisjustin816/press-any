@@ -10,6 +10,13 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
     /// uses the save. Nil when that isn't known, as for an imported `.sav`.
     public var saveWrittenByBuildID: UUID?
     public let copiedFromProfileID: UUID?
+    /// The profile whose GB Studio variables this one is waiting for. Set when a player chooses
+    /// Migrate a Copy; cleared once the new Build has saved and the variables have moved.
+    public var pendingMigrationFromProfileID: UUID?
+    /// The profile whose GB Studio variables moved into this one, kept after the migration
+    /// finishes so a Build isn't migrated from the same save twice. Not set when the migration
+    /// couldn't move anything.
+    public var migratedFromProfileID: UUID?
     public var rtcContextJSON: String?
     public var totalPlaytimeSeconds: Double
     public var sessionCount: Int
@@ -25,6 +32,8 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
         persistentSaveAssetID: UUID? = nil,
         saveWrittenByBuildID: UUID? = nil,
         copiedFromProfileID: UUID? = nil,
+        pendingMigrationFromProfileID: UUID? = nil,
+        migratedFromProfileID: UUID? = nil,
         rtcContextJSON: String? = nil,
         totalPlaytimeSeconds: Double = 0,
         sessionCount: Int = 0,
@@ -39,6 +48,8 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
         self.persistentSaveAssetID = persistentSaveAssetID
         self.saveWrittenByBuildID = saveWrittenByBuildID
         self.copiedFromProfileID = copiedFromProfileID
+        self.pendingMigrationFromProfileID = pendingMigrationFromProfileID
+        self.migratedFromProfileID = migratedFromProfileID
         self.rtcContextJSON = rtcContextJSON
         self.totalPlaytimeSeconds = totalPlaytimeSeconds
         self.sessionCount = sessionCount

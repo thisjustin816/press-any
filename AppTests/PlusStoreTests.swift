@@ -63,6 +63,36 @@ final class PlusStoreTests: XCTestCase {
         XCTAssertNil(plus.notice)
     }
 
+    func testAPlusActionChosenWithPlusRunsAtOnce() {
+        let plus = PlusStore.fixed(ownsPlus: true)
+        var ran = false
+        XCTAssertNil(plus.gated { ran = true }, "nothing waits on the Plus screen")
+        XCTAssertTrue(ran)
+    }
+
+    func testAPlusActionChosenWithoutPlusWaitsAndRunsOnceBought() async {
+        let plus = PlusStore(provider: ControllableEntitlementProvider())
+        var ran = false
+        var declined = false
+        let pending = plus.gated({ ran = true }, otherwise: { declined = true })
+        XCTAssertNotNil(pending)
+        XCTAssertFalse(ran, "it waits for the Plus screen")
+
+        await plus.buy()
+        pending?.finish()
+        XCTAssertTrue(ran)
+        XCTAssertFalse(declined)
+    }
+
+    func testClosingThePlusScreenWithoutBuyingRunsTheAlternative() {
+        let plus = PlusStore(provider: ControllableEntitlementProvider())
+        var ran = false
+        var declined = false
+        plus.gated({ ran = true }, otherwise: { declined = true })?.finish()
+        XCTAssertFalse(ran, "migrating needs Plus")
+        XCTAssertTrue(declined, "the choice it came from comes back")
+    }
+
     func testRestoreWithoutAPurchaseSaysSo() async {
         let plus = PlusStore(provider: ControllableEntitlementProvider())
         await plus.restore()

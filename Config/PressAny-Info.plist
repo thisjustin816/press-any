@@ -44,6 +44,8 @@
 				<string>com.provenance.rom.gb</string>
 				<string>com.github.liji32.sameboy.gb</string>
 				<string>com.retroarch.gb</string>
+				<string>public.aoshuang.game.gb</string>
+				<string>public.aoshuang.game.gbc</string>
 			</array>
 		</dict>
 		<dict>
@@ -60,6 +62,7 @@
 				<string>com.provenance.rom.gbc</string>
 				<string>com.github.liji32.sameboy.gbc</string>
 				<string>com.retroarch.gbc</string>
+				<string>public.aoshuang.game.gbc</string>
 			</array>
 		</dict>
 		<dict>
@@ -72,6 +75,22 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.thisjustin816.emulator.save</string>
+			</array>
+		</dict>
+		<!-- Alternate, not Owner: Manic EMU types .sav and .srm, among other systems' saves, as
+		     public.aoshuang.gamesave, and Files gives a file that one type. Without it listed here,
+		     Press Any left the share sheet for those saves. Alternate keeps taps on other systems'
+		     saves opening in Manic EMU. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Game Boy Save (Manic EMU type)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.aoshuang.gamesave</string>
 			</array>
 		</dict>
 		<!-- Alternate, not Owner: Press Any reads the ROMs, patches and saves in a zip, but other
@@ -88,6 +107,7 @@
 			<array>
 				<string>com.pkware.zip-archive</string>
 				<string>public.zip-archive</string>
+				<string>public.aoshuang.zip</string>
 			</array>
 		</dict>
 		<dict>

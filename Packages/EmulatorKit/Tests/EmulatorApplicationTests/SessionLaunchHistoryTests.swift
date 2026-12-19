@@ -23,6 +23,17 @@ final class SessionLaunchHistoryTests: XCTestCase {
         XCTAssertEqual(try reopened.launchAction(checkpoint: nil), .library)
     }
 
+    func testTheReopeningContextIsReadWithoutConsumingTheMarker() throws {
+        let history = SessionLaunchHistory(store: InMemorySettingsStore())
+        XCTAssertNil(try history.reopeningContext())
+        try history.started(context)
+        XCTAssertNil(try history.reopeningContext(), "a session the app ended while playing doesn't reopen")
+        try history.backgroundSaved(context)
+        XCTAssertEqual(try history.reopeningContext(), context)
+        XCTAssertEqual(try history.launchAction(checkpoint: nil), .reopen(context))
+        XCTAssertNil(try history.reopeningContext())
+    }
+
     func testEndedWhilePlayingOffersRecoveryAndNeverReopensAutomatically() throws {
         let store = InMemorySettingsStore()
         let history = SessionLaunchHistory(store: store)

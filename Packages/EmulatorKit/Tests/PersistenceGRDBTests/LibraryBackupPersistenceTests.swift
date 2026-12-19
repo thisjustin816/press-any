@@ -49,7 +49,7 @@ import Testing
         #expect(actual.gameProvenance == input.gameProvenance)
         #expect(actual.settings == input.settings)
         #expect(try repos.backup.lastRestoreReport() == report)
-        #expect(actual.migrationID == "v1-v21-restore-state-provenance")
+        #expect(actual.migrationID == "v1-v23-recording-captures")
         try db.writer.write { try $0.execute(sql: """
             CREATE TRIGGER fail_restore BEFORE INSERT ON settings_overrides
             WHEN NEW.key = 'backup.lastRestoreReport'
@@ -210,6 +210,32 @@ import Testing
             return snapshot.settings.map(\.key)
         }
         #expect(keys == ["skipBootAnimation"])
+    }
+
+    @Test func aPendingGBStudioMigrationStaysOnThisDeviceAndOutOfBackups() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try database(), repos = db.makeRepositories()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        var game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", createdAt: date, modifiedAt: date)
+        let original = SaveProfile(id: UUID(), gameID: game.id, displayName: "Original", createdAt: date, modifiedAt: date)
+        let empty = SaveProfile(id: UUID(), gameID: game.id, displayName: "Waiting", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        let copied = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        let copy = SaveProfile(id: UUID(), gameID: game.id, displayName: "Copied before import", copiedFromProfileID: copied.id, createdAt: date, modifiedAt: date)
+        var played = SaveProfile(id: UUID(), gameID: game.id, displayName: "Played", pendingMigrationFromProfileID: original.id, createdAt: date, modifiedAt: date)
+        played.sessionCount = 1
+        game.preferredSaveProfileID = copied.id
+        try repos.games.insertGame(game)
+        for profile in [original, empty, copied, copy, played] { try repos.saveProfiles.insertSaveProfile(profile) }
+        let store = try ManagedFileStore(rootURL: root.appendingPathComponent("Library"))
+        let service = LibraryBackupService(repository: repos.backup, assetStore: store)
+        let prepared = try service.prepare(from: try service.export(to: root, displayName: "Test", appVersion: "1", appBuild: "1"))
+        // The empty one is left out; one a copy names or that was played stays, but its Game
+        // chooses the original again.
+        #expect(Set(prepared.snapshot.profiles.map(\.id)) == [original.id, copied.id, copy.id, played.id])
+        #expect(prepared.snapshot.games.map(\.preferredSaveProfileID) == [original.id])
+        #expect(prepared.snapshot.profiles.allSatisfy { $0.pendingMigrationFromProfileID == nil })
+        #expect(try repos.saveProfiles.fetchSaveProfile(id: empty.id)?.pendingMigrationFromProfileID == original.id)
     }
 
     @Test func deletedCopyLineageIsOmittedFromBackupAndPreservedByMerge() throws {

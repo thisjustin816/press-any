@@ -125,8 +125,12 @@ extension LibraryBackupSnapshot {
         leftAlone += builds.filter { deletedIDs.contains($0.id) }.map { "\($0.displayName) (Build)" }
         leftAlone += profiles.filter { deletedIDs.contains($0.id) }.map { "\($0.displayName) (Save Profile)" }
         leftAlone += states.filter { deletedIDs.contains($0.id) }.map { "\($0.displayName) (Save State)" }
-        let deletedPrints = captures.filter { deletedIDs.contains($0.id) }.count
-        if deletedPrints > 0 { leftAlone.append(deletedPrints == 1 ? "1 print" : "\(deletedPrints) prints") }
+        for kind in CaptureKind.allCases {
+            let deleted = captures.filter { $0.kind == kind && deletedIDs.contains($0.id) }.count
+            guard deleted > 0 else { continue }
+            let name = (deleted == 1 ? kind.displayName : kind.pluralDisplayName).lowercased()
+            leftAlone.append("\(deleted) \(name)")
+        }
         guard !leftAlone.isEmpty || recipes.contains(where: { deletedIDs.contains($0.id) })
                 || variableMaps.contains(where: { deletedIDs.contains($0.id) })
                 || cheats.contains(where: { deletedIDs.contains($0.id) || deletedIDs.contains($0.buildID) }) else {
@@ -189,7 +193,7 @@ extension LibraryBackupSnapshot {
         if let owner = games.first(where: { $0.artworkAssetID == asset.id }) { return "The artwork for \(owner.primaryTitle)" }
         if let build = builds.first(where: { $0.imageAssetID == asset.id }) { return "The ROM for \(build.displayName) in \(game(build.gameID))" }
         if let map = variableMaps.first(where: { $0.assetID == asset.id }) { return "The variable map \(map.originalFilename)" }
-        if let capture = captures.first(where: { $0.assetID == asset.id }) { return "A print in \(game(capture.gameID))" }
+        if let capture = captures.first(where: { $0.assetID == asset.id }) { return "A \(capture.kind.displayName.lowercased()) in \(game(capture.gameID))" }
         return asset.originalFilename.map { "The file \($0)" } ?? "A library file"
     }
 

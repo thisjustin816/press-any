@@ -41,6 +41,14 @@ struct RootView: View {
     @State private var pendingRecovery: PreparedLaunch?
     @State private var restoredLaunch = false
     @State private var riskyLaunch: RiskyLaunch?
+    /// Migrate a Copy chosen without Plus, waiting on the Plus screen.
+    @State private var pendingPlus: PendingPlusAction?
+    @State private var migrationNotice: GBStudioMigrationSummary?
+    /// A migration result to tell the player once the game is on screen, and one to tell them once it
+    /// has closed. An alert raised in the same update that presents or dismisses the gameplay cover
+    /// can be dropped, so each waits for the cover to settle.
+    @State private var notice: GBStudioMigrationSummary?
+    @State private var noticeAfterGameplay: GBStudioMigrationSummary?
     @State private var damagedSave: DamagedSaveLaunch?
     /// The Quick Play session whose gameplay screen is closing, shown once the cover is gone.
     @State private var closingQuickPlayID: UUID?
@@ -142,7 +150,13 @@ struct RootView: View {
         } message: {
             Text(sharedFileError ?? "")
         }
-        .fullScreenCover(item: $gameplay, onDismiss: showClosingQuickPlay) { presentation in
+        .fullScreenCover(item: $gameplay, onDismiss: {
+            showClosingQuickPlay()
+            if let result = noticeAfterGameplay {
+                noticeAfterGameplay = nil
+                migrationNotice = result
+            }
+        }) { presentation in
             GameplayViewControllerRepresentable(
                 runtime: presentation.runtime,
                 autoResumePolicy: presentation.autoResumePolicy,
@@ -171,6 +185,7 @@ struct RootView: View {
                 onSoundModeChange: { try bootstrap.container?.setSoundMode($0) },
                 artworkTarget: gameplayArtworkTarget(presentation),
                 prints: presentation.prints,
+                recordings: presentation.recordings,
                 makeCapturesView: capturesView(presentation),
                 plus: bootstrap.container?.plus
             )
@@ -263,21 +278,38 @@ struct RootView: View {
                 get: { riskyLaunch != nil },
                 set: { if !$0 { riskyLaunch = nil } }
             ), presenting: riskyLaunch) { risky in
-                Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
-                Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
-                if risky.canDeclareCompatibility {
-                    Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
-                        .accessibilityIdentifier("launch.alwaysUseSaves")
-                }
-                Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
-                    riskyLaunch = nil
-                    if let container = bootstrap.container {
-                        launch(risky.context, container: container, checkSave: false, start: risky.start)
+                if risky.canMigrate {
+                    Button(bootstrap.container?.plus.gate.label("Migrate a Copy", needsPlus: true) ?? "Migrate a Copy") {
+                        chooseMigrateCopy(for: risky)
+                    }
+                    .accessibilityIdentifier("launch.migrateCopy")
+                    Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
+                } else {
+                    Button("Play with a Copy") { chooseSave(for: risky, newSave: false) }
+                    Button("Start a New Save") { chooseSave(for: risky, newSave: true) }
+                    if risky.canDeclareCompatibility {
+                        Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
+                            .accessibilityIdentifier("launch.alwaysUseSaves")
+                    }
+                    Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
+                        riskyLaunch = nil
+                        if let container = bootstrap.container {
+                            launch(risky.context, container: container, checkSave: false, start: risky.start)
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) { riskyLaunch = nil }
             } message: { risky in
                 Text(risky.message)
+            }
+            .plusSheet(for: $pendingPlus)
+            .alert(migrationNotice?.title ?? "", isPresented: Binding(
+                get: { migrationNotice != nil },
+                set: { if !$0 { migrationNotice = nil } }
+            ), presenting: migrationNotice) { _ in
+                Button("OK", role: .cancel) { migrationNotice = nil }
+            } message: { notice in
+                Text(notice.message)
             }
             .alert("“\(damagedSave?.profileName ?? "")” May Be Damaged", isPresented: Binding(
                 get: { damagedSave != nil },
@@ -391,8 +423,19 @@ struct RootView: View {
                 onQuickPlay: { request in
                     sharedQuickPlay = request
                     sharedFile = nil
-                }
+                },
+                onCompanionSaveUsed: dropQueuedSharedFile
             )
+        }
+    }
+
+    /// A save in a zip that a migration or Quick Play already used isn't offered for import.
+    private func dropQueuedSharedFile(_ id: UUID) {
+        guard let container = bootstrap.container else { return }
+        queuedSharedFiles.removeAll { queued in
+            guard case .file(let file) = queued, file.id == id else { return false }
+            container.sharedFileInbox.discard(file)
+            return true
         }
     }
 
@@ -461,14 +504,22 @@ struct RootView: View {
         checkSave: Bool = true,
         start launchStart: LaunchStart = .resumeGames
     ) {
+        // A migration whose first save was made before an unclean exit finishes here.
+        if let finished = container.finishPendingMigration(profileID: context.saveProfileID, includeWaiting: false) {
+            notice = finished
+        }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
-        if checkSave, let assessment = try? container.saveCompatibility.execute(context: context), assessment.isRisky,
+        if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
-                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart
+                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
+                canMigrate: Self.offersMigration(for: context, container: container),
+                buildsMissingMaps: Self.namesOfBuildsMissingMaps(for: context, container: container)
             )
             return
         }
+        // A GB Studio Build keeps its own save from its first launch on; a failure only skips the pin.
+        _ = try? container.pinGBStudioBuildToSave.execute(context)
         let prepared = container.prepareLaunch(context: context)
         if launchStart == .startOver {
             start(prepared, resume: false)
@@ -477,6 +528,14 @@ struct RootView: View {
         } else {
             start(prepared, resume: true)
         }
+    }
+
+    /// The usual check, or for a save that records no writer, such as one imported as a file, the
+    /// Build whose ROM holds the save's signature stands in as the writer.
+    private static func launchAssessment(for context: LaunchContext, container: AppContainer) -> SaveCompatibilityAssessment? {
+        let usual = try? container.saveCompatibility.execute(context: context)
+        if usual?.isRisky == true { return usual }
+        return ((try? container.migrateGBStudioSave.assessmentForUnrecordedSave(context)) ?? nil) ?? usual
     }
 
     private func restoreLastSession() {
@@ -550,6 +609,39 @@ struct RootView: View {
         }
     }
 
+    /// Migration is the way forward when both Builds have a globals map and the save isn't one this
+    /// Build can read. When a check can't be made, the usual choices stay.
+    private static func offersMigration(for context: LaunchContext, container: AppContainer) -> Bool {
+        guard (try? container.migrateGBStudioSave.isAvailable(for: context)) == true else { return false }
+        return (try? container.migrateGBStudioSave.newBuildReadsSaveAsIs(context)) == false
+    }
+
+    /// The names of Builds that need a globals map before this save can migrate.
+    private static func namesOfBuildsMissingMaps(for context: LaunchContext, container: AppContainer) -> [String] {
+        let ids = (try? container.migrateGBStudioSave.buildsMissingMaps(context)) ?? []
+        return ids.compactMap { try? container.repositories.builds.fetchBuild(id: $0)?.displayName }
+    }
+
+    /// Migrating is Plus. Without it the Plus screen opens, and closing it without buying brings
+    /// this prompt back so the player can still start a new save.
+    private func chooseMigrateCopy(for risky: RiskyLaunch) {
+        riskyLaunch = nil
+        guard let container = bootstrap.container else { return }
+        pendingPlus = container.plus.gated({ migrateCopy(for: risky) }, otherwise: { riskyLaunch = risky })
+    }
+
+    private func migrateCopy(for risky: RiskyLaunch) {
+        riskyLaunch = nil
+        guard let container = bootstrap.container else { return }
+        do {
+            let started = try container.migrateGBStudioSave.begin(risky.context)
+            if let outcome = started.outcome { notice = outcome.summary }
+            launch(started.context, container: container, checkSave: false, start: risky.start)
+        } catch {
+            errorMessage = "Could not make the save: \(error.localizedDescription)"
+        }
+    }
+
     private func alwaysUseSaves(for risky: RiskyLaunch) {
         riskyLaunch = nil
         guard let container = bootstrap.container, let writer = risky.assessment.writtenBy else { return }
@@ -596,16 +688,20 @@ struct RootView: View {
         pendingResume = nil
         guard let container = bootstrap.container else { return }
         do {
-            let restore = try container.start(launch, resume: resume)
+            let started = try container.start(launch, resume: resume)
             let values = container.gameplayValues(for: launch.context)
             var message: String?
-            switch restore {
+            switch started.restore {
             case .failed:
                 message = "Couldn’t restore where you left off, so the game started from its battery save. The resume point was kept."
             case .needsOtherHardware(_, let family):
                 message = Self.otherHardwareResumeMessage(family: family, running: launch.session.runningHardwareModel)
             case .notRequested, .restored:
                 break
+            }
+            if let result = notice {
+                notice = nil
+                message = [message, "\(result.title): \(result.message)"].compactMap { $0 }.joined(separator: " ")
             }
             gameplay = GameplayPresentation(
                 kind: .library,
@@ -622,6 +718,9 @@ struct RootView: View {
                         _ = try captures.save(slip, gameID: context.gameID, buildID: context.buildID, saveProfileID: context.saveProfileID)
                     },
                     discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
+                ),
+                recordings: .library(
+                    captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
                 ),
                 display: GameplayDisplaySettings(
                     controlStyle: container.controllerStyle(for: launch.context),
@@ -662,7 +761,8 @@ struct RootView: View {
         do {
             let temporary = try container.quickPlayWorkspace.start(
                 romURL: url,
-                copiedSaveProfileID: request.copiedSaveProfileID
+                copiedSaveProfileID: request.copiedSaveProfileID,
+                initialBattery: request.initialBattery
             )
             try present(temporary, container: container, firstFrameClock: startedAt)
         } catch {
@@ -710,6 +810,7 @@ struct RootView: View {
                 save: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] slip in try prints.save(slip) },
                 discard: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] id in try prints.discard(id: id) }
             ),
+            recordings: .quickPlay(session: session, files: container.fileStore),
             display: display
         )
     }
@@ -756,7 +857,9 @@ struct RootView: View {
         showsGameplayCheats = false
         switch presentation.kind {
         case .library:
-            bootstrap.container?.stopActiveSession(createAutoState: false)
+            if let summary = bootstrap.container?.stopActiveSession(createAutoState: false) {
+                noticeAfterGameplay = summary
+            }
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         case .quickPlay(let id):
             closingQuickPlayID = id
@@ -789,6 +892,8 @@ private struct GameplayPresentation: Identifiable {
     let cheatsBuildID: UUID?
     /// Where prints are kept as they come out.
     let prints: GameplayPrints?
+    /// Where recordings are kept when they stop.
+    let recordings: GameplayRecordings?
     /// Updated as the settings sheet changes them.
     var display: GameplayDisplaySettings
 
@@ -801,6 +906,7 @@ private struct GameplayPresentation: Identifiable {
 struct QuickPlayRequest {
     let url: URL
     let copiedSaveProfileID: UUID?
+    var initialBattery: Data? = nil
 }
 
 private extension ControllerTheme {

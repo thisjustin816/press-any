@@ -1,0 +1,310 @@
+import AVFoundation
+import EmulationCore
+import EmulatorDomain
+import Foundation
+import XCTest
+@testable import PressAny
+
+final class RecordingVideoExportTests: XCTestCase {
+    private let frameNanoseconds: UInt64 = 16_742_706
+
+    func testAMovieHasEveryFrameAtFourTimesTheSizeWithSound() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 300).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("game.mp4")
+
+        var progress: [Double] = []
+        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { progress.append($0) }
+
+        XCTAssertEqual(progress.last, 1)
+        let asset = AVURLAsset(url: movieURL)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let video = try XCTUnwrap(videoTracks.first)
+        let size = try await video.load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 640, height: 576))
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertFalse(audioTracks.isEmpty)
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05, "the game's own speed")
+    }
+
+    func testSilentStretchesKeepTheSoundTrackAsLongAsThePicture() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("quiet.recording")
+        // Longer than the export's queue, so a writer waiting on sound would stall.
+        try recording(frames: 300, silent: 30..<270).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("quiet.mp4")
+
+        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
+
+        let asset = AVURLAsset(url: movieURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let video = try XCTUnwrap(videoTracks.first)
+        let audioSeconds = try await audio.load(.timeRange).duration.seconds
+        let videoSeconds = try await video.load(.timeRange).duration.seconds
+        XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.1, "sound after a silent stretch stays with its picture")
+    }
+
+    func testSoundThatRunsShortOfItsFramesIsFilledSoItEndsWithThePicture() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("short.recording")
+        // About 100 samples short a frame: well over half a second behind by the end.
+        try recording(frames: 300, samplesPerFrame: 700).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("short.mp4")
+
+        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
+
+        let asset = AVURLAsset(url: movieURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let video = try XCTUnwrap(videoTracks.first)
+        let audioSeconds = try await audio.load(.timeRange).duration.seconds
+        let videoSeconds = try await video.load(.timeRange).duration.seconds
+        XCTAssertEqual(audioSeconds, videoSeconds, accuracy: 0.15, "never more than a tenth of a second behind, plus encoder rounding")
+    }
+
+    func testAQueueShorterThanTheWritersInterleavingStillWritesTheWholeMovie() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 300).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("game.mp4")
+
+        // The writer holds one track until the other has run about half a second ahead, far more
+        // than eight frames, so an export that waited for the held track to drain before reading
+        // on would never give the writer what it is waiting for.
+        var export = RecordingVideoExport()
+        export.queueDepth = 8
+        try export.write(recordingAt: recordingURL, to: movieURL) { _ in }
+
+        let seconds = try await AVURLAsset(url: movieURL).load(.duration).seconds
+        XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05)
+    }
+
+    @MainActor
+    func testPlayingThenExportingSharesTheMovieThatPlayedWithoutMakingItAgain() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
+
+        model.play(recorded)
+        XCTAssertNotNil(model.progress)
+        let played = try await playedMovie(of: model)
+        model.cancel()
+
+        model.share(recorded)
+        XCTAssertNil(model.progress, "the movie already made is shared as it is")
+        XCTAssertEqual(model.shared?.file.url, played)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: played.path))
+    }
+
+    @MainActor
+    func testOpeningARecordingAgainSharesTheMovieKeptFromBefore() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let cache = RecordingMovieCache(root: folder.appendingPathComponent("Movies"))
+        let first = RecordingExportModel(cache: cache)
+        first.play(recorded)
+        let played = try await playedMovie(of: first)
+        first.cancel()
+
+        let reopened = RecordingExportModel(cache: cache)
+        reopened.share(recorded)
+
+        XCTAssertNil(reopened.progress, "the kept movie is shared without making it again")
+        XCTAssertEqual(reopened.shared?.file.url, played)
+        reopened.shared = nil
+        XCTAssertTrue(FileManager.default.fileExists(atPath: played.path), "closing the share sheet keeps the movie")
+    }
+
+    @MainActor
+    func testSharingSeveralCapturesGivesEachPrintAsItsImageAndEachRecordingAsItsMovie() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let slip = PrinterSlip(output: try PrinterOutput(height: 8, luminance: Data(count: 1280), topMargin: 1, bottomMargin: 3, exposure: 64))
+        let printCapture = Capture(
+            id: UUID(), gameID: recorded.capture.gameID, buildID: nil, saveProfileID: nil, kind: .print, assetID: UUID(),
+            createdAt: .now, modifiedAt: .now
+        )
+        let cache = RecordingMovieCache(root: folder.appendingPathComponent("Movies"))
+        let model = CapturesShareModel(cache: cache)
+
+        model.share(
+            [.print(CapturedPrint(capture: printCapture, slip: slip, thumbnail: nil)), .recording(recorded)],
+            chosen: .wood, gate: PlusGate(isUnlocked: false), artworkURL: nil
+        )
+        XCTAssertEqual(model.count, 2)
+        XCTAssertNotNil(model.progress)
+        let deadline = Date().addingTimeInterval(60)
+        while model.shared == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.progress)
+        let files = try XCTUnwrap(model.shared?.files)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(try Data(contentsOf: files[0].url), try PrinterPreviewBackground.transparent.png(slip, custom: nil, artworkURL: nil),
+            "the print is the image Save or Share writes, on Transparent since Wood needs Plus")
+        XCTAssertEqual(files[1].url, cache.movie(for: recorded.id), "the recording is its kept movie")
+    }
+
+    func testPastTheLimitTheMovieUsedLongestAgoGoesFirst() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var cache = RecordingMovieCache(root: folder)
+        cache.limit = 2
+        let watchedAgain = UUID(), untouched = UUID(), newest = UUID()
+
+        _ = try cache.make(for: watchedAgain) { try Data([1]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+        _ = try cache.make(for: untouched) { try Data([2]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertNotNil(cache.movie(for: watchedAgain), "two movies fit within the limit")
+        Thread.sleep(forTimeInterval: 0.05)
+        _ = try cache.make(for: newest) { try Data([3]).write(to: $0) }
+
+        XCTAssertNil(cache.movie(for: untouched))
+        XCTAssertNotNil(cache.movie(for: watchedAgain))
+        XCTAssertNotNil(cache.movie(for: newest))
+        cache.remove(for: newest)
+        XCTAssertNil(cache.movie(for: newest))
+    }
+
+    func testAMovieLargerThanTheLimitIsStillKept() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var cache = RecordingMovieCache(root: folder)
+        cache.limit = 2
+        let earlier = UUID(), large = UUID()
+        _ = try cache.make(for: earlier) { try Data([1]).write(to: $0) }
+        Thread.sleep(forTimeInterval: 0.05)
+
+        let kept = try cache.make(for: large) { try Data([1, 2, 3]).write(to: $0) }
+
+        XCTAssertEqual(cache.movie(for: large), kept)
+        XCTAssertNil(cache.movie(for: earlier))
+    }
+
+    func testAMovieCutShortIsNotKeptAndLeavesTheOneBeforeIt() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = RecordingMovieCache(root: folder)
+        let earlier = UUID(), interrupted = UUID()
+        let kept = try cache.make(for: earlier) { try Data([1]).write(to: $0) }
+
+        XCTAssertThrowsError(try cache.make(for: interrupted) { movie in
+            try Data([2]).write(to: movie)
+            throw CancellationError()
+        })
+
+        XCTAssertNil(cache.movie(for: interrupted))
+        XCTAssertEqual(cache.movie(for: earlier), kept)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+    }
+
+    @MainActor
+    func testGoingToTheBackgroundPausesTheMovieAndReturningFinishesIt() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
+
+        model.share(recorded)
+        model.suspend()
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(model.errorMessage, "an export stopped by the background isn't reported as failing")
+        XCTAssertNil(model.shared)
+        XCTAssertNotNil(model.progress, "the progress bar stays while the app is away")
+
+        model.resume()
+        let deadline = Date().addingTimeInterval(60)
+        while model.shared == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNotNil(model.shared)
+    }
+
+    func testOnlyRunningOutOfStorageAsksToFreeSpace() {
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        let wrapped = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.unknown.rawValue,
+                              userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(full)))
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(wrapped)))
+        XCTAssertTrue(RecordingVideoExport.isOutOfSpace(NSError(domain: AVFoundationErrorDomain, code: AVError.Code.diskFull.rawValue)))
+
+        let encoderStopped = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.operationInterrupted.rawValue)
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(encoderStopped)))
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.writer(nil)))
+        XCTAssertFalse(RecordingVideoExport.isOutOfSpace(RecordingVideoExport.ExportError.stalled("")))
+    }
+
+    func testARecordingWithoutFramesIsRefusedAndLeavesNoMovie() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("empty.recording")
+        try recording(frames: 0).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("empty.mp4")
+
+        XCTAssertThrowsError(try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movieURL.path))
+    }
+
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private func capturedRecording(in folder: URL) throws -> CapturedRecording {
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 30).write(to: recordingURL)
+        let capture = Capture(
+            id: UUID(), gameID: UUID(), buildID: nil, saveProfileID: nil, kind: .recording, assetID: UUID(),
+            createdAt: .now, modifiedAt: .now
+        )
+        return CapturedRecording(capture: capture, url: recordingURL, thumbnail: nil, durationNanoseconds: frameNanoseconds * 30)
+    }
+
+    /// The movie `model` plays once it has been told to play a recording.
+    @MainActor
+    private func playedMovie(of model: RecordingExportModel) async throws -> URL {
+        let deadline = Date().addingTimeInterval(60)
+        while model.player == nil, model.errorMessage == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let player = try XCTUnwrap(model.player)
+        return try XCTUnwrap((player.currentItem?.asset as? AVURLAsset)?.url)
+    }
+
+    /// A bar moving across a 160×144 screen, with a tone of 800 samples a frame except on the
+    /// `silent` frames, which carry no samples.
+    private func recording(frames count: Int, silent: Range<Int> = 0..<0, samplesPerFrame: Int = 800) throws -> Data {
+        let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
+        var file = try recorder.start(includingRecent: false)
+        for n in 0..<count {
+            var bgra = Data(count: 160 * 144 * 4)
+            bgra.withUnsafeMutableBytes { out in
+                for pixel in 0..<(160 * 144) {
+                    let lit = (pixel % 160) / 8 == n % 20
+                    out.storeBytes(of: lit ? UInt32(0xFF00_0000) : 0xFFFF_FFFF, toByteOffset: pixel * 4, as: UInt32.self)
+                }
+            }
+            let samples: [StereoSample] = silent.contains(n) ? [] : (0..<samplesPerFrame).map { StereoSample(left: $0 % 100 < 50 ? 4_000 : -4_000, right: 0) }
+            file.append(try recorder.append(RecordedFrame(
+                video: EmulatorVideoFrame(width: 160, height: 144, bgra8888: bgra, emulatedNanoseconds: frameNanoseconds),
+                input: EmulatorInputState(), samples: samples
+            )))
+        }
+        file.append(try recorder.stop())
+        return file
+    }
+}

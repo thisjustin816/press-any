@@ -21,7 +21,20 @@ final class GameplayViewController: UIViewController {
     private let printerLog = GameplayPrinterLog()
     /// When the last printer problem was shown, so a game repeating one isn't announced each frame.
     private var lastPrinterProblem: (message: String, at: Date)?
-    private let printerStatus = PrinterStatusView()
+    let printerStatus = PrinterStatus()
+    private var recordingIndicatorTimer: Timer?
+    /// A stopped recording the logo shows while it saves and for a moment after, with View.
+    private var savedRecording: GameMenuActivity?
+    private var savedRecordingTimer: Timer?
+    /// The printer, the recording and brief messages, placed from the controller layout.
+    private let notices = GameplayNoticeArea()
+    private var noticesCenterX: NSLayoutConstraint?
+    private var noticesTop: NSLayoutConstraint?
+    private lazy var noticesWidth = notices.widthAnchor.constraint(lessThanOrEqualToConstant: 10_000)
+    /// Whether the layout leaves room only for compact notices.
+    private var noticesAreCompact = false
+    /// The brief message showing, which a newer one replaces.
+    private weak var briefNotice: GameplayBanner?
     private let camera: GameplayCamera
     private var renderer: MetalRenderer?
     private let autoResumePolicy: AutoResumePolicy
@@ -106,6 +119,9 @@ final class GameplayViewController: UIViewController {
     var artworkTarget: GameplayArtworkTarget?
     /// Keeps prints past the session. Set before the view loads.
     var prints: GameplayPrints?
+    /// Records gameplay into the Game's Captures or the Quick Play session. Set before the view
+    /// loads; without it the menu offers no recording.
+    var recordings: GameplayRecordings?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -205,6 +221,10 @@ final class GameplayViewController: UIViewController {
         installViews()
         configureRuntimeLoop()
         if runtime.hasCamera { driver.cameraFrames = camera.frames }
+        driver.recordings = recordings
+        if recordings?.continueLeftOpen(limitNanoseconds: plusOwnership.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
+            beginRecordingIndicator()
+        }
         if runtime.hasTiltSensor {
             tilt = GameplayTilt()
             driver.tilt = tilt
@@ -274,11 +294,13 @@ final class GameplayViewController: UIViewController {
     private func screenshotInputFinished() {
         screenshotInputPlayed = true
         ScreenshotScene.log(ScreenshotScene.readyMessage)
-        placeMenuButtons(over: touchControls.layout.menuAreas)
+        placeMenuButtons(for: touchControls.layout)
     }
 
     /// Whether the touch controls are showing, for tests.
     var showsTouchControls: Bool { touchControls.showsControls }
+    /// The touch controls' layout, for tests.
+    var touchControlLayout: TouchControlLayout { touchControls.layout }
     /// Whether gameplay is paused behind the paused overlay, for tests.
     var isShowingPaused: Bool { !pausedOverlay.isHidden }
     /// Where the paused overlay sits, for tests.
@@ -344,20 +366,27 @@ final class GameplayViewController: UIViewController {
         NSLayoutConstraint.activate([centerX, centerY])
         pausedOverlayCenterX = centerX
         pausedOverlayCenterY = centerY
-        printerStatus.translatesAutoresizingMaskIntoConstraints = false
-        printerStatus.onViewPrint = { [weak self] in self?.showPrinterPrints() }
-        view.addSubview(printerStatus)
+        notices.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(notices)
+        // The layout moves these onto the game picture; until then notices sit at the top.
+        let noticesCenterX = notices.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor)
+        noticesCenterX.priority = .defaultHigh
+        let noticesTop = notices.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12)
         NSLayoutConstraint.activate([
-            printerStatus.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            printerStatus.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            printerStatus.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            printerStatus.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            noticesCenterX, noticesTop, noticesWidth,
+            notices.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            notices.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ])
+        self.noticesCenterX = noticesCenterX
+        self.noticesTop = noticesTop
+        printerStatus.onChange = { [weak self] _ in self?.updateMenuActivity() }
     }
 
     private lazy var gameMenu = makeGameMenu()
 
     /// The game menu, built when it opens so it shows the current pause, speed and save states.
+    /// The button fills it in just before it opens (`menuElements`), so it opens complete. This
+    /// deferred element is the fallback if that never runs.
     private func makeGameMenu() -> UIMenu {
         UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] completion in
@@ -504,6 +533,7 @@ final class GameplayViewController: UIViewController {
 
     private func makeCaptureMenu() -> UIMenu {
         let hasFrame = runtime.currentFrame != nil
+        let recording = makeRecordingActions()
         let share = UIAction(
             title: "Share Screenshot", image: UIImage(systemName: "square.and.arrow.up"),
             attributes: hasFrame ? [] : .disabled
@@ -514,7 +544,168 @@ final class GameplayViewController: UIViewController {
             image: UIImage(systemName: "photo"),
             attributes: hasFrame && artworkTarget != nil ? [] : .disabled
         ) { [weak self] _ in self?.useCurrentFrameAsArtwork() }
-        return UIMenu(title: "Capture", image: UIImage(systemName: "camera"), children: [share, artwork])
+        return UIMenu(
+            title: "Capture", subtitle: recordings?.recordedNanoseconds == nil ? nil : "Recording",
+            image: UIImage(systemName: "camera"),
+            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share, artwork]
+        )
+    }
+
+    private func makeRecordingActions() -> [UIMenuElement] {
+        guard let recordings else { return [] }
+        if let recorded = recordings.recordedNanoseconds {
+            return [UIAction(
+                title: "Stop Recording", subtitle: Self.recordingTime(recorded),
+                image: UIImage(systemName: "stop.circle")
+            ) { [weak self] _ in self?.stopRecording() }]
+        }
+        let recent = recordings.recentAvailableNanoseconds
+        let recentSeconds = Int(recent / 1_000_000_000)
+        return [
+            UIAction(
+                title: "Start Recording", subtitle: Self.recordingLimitNote(plusGate),
+                image: UIImage(systemName: "record.circle")
+            ) { [weak self] _ in
+                self?.startRecording(includingRecent: false)
+            },
+            UIAction(
+                title: "Start Recording from Earlier",
+                subtitle: recentSeconds > 0 ? "Includes the last \(recentSeconds) seconds" : "Play a little first",
+                image: UIImage(systemName: "gobackward"),
+                attributes: recentSeconds > 0 ? [] : .disabled
+            ) { [weak self] _ in self?.startRecording(includingRecent: true) },
+        ]
+    }
+
+    private func startRecording(includingRecent: Bool) {
+        guard let recordings, recordings.recordedNanoseconds == nil else { return }
+        do {
+            try recordings.start(
+                includingRecent: includingRecent, limitNanoseconds: plusOwnership.recordingLimitNanoseconds,
+                onFailure: recordingFailureHandler()
+            )
+        } catch {
+            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
+            return
+        }
+        // The new recording takes the saved one's place in the logo without shrinking in between.
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = nil
+        savedRecording = nil
+        beginRecordingIndicator()
+    }
+
+    private func recordingFailureHandler() -> @Sendable () -> Void {
+        { [weak self] in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
+            }
+        }
+    }
+
+    private func beginRecordingIndicator() {
+        updateRecordingIndicator()
+        recordingIndicatorTimer?.invalidate()
+        recordingIndicatorTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateRecordingIndicator() }
+        }
+    }
+
+    private func stopRecording(atLimit: Bool = false) {
+        guard let recordings, recordings.recordedNanoseconds != nil else { return }
+        // Where Captures can open over the game, the logo keeps the recording's place while it
+        // saves and then offers View there, rather than a banner squeezed beside the picture.
+        if makeCapturesView != nil {
+            savedRecordingTimer?.invalidate()
+            savedRecording = GameMenuActivity(kind: .recordingSaving, text: "Saving…", shortText: "Saving…", spokenText: "Saving recording")
+        }
+        endRecordingIndicator()
+        recordings.stop { [weak self] outcome in
+            MainActor.assumeIsolated { self?.showRecordingOutcome(outcome, atLimit: atLimit) }
+        }
+    }
+
+    private func updateRecordingIndicator() {
+        guard let recordings, recordings.recordedNanoseconds != nil else {
+            endRecordingIndicator()
+            return
+        }
+        if recordings.reachedLimit { return stopRecording(atLimit: true) }
+        updateMenuActivity()
+    }
+
+    private var plusGate: PlusGate { (plus ?? .fixed(ownsPlus: false)).gate }
+    private var plusOwnership: PlusOwnership { (plus ?? .fixed(ownsPlus: false)).ownership }
+
+    /// Says how long a recording can run when there's a limit, so it doesn't come as a surprise.
+    static func recordingLimitNote(_ gate: PlusGate) -> String? {
+        guard let limit = gate.recordingLimitNanoseconds else { return nil }
+        return "Up to \(recordingTime(limit)) without Plus"
+    }
+
+    private func endRecordingIndicator() {
+        recordingIndicatorTimer?.invalidate()
+        recordingIndicatorTimer = nil
+        updateMenuActivity()
+    }
+
+    /// The logo shows the recording first, then the printer, with a count of whatever else is
+    /// going on. It grows into the space beside it when an activity appears and shrinks back
+    /// when the last one ends.
+    private func updateMenuActivity() {
+        guard let logo = menuButtons.first else { return }
+        let shown = currentMenuActivity()
+        let changesSize = (shown == nil) != (logo.activity == nil)
+        logo.show(shown) { [self] in
+            if changesSize { placeMenuButtons(for: touchControls.layout) }
+        }
+    }
+
+    private func currentMenuActivity() -> GameMenuActivity? {
+        var activities: [GameMenuActivity] = []
+        if recordingIndicatorTimer != nil, let recorded = recordings?.recordedNanoseconds {
+            let time = Self.recordingTime(recorded)
+            activities.append(GameMenuActivity(kind: .recording, text: time, shortText: time, spokenText: "Recording, \(time)"))
+        }
+        if let savedRecording { activities.append(savedRecording) }
+        switch printerStatus.state {
+        case .hidden: break
+        case .working(let text, let page):
+            activities.append(GameMenuActivity(kind: .printing, text: text, shortText: page.map { "Page \($0)" } ?? "Printing",
+                                               spokenText: text))
+        case .ready:
+            activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", shortText: "Ready", spokenText: "Print ready"))
+        }
+        var shown = activities.first
+        shown?.others = activities.count - 1
+        return shown
+    }
+
+    private func performMenuActivityAction(_ kind: GameMenuActivity.Kind) {
+        switch kind {
+        case .recording: stopRecording()
+        case .recordingSaved:
+            clearSavedRecording()
+            showCaptures()
+        case .printReady: showPrinterPrints()
+        case .recordingSaving, .printing: break
+        }
+    }
+
+    /// Minutes and seconds of emulated time.
+    static func recordingTime(_ nanoseconds: UInt64) -> String {
+        let seconds = Int(nanoseconds / 1_000_000_000)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    static func recordingMessage(_ outcome: GameplayRecordings.Outcome, atLimit: Bool = false) -> String {
+        switch outcome {
+        case .kept(let message) where atLimit:
+            "Recording stopped at \(recordingTime(PlusGate.freeRecordingNanoseconds)). " + message
+        case .kept(let message): message
+        case .empty: "Nothing was recorded. Play for a moment before stopping."
+        case .failed: "Couldn’t keep the recording. Free up space on your iPhone and record again."
+        }
     }
 
     /// Shows the camera in use, which stays chosen while access is off.
@@ -581,7 +772,7 @@ final class GameplayViewController: UIViewController {
     func shareScreenshot() {
         guard presentedViewController == nil else { return }
         do {
-            let screenshot = try SharedGameplayScreenshot(png: currentFramePNG())
+            let screenshot = try ExportedFile(png: currentFramePNG())
             let sheet = UIActivityViewController(activityItems: [screenshot.url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, _, _, _ in screenshot.discard() }
             sheet.popoverPresentationController?.sourceView = view
@@ -770,8 +961,9 @@ final class GameplayViewController: UIViewController {
         holdFrames()
         do {
             guard try states.loadingWouldRollBackSave(state) else {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try states.loadState(state)
+                showLoadedPicture()
                 releaseFrames()
                 showTransientMessage("State loaded.")
                 return
@@ -794,8 +986,9 @@ final class GameplayViewController: UIViewController {
             defer { self.releaseFrames() }
             guard let states = self.runtime as? any SaveStateRuntime else { return }
             do {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try states.loadStateKeepingCopy(state)
+                self.showLoadedPicture()
                 self.showTransientMessage("State loaded. The newer save was kept as a copy.")
             } catch {
                 self.showTransientMessage(Self.stateLoadFailure(error))
@@ -856,6 +1049,11 @@ final class GameplayViewController: UIViewController {
         }
         driver.onError = { [weak self] error in
             DispatchQueue.main.async { self?.presentRuntimeError(error) }
+        }
+        driver.onMigrationReady = { [weak self] in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("Your old progress can carry over now. Close the game to move it. The variables both builds share are replaced by the old values then.")
+            }
         }
         driver.onSaveError = { [weak self] _ in
             DispatchQueue.main.async {
@@ -987,17 +1185,32 @@ final class GameplayViewController: UIViewController {
         if screen.width > 0 {
             pausedOverlayCenterX?.constant = screen.x + screen.width / 2
             pausedOverlayCenterY?.constant = screen.y + screen.height / 2
+            placeNotices(for: layout)
         }
-        placeMenuButtons(over: layout.menuAreas)
+        placeMenuButtons(for: layout)
         // A paused game draws only when asked, so a new layout redraws the held picture in place.
         metalView.setNeedsDisplay()
     }
 
     /// The menu buttons sit under the paused overlay and above the touch controls, which pass
     /// touches through with a controller connected, so the logo opens the menu either way.
+    /// The logo's area, grown into the free space beside it while it shows an activity, which
+    /// needs more room than the wordmark in landscape.
+    private func placeMenuButtons(for layout: TouchControlLayout) {
+        var areas = layout.menuAreas
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        if currentMenuActivity() != nil, !areas.isEmpty,
+           let wide = layout.activityArea(width: 200, within: TouchRect(
+               x: safe.minX, y: safe.minY, width: safe.width, height: safe.height)) {
+            areas[0] = wide
+        }
+        placeMenuButtons(over: areas)
+    }
+
     private func placeMenuButtons(over areas: [TouchRect]) {
         while menuButtons.count < areas.count {
             let button = GameMenuButton(menu: gameMenu)
+            button.menuElements = { [weak self] in self?.prepareGameMenu() ?? [] }
             button.onMenuDismissed = { [weak self] in
                 guard let self, let exit = self.pendingExit else { return }
                 self.pendingExit = nil
@@ -1008,6 +1221,7 @@ final class GameplayViewController: UIViewController {
                 guard let self, self.touchControls.showsControls else { return false }
                 return !self.touchControls.layout.opensMenu(at: TouchPoint(x: point.x, y: point.y))
             }
+            button.onActivityAction = { [weak self] kind in self?.performMenuActivityAction(kind) }
             view.insertSubview(button, aboveSubview: touchControls)
             menuButtons.append(button)
         }
@@ -1023,6 +1237,7 @@ final class GameplayViewController: UIViewController {
             button.accessibilityValue = screenshotInputPlayed ? ScreenshotScene.readyMessage : nil
         }
         updateMenuButtonAppearance()
+        updateMenuActivity()
     }
 
     private func updateMenuButtonAppearance() {
@@ -1105,6 +1320,13 @@ final class GameplayViewController: UIViewController {
         applyEmulationSpeed()
     }
 
+    /// A paused game draws no frame of its own, so a state loaded under the menu or the paused
+    /// overlay would keep showing the picture from before it. Applying the display settings again
+    /// draws the loaded state's picture without advancing the game.
+    private func showLoadedPicture() {
+        applyCoreDisplaySettings()
+    }
+
     private func applyCoreDisplaySettings() {
         do {
             if let frame = try runtime.setDisplaySettings(
@@ -1181,6 +1403,7 @@ final class GameplayViewController: UIViewController {
         defer {
             if saving != .invalid { UIApplication.shared.endBackgroundTask(saving) }
         }
+        recordings?.writeOpenChunk()
         do { try runtime.background() }
         catch { presentRuntimeError(error) }
     }
@@ -1292,7 +1515,7 @@ final class GameplayViewController: UIViewController {
             guard let self else { return }
             defer { self.releaseFrames() }
             do {
-                self.printerFeed.endRoll()
+                self.gameJumped()
                 try self.runtime.restart()
                 self.resumeTapped()
             } catch {
@@ -1300,6 +1523,13 @@ final class GameplayViewController: UIViewController {
             }
         })
         present(alert, animated: true)
+    }
+
+    /// A state loaded or the game restarted: a print in progress ends, and a recording takes the
+    /// state on its next frame, so a later export can replay from there.
+    private func gameJumped() {
+        printerFeed.endRoll()
+        recordings?.requestState()
     }
 
     private enum Exit {
@@ -1349,7 +1579,7 @@ final class GameplayViewController: UIViewController {
         holdFrames()
         defer { releaseFrames() }
         do {
-            printerFeed.endRoll()
+            gameJumped()
             try runtime.restart()
             resumeTapped()
             showTransientMessage("Restarted on \(model.displayName).")
@@ -1418,8 +1648,16 @@ final class GameplayViewController: UIViewController {
     private func stopRuntime() throws {
         guard !stopped else { return }
         driver.stop()
-        // Quick Play's Add to Library reads the session's prints next.
+        // Quick Play's Add to Library reads the session's prints and recordings next.
         prints?.finish()
+        if let outcome = recordings?.finish() {
+            endRecordingIndicator()
+            // The screen is closing, so there's nowhere to say it. A library recording stays where
+            // it was written, and the next launch keeps it.
+            if case .failed = outcome {
+                Logger(subsystem: "Gameplay", category: "Recording").error("A recording couldn’t be kept when the game closed")
+            }
+        }
         // Before saving, which can fail and leave the game on screen, stopped.
         updateScreenAwake()
         camera.close()
@@ -1460,29 +1698,92 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    private func showTransientMessage(_ text: String) {
-        let label = UILabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.text = text
-        label.textColor = .white
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.75)
-        label.font = .preferredFont(forTextStyle: .footnote)
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.layer.cornerRadius = 10
-        label.layer.masksToBounds = true
-        view.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.82),
-            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
-        ])
-        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
-            label.alpha = 0
-        } completion: { _ in
-            label.removeFromSuperview()
+    /// A brief message in the notice area, replacing any brief one showing. One without an action
+    /// fades after a moment; one with an action stays until it is used or closed.
+    private func showTransientMessage(_ text: String, action: (title: String, image: String, run: () -> Void)? = nil) {
+        briefNotice?.removeFromSuperview()
+        let notice = GameplayBanner()
+        notice.isCompact = noticesAreCompact
+        notice.message.text = text
+        notices.addArrangedSubview(notice)
+        briefNotice = notice
+        UIAccessibility.post(notification: .announcement, argument: text)
+        if let action {
+            notice.setAction(action.title, image: action.image)
+            notice.action.isHidden = false
+            notice.dismissButton.isHidden = false
+            notice.onAction = { [weak notice] in
+                notice?.removeFromSuperview()
+                action.run()
+            }
+            notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
+            return
         }
+        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
+            notice.alpha = 0
+        } completion: { _ in
+            notice.removeFromSuperview()
+        }
+    }
+
+    /// Puts the notices in free space beside the game picture, never over it
+    /// (`GameplayNoticeArea.placement`). With no room anywhere they stay hidden; the game menu
+    /// still shows a recording.
+    private func placeNotices(for layout: TouchControlLayout) {
+        let placement = GameplayNoticeArea.placement(for: layout, in: view.bounds.inset(by: view.safeAreaInsets))
+        notices.isHidden = placement == nil
+        guard let placement else { return }
+        noticesCenterX?.isActive = false
+        noticesTop?.isActive = false
+        let centerX = notices.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.top.x)
+        centerX.priority = .defaultHigh
+        let top = notices.topAnchor.constraint(equalTo: view.topAnchor, constant: placement.top.y)
+        NSLayoutConstraint.activate([centerX, top])
+        noticesCenterX = centerX
+        noticesTop = top
+        noticesWidth.constant = placement.maxWidth
+        noticesAreCompact = placement.isCompact
+        for case let banner as GameplayBanner in notices.arrangedSubviews { banner.isCompact = placement.isCompact }
+    }
+
+    /// A kept recording offers this Game's Captures, where it can be played back and exported.
+    private func showRecordingOutcome(_ outcome: GameplayRecordings.Outcome, atLimit: Bool) {
+        let message = Self.recordingMessage(outcome, atLimit: atLimit)
+        guard case .kept = outcome, makeCapturesView != nil else {
+            clearSavedRecording()
+            return showTransientMessage(message)
+        }
+        UIAccessibility.post(notification: .announcement, argument: message)
+        savedRecording = Self.savedRecordingActivity(atLimit: atLimit, message: message)
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = Timer.scheduledTimer(withTimeInterval: Self.savedRecordingSeconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clearSavedRecording() }
+        }
+        updateMenuActivity()
+    }
+
+    /// How long the logo offers View for a saved recording before the wordmark comes back.
+    static let savedRecordingSeconds: TimeInterval = 5
+
+    static func savedRecordingActivity(atLimit: Bool, message: String) -> GameMenuActivity {
+        let text = atLimit ? "Saved at \(recordingTime(PlusGate.freeRecordingNanoseconds))" : "Recording saved"
+        return GameMenuActivity(kind: .recordingSaved, text: text, shortText: "Saved", spokenText: message)
+    }
+
+    private func clearSavedRecording() {
+        savedRecordingTimer?.invalidate()
+        savedRecordingTimer = nil
+        guard savedRecording != nil else { return }
+        savedRecording = nil
+        updateMenuActivity()
+    }
+
+    private func showCaptures() {
+        guard presentedViewController == nil, let makeCapturesView else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: makeCapturesView())
+        sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
+        present(sheet, animated: true)
     }
 }
 
@@ -1498,6 +1799,11 @@ final class GameMenuButton: UIButton {
     private(set) var isMenuPresented = false
     private(set) var isMenuDismissing = false
     var onMenuDismissed: (() -> Void)?
+    /// The menu's items, asked for as the menu is about to open. A deferred menu element fills in
+    /// after the menu is already presenting, and every crash in the system's closing morph
+    /// (issue #199) came within seconds of launch, when that first fill is slowest, so the menu
+    /// is complete before it opens instead.
+    var menuElements: (() -> [UIMenuElement])?
 
     /// Whether the menu is open or still morphing back into the button.
     var isMenuActive: Bool { isMenuPresented || isMenuDismissing }
@@ -1509,10 +1815,24 @@ final class GameMenuButton: UIButton {
     /// Set when a request arrived under an active menu and waits for the menu to close.
     private var placementWaits = false
     private var paletteWaits = false
+    /// An activity shown under an active menu, with what moves the button to fit it. It waits so
+    /// the new look and size arrive together, in one animated move, once the menu has closed.
+    private var pendingActivity: (activity: GameMenuActivity?, resize: () -> Void)?
 
     /// Persists on the device, so a later crash report can be read beside what the button was
     /// doing when its menu opened and closed: `log collect --device --last 1h`, category GameMenu.
     private static let log = Logger(subsystem: "Gameplay", category: "GameMenu")
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        if let menuElements, !isMenuActive {
+            menu = UIMenu(children: menuElements())
+            Self.log.notice("Game menu built before opening")
+        }
+        return super.contextMenuInteraction(interaction, configurationForMenuAtLocation: location)
+    }
 
     override func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction,
@@ -1559,6 +1879,10 @@ final class GameMenuButton: UIButton {
 
     private func menuDidDismiss() {
         isMenuDismissing = false
+        if let pending = pendingActivity {
+            pendingActivity = nil
+            show(pending.activity, resize: pending.resize)
+        }
         if placementWaits { applyRequestedPlacement() }
         if paletteWaits { applyRequestedPalette() }
         onMenuDismissed?()
@@ -1596,14 +1920,22 @@ final class GameMenuButton: UIButton {
         return "\(windowed), hidden \(isHidden), alpha \(alpha), frame \(frame), \(placement), superview \(superview == nil ? "none" : "set"), \(display)"
     }
 
-    private let face = CAGradientLayer()
+    private let face = GradientView()
     private let wordmark = UIImageView()
     private var palette: ControllerPalette?
+    private let activityFace = GameMenuActivityFace()
+    private let activityAction = GameMenuActivityActionButton(type: .system)
+    /// What the logo shows in place of the wordmark, if anything.
+    private(set) var activity: GameMenuActivity?
+    /// Called by the button at the end of the activity capsule, such as Stop.
+    var onActivityAction: ((GameMenuActivity.Kind) -> Void)?
     /// The width the wordmark image was drawn for, so layout redraws it only when that changes. A
     /// new palette clears it.
     private var drawnWordmarkWidth: CGFloat?
     /// Whether a point in the superview belongs to something under the button instead.
-    var yieldsTouch: ((CGPoint) -> Bool)?
+    var yieldsTouch: ((CGPoint) -> Bool)? {
+        didSet { activityAction.yieldsTouch = yieldsTouch }
+    }
 
     init(menu: UIMenu) {
         super.init(frame: .zero)
@@ -1614,10 +1946,18 @@ final class GameMenuButton: UIButton {
         preferredMenuElementOrder = .fixed
         accessibilityLabel = "Game Menu"
         accessibilityHint = "Pauses the game and opens the menu"
-        layer.insertSublayer(face, at: 0)
+        face.isUserInteractionEnabled = false
+        insertSubview(face, at: 0)
         wordmark.isUserInteractionEnabled = false
         wordmark.contentMode = .center
         addSubview(wordmark)
+        activityFace.alpha = 0
+        addSubview(activityFace)
+        activityAction.isHidden = true
+        activityAction.addAction(UIAction { [weak self] _ in
+            guard let self, let kind = self.activity?.kind else { return }
+            self.onActivityAction?(kind)
+        }, for: .touchUpInside)
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowRadius = 2
         for name in [UIAccessibility.reduceMotionStatusDidChangeNotification,
@@ -1648,9 +1988,11 @@ final class GameMenuButton: UIButton {
         face.isHidden = palette == nil
         wordmark.isHidden = palette == nil
         if let palette {
-            face.borderColor = palette.logo.withAlphaComponent(0.35).cgColor
-            face.borderWidth = 1
+            face.layer.borderColor = palette.logo.withAlphaComponent(0.35).cgColor
+            face.layer.borderWidth = 1
+            activityFace.configure(palette: palette)
         }
+        updateActivityAppearance(animated: false)
         drawnWordmarkWidth = nil
         updatePressedAppearance()
         setNeedsLayout()
@@ -1667,7 +2009,7 @@ final class GameMenuButton: UIButton {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        face.colors = isHighlighted
+        face.gradient.colors = isHighlighted
             ? [palette.bodyBottom.cgColor, palette.bodyBottom.cgColor]
             : [palette.bodyTop.cgColor, palette.bodyBottom.cgColor]
         layer.shadowOpacity = isHighlighted ? 0.15 : 0.4
@@ -1678,14 +2020,27 @@ final class GameMenuButton: UIButton {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // The face is a view, so it follows the button when a resize is animated. The shadow's
+        // path is a layer property UIKit doesn't animate, so it's given the same animation.
+        face.frame = bounds
+        face.layer.cornerRadius = bounds.height / 2
+        let shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+        let duration = UIView.inheritedAnimationDuration
+        if duration > 0, let from = layer.presentation()?.shadowPath ?? layer.shadowPath, from != shadowPath {
+            let animation = CABasicAnimation(keyPath: "shadowPath")
+            animation.fromValue = from
+            animation.toValue = shadowPath
+            animation.duration = duration
+            animation.timingFunction = Self.resizeTiming
+            layer.add(animation, forKey: "shadowPath")
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        face.frame = bounds
-        face.cornerRadius = bounds.height / 2
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+        layer.shadowPath = shadowPath
         CATransaction.commit()
         wordmark.bounds = bounds
         wordmark.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        layoutActivity()
         if let palette, drawnWordmarkWidth != bounds.width {
             wordmark.image = Self.debossedWordmark(fitting: bounds.width - 16, palette: palette)
             drawnWordmarkWidth = bounds.width
@@ -1729,7 +2084,132 @@ final class GameMenuButton: UIButton {
         return !(yieldsTouch?(convert(point, to: superview)) ?? false)
     }
 
+    /// How long the capsule takes to grow or shrink, and its pace, which the shadow follows too.
+    static let resizeDuration: TimeInterval = 0.35
+    static let resizeTiming = CAMediaTimingFunction(name: .easeInEaseOut)
+
+    /// Shows `activity` in place of the wordmark, or the wordmark again for nil. Only the logo,
+    /// which has a palette, shows one. `resize` moves the button to fit what it now shows: when an
+    /// activity appears or ends on screen, the capsule changes size in the same move that fades
+    /// the wordmark out and the activity in, or back. With Reduce Motion it only fades.
+    func show(_ activity: GameMenuActivity?, resize: @escaping () -> Void = {}) {
+        // Starting a recording from the menu lands here while the menu closes into the button,
+        // which then can't move (issue #199). Changing the look now and the size afterwards
+        // would show the activity squeezed into the wordmark's space and then jump.
+        guard !isMenuActive else {
+            pendingActivity = (activity, resize)
+            return
+        }
+        guard activity != self.activity else { return }
+        let previous = self.activity
+        let appearing = (activity == nil) != (previous == nil)
+        let onScreen = window != nil && !isHidden && palette != nil
+        self.activity = activity
+        if let activity {
+            let showFace = { [self] in activityFace.show(activity) }
+            let configureAction = { [self] in activityAction.configure(for: activity, compact: activityFace.isCompact) }
+            // One activity giving way to another, such as a recording to its saved result,
+            // dissolves rather than swapping in a single frame.
+            if onScreen, let previous, previous.kind != activity.kind {
+                UIView.transition(with: activityFace, duration: 0.25, options: .transitionCrossDissolve, animations: showFace)
+                UIView.transition(with: activityAction, duration: 0.25, options: .transitionCrossDissolve, animations: configureAction)
+            } else {
+                showFace()
+                configureAction()
+            }
+        }
+        if appearing, onScreen, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: Self.resizeDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                resize()
+                self.layoutIfNeeded()
+            }
+        } else {
+            resize()
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+        updateActivityAppearance(animated: appearing && onScreen)
+    }
+
+    private var showsActivity: Bool { activity != nil && palette != nil }
+
+    private func updateActivityAppearance(animated: Bool) {
+        let shows = showsActivity
+        let showsAction = shows && activity?.action != nil && !isHidden
+        if showsAction { activityAction.isHidden = false }
+        let apply = { [self] in
+            activityFace.alpha = shows ? 1 : 0
+            wordmark.alpha = shows ? 0 : 1
+            activityAction.alpha = showsAction ? 1 : 0
+        }
+        let finish = { [self] in activityAction.isHidden = !(showsActivity && activity?.action != nil && !isHidden) }
+        guard animated else {
+            apply()
+            finish()
+            return
+        }
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut],
+                           animations: apply) { _ in finish() }
+            return
+        }
+        // What's leaving fades quickly as the capsule starts to change size, and what's arriving
+        // fades in as it settles, so the two never sit on top of each other half drawn.
+        let leave = { [self] in
+            if shows { wordmark.alpha = 0 } else { activityFace.alpha = 0; activityAction.alpha = 0 }
+        }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: leave)
+        UIView.animate(withDuration: 0.2, delay: 0.15, options: [.beginFromCurrentState, .curveEaseOut],
+                       animations: apply) { _ in finish() }
+    }
+
+    /// The action button sits over the capsule's trailing end, in the superview beside the button.
+    /// Below this width, as in landscape, the capsule is compact.
+    static let compactActivityWidth: CGFloat = 180
+
+    private func layoutActivity() {
+        activityFace.frame = bounds
+        let compact = bounds.width < Self.compactActivityWidth
+        // An activity that has ended keeps its look while it fades out.
+        if activity != nil, compact != activityFace.isCompact {
+            activityFace.isCompact = compact
+            if let activity { activityAction.configure(for: activity, compact: compact) }
+        }
+        guard let superview, activity?.action != nil else {
+            activityFace.trailingInset = 0
+            return
+        }
+        let height = max(0, bounds.height - 8)
+        let width = compact ? height : max(height + 12, activityAction.intrinsicContentSize.width)
+        activityFace.trailingInset = width + 4
+        activityAction.frame = convert(CGRect(x: bounds.maxX - 4 - width, y: 4, width: width, height: height), to: superview)
+    }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        if let superview {
+            superview.insertSubview(activityAction, aboveSubview: self)
+        } else {
+            activityAction.removeFromSuperview()
+        }
+    }
+
+    override var isHidden: Bool {
+        didSet { if isHidden != oldValue { updateActivityAppearance(animated: false) } }
+    }
+
+    override var accessibilityValue: String? {
+        get { showsActivity ? activity?.spokenText : super.accessibilityValue }
+        set { super.accessibilityValue = newValue }
+    }
+
     override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
         contextMenuInteraction?.location(in: self) ?? super.menuAttachmentPoint(for: configuration)
     }
+}
+
+/// A view drawn as a gradient, so its fill resizes with it in an animation.
+final class GradientView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    var gradient: CAGradientLayer { layer as! CAGradientLayer }
 }

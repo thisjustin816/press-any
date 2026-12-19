@@ -47,6 +47,250 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > clearedAt && runtime.sensorAtLastFrame == nil }))
     }
 
+    func testRecordingKeepsEachFrameWithItsButtonsAndSoundStartingOnAState() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let input = GameplayInputAccumulator()
+        input.setTouch(EmulatorInputState(a: true))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in folder.appendingPathComponent("\(id.uuidString).recording") },
+                keep: { _, _, _ in },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: input, makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer { driver.stop() }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        // Only a frame already running at the start is left out, so this doesn't wait on the
+        // recording queue.
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
+        driver.stop()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        XCTAssertNil(recordings.recordedNanoseconds)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: file))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        let first = try XCTUnwrap(frames.first)
+        let numbers = frames.map { Int($0.video.bgra8888[0]) }
+        XCTAssertGreaterThan(numbers[0], startedAt, "frames from before the start belong to the recent buffer")
+        XCTAssertEqual(numbers, Array(numbers[0]..<(numbers[0] + frames.count)), "no frame is left out once recording begins")
+        XCTAssertEqual(first.state, RecordingTestRuntime.state(afterFrames: numbers[0] - 1), "the state is from before the first frame ran")
+        XCTAssertTrue(frames.dropFirst().allSatisfy { $0.state == nil })
+        XCTAssertTrue(frames.allSatisfy { $0.input == EmulatorInputState(a: true) })
+        XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
+    }
+
+    func testARecordingOpensOnTheNextFrameWhileItsQueueIsBehind() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stalled = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let keeps = Counter(), files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                // Keeping runs on the recording queue, so holding the first keep holds the queue.
+                keep: { _, _, _ in
+                    keeps.increment()
+                    if keeps.value == 1 {
+                        stalled.signal()
+                        release.wait()
+                    }
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer {
+            release.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
+
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 11 }))
+        driver.stop()
+        release.signal()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        XCTAssertGreaterThanOrEqual(frames.count, 10, "every frame after the start is recorded")
+        XCTAssertNotNil(frames.first?.state)
+    }
+
+    func testAFullRecordingQueueHoldsTheGameUntilItCatchesUpAndKeepsEveryFrame() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stalled = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let keeps = Counter(), files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                keep: { _, _, _ in
+                    keeps.increment()
+                    if keeps.value == 1 {
+                        stalled.signal()
+                        release.wait()
+                    }
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer {
+            release.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+
+        // The queue takes 60 frames, so the next one runs and then waits for room.
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 61 }))
+        Thread.sleep(forTimeInterval: 0.3)
+        let held = runtime.frameCount
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(runtime.frameCount, held, "the game waits while the queue is full")
+        XCTAssertLessThanOrEqual(held, startedAt + 62)
+        release.signal()
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 70 }))
+        driver.stop()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        let numbers = frames.map { Int($0.video.bgra8888[0]) }
+        XCTAssertGreaterThanOrEqual(frames.count, 69)
+        // Refreshes sent while the game waited can run many frames once it resumes, and the test
+        // runtime numbers frames in one byte.
+        XCTAssertEqual(numbers, (0..<frames.count).map { (numbers[0] + $0) % 256 }, "no frame is lost while the game waits")
+    }
+
+    func testGoingToTheBackgroundWritesEveryRecordedFrameBeforeTheAppCanBeEnded() throws {
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = URLList()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                keep: { _, _, _ in },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer { driver.stop() }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        let startedAt = runtime.frameCount
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 21 }))
+        driver.stop()
+
+        recordings.writeOpenChunk()
+
+        // Read while still recording, as the file is left when iOS ends the app.
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
+        var frames: [RecordedFrame] = []
+        try reader.forEachFrame { frames.append($0) }
+        XCTAssertGreaterThanOrEqual(frames.count, 20, "the frames recorded so far are in the file")
+        XCTAssertNotNil(recordings.recordedNanoseconds, "the recording carries on")
+    }
+
+    func testARecordingLeftOpenWhenTheAppEndedCarriesOnInItsFileFromAState() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = URLList()
+        let destination = GameplayRecordings.Destination(
+            fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+            keep: { _, _, _ in },
+            discard: { _ in },
+            keptMessage: "Kept"
+        )
+        let firstRuntime = RecordingTestRuntime()
+        let firstRefreshes = ManualRefreshes()
+        let first = GameplayRecordings(destination: destination, sampleRate: 48_000)
+        let firstDriver = GameplayDriver(runtime: firstRuntime, input: GameplayInputAccumulator(), makeRefreshes: { firstRefreshes.attach($0) })
+        firstDriver.recordings = first
+        firstDriver.start()
+        XCTAssertTrue(firstRefreshes.send(until: { firstRuntime.frameCount >= 10 }))
+        let startedAt = firstRuntime.frameCount
+        try first.start(includingRecent: false, limitNanoseconds: nil) {}
+        XCTAssertTrue(firstRefreshes.send(until: { firstRuntime.frameCount >= startedAt + 21 }))
+        firstDriver.stop()
+        first.writeOpenChunk()
+        // iOS ends the app here: the recording is never stopped.
+        let url = try XCTUnwrap(files.last)
+        let before = try GameplayRecordingReader(data: Data(contentsOf: url))
+        let id = try XCTUnwrap(UUID(uuidString: url.deletingPathExtension().lastPathComponent))
+
+        let runtime = RecordingTestRuntime()
+        let refreshes = ManualRefreshes()
+        let leftOpen = RecordingLeftOpen(
+            id: id, context: LaunchContext(gameID: UUID(), buildID: UUID(), saveProfileID: UUID()),
+            startedAt: Date(), fileURL: url
+        )
+        let recordings = GameplayRecordings(destination: destination, sampleRate: 48_000, continuing: leftOpen)
+        XCTAssertTrue(recordings.continueLeftOpen(limitNanoseconds: nil) {})
+        XCTAssertEqual(recordings.recordedNanoseconds, before.durationNanoseconds, "the time counts on from the file's")
+        XCTAssertFalse(recordings.continueLeftOpen(limitNanoseconds: nil) {}, "it carries on once")
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), makeRefreshes: { refreshes.attach($0) })
+        driver.recordings = recordings
+        driver.start()
+        defer { driver.stop() }
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 11 }))
+        driver.stop()
+
+        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        XCTAssertEqual(files.last, url, "no new file is started")
+        var earlier: [RecordedFrame] = []
+        try before.forEachFrame { earlier.append($0) }
+        var frames: [RecordedFrame] = []
+        try GameplayRecordingReader(data: Data(contentsOf: url)).forEachFrame { frames.append($0) }
+        XCTAssertEqual(Array(frames.prefix(earlier.count)), earlier, "what was written before the app ended is kept")
+        let resumed = frames.dropFirst(earlier.count)
+        let numbers = resumed.map { Int($0.video.bgra8888[0]) }
+        XCTAssertGreaterThanOrEqual(numbers.count, 10)
+        XCTAssertEqual(numbers, Array(1...max(numbers.count, 1)), "the reopened game's frames follow, from its first")
+        XCTAssertEqual(resumed.first?.state, RecordingTestRuntime.state(afterFrames: 0), "and start on a state")
+    }
+
     func testTimedStateUsesSaveQueueAndFramesContinueDuringTheWrite() throws {
         let runtime = BlockingTimedStateRuntime()
         let refreshes = ManualRefreshes()
@@ -66,6 +310,27 @@ final class GameplayDriverTests: XCTestCase {
         driver.stop()
         driver.start()
         XCTAssertEqual(runtime.intervalResets, 2, "a menu or sheet restarts the interval")
+    }
+
+    func testTheDriverAnnouncesAReadyMigrationOnceAfterTheBatteryIsWritten() throws {
+        let runtime = BlockingSaveRuntime()
+        let refreshes = ManualRefreshes()
+        let announcements = Counter()
+        let driver = GameplayDriver(runtime: runtime, input: GameplayInputAccumulator(), savePollNanoseconds: 1,
+            makeRefreshes: { refreshes.attach($0) })
+        driver.onMigrationReady = { announcements.increment() }
+        driver.start()
+        defer {
+            runtime.allowSaveToFinish.signal()
+            driver.stop()
+        }
+        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertEqual(announcements.value, 0, "not before the write finishes")
+        runtime.allowSaveToFinish.signal()
+        XCTAssertTrue(refreshes.send(until: { announcements.value == 1 }))
+        let frames = runtime.frameCount
+        XCTAssertTrue(refreshes.send(until: { runtime.frameCount > frames + 30 }))
+        XCTAssertEqual(announcements.value, 1, "the runtime says it's due once, and the driver passes that on")
     }
 
     func testPeriodicSaveDoesNotBlockFramePacing() throws {
@@ -88,6 +353,20 @@ final class GameplayDriverTests: XCTestCase {
         let framesBeforeWait = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > framesBeforeWait }))
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
+}
+
+private final class URLList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    var last: URL? { lock.withLock { urls.last } }
+    func add(_ url: URL) -> URL { lock.withLock { urls.append(url) }; return url }
 }
 
 /// Stands in for the display link: each `send` reports one 60 Hz refresh.
@@ -148,6 +427,7 @@ private class BlockingSaveRuntime: GameplayRuntime, @unchecked Sendable {
     }
 
     func drainAudio(maxFrames: Int) throws -> [StereoSample] { [] }
+    func serializedState() throws -> Data { Data() }
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setButtonBounce(_ enabled: Bool) throws {}
     func setAudioFilter(_ filter: AudioFilter) throws {}
@@ -166,6 +446,9 @@ private class BlockingSaveRuntime: GameplayRuntime, @unchecked Sendable {
     func stop(createAutoState: Bool) throws {}
     func stop(createAutoState: Bool, discardUnsaved: Bool) throws {}
     func restart() throws {}
+
+    private var noticePending = true
+    func migrationNoticeDue() -> Bool { lock.withLock { defer { noticePending = false }; return noticePending } }
 
     func flushBatteryIfChanged() throws -> Bool {
         let shouldBlock = lock.withLock {
@@ -237,4 +520,20 @@ private final class PrinterRecorder: @unchecked Sendable {
     var errors: Int { lock.withLock { errorCount } }
     func record(_ output: [PrinterOutput]) { lock.withLock { prints += output } }
     func recordError() { lock.withLock { errorCount += 1 } }
+}
+
+/// Numbers each frame in its one pixel, and gives each frame one sample.
+private final class RecordingTestRuntime: BlockingSaveRuntime, @unchecked Sendable {
+    static func state(afterFrames count: Int) -> Data { Data("state \(count)".utf8) }
+
+    override func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
+        _ = try super.stepFrame(input: input)
+        return EmulatorVideoFrame(
+            width: 1, height: 1, bgra8888: Data([UInt8(truncatingIfNeeded: frameCount), 0, 0, 255]), emulatedNanoseconds: 16_742_706
+        )
+    }
+
+    override func drainAudio(maxFrames: Int) throws -> [StereoSample] { [StereoSample(left: 1, right: -1)] }
+    override func serializedState() throws -> Data { Self.state(afterFrames: frameCount) }
+    override func flushBatteryIfChanged() throws -> Bool { false }
 }

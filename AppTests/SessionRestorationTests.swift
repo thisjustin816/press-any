@@ -1,3 +1,4 @@
+import EmulationCore
 import EmulationSession
 import EmulatorApplication
 import EmulatorDomain
@@ -44,6 +45,57 @@ final class SessionRestorationTests: XCTestCase {
         }
         try fixture.container.launchHistory.closed()
         XCTAssertEqual(try AppContainer(rootURL: fixture.root).launchRestoration(), .library)
+    }
+
+    func testAReopenedSessionCarriesOnTheRecordingItWasMakingOnlyWhenItResumesFromItsAutoState() async throws {
+        for resume in [true, false] {
+            let fixture = try makeLibrary()
+            defer { try? FileManager.default.removeItem(at: fixture.root) }
+            let id = UUID()
+            let url = try fixture.container.recordingCaptures.beginRecording(
+                id: id, gameID: fixture.context.gameID, buildID: fixture.context.buildID,
+                saveProfileID: fixture.context.saveProfileID, startedAt: Date()
+            )
+            try Self.recording().write(to: url)
+            let playing = fixture.container.prepareLaunch(context: fixture.context)
+            _ = try fixture.container.start(playing, resume: false)
+            // The Auto State the reopen restores, written as the app goes to the background.
+            try playing.session.background()
+
+            let reopened = try AppContainer(rootURL: fixture.root)
+            _ = await reopened.backgroundMaintenance?.result
+            XCTAssertNil(try reopened.repositories.captures.fetchCapture(id: id), "launch recovery leaves it for the reopened game")
+            XCTAssertEqual(try reopened.launchRestoration(), .reopen(fixture.context))
+            let started = try reopened.start(reopened.prepareLaunch(context: fixture.context), resume: resume)
+            defer { reopened.stopActiveSession(createAutoState: false) }
+
+            if resume {
+                guard case .restored = started.restore else { return XCTFail("the Auto State wasn't restored") }
+                XCTAssertEqual(started.continuedRecording?.id, id)
+                XCTAssertEqual(started.continuedRecording?.fileURL, url)
+                XCTAssertNil(try reopened.repositories.captures.fetchCapture(id: id))
+            } else {
+                XCTAssertNil(started.continuedRecording, "Start Over keeps it closed in Captures")
+                let deadline = Date().addingTimeInterval(5)
+                while try reopened.repositories.captures.fetchCapture(id: id) == nil, Date() < deadline {
+                    try await Task.sleep(nanoseconds: 20_000_000)
+                }
+                XCTAssertNotNil(try reopened.repositories.captures.fetchCapture(id: id))
+            }
+        }
+    }
+
+    /// A short recording, as one left open has once its chunk is written.
+    private static func recording() throws -> Data {
+        let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
+        var file = try recorder.start(includingRecent: false)
+        for n in 0..<3 {
+            file.append(try recorder.append(RecordedFrame(
+                video: EmulatorVideoFrame(width: 1, height: 1, bgra8888: Data([UInt8(n), 0, 0, 255]), emulatedNanoseconds: 16_742_706),
+                input: EmulatorInputState(), samples: [], state: n == 0 ? Data([1]) : nil
+            )))
+        }
+        return file + (try recorder.finishChunk())
     }
 
     func testRootShowsRecoveryChoicesWithoutOpeningTheGame() throws {

@@ -168,16 +168,24 @@ public struct LibraryDeletionOperations: Sendable {
         )
     }
 
-    /// Prints from one Game, deleted together.
+    /// Prints and recordings from one Game, deleted together.
     public func planCaptureDeletion(captureIDs: [UUID]) throws -> DeletionPlan {
         let found = try captureIDs.map { id in
             guard let capture = try captures?.fetchCapture(id: id) else { throw LibraryDeletionError.captureNotFound(id) }
             return capture
         }
         guard let first = found.first else { throw LibraryDeletionError.captureNotFound(UUID()) }
+        let kinds = Set(found.map(\.kind))
+        let title = if found.count == 1 {
+            first.kind.displayName
+        } else if kinds.count == 1 {
+            "\(found.count) \(first.kind.pluralDisplayName)"
+        } else {
+            "\(found.count) Captures"
+        }
         return DeletionPlan(
             kind: .capture,
-            title: found.count == 1 ? "Print" : "\(found.count) Prints",
+            title: title,
             gameID: first.gameID,
             records: LibraryRecordSet(captureIDs: found.map(\.id)),
             dependentBuilds: [],
@@ -251,10 +259,10 @@ public struct LibraryDeletionOperations: Sendable {
     }
 
     /// Keeps the Game's newest `keepCount` unpinned prints and moves the rest to Recently Deleted
-    /// together.
+    /// together. Recordings are only ever deleted by the player, so they don't count.
     public func cleanCaptures(gameID: UUID, keepCount: Int) throws {
         guard let captures else { return }
-        let unpinned = try captures.fetchCaptures(gameID: gameID).filter { !$0.isPinned }
+        let unpinned = try captures.fetchCaptures(gameID: gameID).filter { !$0.isPinned && $0.kind == .print }
         let expired = Array(unpinned.dropFirst(max(0, keepCount)))
         guard !expired.isEmpty else { return }
         try delete(DeletionPlan(
@@ -333,7 +341,7 @@ public struct LibraryDeletionOperations: Sendable {
         case .build: (try? builds.fetchBuild(id: target.id))?.displayName ?? "Build"
         case .saveProfile: (try? profiles.fetchSaveProfile(id: target.id))?.displayName ?? "Save Profile"
         case .saveState: (try? states.fetchSaveState(id: target.id))?.displayName ?? "Save State"
-        case .capture: "Print"
+        case .capture: (try? captures?.fetchCapture(id: target.id))?.kind.displayName ?? "Capture"
         }
     }
 

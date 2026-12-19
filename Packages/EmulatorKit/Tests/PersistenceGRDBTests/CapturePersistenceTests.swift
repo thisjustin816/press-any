@@ -179,7 +179,7 @@ import Testing
         let deletion = library.deletion(prints: true)
         let slip = try Self.slip(rows: 8)
         let capture = try #require(try prints.save(slip, gameID: library.rom.game.id, buildID: nil, saveProfileID: nil))
-        let url = library.store.captureURL(captureID: capture.id)
+        let url = library.store.captureURL(captureID: capture.id, kind: .print)
 
         let deleted = try deletion.delete(deletion.planCaptureDeletion(captureIDs: [capture.id]))
         #expect(deleted.title == "Print")
@@ -229,7 +229,7 @@ import Testing
         #expect(!(try deletion.recentlyDeleted()).contains { $0.id == aloneDeletion.id })
         for capture in [live, alone] {
             #expect(try library.repos.assets.fetchAsset(id: capture.assetID) == nil)
-            #expect(!library.store.fileExists(at: library.store.captureURL(captureID: capture.id)))
+            #expect(!library.store.fileExists(at: library.store.captureURL(captureID: capture.id, kind: .print)))
         }
         #expect(try library.db.writer.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM captures") } == 0)
     }

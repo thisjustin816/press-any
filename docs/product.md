@@ -47,7 +47,7 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds collections the player names and fills, rewind and slow motion, local link cable play
 and infrared between linked games, screenshots kept in a Game's Captures, custom Game Boy
-palettes and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
+palettes and Super Game Boy borders, and carrying a GB Studio save's progress into another build. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
@@ -83,11 +83,19 @@ In the v1.1 development build, Plus includes:
   prints (see Game Boy Printer). Transparent, Light and Dark are free.
 - **Print history**: Keep Prints at 25, 50 or 100 prints per Game (see Library). Without Plus a
   Game keeps its latest 10.
+- **GB Studio save migration**: Migrate a Copy, Migrate to Build… and Quick Play with My Progress,
+  which carry a GB Studio game's saved variables into another Build (see Build switching and
+  compatibility). Migrating makes something new from a save that stays as it was, so without Plus
+  that save still plays, copies, backs up and exports, and Start a New Save is free. A migration
+  that has started finishes without Plus, and a migrated save stays when Plus is lost.
+- **Longer recordings**: screen recordings past a minute (see Screen recording). Without Plus a
+  recording stops and is kept at 1:00; recording, playing and exporting are free.
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
-Fast Forward, Frame Blending, Screen Colors, the layouts, and the Game Boy Printer with its
-Transparent, Light and Dark backgrounds, Save or Share, Captures, pins and the Printer Log.
+Fast Forward, Frame Blending, Screen Colors, the layouts, screen recordings up to a minute, and the
+Game Boy Printer with its Transparent, Light and Dark backgrounds, Save or Share, Captures, pins
+and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
@@ -105,7 +113,9 @@ Plus follows these rules:
 - Plus is one entry in Settings, Settings > Press Any Plus. Each Plus setting shows a small Plus
   badge, and a Plus choice in a menu reads "(Plus)".
 - Without Plus, Plus choices stay listed. Choosing one opens the Plus screen once and saves
-  nothing; nothing reminds the player after it closes.
+  nothing; nothing reminds the player after it closes. A Plus action, such as Migrate a Copy, runs
+  once Plus is bought on that screen, and closing it without buying returns to the choice the
+  action was in.
 - A stored Plus choice is kept without Plus, so buying or restoring brings it back. A stored LCD
   filter plays as Off, Timed States stops writing, Keep Auto States reads 1, a stored print
   background shows and exports as Transparent, and Keep Prints reads 10.
@@ -386,7 +396,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
   `CFBundleTypeRole = Viewer`: opening stages a copy for play or import, so it needs no Editor
-  role. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
+  role. Manic EMU's save type (`public.aoshuang.gamesave`, one type for `.sav` and `.srm` and other systems' saves) and zip are listed at Alternate, so Press Any is offered in the share sheet for those files and taps keep opening where they did. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
   these formats and does not export their types.
 - An empty library says the app comes with no games and offers Import Files, and under "Need
   something to play?" two links that open the browser: Homebrew Hub (hh.gbdev.io) and itch.io's
@@ -733,6 +743,12 @@ version 1.2 that last saved. An older version may not read a newer save." Versio
 sort, with prereleases before their release; build metadata after "+" is ignored, so 1.2+2 and 1.2
 are the same release. A newer Build reading an older save is the usual upgrade and isn't flagged.
 
+A GB Studio Build is pinned to its own Save Profile the first time it launches on a profile that has
+no save yet or that it wrote itself, so it keeps that save when the Game's default profile moves.
+It is never pinned to a save another Build wrote, or to a save that records no writer: the prompt above handles that, and Migrate a Copy or
+Start a New Save pins it then. This rests on a GB Studio build rejecting any other build's save, so
+revisit it after a major GB Studio update (the code comment on `PinGBStudioBuildToSave` says the same).
+
 A different region or language adds a reason to the same prompt when both Builds have a region
 recorded. Regions differ only when their lists share no entry, so a "USA, Europe" save on a
 "USA" Build doesn't count, and World matches every region; languages compare the same way. The reason names both releases: "This save was last written by the Japan release.
@@ -745,14 +761,16 @@ Use "<profile>" Anyway, or Cancel. Always Use Saves Between These Builds records
 for the pair and launches with the same profile; it's available when the two Builds belong to
 the same Game. Use Anyway applies to that launch alone. The prompt says that using the profile here first
 keeps its current save as a copy. A copy or a new save becomes that
-Build's default. A save with no recorded writer, or an inferred check that fails, never blocks
+Build's default, and the Game's preferred save when that Build is the Game's preferred Build; each
+other Build that played the Game's preferred save is then pinned to the save it had. A migrated
+copy follows the same rule. A save with no recorded writer, or an inferred check that fails, never blocks
 play. Detection adds caution and never proves two saves compatible.
 
-Before any library launch plays a save another Build wrote, prompted or not, the save is copied to
+Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is copied to
 "<profile> before switching Builds", so the switch can be undone by playing the copy. Each profile
 keeps one such copy, refreshed in place on later switches; a copy the player renames is left alone
 and a new one is made. No copy is made when the playing Build wrote the save, when the save has no
-recorded writer, when the profile is itself that copy, or when the profile it was copied from still
+recorded writer that no Build in the Game can be matched to by signature, when the profile is itself that copy, or when the profile it was copied from still
 holds the same save, as after Play with a Copy. A launch that can't keep the copy doesn't play.
 
 Build Details has a Save Compatibility section listing this Build's declarations by the other
@@ -764,8 +782,83 @@ A Build can keep variable maps (Attach Variable Map): GB Studio's `game_globals.
 an RGBDS `.sym` or a GBDK `.noi`, stored immutably on that exact Build and listed in Technical
 Info. ZIP imports can offer a GB Studio globals file beside its ROM in Import Review. Standalone
 maps use Attach Variable Map on a chosen Build; their filenames do not identify a Build.
-They're kept for the GB Studio save migration in v2.0, which must be version gated and never
-claims reliability from just an old ROM, old save and new ROM.
+GB Studio games with a globals map on both Builds can carry a save over by name. A GB Studio build
+rejects a save signed by another build and keeps absolute addresses in its runtime state, so this
+Build can't read the old save as it is, and the new Build runs first with the old variables moved
+into its own save. When a launch would play a save another Build wrote, both Builds have a GB Studio
+globals map, and the new Build's ROM doesn't hold the save's signature, the prompt offers only
+Migrate a Copy, Start a New Save and Cancel: a copy, a shared save or Use Anyway would all start the
+game with no progress. Where a check can't be made, or the Build reads the save as it is, the usual
+choices stay. Migrating is part of Plus: without it, Migrate a Copy, Migrate to Build… and Quick
+Play with My Progress read "(Plus)" and open the Plus screen, and the rest of this section applies
+once Plus is bought. Saying which Builds lack a globals map, or that no Build can take a save, needs
+no Plus.
+
+- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
+  save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
+  no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
+  the variables move at once and the game starts on the migrated save. The report appears as the game's
+  opening message, and a result reached when the game closes appears in an alert once it has closed,
+  because an alert raised while the game screen is changing can be dropped.
+- Import offers the same thing. When a Build is imported into a Game that already has a save another
+  Build wrote, both Builds have globals maps (the map is attached during the import) and the new ROM
+  doesn't hold the save's signature, the boot probe runs in the background. If the game saves at boot,
+  "Carry Your Progress Over?" names the save and the Build and offers Migrate a Copy or Not Now, and Migrate a Copy uses the probe's
+  save, so the game isn't run twice. The probe takes the save once two checks in a row see the same
+  bytes, so a save still being written isn't used. If starting the migration fails, the same alert
+  says so before Import Review closes. Without a boot save no offer appears; the launch prompt covers it.
+  A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
+  signature stands in for it. The offer takes the newest profile this Build can carry over, so a newer
+  profile it already reads, or that has no map, doesn't hide an older one that works. Copies a safety
+  step made ("before switching Builds", "before loading state", "before import", "before playing") are
+  never the source.
+- Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
+  "Migrate to Build…" action in the Game's page, shown only for a save in a Game where a Build has a
+  globals map, and never for a profile still waiting on a migration. It lists the Game's Builds that can take that
+  save (both have a globals map, and the Build can't already read it) and starts the same
+  migration. With no such Build it says what's missing. A save that records no writer, such as one
+  imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
+  the writer, and a declared share between the two Builds skips the prompt.
+- Only the named variables move. The new Build's first-boot save supplies the signature, the size
+  field and header, and every runtime record (scene, scene stack, script contexts, actors, music), so
+  the player resumes from the new Build's boot state with the old variables in place. A game whose
+  title routes Continue from its variables, such as Jack & Milo's Toy Shop checkpoint, resumes
+  there with the story progress kept. Resuming the exact place isn't built; `docs/gb-studio-builds.md`
+  says why and what a game can do instead.
+- A Build is migrated from a save once. A migrated profile keeps a link to the profile it came from
+  (a migration that moved nothing leaves none), so importing the same ZIP again or choosing Migrate
+  to Build a second time makes no second copy: it points the Build back at the existing one and says
+  so, and neither the import offer nor the Migrate to Build list shows that Build for that save.
+- If the game doesn't save at boot, the profile has no save and a pending marker naming the original.
+  The prompt says to play until the game saves, which depends on the game: many save only when the player does. The first time the
+  game saves, a toast says the old progress can carry over now. Closing the game moves it; keep
+  playing and anything done in the meantime is replaced by the old values for the variables both
+  Builds share. If finishing the move fails, the player is told, the profile stays pending, and the
+  next launch tries again. When the original save or a ROM can't be read, the report doesn't claim the
+  original is unchanged, since it may be what's gone.
+- Each Build's signature is the bank-start value that appears in its ROM. Variables are matched by
+  name through the two globals maps, so a variable that changed index lands at its new one. A
+  variable only the new Build has keeps its value, one only the old Build has is dropped, and the
+  runtime state is the new Build's, so the old save's spot isn't kept unless the game stores its place
+  in `VAR_CHECKPOINT`, which then carries by name like any variable and the summary says so.
+- Only save slots both saves have move. A slot of the old save the new Build hasn't saved to stays
+  behind and the report names it; when no slot is shared nothing moves and the report says to save in
+  the slot to carry over, then migrate again.
+- A report says how many variables moved, how many had no match and where play resumes. When the
+  new Build hasn't saved, closing says to keep playing until it does. When the two Builds lay out
+  their variables differently (GB Studio 4.1 and 4.2 against 4.3), a Build has no map or a save can't
+  be read, nothing moves, this Build keeps its own save and the report says why.
+- Only the Build the migration was started for finishes it: starting one makes the pending profile
+  that Build's default, and a save another Build wrote into it first stays as that Build's play,
+  with nothing moved and the report saying why.
+- The pending marker belongs to the device and isn't kept in backups. If the game closes without
+  finishing, the next launch of the profile finishes it. In a backup, whatever had chosen a pending
+  profile with no save chooses the original save again, so the restored device offers the migration
+  again; the profile itself is left out unless it was played or a state, capture or copy uses it. A pending profile
+  that already holds a save is kept as an ordinary save beside the original.
+
+Version gating: only GB Studio saves whose slots hold the signature and variable layouts above
+migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and migrate nothing.
 
 ## Save states and lifecycle
 
@@ -773,7 +866,8 @@ claims reliability from just an old ROM, old save and new ROM.
   Manual, Quick and slot state actions stop frames until they finish. Loading asks first when the
   game has saved since the battery save was last written, or when the state is older than the
   profile's save. Continuing keeps the current save as "<profile> before loading state". A state that fails
-  partway puts the latest save back in the game.
+  partway puts the latest save back in the game. A state loaded while the game is paused shows its
+  own picture at once, without the game moving on.
 - **Quick Save and Quick Load.** In the game menu's icon row, Quick Save replaces the exact
   Build + Save Profile's Quick State in place, with no naming prompt, and confirms "State saved."
   Quick Load uses the same load checks and backup prompt as loading any state, and is disabled
@@ -855,7 +949,9 @@ claims reliability from just an old ROM, old save and new ROM.
   its place and look: a layout or theme change that arrives meanwhile, such as a rotation or a
   controller connecting, applies once the menu has closed. A button that is hidden, off screen or
   out of its window, and the clear game-picture target, close with the system's default
-  animation. A change to Reduce Motion or Reduce Transparency while the menu is open is logged
+  animation. The button fills the menu in just before it opens, so it is complete as it
+  presents, rather than through a deferred element that fills in afterwards; the deferred
+  element stays as the fallback. A change to Reduce Motion or Reduce Transparency while the menu is open is logged
   with the button's state, in the GameMenu category, and changes nothing else.
 - **Restart and Start Over.** Restart, beside Close Game in the game menu, asks first, then starts
   the game again from its boot and plays. The cartridge keeps its save through a reset. A library
@@ -1019,7 +1115,9 @@ is the chosen layout.
 The Game Boy layout uses the Game Boy Advance (AGB-001) arrangement in landscape: the
 picture centered in its bezel at Screen Scaling's size, the D-pad on the left, A and B on the right,
 and the Press Any button near the bottom, centered horizontally in the space between the bezel
-and the screen's right edge, including the space inside the side safe-area inset. Its bottom aligns
+and the screen's right edge. That space runs past the side safe-area inset, which leaves room for
+the Dynamic Island at mid-height, to 12 points from the glass, clear of the rounded corner; the
+activity capsule grows to fill it (see Activity on the logo). Its bottom aligns
 with the bezel's bottom, and it clears the bezel by at least 24 points. The picture uses the full available
 height between the safe areas and bezel margins. START and
 SELECT are the Game Boy Advance's small round buttons, START above SELECT, right of the D-pad's
@@ -1640,6 +1738,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
   sections with one selection across both and Delete (n) in the bottom bar. Build taps select
   instead of playing.
+- Save Profiles are listed with the one played most recently first; a save never played counts from
+  when it was made, and the Play with Save and Default Save menus use the same order. Each row shows
+  when it was created, the Build that saved it ("No save yet" before the first save), and a
+  "Migrated from" or "Copied from" line, so saves that share a name can be told apart.
 - A Build's menu has eight entries, with an icon on each: Play, Play Options, Build Info, Cheats,
   Build Preferences, ROM and Patches, Organize and Delete Build. Play Options groups Start Over
   and Play with Save; Play with Save appears only when the Game has Save Profiles. Build
@@ -1662,10 +1764,17 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   such as "MBC5 + RAM + Battery", ROM and RAM size, revision number, and the header and global
   checksums with their stored value and Valid or Invalid. An unreadable header shows one row,
   "Header unavailable".
-- When a Game has prints, a **Captures** section after Save Profiles shows the newest as
-  thumbnails with **Show All**. Captures shows them newest first in a grid with each print's
-  paper and margins, and a Build menu when more than one Build printed. Tapping a print opens the
-  print preview with its backgrounds, Save or Share and Discard. Touch and hold to **Pin** or **Delete**.
+- When a Game has prints or recordings, a **Captures** section after Save Profiles shows the newest as
+  thumbnails with **Show All**. Captures shows them newest first in a grid, each print with its
+  paper and margins and each recording with its first frame and length, and a Build menu when
+  captures came from more than one Build. Tapping a print opens the print preview with its
+  backgrounds, Save or Share and Discard; tapping a recording opens it with Play, Export Video and Delete
+  (see Screen recording). Touch and hold a print to **Pin** or **Delete** it, and a recording to
+  **Delete** it. **Select** marks several of those shown, with **Select All**. **Share** opens one
+  share sheet with each print as the image Save or Share writes, on the background the print
+  preview last used, and each recording as the video Export Video shares, with a progress bar and
+  Cancel while the videos are made. **Delete** asks once, naming how many Recordings, Prints or
+  Captures, then moves each to Recently Deleted.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
   its newest 10 unpinned prints. With Plus, Keep Prints in Settings > Playing keeps 25, 50 (the
   default) or 100 for every Game; without it the row reads 10 with a Plus badge, choosing a number
@@ -1751,6 +1860,59 @@ The temporary PNG remains available until the system share sheet closes, then is
 share sheet's Save Image adds the screenshot to Photos; the app declares add-only access and never
 reads the photo library. Sharing and setting artwork are free.
 
+### Screen recording
+
+The Capture submenu also offers **Start Recording**, and **Start Recording from Earlier**, which
+begins up to 10 seconds before it was chosen: while a game runs, the app keeps its last 10 seconds.
+That action is unavailable until a second has played. While recording, the logo shows a red dot,
+the time so far and a red **Stop** button; the Capture submenu reads Recording, and **Stop Recording**
+shows the time too.
+Time counts the game's own time: a pause adds nothing, and fast-forward or slow motion records
+frames at their normal length.
+
+A recording keeps the game's frames, buttons, sound and a state every two seconds rather than a
+rendered video (`docs/screen-recording.md`), so exports can apply display choices later, as prints
+do with backgrounds. In library play, stopping saves it to the Game's **Captures** with the Build and
+Save Profile it was made with. The logo keeps the recording's place: it reads **Saving…**, then
+**Recording saved** (**Saved** when compact) with a green check and **View**, which opens Captures
+over the paused game, for five seconds before the wordmark comes back. Where Captures can't open
+over the game, a banner says where the recording is kept instead. In Quick Play it stays with the session and moves to the Game's
+Captures on Add to Library. Closing the game stops a recording and keeps it. Leaving the app
+writes every frame recorded so far before iOS can end it. When iOS ends the app while a library
+game that is recording is in the background, and the next launch reopens that game from the Auto
+State it wrote as it left, the recording carries on in the same file: the logo shows it with its
+time so far, and it picks up on the reopened game's first frame. If the reopened game starts over
+or can't restore that Auto State, or another game opens first, the recording is kept in Captures as
+it stands. Any other library recording the app couldn't finish, because it ended mid-recording or
+the copy into Captures failed, is kept at the next launch with every chunk it wrote. A recording
+stopped before a frame was recorded is not kept, and one that can't be written says so once; what
+was written before the failure is kept when it stops. A recording stops writing when it would leave
+less than 500 MB free, so battery saves always have room, and needs 64 MB more than that to start;
+one whose ending couldn't be written says so when it stops.
+
+Without Plus, a recording holds up to a minute of play, counted from its first frame, so the
+seconds Start Recording from Earlier adds count toward it, as does the time a carried-on recording
+already has. Start Recording says "Up to 1:00 without Plus". At a minute the recording stops on its
+own and is kept, and the logo reads **Saved at 1:00**; nothing offers Plus during play. With
+Plus a recording runs until it's stopped. Whether Plus is owned is read when a recording starts or
+carries on; until the App Store has answered at launch it records without a limit, so an owner's
+long recording carried on at launch keeps going. Recordings already made keep their full length,
+play and export without Plus.
+
+A recording in Captures shows its first frame, length and date. **Play** makes the movie and plays it
+in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at
+four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
+the game's own speed; a progress bar shows while either makes the movie and Cancel stops it. The
+movies made for played or exported recordings are kept, so playing then exporting, exporting
+again, or opening a recording again later doesn't wait twice. Together they stay within 1 GB, in
+storage the system can reclaim: past that, the movies used longest ago are removed first, and
+deleting a recording removes its movie. Leaving the app while the movie is being made pauses it, because iOS stops video
+encoding in the background, and it starts again from the beginning on return. A failure says to
+free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
+which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
+to Recently Deleted. Recordings never count toward the print limit and are never cleaned up: a
+recording stays, taking about 9 MB a minute, until the player deletes it, so they have no Pin.
+
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected
 watches, named variables when maps exist, memory ranges, registers, frame and time, Build, hash
@@ -1762,10 +1924,40 @@ Game notes and timestamped gameplay notes; each Build already has a plain-text n
 
 The game menu offers **Game Boy Printer** in library play and Quick Play. **Connect Printer**
 toggles the attachment for the current session; it starts connected. The game prints through its normal link-port
-commands. A progress banner shows **Receiving print...** and **Printing...** while data is transferred
-and printed. When output arrives, **View Print** opens the preview directly; the game keeps
-running until that action is tapped. The ready banner stays until viewed or dismissed.
+commands. The logo shows **Receiving print...** and **Printing...** with a spinner while data is
+transferred and printed. When output arrives it shows **Print ready** and a **View** button, which
+opens the preview directly; the game keeps running until that button is tapped. Print ready stays
+until the print is viewed or the next one starts.
 **View Prints** in the game menu also opens the preview over the paused game. Closing the preview leaves the game paused until Resume.
+
+### Activity on the logo
+
+While something is going on, the wordmark logo on the controller turns into a dark capsule that
+shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
+the capsule except its end button opens the game menu, as the logo does. The capsule shows a
+recording first, then the printer, with **+1** when both are going on; the game menu shows both.
+Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
+space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
+where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
+that space ends 12 points before the rounded corner, past the safe-area inset, so on an iPhone 16
+Pro the capsule reaches about 195 points. It takes the logo's
+own size back when the activity ends. A capsule still under 180 points is compact: its button
+shows only a symbol, the printer reads **Page 2** or **Ready**, and **+1** is left to the menu.
+Its fill is the same dark color on every controller theme. Growing and shrinking is one move of
+about a third of a second, with the shadow following: the wordmark fades out as the capsule starts
+to widen and the activity fades in as it settles, and the reverse when the activity ends. One
+activity giving way to another, such as a recording to **Saving…**, dissolves in place. With Reduce
+Motion the capsule changes size at once and only fades, and the recording dot doesn't pulse. VoiceOver reads the
+activity as the Game Menu button's value, and the end button is its own control, such as
+**Stop Recording** or **View Print**.
+
+Brief messages share one banner style and one place, which is never
+over the game picture or its frame and never over a control. It is the free space nearest the
+bottom of the screen's frame: the band below it on most portrait layouts, an open corner beside
+the controls in landscape. Where only a thin gap is free, the banner is compact, with its action
+shown as a symbol. With Playtiles, banners stay in what the tiles leave visible; a layout with no
+such room shows none. A banner with an action stays
+until it is used or closed; one without fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
 join the next command when it has no top margin. A command's copies stay on one slip, with its top
@@ -1856,9 +2048,9 @@ complete printer packet, it is using the link port for something else, such as a
 so its traffic is logged without a message.
 
 The core reports idle, receiving and printing activity for an indeterminate progress display.
-Games that print several pages go idle between them, so the banner changes to **View Print** only
+Games that print several pages go idle between them, so the logo changes to **Print ready** only
 after the printer stays idle for about a second and a half; more data in that time keeps the
-progress display. From the second page the banner reads **Receiving page 2...** and **Printing
+progress display. From the second page the logo reads **Receiving page 2...** and **Printing
 page 2...**, and ends with **Print ready**, since pages without a feed margin between them join into one slip. A game does not announce how many pages it will send,
 so no total is shown.
 **Game Artwork** uses the Game's library artwork as the background when it has any; it is offered
@@ -2045,8 +2237,9 @@ Provider queries and catalog uploads describe their consent accurately. Service 
 stay on servers and user keys in secure storage. Press Any Plus talks only to the App Store,
 through StoreKit, and needs nothing in the privacy manifest. The privacy manifest declares the
 required-reason APIs the app uses: User Defaults (CA92.1), file timestamps (C617.1) for cleaning
-stale temporary files, system boot time (35F9.1), and disk space (85F4.1 for the free space Storage
-shows, and E174.1 for checking there is room before trimming caches). `Scripts/verify-required-
+stale temporary files and dating Quick Play recordings, system boot time (35F9.1), and disk space
+(85F4.1 for the free space Storage shows, and E174.1 for checking there is room before writing
+prints and recordings or trimming caches). `Scripts/verify-required-
 reason-apis.py` fails the hygiene check when the code uses one of these APIs and the manifest
 doesn't declare its category.
 

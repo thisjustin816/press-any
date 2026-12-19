@@ -35,6 +35,7 @@ final class AppContainer {
     let libraryDeletion: LibraryDeletionOperations
     /// Prints kept in each Game's Captures.
     let printCaptures: PrintCaptures
+    let recordingCaptures: RecordingCaptures
     let importBatterySave: ImportBatterySave
     let replaceBatterySave: ReplaceBatterySave
     let acceptDamagedSave: AcceptDamagedSave
@@ -48,6 +49,8 @@ final class AppContainer {
     let attachVariableMap: AttachVariableMap
     let saveCompatibility: AssessSaveCompatibility
     let chooseSaveForBuild: ChooseSaveForBuild
+    let pinGBStudioBuildToSave: PinGBStudioBuildToSave
+    let migrateGBStudioSave: MigrateGBStudioSave
     let evictGeneratedImage: EvictGeneratedImage
     let gameArtwork: GameArtwork
     private let artworkProvider: (any ArtworkProvider)?
@@ -67,6 +70,10 @@ final class AppContainer {
     let inFlightFiles = InFlightFiles()
 
     private(set) var activeSession: EmulationSession?
+    private var activeContext: LaunchContext?
+    /// The recording the reopened session was making when iOS ended the app, held out of launch
+    /// recovery until the next game starts and settles whether it carries on.
+    private var recordingLeftOpen: RecordingLeftOpen?
 
     var storageUsage: MeasureLibraryStorage {
         MeasureLibraryStorage(assets: repositories.assets, assetStore: fileStore)
@@ -136,6 +143,7 @@ final class AppContainer {
             transactions: repositories.transactions,
             inFlight: inFlightFiles
         )
+        let releaseGBStudioPins = ReleaseGBStudioPins(builds: repositories.builds, reports: repositories.toolchainReports)
         buildOperations = BuildOperations(
             games: repositories.games,
             builds: repositories.builds,
@@ -145,7 +153,8 @@ final class AppContainer {
             cheats: repositories.cheats,
             assets: repositories.assets,
             assetStore: fileStore,
-            transactions: repositories.transactions
+            transactions: repositories.transactions,
+            releasePins: releaseGBStudioPins
         )
         buildCheats = BuildCheatOperations(
             builds: repositories.builds,
@@ -180,6 +189,12 @@ final class AppContainer {
             settings: SettingsResolver(store: repositories.settings),
             keepsPrintHistory: { ownership.keepsHistory }
         )
+        recordingCaptures = RecordingCaptures(
+            captures: repositories.captures,
+            assets: repositories.assets,
+            assetStore: fileStore,
+            transactions: repositories.transactions
+        )
         duplicateSaveProfile = DuplicateSaveProfile(
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
@@ -189,7 +204,8 @@ final class AppContainer {
             games: repositories.games,
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
-            assetStore: fileStore
+            assetStore: fileStore,
+            releasePins: releaseGBStudioPins
         )
         replaceBatterySave = ReplaceBatterySave(
             profiles: repositories.saveProfiles,
@@ -276,6 +292,11 @@ final class AppContainer {
             assets: repositories.assets,
             assetStore: fileStore
         )
+        pinGBStudioBuildToSave = PinGBStudioBuildToSave(
+            builds: repositories.builds,
+            profiles: repositories.saveProfiles,
+            reports: repositories.toolchainReports
+        )
         evictGeneratedImage = EvictGeneratedImage(
             builds: repositories.builds,
             assets: repositories.assets,
@@ -302,9 +323,27 @@ final class AppContainer {
             states: repositories.saveStates,
             assets: repositories.assets,
             assetStore: fileStore,
-            prints: printCaptures
+            prints: printCaptures,
+            recordings: recordingCaptures
         )
         coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory()])
+        let bootSaveProbe = ProbeBootSave(
+            images: launchImageResolver,
+            cores: ResolveCoreForBuild(builds: repositories.builds, registry: coreRegistry)
+        )
+        migrateGBStudioSave = MigrateGBStudioSave(
+            builds: repositories.builds,
+            games: repositories.games,
+            profiles: repositories.saveProfiles,
+            maps: repositories.variableMaps,
+            assets: repositories.assets,
+            assetStore: fileStore,
+            images: launchImageResolver,
+            saves: PersistentSaveService(
+                profiles: repositories.saveProfiles, assets: repositories.assets, assetStore: fileStore
+            ),
+            bootSave: { try bootSaveProbe.execute(buildID: $0, system: $1) }
+        )
         settingsResolver = SettingsResolver(store: ScreenshotScene.settingsStore(repositories.settings))
         launchHistory = SessionLaunchHistory(store: repositories.settings)
 
@@ -324,7 +363,14 @@ final class AppContainer {
         let clearGBDKRevisions = ClearGBDKHeaderRevisions(builds: repositories.builds, assets: repositories.assets,
             reports: repositories.toolchainReports, images: launchImageResolver, knownDumps: knownDumps,
             transactions: repositories.transactions)
+        let recordings = recordingCaptures
+        let launchedAt = Date()
+        let leftOpen = (try? launchHistory.reopeningContext()).flatMap {
+            recordings.leftOpen(reopening: $0, startedBefore: launchedAt)
+        }
+        recordingLeftOpen = leftOpen
         backgroundMaintenance = Task.detached(priority: .utility) {
+            recordings.recoverUnfinished(startedBefore: launchedAt, except: leftOpen?.id)
             _ = try? trimCache.execute()
             _ = try? fillSHA1.execute()
             _ = try? fillFingerprints.execute()
@@ -565,13 +611,32 @@ final class AppContainer {
         )
     }
 
-    func start(_ launch: PreparedLaunch, resume: Bool) throws -> AutoStateRestore {
+    /// Starts the game, and returns how its Auto State restore went with the recording it carries
+    /// on, if any.
+    func start(
+        _ launch: PreparedLaunch, resume: Bool
+    ) throws -> (restore: AutoStateRestore, continuedRecording: RecordingLeftOpen?) {
         let restore = try launch.session.start(
             context: launch.context,
             resumeFrom: resume ? launch.autoState : nil
         )
         activeSession = launch.session
-        return restore
+        activeContext = launch.context
+        return (restore, settleRecordingLeftOpen(started: launch.context, restore: restore))
+    }
+
+    /// The recording left open carries on in the game it was made in when that game resumed from an
+    /// Auto State taken after the recording started. Any other first game keeps it in Captures, as
+    /// launch recovery would have.
+    private func settleRecordingLeftOpen(started context: LaunchContext, restore: AutoStateRestore) -> RecordingLeftOpen? {
+        guard let leftOpen = recordingLeftOpen else { return nil }
+        recordingLeftOpen = nil
+        var restored: SaveState?
+        if case .restored(let state) = restore { restored = state }
+        if leftOpen.continues(in: context, restoring: restored) { return leftOpen }
+        let recordings = recordingCaptures
+        Task.detached(priority: .utility) { _ = try? recordings.finishRecording(id: leftOpen.id) }
+        return nil
     }
 
     func launchRestoration() throws -> SessionLaunchAction {
@@ -896,10 +961,33 @@ final class AppContainer {
         launchSetting(AutoResumePolicy.self, .autoResumePolicy, system: system, gameID: nil, buildID: nil) ?? .always
     }
 
-    func stopActiveSession(createAutoState: Bool = true) {
-        guard let activeSession else { return }
+    /// Stops the open game, which saves it. When the game was a pending GB Studio migration, its first
+    /// save is the one the old variables move into, so the result is returned for the player to see.
+    @discardableResult
+    func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationSummary? {
+        guard let activeSession else { return nil }
+        let context = activeContext
         try? activeSession.stop(createAutoState: createAutoState)
         self.activeSession = nil
+        activeContext = nil
+        return context.flatMap { finishPendingMigration(profileID: $0.saveProfileID) }
+    }
+
+    /// What to tell the player about a migration that finished, was still waiting, or couldn't be
+    /// finished. Nil when the profile isn't waiting on a migration. Waiting is left out when
+    /// `includeWaiting` is false, for a launch that has nothing new to say. A failure leaves the
+    /// profile pending, so the next launch tries again.
+    func finishPendingMigration(profileID: UUID, includeWaiting: Bool = true) -> GBStudioMigrationSummary? {
+        do {
+            guard let outcome = try migrateGBStudioSave.finish(profileID: profileID) else { return nil }
+            if outcome == .waitingForFirstSave, !includeWaiting { return nil }
+            return outcome.summary
+        } catch {
+            return GBStudioMigrationSummary(
+                title: "Couldn’t Finish Carrying Progress Over",
+                message: "\(error.localizedDescription)\nIt will try again the next time you play this save. Your original save is unchanged."
+            )
+        }
     }
 }
 

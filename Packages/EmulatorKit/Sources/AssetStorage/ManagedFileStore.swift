@@ -1,4 +1,5 @@
 import EmulatorApplication
+import EmulatorDomain
 import Foundation
 #if canImport(Darwin)
 import Darwin
@@ -180,10 +181,10 @@ public struct ManagedFileStore: AssetStore, Sendable {
             .appendingPathComponent("\(stateID.uuidString.lowercased()).\(try validateFileExtension(fileExtension))")
     }
 
-    public func captureURL(captureID: UUID) -> URL {
+    public func captureURL(captureID: UUID, kind: CaptureKind) -> URL {
         rootURL
             .appendingPathComponent("UserData/Captures", isDirectory: true)
-            .appendingPathComponent("\(captureID.uuidString.lowercased()).print")
+            .appendingPathComponent("\(captureID.uuidString.lowercased()).\(kind.fileExtension)")
     }
 
     public func quickPlayRoot(sessionID: UUID) -> URL {

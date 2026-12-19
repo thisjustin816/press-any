@@ -8,11 +8,12 @@ extension View {
         action: String = "Delete",
         selectAll: Bool = false,
         selectInToolbar: Bool = true,
+        share: (() -> Void)? = nil,
         perform: @escaping () -> Void
     ) -> some View {
         modifier(SelectionControls(
             selection: selection, available: available, action: action, selectAll: selectAll,
-            selectInToolbar: selectInToolbar, perform: perform
+            selectInToolbar: selectInToolbar, share: share, perform: perform
         ))
     }
 
@@ -43,6 +44,8 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
     let selectAll: Bool
     /// False when a menu offers Select, as the library's does; Done still ends selecting here.
     let selectInToolbar: Bool
+    /// Nil offers no Share beside the action.
+    let share: (() -> Void)?
     let perform: () -> Void
 
     func body(content: Content) -> some View {
@@ -63,6 +66,10 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
                             }
                         }
                         Spacer()
+                        if let share {
+                            Button("Share (\(selection.ids.count))", action: share)
+                                .disabled(selection.ids.isEmpty)
+                        }
                         Button("\(action) (\(selection.ids.count))", role: .destructive, action: perform)
                             .disabled(selection.ids.isEmpty)
                     }

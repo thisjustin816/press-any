@@ -73,7 +73,6 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
             BackupManualPosition(gameID: $0.key, position: $0.value)
         }.sorted { $0.gameID.uuidString < $1.gameID.uuidString }
         value.builds = try repositories.builds.fetchAllBuilds()
-        value.profiles = try repositories.saveProfiles.fetchAllSaveProfiles()
         value.states = try SaveStateRecord.fetchAll(db, sql: """
             SELECT state.* FROM save_states state
             JOIN builds build ON build.id = state.build_id
@@ -87,6 +86,8 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
             WHERE capture.deletion_id IS NULL AND game.deletion_id IS NULL
             ORDER BY capture.created_at, capture.id
             """).map { try $0.domain() }
+
+        try addProfiles(to: &value, from: repositories.saveProfiles.fetchAllSaveProfiles())
 
         let liveBuildIDs = Set(value.builds.map(\.id))
         var declarations = Set<BuildSaveDeclaration>()
@@ -149,6 +150,43 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         value.retained = RetainedLibraryRecords(recordIDs: try deletedRecordIDs(db: db),
             assets: inventory.filter { !assetIDs.contains($0.id) }.sorted { $0.id.uuidString < $1.id.uuidString })
         return value
+    }
+
+    /// A migration waiting for a first save belongs to this device's profiles, which a restore may
+    /// rename, so no profile carries the marker. Whatever chose one still without a save chooses
+    /// its source again: the new Build then can't read that save, and offers the migration again
+    /// on the restored device. Such a profile is left out unless it has been played or a state,
+    /// capture or copy uses it.
+    /// One that holds a save stays chosen, as an ordinary profile beside its source.
+    private func addProfiles(to value: inout LibraryBackupSnapshot, from all: [SaveProfile]) {
+        let games = Dictionary(all.map { ($0.id, $0.gameID) }, uniquingKeysWith: { first, _ in first })
+        var used = Set(value.states.map(\.saveProfileID))
+        used.formUnion(value.captures.compactMap(\.saveProfileID))
+        used.formUnion(all.compactMap(\.copiedFromProfileID))
+        used.formUnion(all.compactMap(\.migratedFromProfileID))
+        used.formUnion(all.filter { $0.sessionCount > 0 || $0.totalPlaytimeSeconds > 0 || $0.lastPlayedAt != nil }.map(\.id))
+        var sources: [UUID: UUID] = [:]
+        for profile in all {
+            guard let source = profile.pendingMigrationFromProfileID, profile.persistentSaveAssetID == nil,
+                  games[source] == profile.gameID
+            else { continue }
+            sources[profile.id] = source
+        }
+        value.profiles = all.filter { sources[$0.id] == nil || used.contains($0.id) }.map {
+            var profile = $0
+            profile.pendingMigrationFromProfileID = nil
+            return profile
+        }
+        for index in value.games.indices {
+            if let id = value.games[index].preferredSaveProfileID, let source = sources[id] {
+                value.games[index].preferredSaveProfileID = source
+            }
+        }
+        for index in value.builds.indices {
+            if let id = value.builds[index].preferredSaveProfileID, let source = sources[id] {
+                value.builds[index].preferredSaveProfileID = source
+            }
+        }
     }
 
     private func deletedRecordIDs(db: Database) throws -> Set<UUID> {
@@ -354,7 +392,7 @@ enum BackupCoverage {
         "game_aliases": "Canonical aliases of live Games.",
         "game_manual_positions": "Manual sort positions of live Games; follows the Game conflict choice.",
         "builds": "All live Build metadata, source and generated image references, playtime and the Cheats On switch.",
-        "save_profiles": "All live Save Profiles, battery references, RTC, and session history.",
+        "save_profiles": "All live Save Profiles, battery references, RTC, and session history; a pending GB Studio migration stays on this device.",
         "save_states": "Live states, their timed origin and thumbnails except crash recovery checkpoints.",
         "patch_recipes": "Recipes whose result and base Builds are live.",
         "patch_recipe_items": "All steps of included recipes, including disabled steps and input hashes.",
@@ -369,7 +407,7 @@ enum BackupCoverage {
         "tombstones": "Excluded; merge preserves it and leaves the backup's copies of its records alone; replacement clears it.",
         "image_fingerprints": "Evidence of live Builds' source images, kept for an image a restored Build uses. Derived from the ROM, but a backup without ROMs has nothing to derive it from. Replacement clears the rest.",
         "build_cheats": "Cheats of live Builds, with their codes, switches and order.",
-        "captures": "Live prints of live Games, with their Build, Save Profile, pin and paper file.",
+        "captures": "Live prints and recordings of live Games, with their Build, Save Profile, pin and file.",
     ]
 
     /// Every column of every table, as the decisions above cover them. Columns that hold
@@ -420,7 +458,7 @@ enum BackupCoverage {
         "save_profiles": [
             "id", "game_id", "display_name", "badge", "battery_asset_id", "copied_from_profile_id",
             "rtc_context_json", "total_playtime_seconds", "session_count", "last_played_at", "created_at",
-            "modified_at", "save_written_by_build_id", "deletion_id"
+            "modified_at", "save_written_by_build_id", "pending_migration_from_profile_id", "migrated_from_profile_id", "deletion_id"
         ],
         "save_states": [
             "id", "build_id", "save_profile_id", "core_id", "core_version", "state_serialization_version",

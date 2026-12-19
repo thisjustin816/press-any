@@ -139,6 +139,9 @@ public struct TouchControlLayout: Equatable, Sendable {
     /// and SELECT, turned by `labelPlateTilt` radians about their centers. Drawn only.
     public let labelPlates: [TouchControl: TouchRect]
     public let labelPlateTilt: Double
+    /// Where a capsule grown from the logo may reach past the bounds it's given, the view's safe
+    /// area. Nil keeps it inside them.
+    public let activityReach: TouchRect?
     public let dpadDeadZoneFraction: Double
     /// How large the weaker axis must be relative to the stronger one to count as a diagonal.
     public let dpadDiagonalRatio: Double
@@ -161,6 +164,7 @@ public struct TouchControlLayout: Equatable, Sendable {
         logo: TouchRect? = nil,
         labelPlates: [TouchControl: TouchRect] = [:],
         labelPlateTilt: Double = 0,
+        activityReach: TouchRect? = nil,
         dpadDeadZoneFraction: Double = 0.16,
         dpadDiagonalRatio: Double = 0.67
     ) {
@@ -181,6 +185,7 @@ public struct TouchControlLayout: Equatable, Sendable {
         self.logo = logo
         self.labelPlates = labelPlates
         self.labelPlateTilt = labelPlateTilt
+        self.activityReach = activityReach
         self.dpadDeadZoneFraction = min(max(dpadDeadZoneFraction, 0), 0.49)
         self.dpadDiagonalRatio = min(max(dpadDiagonalRatio, 0), 1)
     }
@@ -364,7 +369,13 @@ extension TouchControlLayout {
         let b = TouchPoint(x: a.x - aToBX, y: a.y + aToBY)
         let buttonReach = min(buttonSize + 14, aToBX - 4)
         let menuWidth = min(180, rightEnd - rightEdge - 32)
-        let menuCenterX = (bezel.x + bezel.width + width) / 2
+        // The side insets leave room for a Dynamic Island or notch, which sits at mid-height on
+        // either side and never comes down to the logo's row, so there only the rounded corner
+        // limits a capsule grown from the logo. It cuts 9 to 12 points into that row, and the
+        // capsule keeps the same 12-point gap from it as from everything else.
+        let logoRowEnd = width - min(safeRight, 12)
+        // Centered between the bezel and the corner, so the capsule has the same room on both sides.
+        let menuCenterX = (bezel.x + bezel.width + logoRowEnd) / 2
         let logo = TouchRect(x: menuCenterX - (menuWidth - 20) / 2, y: bezel.y + bezel.height - 28,
                              width: menuWidth - 20, height: 24)
         // Right of the D-pad's center, toward the picture, but never into the bezel.
@@ -399,7 +410,9 @@ extension TouchControlLayout {
             ],
             logo: logo,
             labelPlates: [.start: plate(start), .select: plate(select)],
-            labelPlateTilt: advance.plateTilt
+            labelPlateTilt: advance.plateTilt,
+            activityReach: TouchRect(x: min(safeLeft, 12), y: safeTop,
+                                     width: logoRowEnd - min(safeLeft, 12), height: bottom - safeTop)
         )
     }
 

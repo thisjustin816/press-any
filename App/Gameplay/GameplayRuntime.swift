@@ -14,6 +14,9 @@ protocol GameplayRuntime: AnyObject {
 
     func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame
     func drainAudio(maxFrames: Int) throws -> [StereoSample]
+    /// The open game's state as its core serializes it, saved nowhere. Recordings keep one at the
+    /// start of each chunk.
+    func serializedState() throws -> Data
     func setSpeed(_ speed: EmulationSpeed) throws
     /// Applies a changed Button Bounce to the open game without restarting it.
     func setButtonBounce(_ enabled: Bool) throws
@@ -45,6 +48,9 @@ protocol GameplayRuntime: AnyObject {
     func stop(createAutoState: Bool, discardUnsaved: Bool) throws
     /// Writes the game's save once it changes, checking at most every few seconds of play.
     @discardableResult func flushBatteryIfChanged() throws -> Bool
+    /// True once per game when a GB Studio save is ready to carry over: the Build has saved into a
+    /// profile that waits for it. The player may close the game to finish it, or keep playing.
+    func migrationNoticeDue() -> Bool
     /// Starts the game again from its boot, keeping its save. Stop the frame loop first.
     func restart() throws
     /// The hardware the game would run on now, when the Model setting has changed it since the game
@@ -65,6 +71,7 @@ extension GameplayRuntime {
 
     /// Quick Play always runs on Automatic.
     func changedHardwareModel() -> HardwareModel? { nil }
+    func migrationNoticeDue() -> Bool { false }
 }
 
 extension SaveStateRuntime {

@@ -1,6 +1,8 @@
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
+import SwiftUI
+import UIKit
 
 struct GameplayArtworkTarget {
     let gameID: UUID
@@ -28,17 +30,31 @@ struct GameplayArtworkTarget {
     }
 }
 
-/// Keeps the PNG available until the share sheet finishes, including when it is canceled.
-final class SharedGameplayScreenshot: Sendable {
+/// Keeps a file to share, such as a screenshot or an exported video, until the share sheet
+/// finishes, including when it is canceled.
+final class ExportedFile: Sendable {
     let url: URL
-    private let directory: URL
+    /// Nil for a file something else keeps, which is never removed here.
+    private let directory: URL?
 
-    init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
-        directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    /// Shares a file that something else keeps and removes.
+    init(keeping url: URL) {
+        self.url = url
+        directory = nil
+    }
+
+    convenience init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+        try self.init(filename: filename, temporaryDirectory: temporaryDirectory) { try png.write(to: $0, options: .atomic) }
+    }
+
+    /// Makes the file with `write`, given the URL to write it to.
+    init(filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory, write: (URL) throws -> Void) throws {
+        let directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        self.directory = directory
         url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
-            try png.write(to: url, options: .atomic)
+            try write(url)
         } catch {
             try? FileManager.default.removeItem(at: directory)
             throw error
@@ -48,6 +64,32 @@ final class SharedGameplayScreenshot: Sendable {
     deinit { discard() }
 
     func discard() {
+        guard let directory else { return }
         try? FileManager.default.removeItem(at: directory)
     }
+}
+
+/// The system share sheet for shared files, which removes them once the sheet finishes unless
+/// something else still uses them.
+struct ExportedFileSheet: UIViewControllerRepresentable {
+    let files: [ExportedFile]
+    var discardsWhenFinished = true
+
+    init(file: ExportedFile, discardsWhenFinished: Bool = true) {
+        self.init(files: [file], discardsWhenFinished: discardsWhenFinished)
+    }
+
+    init(files: [ExportedFile], discardsWhenFinished: Bool = true) {
+        self.files = files
+        self.discardsWhenFinished = discardsWhenFinished
+    }
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: files.map(\.url), applicationActivities: nil)
+        let discards = discardsWhenFinished
+        let files = files
+        controller.completionWithItemsHandler = { _, _, _, _ in if discards { files.forEach { $0.discard() } } }
+        return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

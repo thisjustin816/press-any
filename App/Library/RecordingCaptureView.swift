@@ -1,0 +1,233 @@
+import AVKit
+import SwiftUI
+import UIKit
+
+/// Makes a recording's movie off the main thread, or finds the one kept from before, then plays it
+/// or offers it to share, so what plays is exactly what is shared.
+@MainActor
+final class RecordingExportModel: ObservableObject {
+    struct SharedVideo: Identifiable {
+        let id = UUID()
+        let file: ExportedFile
+    }
+
+    enum Purpose { case play, share }
+
+    /// The share of frames written while the movie is made, and what it is being made for.
+    @Published private(set) var progress: Double?
+    @Published private(set) var purpose = Purpose.play
+    @Published private(set) var player: AVPlayer?
+    @Published var shared: SharedVideo?
+    @Published var errorMessage: String?
+    private let cache: RecordingMovieCache
+    private var movie: ExportedFile?
+    private var task: Task<Void, Never>?
+    /// The movie being made, so it can be started again after the app returns from the background.
+    private var making: (recording: CapturedRecording, purpose: Purpose)?
+    /// Set while the app is in the background, which stops video encoding.
+    private var isSuspended = false
+
+    init(cache: RecordingMovieCache = .standard) {
+        self.cache = cache
+    }
+
+    func play(_ recording: CapturedRecording) { prepare(recording, for: .play) }
+    func share(_ recording: CapturedRecording) { prepare(recording, for: .share) }
+
+    private func prepare(_ recording: CapturedRecording, for purpose: Purpose) {
+        if movie == nil, let kept = cache.movie(for: recording.id) { movie = ExportedFile(keeping: kept) }
+        if let movie { return use(movie, for: purpose) }
+        guard task == nil else { return }
+        self.purpose = purpose
+        making = (recording, purpose)
+        progress = 0
+        guard !isSuspended else { return }
+        let url = recording.url
+        let cache = cache
+        task = Task.detached(priority: .userInitiated) { [self] in
+            var reported = 0.0
+            let result = Result {
+                try ExportedFile(keeping: cache.movie(for: recording.id, recordingAt: url) { fraction in
+                    guard fraction - reported >= 0.01 || fraction >= 1 else { return }
+                    reported = fraction
+                    Task { @MainActor in self.progress = fraction }
+                })
+            }
+            await finish(result, for: purpose)
+        }
+    }
+
+    func cancel() {
+        making = nil
+        task?.cancel()
+        player?.pause()
+    }
+
+    /// Stops a movie being made when the app goes to the background, where it would fail, and
+    /// keeps the progress bar so it carries on when the app returns.
+    func suspend() {
+        isSuspended = true
+        task?.cancel()
+    }
+
+    /// Starts the interrupted movie again from its first frame.
+    func resume() {
+        isSuspended = false
+        guard let making, task == nil else { return }
+        prepare(making.recording, for: making.purpose)
+    }
+
+    private func use(_ movie: ExportedFile, for purpose: Purpose) {
+        switch purpose {
+        case .play:
+            if player == nil { player = AVPlayer(url: movie.url) }
+            player?.play()
+        case .share:
+            player?.pause()
+            shared = SharedVideo(file: movie)
+        }
+    }
+
+    private func finish(_ result: Result<ExportedFile, Error>, for purpose: Purpose) {
+        task = nil
+        // The encoder can fail before the background notice arrives, so a failure while the app
+        // isn't active counts as an interruption too.
+        if isSuspended || UIApplication.shared.applicationState == .background, making != nil,
+           case .failure = result {
+            isSuspended = true
+            return
+        }
+        progress = nil
+        making = nil
+        switch result {
+        case .success(let file):
+            movie = file
+            use(file, for: purpose)
+        case .failure(let error) where error is CancellationError:
+            break
+        case .failure(let error):
+            errorMessage = RecordingVideoExport.isOutOfSpace(error)
+                ? "Couldn’t make the video. Free up space on your iPhone, then try again."
+                : "Couldn’t make the video. Try again."
+        }
+    }
+}
+
+/// A recording in a Game's Captures: its first frame until it plays, its length and date, with
+/// Play, Export Video and Delete. Playing makes the same movie Export Video shares.
+struct RecordingCaptureView: View {
+    let recording: CapturedRecording
+    let onDelete: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var export = RecordingExportModel()
+    @State private var confirmsDelete = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                picture
+                    .frame(maxWidth: .infinity, maxHeight: 360)
+                    .background(Color.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(spacing: 4) {
+                    Text(recording.durationText).font(.title2.monospacedDigit().weight(.semibold))
+                    Text(recording.capture.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                if let progress = export.progress {
+                    ProgressView(value: progress) {
+                        Text(export.purpose == .play ? "Preparing Video…" : "Exporting Video…")
+                    }
+                    Button("Cancel", role: .cancel) { export.cancel() }
+                } else {
+                    Button { export.share(recording) } label: {
+                        Label("Export Video", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                Text("Play shows the video Export Video shares: an MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .navigationTitle("Recording")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                        .disabled(export.progress != nil)
+                }
+            }
+            .confirmationDialog("Delete Recording?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button("Delete Recording", role: .destructive) {
+                    onDelete()
+                    dismiss()
+                }
+            } message: {
+                Text("It moves to Recently Deleted.")
+            }
+            .sheet(item: $export.shared) { video in ExportedFileSheet(file: video.file, discardsWhenFinished: false) }
+            .alert("Couldn’t Export Video", isPresented: Binding(
+                get: { export.errorMessage != nil }, set: { if !$0 { export.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(export.errorMessage ?? "")
+            }
+            .onDisappear { export.cancel() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                export.suspend()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                export.resume()
+            }
+        }
+    }
+
+    /// The movie once it has been made, and until then the first frame with a Play button.
+    @ViewBuilder private var picture: some View {
+        if let player = export.player {
+            VideoPlayer(player: player)
+                .aspectRatio(recording.thumbnail.map { $0.size.width / $0.size.height } ?? CGFloat(10) / 9, contentMode: .fit)
+        } else {
+            ZStack {
+                if let image = recording.thumbnail {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "video").font(.largeTitle).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                if export.progress == nil {
+                    Button { export.play(recording) } label: {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 56))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.5))
+                    }
+                    .accessibilityLabel("Play Recording")
+                }
+            }
+        }
+    }
+}
+
+extension RecordingMovieCache {
+    /// The recording's movie: the one kept from before, or one made now, telling `progress` the
+    /// share of frames written. Making it takes a while, so call it off the main thread.
+    func movie(for captureID: UUID, recordingAt url: URL, progress: (Double) -> Void) throws -> URL {
+        if let kept = movie(for: captureID) { return kept }
+        return try make(for: captureID) { movie in
+            try RecordingVideoExport().write(recordingAt: url, to: movie, progress: progress)
+        }
+    }
+}

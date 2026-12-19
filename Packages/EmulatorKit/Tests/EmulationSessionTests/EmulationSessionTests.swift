@@ -1299,6 +1299,33 @@ extension EmulationSessionTests {
         XCTAssertEqual(try harness.profiles.fetchSaveProfile(id: harness.profile.id)?.saveWrittenByBuildID, harness.buildB.id)
     }
 
+    func testAPendingMigrationIsAnnouncedOnceWhenItsFirstSaveIsWritten() throws {
+        let harness = try SessionHarness.make()
+        defer { try? FileManager.default.removeItem(at: harness.store.rootURL) }
+        var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
+        profile.pendingMigrationFromProfileID = UUID()
+        try harness.profiles.updateSaveProfile(profile)
+
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        XCTAssertFalse(session.migrationNoticeDue(), "nothing has been saved yet")
+        let core = try XCTUnwrap(harness.factory.cores.last)
+        core.writeBattery(Data([1, 2, 3]))
+        try session.flushBattery()
+        XCTAssertTrue(session.migrationNoticeDue())
+        XCTAssertFalse(session.migrationNoticeDue(), "the player is told once per game")
+        try session.stop(createAutoState: false)
+
+        let plain = try SessionHarness.make()
+        defer { try? FileManager.default.removeItem(at: plain.store.rootURL) }
+        let other = plain.makeSession()
+        try other.start(context: plain.contextA)
+        try XCTUnwrap(plain.factory.cores.last).writeBattery(Data([1]))
+        try other.flushBattery()
+        XCTAssertFalse(other.migrationNoticeDue(), "a profile that isn't pending has nothing to announce")
+        try other.stop(createAutoState: false)
+    }
+
     func testSwitchingBuildsKeepsTheSaveAsOneRefreshedCopy() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1, 2]))
         var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
@@ -1355,6 +1382,25 @@ extension EmulationSessionTests {
         try freshSession.start(context: LaunchContext(gameID: harness.game.id, buildID: harness.buildA.id, saveProfileID: fresh.id))
         try freshSession.stop()
         XCTAssertEqual(try profileCount(), 2, "the source still holds the copied save")
+    }
+
+    func testASaveWithNoRecordedWriterIsKeptWhenTheInferredWriterIsAnotherBuild() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1, 2]))
+        let profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
+        let backup = BackUpSaveBeforeBuildSwitch(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+
+        let none = try backup.execute(profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildB.id)
+        XCTAssertNil(none, "with no writer known there is nothing to compare")
+        let same = try backup.execute(
+            profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildA.id, inferredWriterID: harness.buildA.id
+        )
+        XCTAssertNil(same, "the inferred writer is the Build about to play")
+        let copy = try XCTUnwrap(backup.execute(
+            profile: profile, battery: Data([1, 2]), playingBuildID: harness.buildB.id, inferredWriterID: harness.buildA.id
+        ))
+        XCTAssertEqual(copy.displayName, "Main before switching Builds")
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([1, 2]))
+        XCTAssertEqual(copy.saveWrittenByBuildID, harness.buildA.id)
     }
 
     func testImportingASaveIntoAProfileKeepsItsOldSaveAsACopy() throws {

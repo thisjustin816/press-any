@@ -1,3 +1,4 @@
+import EmulationSession
 import EmulatorApplication
 import EmulatorDomain
 import PhotosUI
@@ -27,6 +28,7 @@ struct GameDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var capturesPreview = CapturesSection.Preview()
+    @State private var showAllCaptures = false
     @State private var newProfileName = "Main"
     @State private var showNewProfile = false
     @State private var fileRequest: FileRequest?
@@ -63,9 +65,21 @@ struct GameDetailView: View {
     let container: AppContainer
     let onPlay: (LaunchContext, LaunchStart) -> Void
 
+    /// A profile whose save the player is moving into another Build, and the Builds that can take it.
+    @State private var migratingProfile: SaveProfile?
+    @State private var migrationTargets: [Build] = []
+    @State private var showMigrationTargets = false
+    @State private var showNoMigrationTarget = false
+    @State private var migrationSummary: GBStudioMigrationSummary?
+    /// A migration chosen without Plus, waiting on the Plus screen.
+    @State private var pendingPlus: PendingPlusAction?
+    /// Read so the Plus mark on Migrate to Build… goes once Plus is bought anywhere.
+    @ObservedObject private var plus: PlusStore
+
     init(container: AppContainer, gameID: UUID, onPlay: @escaping (LaunchContext, LaunchStart) -> Void) {
         self.container = container
         self.onPlay = onPlay
+        _plus = ObservedObject(wrappedValue: container.plus)
         _model = StateObject(wrappedValue: GameDetailViewModel(
             gameID: gameID,
             games: container.repositories.games,
@@ -114,7 +128,7 @@ struct GameDetailView: View {
             buildsSection
             profilesSection
             if !model.selection.isSelecting {
-                CapturesSection(container: container, gameID: model.gameID, preview: capturesPreview)
+                CapturesSection(preview: capturesPreview) { showAllCaptures = true }
                 statisticsSection
             }
         }
@@ -213,7 +227,7 @@ struct GameDetailView: View {
 
     private var profilesSection: some View {
         Section {
-            ForEach(model.saveProfiles) { profile in
+            ForEach(model.recentSaveProfiles) { profile in
                 profileRow(profile).tag(LibraryDeletionTarget(kind: .saveProfile, id: profile.id))
             }
 
@@ -327,6 +341,10 @@ struct GameDetailView: View {
             }
             .sheet(isPresented: $showGameExport) {
                 LibraryBackupView(container: container, gameID: model.gameID)
+            }
+            .plusSheet(for: $pendingPlus)
+            .sheet(isPresented: $showAllCaptures) {
+                CapturesView(container: container, gameID: model.gameID)
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
@@ -483,6 +501,28 @@ struct GameDetailView: View {
             } message: { pending in
                 Text("This patch was made for a different ROM than \(pending.build.displayName).\n\n\(pending.details)\n\nApplying it anyway may produce a Build that doesn’t work. The original ROM and patch are kept either way.")
             }
+            .confirmationDialog("Migrate to which Build?", isPresented: $showMigrationTargets, titleVisibility: .visible) {
+                ForEach(migrationTargets) { build in
+                    Button(build.displayName) {
+                        if let profile = migratingProfile { migrate(profile, into: build) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your saved variables move into a new Save Profile for that Build, matched by name. This save isn’t changed.")
+            }
+            .alert("No Build Can Take This Save", isPresented: $showNoMigrationTarget) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Migrating needs a variables file (game_globals.i) attached to the Build that wrote the save and to the Build receiving it, and a receiving Build that can’t already read the save. Attach one from a Build’s ROM and Patches menu.")
+            }
+            .alert(migrationSummary?.title ?? "", isPresented: Binding(
+                get: { migrationSummary != nil }, set: { if !$0 { migrationSummary = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(migrationSummary?.message ?? "")
+            }
             .alert(model.errorMessage == nil ? "Done" : "Game Error", isPresented: Binding(
                 get: { model.errorMessage != nil || model.infoMessage != nil },
                 set: { if !$0 { model.clearMessages() } }
@@ -567,7 +607,7 @@ struct GameDetailView: View {
                 Button("Start Over", systemImage: "arrow.counterclockwise") { launch(build: build, start: .startOver) }
                 if !model.saveProfiles.isEmpty {
                     Menu {
-                        ForEach(model.saveProfiles) { profile in
+                        ForEach(model.recentSaveProfiles) { profile in
                             Button(profile.title) { launch(build: build, profile: profile) }
                         }
                     } label: {
@@ -639,7 +679,7 @@ struct GameDetailView: View {
                     Text(title)
                 }
             }
-            ForEach(model.saveProfiles) { profile in
+            ForEach(model.recentSaveProfiles) { profile in
                 Button {
                     model.setDefaultProfile(profile, for: build)
                 } label: {
@@ -676,6 +716,16 @@ struct GameDetailView: View {
         }
     }
 
+    private func profileDetail(_ profile: SaveProfile) -> String {
+        var parts = ["Created \(profile.createdAt.formatted(date: .abbreviated, time: .shortened))"]
+        if profile.persistentSaveAssetID != nil {
+            if let name = model.buildName(id: profile.saveWrittenByBuildID) { parts.append("Saved by \(name)") }
+        } else {
+            parts.append("No save yet")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func profileLabel(_ profile: SaveProfile) -> some View {
         HStack {
             VStack(alignment: .leading) {
@@ -685,8 +735,24 @@ struct GameDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                // Saves made by importing, copying or migrating can share a name and have never been
+                // played, so the date it was made and the Build that saved it tell them apart.
+                Text(profileDetail(profile))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                // A Build can play its own save, which the star for the Game's preferred save misses.
+                let pinned = model.builds.filter { $0.preferredSaveProfileID == profile.id }.map(\.displayName)
+                if !pinned.isEmpty {
+                    Text("Preferred save for \(pinned.formatted())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 // A copy brought from another Game by a promote or merge has its original there.
-                if let parent = model.profileName(id: profile.copiedFromProfileID) {
+                if let parent = model.profileName(id: profile.migratedFromProfileID ?? profile.pendingMigrationFromProfileID) {
+                    Text("Migrated from \(parent)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let parent = model.profileName(id: profile.copiedFromProfileID) {
                     Text("Copied from \(parent)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -713,6 +779,13 @@ struct GameDetailView: View {
                 renamingProfile = profile
             }
             Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
+            if profile.persistentSaveAssetID != nil, model.builds.count > 1 {
+                if (try? container.migrateGBStudioSave.isMigrationCandidate(profile)) == true {
+                    Button(plus.gate.label("Migrate to Build…", needsPlus: true), systemImage: "arrow.triangle.merge") {
+                        chooseMigrationTarget(for: profile)
+                    }
+                }
+            }
             Button("Duplicate", systemImage: "plus.square.on.square") {
                 model.duplicate(profile, name: profile.displayName + " Copy")
             }
@@ -724,6 +797,32 @@ struct GameDetailView: View {
             }
         }
         Button(role: .destructive) { model.requestDeletion(of: profile) } label: { Label("Delete Save Profile", systemImage: "trash") }
+    }
+
+    /// Lists the Builds that can take this profile's GB Studio save, or says why none can. Migrating
+    /// is Plus, so the list waits for it; why no Build can take the save is said either way.
+    private func chooseMigrationTarget(for profile: SaveProfile) {
+        let targets = (try? container.migrateGBStudioSave.targets(for: profile)) ?? []
+        guard !targets.isEmpty else {
+            showNoMigrationTarget = true
+            return
+        }
+        pendingPlus = plus.gated {
+            migratingProfile = profile
+            migrationTargets = targets
+            showMigrationTargets = true
+        }
+    }
+
+    private func migrate(_ profile: SaveProfile, into build: Build) {
+        do {
+            let context = LaunchContext(gameID: build.gameID, buildID: build.id, saveProfileID: profile.id)
+            let start = try container.migrateGBStudioSave.begin(context)
+            migrationSummary = (start.outcome ?? .waitingForFirstSave).summary
+            model.reload()
+        } catch {
+            migrationSummary = GBStudioMigrationSummary(title: "Couldn’t Migrate", message: error.localizedDescription)
+        }
     }
 
     private func request(_ request: FileRequest) {

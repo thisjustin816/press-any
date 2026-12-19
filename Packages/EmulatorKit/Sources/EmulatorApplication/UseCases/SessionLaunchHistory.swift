@@ -43,6 +43,13 @@ public struct SessionLaunchHistory: Sendable {
         try marker()?.context
     }
 
+    /// The context `launchAction` would reopen, without consuming the marker: a game that went to
+    /// the background with its Auto State written and wasn't played again before the app ended.
+    public func reopeningContext() throws -> LaunchContext? {
+        guard let marker = try marker(), !marker.isOpen else { return nil }
+        return marker.context
+    }
+
     /// Consumes the reopen marker before core loading so a launch failure cannot repeat automatically.
     public func launchAction(checkpoint: SaveState?) throws -> SessionLaunchAction {
         guard let marker = try marker() else { return .library }

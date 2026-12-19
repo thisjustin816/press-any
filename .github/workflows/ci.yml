@@ -60,6 +60,11 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      # Canonical's mirrors list python3.12 3.12.3-1ubuntu0.19 in noble-security but answer 404 for
+      # its files, and Azure's mirror serves them. Remove this step once security.ubuntu.com serves
+      # pool/main/p/python3.12/libpython3.12-dev_3.12.3-1ubuntu0.19_amd64.deb.
+      - name: Use the Azure Ubuntu mirror
+        run: sed -i 's#http://\(archive\|security\)\.ubuntu\.com#http://azure.archive.ubuntu.com#g' /etc/apt/sources.list.d/ubuntu.sources
       - name: Install SQLite headers, make and Python
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev make python3
       - name: Compare with gbtoolsid

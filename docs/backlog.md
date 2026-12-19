@@ -28,8 +28,8 @@ roadmap; its final scope and timing are not fixed.
   releases.
 - **v1.2:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable play
   between two emulated systems (#222), infrared between those linked games (#223), collections
-  in the library (#231), screenshots kept in a Game's Captures (#235), custom Game Boy palettes
-  (#236) and Super Game Boy borders (#195).
+  in the library (#231), screenshots kept in a Game's Captures (#235), screen recording (#257),
+  custom Game Boy palettes (#236) and Super Game Boy borders (#195).
 - **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
@@ -153,7 +153,9 @@ link cable and printer declared, and a missing one is a failed cast. Accuracy te
 tests and the Mooneye Test Suite run through the bridge on DMG-B and CGB-E in CI whenever the core
 or bridge changes, against recorded results; every test for those models passes except Mooneye's
 boot_div, boot_hwio and boot_sclk_align, likely because SameBoy's open boot ROMs don't hand off on
-the same cycle as Nintendo's. Screenshot suites (dmg-acid2, cgb-acid2, Mealybug Tearoom, Blargg's
+the same cycle as Nintendo's. vibe-gb-tests' OAM DMA and window timing tests run on CGB-E, judged
+by their serial line alone; SameBoy passes the window test and fails the three OAM DMA tests, as
+the suite's own results for SameBoy show. Screenshot suites (dmg-acid2, cgb-acid2, Mealybug Tearoom, Blargg's
 halt_bug, interrupt_time and sound tests) and SameSuite remain.
 
 ### Persistence / storage
@@ -309,7 +311,7 @@ multi-patch recipe (multi-select applies a stack); Unsupported formats identifie
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | partial | Compatibility-aware Build switching (flush, analyze, risky -> migrate/duplicate/use anyway/blank) | MVP and v1.0 | launch check offers copy/new save/use anyway; migrate waits for v2.0 GB Studio migration |
-| missing | GB Studio save migration (version-gated, needs maps) | v2.0 |  |
+| partial | GB Studio save migration (version-gated, needs maps) | v1.2 (#251) | Built: the launch prompt offers only Migrate a Copy, Start a New Save and Cancel when both Builds have a globals map and the new ROM doesn't hold the save's signature; a headless boot probe finds a game that saves at boot and migrates at once, and importing such a Build into a Game with another Build's save offers the migration right then; Migrate to Build… on a Save Profile starts it later, and a save with no recorded writer is tied to the Build whose ROM holds its signature; otherwise a pending Save Profile finishes after the Build's first save, a toast says when it can, and closing the game moves it. `GBStudioSaveMigration` remaps named variables with signatures chosen from each Build's ROM, for the 4.1 and 4.2 layout and the 4.3 layout, and refuses to mix them. A report says what moved and where play resumes. Credits are in Acknowledgements. Package tests cover all of it except the SwiftUI wiring in `RootView`, `AppContainer` and `GameplayViewController`, which is written but not yet built or run on an iOS simulator or device. Not built: a ZIP's own `.sav` as a donor, and saves with a RAM size other than 32 KB |
 | missing | RTC: real time + per-profile manual offset; Developer RTC controls | v2.0 | SameBoy's internal RTC runs on the host clock, no offset; the offset goes in the profile's stored `rtcContextJSON`. Checked for #220 (`Scripts/tests/sameboy_rtc.c`): a running clock gains real time through play, pause, state load and relaunch, and a halted one doesn't move. A save whose clock only kept time no longer counts as changed, which had rewritten an MBC3 game's save every five seconds and made Load State ask about every older state |
 | missing | Save Profile locking | later |  |
 | done | Cross-region save check: launching a Build whose region or language differs from the Build that last wrote the profile warns, since many games' saves don't carry across languages | v1.0 | same risky-launch prompt names both releases; requires a writer and both regions, compares languages when both are recorded; Shares Saves clears the warning |
@@ -600,6 +602,7 @@ title placeholder fallback; Artwork follows Builds when a Game is emptied by pro
 | done | Migration Report before commit + retained summary | v1.0 | Review before writes, report after commit, Settings > Library > Last Restore retained in the database |
 | done | Export Save sizes: every real size the cartridge can use | v1.1 | a save that is exactly the header's RAM size and has plain banked RAM exports at another size on request: any real size (8, 32, 64 or 128 KB) from the smallest that holds everything but a `0xFF` tail up to what the mapper reaches (32 KB for MBC1 and MBC3, 128 KB for MBC5), listed with the minimum and the original marked, a larger file padded with `0xFF`; the size is in the name, nothing below the data is offered, clock-carrying, MBC2, MBC7, MMM01, TPP1, HuC3 and unknown-mapper saves are left alone, and every size is free; covered by package and app tests |
 | missing | Delta/Manic/Afterplay/Playtiles import adapters | future |  |
+| missing | Export ROM through the share sheet, with optional save and variable map | v1.2 | Export ROM opens the system share sheet, so the file can be saved anywhere instead of only the Press Any folder in Files. The export sheet has two checkboxes, off by default: bundle the Build's save (a Save Profile picks which when there are several) and bundle its attached variable map (`globals.i`), so one export carries what a GB Studio migration needs. With either box checked the export is a folder or ZIP of the ROM and the chosen files, each named for the Build. Reuses `ExportLibraryFiles` naming and the existing Export Save sizes choice |
 
 Done: Export Save writes a Save Profile's battery save as a .sav named for the Game and profile,
 at its own size or, when it can shrink, at a smaller real RAM size with the size in the name;
@@ -710,11 +713,12 @@ build/tests).
 |---|---|---|---|
 | missing | Link cable, local dual-core first; nearby/SharePlay initiation; no Multipeer | v1.2 local / v2.0 nearby and SharePlay | no LinkCableCapability. SameBoy's core links two Game Boys, but its own apps can't connect them (SameBoy #18, #691, #416). The bridge can run two `GB_gameboy_t` in lockstep with each one's serial bit callbacks wired to the other, the way it drives the printer |
 | missing | Infrared between linked games: Mystery Gift in Pokémon Gold, Silver and Crystal, Card Pop in Pokémon TCG | v1.2 | with the link cable, through `GB_set_infrared_callback` and `GB_set_infrared_input` on each core (SameBoy #74, #488). Uses the infrared sensor model SameBoy 1.0.5, the current pin, rewrote |
-| missing | GB Studio save migration with old/new variable maps | v2.0 |  |
+| partial | GB Studio save migration with old/new variable maps | v1.2 (#251) | see the Save system row |
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |
 | missing | RAR import (tentative) | v2.0 |  |
 | missing | Visual skin/layout authoring beyond the lightweight editor | v2.0 |  |
-| missing | Video/GIF capture; screenshots and clips framed like a Game Boy, shared from the game menu | v2.0 | saved recordings also land in the Files folder |
+| done | Screen recording from the game menu, with the last 10 seconds, kept in a Game's Captures; plain video export | v1.2 (#257) | A recording keeps frames, buttons, sound and states, starts from the game menu with or without the last 10 seconds, lives in Captures, and exports as an MP4 at 4×. Exports with shaders, button overlays and memory readouts are later work on the same recordings |
+| missing | GIF capture; screenshots and clips framed like a Game Boy, shared from the game menu | v2.0 | saved recordings also land in the Files folder |
 | missing | Browse and download games: itch.io's Game Boy tag in an in-app browser and Homebrew Hub (hh.gbdev.io) by its API, from the library's + menu; downloads go straight to Import Review, with Quick Play | v2.0 | needs zip import; extend privacy disclosures for these providers and confirm App Store guideline 4.7 wording |
 | missing | Share an itch.io game page or GitHub page to download and import a ROM | v2.0 | web-URL share extension; resolve supported ROM downloads, choose when several exist, then Import Review or Quick Play; safe ZIP extraction; preserve itch.io's normal purchase/login flow |
 | missing | `.gbproject`-style project import/export | v2.0 |  |

@@ -71,6 +71,35 @@ final class SaveCompatibilityFlowTests: XCTestCase {
         XCTAssertFalse(try reopened.saveCompatibility.execute(context: launched).isRisky)
     }
 
+    func testPromptLeadsWithMigrationWhenTheNewBuildCantReadTheSave() throws {
+        let fixture = try Fixture()
+        defer { fixture.removeFiles() }
+        let assessment = try fixture.container.saveCompatibility.execute(context: fixture.context)
+        let plain = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main")
+        XCTAssertFalse(plain.canMigrate)
+        XCTAssertFalse(plain.message.contains("Migrate a Copy"))
+
+        let offered = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main", canMigrate: true)
+        XCTAssertTrue(offered.message.contains("Migrate a Copy"))
+        XCTAssertTrue(offered.message.contains("can’t read it as it is"))
+        XCTAssertTrue(offered.message.contains("play until it saves"), "says the save can move once the new Build has saved")
+        XCTAssertTrue(offered.message.contains("original save isn’t changed"))
+        XCTAssertFalse(offered.message.contains("A copy keeps the original save safe"), "no copy is offered, so it isn't mentioned")
+    }
+
+    func testPromptNamesTheBuildsThatNeedAVariablesFileToMigrate() throws {
+        let fixture = try Fixture()
+        defer { fixture.removeFiles() }
+        let assessment = try fixture.container.saveCompatibility.execute(context: fixture.context)
+        let prompt = RiskyLaunch(
+            context: fixture.context, assessment: assessment, profileName: "Main",
+            buildsMissingMaps: ["Old", "New"]
+        )
+        XCTAssertTrue(prompt.message.contains("Attach the game’s variables file (game_globals.i) to Old and New"))
+        XCTAssertTrue(prompt.message.contains("Attach Variable Map in Build Details"))
+        XCTAssertFalse(RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main").message.contains("game_globals.i"))
+    }
+
     func testCrossRegionPromptNamesBothReleasesAndLanguages() throws {
         let fixture = try Fixture()
         defer { fixture.removeFiles() }

@@ -137,6 +137,13 @@ final class PlusOwnership: @unchecked Sendable {
     /// StoreKit hasn't answered yet refuses its resume point, so an unanswered question keeps it.
     var appliesHardwareModel: Bool { lock.withLock { owned || !resolved } }
 
+    /// The most play a recording started or carried on now may hold. Cutting an owner's recording
+    /// at a minute because StoreKit hasn't answered yet would end a long one carried on at launch
+    /// the moment it resumed, so an unanswered question records without a limit.
+    var recordingLimitNanoseconds: UInt64? {
+        lock.withLock { owned || !resolved } ? nil : PlusGate.freeRecordingNanoseconds
+    }
+
     func set(_ owned: Bool) {
         lock.withLock {
             self.owned = owned
@@ -158,6 +165,10 @@ struct PlusGate: Equatable {
     func label(_ name: String, needsPlus: Bool) -> String {
         isLocked(needsPlus) ? "\(name) (Plus)" : name
     }
+
+    /// The most play a new recording holds: a minute without Plus, no limit with it.
+    var recordingLimitNanoseconds: UInt64? { isUnlocked ? nil : Self.freeRecordingNanoseconds }
+    static let freeRecordingNanoseconds: UInt64 = 60_000_000_000
 
     /// How many unpinned Auto States a game keeps: the chosen number with Plus, the newest without.
     func keptAutoStates(_ choice: KeepAutoStates) -> Int {

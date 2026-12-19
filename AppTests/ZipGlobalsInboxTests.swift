@@ -43,6 +43,23 @@ struct ZipGlobalsInboxTests {
         }
     }
 
+    @Test func aSaveBesideTheOnlyROMTravelsWithIt() throws {
+        try withInbox { inbox, root in
+            let files = try inbox.receiveAll(writeZip([
+                ("A/Example.gbc", Data([1])), ("A/Example.sav", Data([9, 9])),
+                ("B/Other.gb", Data([2])), ("B/One.sav", Data([3])), ("B/Two.srm", Data([4])),
+            ], root: root))
+            defer { files.forEach(inbox.discard) }
+            let roms = files.filter { $0.kind == .rom }
+            let a = try #require(roms.first { $0.originalFilename == "Example.gbc" })
+            #expect(try Data(contentsOf: #require(a.companionSaveURL)) == Data([9, 9]))
+            let save = try #require(files.first { $0.kind == .save && $0.originalFilename == "Example.sav" })
+            #expect(a.companionSaveFileID == save.id)
+            #expect(roms.first { $0.originalFilename == "Other.gb" }?.companionSaveFileID == nil)
+            #expect(roms.first { $0.originalFilename == "Other.gb" }?.companionSaveURL == nil)
+        }
+    }
+
     @Test func ambiguousROMsOrMapsAreNotAttached() throws {
         try withInbox { inbox, root in
             for entries: [(String, Data)] in [

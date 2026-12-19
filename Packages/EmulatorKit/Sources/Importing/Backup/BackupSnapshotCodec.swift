@@ -11,7 +11,7 @@ enum BackupSnapshotCodec {
 
     static func records(_ snapshot: LibraryBackupSnapshot) throws -> [String: Data] {
         let encoder = encoder()
-        return [
+        var records: [String: Data] = [
             "games.json": try encoder.encode(snapshot.games),
             "manual-positions.json": try encoder.encode(snapshot.manualPositions),
             "builds.json": try encoder.encode(snapshot.builds),
@@ -20,7 +20,7 @@ enum BackupSnapshotCodec {
             "recipes.json": try encoder.encode(snapshot.recipes),
             "variable-maps.json": try encoder.encode(snapshot.variableMaps),
             "cheats.json": try encoder.encode(snapshot.cheats),
-            "captures.json": try encoder.encode(snapshot.captures),
+            "captures.json": try encoder.encode(snapshot.captures.filter { $0.kind == .print }),
             "managed-assets.json": try encoder.encode(snapshot.assets),
             "game-provenance.json": try encoder.encode(snapshot.gameProvenance),
             "build-provenance.json": try encoder.encode(snapshot.buildProvenance),
@@ -29,12 +29,17 @@ enum BackupSnapshotCodec {
             "fingerprints.json": try encoder.encode(snapshot.fingerprints),
             "settings.json": try encoder.encode(snapshot.settings),
         ]
+        // Recordings get a file of their own, written only when there are some, so an app that
+        // can't read them refuses the archive as an unknown payload file with its update message.
+        let recordings = snapshot.captures.filter { $0.kind == .recording }
+        if !recordings.isEmpty { records["recordings.json"] = try encoder.encode(recordings) }
+        return records
     }
 
     static let recordFilenames: Set<String> = [
         "games.json", "manual-positions.json", "builds.json", "profiles.json", "states.json", "recipes.json",
         "variable-maps.json", "cheats.json", "captures.json", "managed-assets.json", "game-provenance.json", "build-provenance.json",
-        "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json",
+        "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json", "recordings.json",
     ]
 
     static func decode(migrationID: String, read: (String) throws -> Data?) throws -> LibraryBackupSnapshot {
@@ -53,7 +58,7 @@ enum BackupSnapshotCodec {
         snapshot.variableMaps = try values([BuildVariableMap].self, "variable-maps.json")
         snapshot.cheats = try values([BuildCheat].self, "cheats.json")
         // An archive written before prints were kept has none.
-        snapshot.captures = try values([Capture].self, "captures.json")
+        snapshot.captures = try values([Capture].self, "captures.json") + values([Capture].self, "recordings.json")
         snapshot.assets = try values([ManagedAsset].self, "managed-assets.json")
         snapshot.gameProvenance = try values([BackupProvenance].self, "game-provenance.json")
         snapshot.buildProvenance = try values([BackupProvenance].self, "build-provenance.json")
@@ -227,7 +232,7 @@ enum BackupSnapshotCodec {
                 && cheat.codes.allSatisfy { !$0.isEmpty && !$0.contains(where: \.isNewline) })
         }
         for capture in snapshot.captures {
-            try require(games.contains(capture.gameID), "a print would lose its Game")
+            try require(games.contains(capture.gameID), "a \(capture.kind.displayName.lowercased()) would lose its Game")
             try asset(capture.assetID, kind: .capture)
         }
         for value in snapshot.gameProvenance { try require(games.contains(value.ownerID)) }

@@ -51,6 +51,7 @@ public struct BuildOperations: Sendable {
     private let assets: any ManagedAssetRepository
     private let assetStore: any AssetStore
     private let transactions: any LibraryTransactionRunner
+    private let releasePins: ReleaseGBStudioPins?
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> UUID
 
@@ -64,6 +65,7 @@ public struct BuildOperations: Sendable {
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
         transactions: any LibraryTransactionRunner = PassthroughTransactionRunner(),
+        releasePins: ReleaseGBStudioPins? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
@@ -76,6 +78,7 @@ public struct BuildOperations: Sendable {
         self.assets = assets
         self.assetStore = assetStore
         self.transactions = transactions
+        self.releasePins = releasePins
         self.now = now
         self.makeID = makeID
     }
@@ -118,6 +121,7 @@ public struct BuildOperations: Sendable {
         game.preferredSaveProfileID = profileID
         game.modifiedAt = now()
         try games.updateGame(game)
+        try releasePins?.execute(gameID: gameID, preferring: profileID)
     }
 
     public func setFavorite(gameID: UUID, isFavorite: Bool) throws {

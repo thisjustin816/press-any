@@ -98,7 +98,7 @@ struct WelcomeView: View {
         Topic(
             symbol: "square.grid.2x2",
             title: "Your Library",
-            text: "Tap + and Import Files, or share a ROM, patch, save or zip to \(AppBrand.displayName) from Files or another app. The library keeps its own copy, so the original can be moved or deleted."
+            text: "Tap + and Import Files, or share a ROM, patch, save or zip to \(AppBrand.displayName) from Files or another app. The library keeps its own copy, so the original can be moved or deleted. If \(AppBrand.displayName) isn’t in the share sheet, which can happen when another emulator is installed, use Import Files instead."
         ),
         Topic(
             symbol: "square.stack.3d.up",

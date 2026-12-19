@@ -197,6 +197,15 @@ final class GameDetailViewModel: ObservableObject {
         return builds.first { $0.id == id }?.displayName
     }
 
+    /// The Game's saves for a list, the one used most recently first. A save never played counts from
+    /// when it was made. `saveProfiles` keeps its order, which the default-save fallback relies on.
+    var recentSaveProfiles: [SaveProfile] {
+        saveProfiles.sorted {
+            let (lhs, rhs) = ($0.lastPlayedAt ?? $0.createdAt, $1.lastPlayedAt ?? $1.createdAt)
+            return lhs == rhs ? $0.createdAt > $1.createdAt : lhs > rhs
+        }
+    }
+
     func profileName(id: UUID?) -> String? {
         guard let id else { return nil }
         return saveProfiles.first { $0.id == id }?.title

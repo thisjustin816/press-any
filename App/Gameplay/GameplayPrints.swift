@@ -49,9 +49,7 @@ final class GameplayPrints: @unchecked Sendable {
                     // Automatically saved prints must leave room for battery saves and other
                     // player data. This applies to Quick Play and the library alike.
                     if let storageRoot,
-                       let free = try storageRoot.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-                        .volumeAvailableCapacityForImportantUsage,
-                       free < MeasureLibraryStorage.minimumFreeBytes + Int64(PrinterSlipArchive.maximumEncodedBytes) {
+                       try !MeasureLibraryStorage.leavesRoom(for: Int64(PrinterSlipArchive.maximumEncodedBytes), onVolumeOf: storageRoot) {
                         reportFailure(onFailure)
                         continue
                     }

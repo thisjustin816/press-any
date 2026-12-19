@@ -10,6 +10,9 @@ struct ImportReviewView: View {
     @ObservedObject var model: ImportReviewViewModel
     let onImported: (ROMImportResult) -> Void
     let onCancel: () -> Void
+    /// Whether this view closes its sheet once the ROM is imported. A host that has more to show
+    /// afterward, such as an offer to migrate a save, turns it off and closes the sheet itself.
+    var dismissesAfterImport = true
 
     @Environment(\.dismiss) private var dismiss
     /// Holds a successful ROM import until any attachment failure has been read.
@@ -80,7 +83,7 @@ struct ImportReviewView: View {
                             let result = try model.commit()
                             if model.importWarning == nil {
                                 onImported(result)
-                                dismiss()
+                                if dismissesAfterImport { dismiss() }
                             } else {
                                 importedWithWarning = result
                             }
@@ -107,7 +110,7 @@ struct ImportReviewView: View {
         guard let result = importedWithWarning else { return }
         importedWithWarning = nil
         onImported(result)
-        dismiss()
+        if dismissesAfterImport { dismiss() }
     }
 }
 
@@ -270,7 +273,10 @@ struct ImportBuildDetailsSections: View {
         if !model.isExactDuplicate {
             if model.analysis.knownDump == nil {
                 Section("Match Game") {
+                    // On this row alone: a List applies a Section's modifiers to every row, and a
+                    // sheet presented from several rows at once closes as it opens.
                     Button("Match Game…") { showMatchGame = true }
+                        .sheet(isPresented: $showMatchGame) { MatchGameView(model: model) }
                     if let base = model.baseGameReference {
                         LabeledContent("Base Game", value: base.title)
                         Toggle("ROM Hack", isOn: $model.matchedAsHack)
@@ -279,7 +285,6 @@ struct ImportBuildDetailsSections: View {
                         Button("Clear Match", role: .destructive) { model.clearMatch() }
                     }
                 }
-                .sheet(isPresented: $showMatchGame) { MatchGameView(model: model) }
             }
             Section {
                 metadataField("Region", text: $model.region)

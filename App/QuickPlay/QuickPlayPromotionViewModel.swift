@@ -138,6 +138,9 @@ final class QuickPlayPromotionViewModel: ObservableObject {
         if shortfalls.contains(.printsNotMoved) {
             lines.append("Some prints couldn’t be added to the Game’s Captures, so the Quick Play session is kept with them.")
         }
+        if shortfalls.contains(.recordingsNotMoved) {
+            lines.append("Some recordings couldn’t be added to the Game’s Captures, so the Quick Play session is kept with them.")
+        }
         return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
     }
 }
