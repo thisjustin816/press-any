@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
-device="${DEVICE:-iPhone 17 Pro}"
+device="${DEVICE:-iPhone 18 Pro}"
 results="${SHARE_UI_RESULTS:-build/share-ui}"
 mkdir -p "$results"
 results="$(cd "$results" && pwd)"

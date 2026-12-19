@@ -1,6 +1,6 @@
 # TestFlight and App Store screenshots with GitHub Actions
 
-No Mac is needed. GitHub's `macos-26` runner builds the app with Xcode. The
+No Mac is needed. GitHub's `xcode-27` runner builds the app with Xcode 27.2. The
 **TestFlight** workflow, automatic for `main` and manual for other branches, signs a
 Release archive and uploads it to App Store Connect; the separate **Screenshots**
 workflow captures simulator PNGs for download. Section 9 sets up the Press Any Plus in-app

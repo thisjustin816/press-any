@@ -8,7 +8,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 project="${PROJECT_NAME:-PressAny}"
-destination="${DESTINATION:-platform=iOS Simulator,name=iPhone 17 Pro}"
+destination="${DESTINATION:-platform=iOS Simulator,name=iPhone 18 Pro}"
 manifest="$repo_root/App/PrivacyInfo.xcprivacy"
 
 plutil -lint "$manifest"

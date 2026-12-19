@@ -62,8 +62,10 @@ jobs:
       !cancelled() && (
         github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
         needs.share-ui-changes.outputs.required == 'true')
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -103,9 +105,12 @@ jobs:
   build-and-test:
     name: Xcode build, tests and Release archive
     if: github.event_name != 'schedule'
-    # The Makefile targets the iPhone 17 Pro simulator, which needs the Xcode 26 runner image.
-    runs-on: macos-26
+    # The image's default Xcode can change with an image update, so the job names its own. The
+    # Makefile's iPhone 18 Pro simulator comes with that Xcode's iOS runtime.
+    runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -115,7 +120,7 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-          xcrun simctl list devices available | grep -i 'iPhone 17 Pro' || true
+          xcrun simctl list devices available | grep -i 'iPhone 18 Pro' || true
       - name: Install XcodeGen and RGBDS
         run: brew install xcodegen rgbds
       - name: Bootstrap (boot ROMs and Xcode project)
