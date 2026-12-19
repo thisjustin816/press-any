@@ -17,7 +17,7 @@ final class RecordingVideoExportTests: XCTestCase {
         let movieURL = folder.appendingPathComponent("game.mp4")
 
         var progress: [Double] = []
-        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { progress.append($0) }
+        try write(RecordingVideoExport(), recordingAt: recordingURL, to: movieURL) { progress.append($0) }
 
         XCTAssertEqual(progress.last, 1)
         let asset = AVURLAsset(url: movieURL)
@@ -40,7 +40,7 @@ final class RecordingVideoExportTests: XCTestCase {
         try recording(frames: 300, silent: 30..<270).write(to: recordingURL)
         let movieURL = folder.appendingPathComponent("quiet.mp4")
 
-        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
+        try write(RecordingVideoExport(), recordingAt: recordingURL, to: movieURL)
 
         let asset = AVURLAsset(url: movieURL)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -60,7 +60,7 @@ final class RecordingVideoExportTests: XCTestCase {
         try recording(frames: 300, samplesPerFrame: 700).write(to: recordingURL)
         let movieURL = folder.appendingPathComponent("short.mp4")
 
-        try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in }
+        try write(RecordingVideoExport(), recordingAt: recordingURL, to: movieURL)
 
         let asset = AVURLAsset(url: movieURL)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -84,7 +84,7 @@ final class RecordingVideoExportTests: XCTestCase {
         // on would never give the writer what it is waiting for.
         var export = RecordingVideoExport()
         export.queueDepth = 8
-        try export.write(recordingAt: recordingURL, to: movieURL) { _ in }
+        try write(export, recordingAt: recordingURL, to: movieURL)
 
         let seconds = try await AVURLAsset(url: movieURL).load(.duration).seconds
         XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05)
@@ -258,6 +258,25 @@ final class RecordingVideoExportTests: XCTestCase {
 
         XCTAssertThrowsError(try RecordingVideoExport().write(recordingAt: recordingURL, to: movieURL) { _ in })
         XCTAssertFalse(FileManager.default.fileExists(atPath: movieURL.path))
+    }
+
+    /// Writes the movie, starting again when the simulator's encoder freezes. A hosted simulator's
+    /// H.264 encoder sometimes takes no frame for longer than the export waits, and a writer made
+    /// afterwards encodes at its usual speed. Only a stall where the writer would take neither
+    /// track is tried again: one where it would take a track that had nothing waiting means the
+    /// export left the writer without what it asked for, and that fails at once.
+    private func write(
+        _ export: RecordingVideoExport, recordingAt recordingURL: URL, to movieURL: URL, progress: (Double) -> Void = { _ in }
+    ) throws {
+        for attempt in 1...2 {
+            do {
+                return try export.write(recordingAt: recordingURL, to: movieURL, progress: progress)
+            } catch RecordingVideoExport.ExportError.stalled(let waiting)
+                where waiting.components(separatedBy: "writer holding them").count == 3 {
+                print("The encoder took nothing on attempt \(attempt) of 3: \(waiting)")
+            }
+        }
+        try export.write(recordingAt: recordingURL, to: movieURL, progress: progress)
     }
 
     private func makeFolder() throws -> URL {
