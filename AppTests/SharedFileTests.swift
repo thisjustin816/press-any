@@ -196,7 +196,10 @@ final class SharedFileTests: XCTestCase {
             (.gameBoySave, ["sav", "srm"], [])
         ]
         for (type, suffixes, compatible) in expected {
-            let suffix = suffixes.joined(separator: ", ")
+            // Names the identifiers the system resolves, since a type the OS declares for the same
+            // extension can take the place of the app's own.
+            let resolved = suffixes.map { UTType(filenameExtension: $0)?.identifier ?? "none" }
+            let suffix = "\(suffixes.joined(separator: ", ")): \(type.identifier), resolved \(resolved.joined(separator: ", "))"
             let matchingDocuments = documents.filter {
                 ($0["LSItemContentTypes"] as? [String] ?? []).contains(type.identifier)
             }
