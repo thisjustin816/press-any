@@ -23,6 +23,9 @@ public enum QuickPlayPromotionShortfall: Equatable, Hashable, Sendable {
     /// Some of the session's recordings couldn't be added to the Game's Captures, so the session
     /// is kept with them.
     case recordingsNotMoved
+    /// Some of the session's screenshots couldn't be added to the Game's Captures, so the session
+    /// is kept with them.
+    case screenshotsNotMoved
 }
 
 public struct QuickPlayPromotionResult: Equatable, Sendable {
@@ -70,6 +73,7 @@ public struct PromoteQuickPlay: Sendable {
     private let assetStore: any AssetStore
     private let prints: PrintCaptures?
     private let recordings: RecordingCaptures?
+    private let screenshots: ScreenshotCaptures?
     private let persistentSaveService: PersistentSaveService
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> UUID
@@ -85,11 +89,13 @@ public struct PromoteQuickPlay: Sendable {
         assetStore: any AssetStore,
         prints: PrintCaptures? = nil,
         recordings: RecordingCaptures? = nil,
+        screenshots: ScreenshotCaptures? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
         makeID: @escaping @Sendable () -> UUID = UUID.init
     ) {
         self.prints = prints
         self.recordings = recordings
+        self.screenshots = screenshots
         self.analyzer = analyzer
         self.committer = committer
         self.workspace = workspace
@@ -207,7 +213,13 @@ public struct PromoteQuickPlay: Sendable {
         } catch {
             shortfalls.insert(.recordingsNotMoved)
         }
-        if shortfalls.isDisjoint(with: [.resumePointNotMoved, .printsNotMoved, .recordingsNotMoved]) {
+        do {
+            try adoptScreenshots(of: session, gameID: result.game.id, buildID: result.build.id, profileID: promotedProfile?.id)
+        } catch {
+            shortfalls.insert(.screenshotsNotMoved)
+        }
+        let keepsSession: Set<QuickPlayPromotionShortfall> = [.resumePointNotMoved, .printsNotMoved, .recordingsNotMoved, .screenshotsNotMoved]
+        if shortfalls.isDisjoint(with: keepsSession) {
             // Promotion is complete; a sandbox left behind is removed by retention.
             try? workspace.discard(sessionID: session.id)
         }
@@ -242,6 +254,18 @@ public struct PromoteQuickPlay: Sendable {
             } catch RecordingCapturesError.emptyRecording {
                 // Nothing was recorded, so nothing is lost by leaving it behind.
             }
+        }
+    }
+
+    /// Adds the session's screenshots to the Game's Captures, oldest first, with the Build and any
+    /// profile the save was kept in. A retry after a failure finds the ones already added.
+    private func adoptScreenshots(of session: QuickPlaySession, gameID: UUID, buildID: UUID, profileID: UUID?) throws {
+        guard let screenshots else { return }
+        for screenshot in try QuickPlayScreenshots(session: session, files: assetStore).screenshots() {
+            try screenshots.save(
+                png: assetStore.readData(at: screenshot.url), id: screenshot.id, gameID: gameID, buildID: buildID,
+                saveProfileID: profileID, takenAt: screenshot.takenAt
+            )
         }
     }
 

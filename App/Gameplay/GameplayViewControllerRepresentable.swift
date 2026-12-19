@@ -28,6 +28,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var artworkTarget: GameplayArtworkTarget?
     var prints: GameplayPrints?
     var recordings: GameplayRecordings?
+    var screenshots: GameplayScreenshots?
     var makeCapturesView: (() -> AnyView)?
     var plus: PlusStore?
 
@@ -68,6 +69,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.artworkTarget = artworkTarget
         controller.prints = prints
         controller.recordings = recordings
+        controller.screenshots = screenshots
         controller.makeCapturesView = makeCapturesView
         controller.plus = plus
         return controller

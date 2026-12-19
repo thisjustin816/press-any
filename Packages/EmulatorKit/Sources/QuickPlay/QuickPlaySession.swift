@@ -38,6 +38,8 @@ public struct QuickPlaySession: Identifiable, Codable, Hashable, Sendable {
     public var printsURL: URL { rootURL.appendingPathComponent("prints", isDirectory: true) }
     /// Recordings from the session, one gameplay recording each.
     public var recordingsURL: URL { rootURL.appendingPathComponent("recordings", isDirectory: true) }
+    /// Screenshots from the session, one PNG each.
+    public var screenshotsURL: URL { rootURL.appendingPathComponent("screenshots", isDirectory: true) }
 
     private enum CodingKeys: String, CodingKey {
         case id
