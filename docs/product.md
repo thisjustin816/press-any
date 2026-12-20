@@ -45,9 +45,10 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
 v1 is a good core experience: the library model with search, sorting and favorites, saves and
 states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, Bluetooth controllers,
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
-v1.2 adds collections the player names and fills, rewind and slow motion, local link cable play
-and infrared between linked games, screenshots kept in a Game's Captures, custom Game Boy
-palettes and Super Game Boy borders, and carrying a GB Studio save's progress into another build. The larger roadmap tentatively targets v2.0: iCloud sync,
+v1.2 adds screen recording, screenshots kept in a Game's Captures, and carrying a GB Studio save's
+progress into another build. Later 1.x releases add collections the player names and fills, rewind
+and slow motion, local link cable play and infrared between linked games, custom Game Boy palettes
+and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
@@ -1021,7 +1022,8 @@ fresh build.
   a session with only a resume point can keep it in a new profile. Keeping the existing profile
   brings no state, since the state holds the discarded save. If the resume point can't move, the
   Build and save are still added and the session is kept.
-- v1.2: screenshots in a session, moved over on promotion as prints are.
+- v1.2: screenshots in a session, moved over on promotion as prints are. A screenshot that can't
+  move keeps the session, as for prints and recordings.
 - v2.0: notes and debug captures in a session, moved over transactionally on promotion.
 
 ## Gameplay
@@ -1764,25 +1766,30 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   such as "MBC5 + RAM + Battery", ROM and RAM size, revision number, and the header and global
   checksums with their stored value and Valid or Invalid. An unreadable header shows one row,
   "Header unavailable".
-- When a Game has prints or recordings, a **Captures** section after Save Profiles shows the newest as
-  thumbnails with **Show All**. Captures shows them newest first in a grid, each print with its
-  paper and margins and each recording with its first frame and length, and a Build menu when
-  captures came from more than one Build. Tapping a print opens the print preview with its
-  backgrounds, Save or Share and Discard; tapping a recording opens it with Play, Export Video and Delete
-  (see Screen recording). Touch and hold a print to **Pin** or **Delete** it, and a recording to
-  **Delete** it. **Select** marks several of those shown, with **Select All**. **Share** opens one
-  share sheet with each print as the image Save or Share writes, on the background the print
-  preview last used, and each recording as the video Export Video shares, with a progress bar and
-  Cancel while the videos are made. **Delete** asks once, naming how many Recordings, Prints or
-  Captures, then moves each to Recently Deleted.
+- When a Game has prints, recordings or screenshots, a **Captures** section after Save Profiles shows
+  the newest as thumbnails with **Show All**. Captures shows them newest first in a grid, each print
+  with its paper and margins, each recording with its first frame and length and each screenshot as
+  it was taken, with a Build menu when captures came from more than one Build and a kind menu (All
+  Captures, Prints, Recordings, Screenshots) when there is more than one kind. Tapping a print opens
+  the print preview with its backgrounds, Save or Share and Discard; tapping a recording opens it
+  with Play, Export Video and Delete (see Screen recording); tapping a screenshot opens it as large
+  as it fits with Share, whose sheet offers Save Image and Save to Files, and Delete. Touch and hold
+  a print or screenshot to **Pin** or **Delete** it, and a recording to **Delete** it. **Select**
+  marks several of those shown, with **Select All**. **Share** opens one share sheet with each print
+  as the image Save or Share writes, on the background the print preview last used, each screenshot
+  as its PNG, and each recording as the video Export Video shares, with a progress bar and Cancel
+  while the videos are made. **Delete** asks once, naming how many Recordings, Prints, Screenshots
+  or Captures, then moves each to Recently Deleted.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
-  its newest 10 unpinned prints. With Plus, Keep Prints in Settings > Playing keeps 25, 50 (the
-  default) or 100 for every Game; without it the row reads 10 with a Plus badge, choosing a number
-  opens the Plus screen, and the stored choice is kept for when Plus returns. A Game's next
-  print moves its oldest unpinned prints past the limit to Recently Deleted, in one
-  "Cleaned-up Prints" entry, and pinned prints never count. Changing Keep Prints, losing Plus or
-  unpinning a print removes nothing until then. Deleting a Game takes its prints; deleting a Build or
-  profile leaves them with the Game. Storage lists them as Captures.
+  its newest 10 unpinned prints and screenshots, counted together. With Plus, Keep Prints in
+  Settings > Playing keeps 25, 50 (the default) or 100 for every Game; without it the row reads 10
+  with a Plus badge, choosing a number opens the Plus screen, and the stored choice is kept for when
+  Plus returns. A Game's next print or screenshot moves its oldest unpinned prints and screenshots
+  past the limit to Recently Deleted, in one entry named "Cleaned-up Prints", "Cleaned-up
+  Screenshots" or, with both, "Cleaned-up Captures", and pinned ones never count. Recordings never
+  count. Changing Keep Prints, losing Plus or unpinning removes nothing until then. Deleting a Game
+  takes its captures; deleting a Build or profile leaves them with the Game. Storage lists them as
+  Captures.
 - Once a Game has been played, a Statistics section after Save Profiles shows Playtime, Sessions
   and Last Played. Playtime uses the same abbreviated hours, minutes and seconds as Build Details.
   Played Save Profiles show their playtime and relative last played under their names. These
@@ -1856,6 +1863,10 @@ viewer are later.
 The game menu's Capture submenu offers Share Screenshot: a PNG at the core frame's native size,
 with its current screen colors and no touch controls, menu, display filter or frame blending. Sharing
 works in library games and Quick Play, requires a frame, and leaves the game paused until Resume.
+Every screenshot is also kept: in library play in the Game's Captures with the Build and Save
+Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in Quick Play with the
+session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library. If it
+can't be kept, a message says so and the share sheet still opens.
 The temporary PNG remains available until the system share sheet closes, then is removed. The
 share sheet's Save Image adds the screenshot to Photos; the app declares add-only access and never
 reads the photo library. Sharing and setting artwork are free.

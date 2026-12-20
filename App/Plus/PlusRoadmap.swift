@@ -34,7 +34,7 @@ enum PlusRoadmap {
         Item(title: "Super Game Boy Borders", detail: "The border a Super Game Boy game draws around the picture."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
         Item(title: "Layout Editor and Skins", detail: "Move and resize the screen and controls, and import Delta and Manic skins."),
-        Item(title: "Capture Gallery and Notes", detail: "Screenshots kept with each Build, and timestamped gameplay notes."),
+        Item(title: "Gameplay Notes", detail: "Timestamped notes kept with each Build."),
         Item(title: "External Displays", detail: "Play on an AirPlay or wired display, with the phone as the controller."),
         Item(title: "Developer Mode", detail: "Memory search and editing, watches and other tools for making and testing games."),
     ]

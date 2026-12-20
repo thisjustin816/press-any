@@ -122,6 +122,9 @@ final class GameplayViewController: UIViewController {
     /// Records gameplay into the Game's Captures or the Quick Play session. Set before the view
     /// loads; without it the menu offers no recording.
     var recordings: GameplayRecordings?
+    /// Keeps each shared screenshot in the Game's Captures or the Quick Play session. Without it,
+    /// a screenshot is only shared.
+    var screenshots: GameplayScreenshots?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -535,7 +538,7 @@ final class GameplayViewController: UIViewController {
         let hasFrame = runtime.currentFrame != nil
         let recording = makeRecordingActions()
         let share = UIAction(
-            title: "Share Screenshot", image: UIImage(systemName: "square.and.arrow.up"),
+            title: "Share Screenshot", subtitle: screenshots?.keptWhere, image: UIImage(systemName: "square.and.arrow.up"),
             attributes: hasFrame ? [] : .disabled
         ) { [weak self] _ in self?.shareScreenshot() }
         let artwork = UIAction(
@@ -772,7 +775,13 @@ final class GameplayViewController: UIViewController {
     func shareScreenshot() {
         guard presentedViewController == nil else { return }
         do {
-            let screenshot = try ExportedFile(png: currentFramePNG())
+            let png = try currentFramePNG()
+            let screenshot = try ExportedFile(png: png)
+            do {
+                try screenshots?.keep(png)
+            } catch {
+                showTransientMessage("Could not keep the screenshot. You can still share it.")
+            }
             let sheet = UIActivityViewController(activityItems: [screenshot.url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, _, _, _ in screenshot.discard() }
             sheet.popoverPresentationController?.sourceView = view

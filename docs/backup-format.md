@@ -56,6 +56,7 @@ persistent enum values come from the Codable models in `EmulatorDomain`.
 | `variable-maps.json` | `variableMaps` | Build variable maps and their file references |
 | `cheats.json` | `cheats` | Each Build's cheats: name, codes, on or off, list position and dates |
 | `captures.json` | `captures` | Each Game's prints: Build, Save Profile, pin and dates, with the printer archive as a managed asset |
+| `screenshots.json` | `captures` | Each Game's screenshots, shaped like prints, with the PNG as a managed asset. Written only when there is a screenshot, so an app that can't read screenshots refuses the archive as an unknown payload file |
 | `recordings.json` | `captures` | Each Game's recordings, shaped like prints, with the gameplay recording as a managed asset. Written only when there is a recording, so an app that can't read recordings refuses the archive as an unknown payload file |
 | `managed-assets.json` | `assets` | Referenced asset metadata, including image rows whose files are omitted |
 | `game-provenance.json` | `gameProvenance` | `ownerID` and domain provenance `values` for Games |

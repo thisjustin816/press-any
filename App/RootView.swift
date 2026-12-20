@@ -186,6 +186,7 @@ struct RootView: View {
                 artworkTarget: gameplayArtworkTarget(presentation),
                 prints: presentation.prints,
                 recordings: presentation.recordings,
+                screenshots: presentation.screenshots,
                 makeCapturesView: capturesView(presentation),
                 plus: bootstrap.container?.plus
             )
@@ -722,6 +723,7 @@ struct RootView: View {
                 recordings: .library(
                     captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
                 ),
+                screenshots: .library(captures: container.screenshotCaptures, context: launch.context),
                 display: GameplayDisplaySettings(
                     controlStyle: container.controllerStyle(for: launch.context),
                     orientation: container.orientation(for: launch.context),
@@ -811,6 +813,7 @@ struct RootView: View {
                 discard: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] id in try prints.discard(id: id) }
             ),
             recordings: .quickPlay(session: session, files: container.fileStore),
+            screenshots: .quickPlay(session: session, files: container.fileStore),
             display: display
         )
     }
@@ -894,6 +897,8 @@ private struct GameplayPresentation: Identifiable {
     let prints: GameplayPrints?
     /// Where recordings are kept when they stop.
     let recordings: GameplayRecordings?
+    /// Where screenshots are kept when they're taken.
+    let screenshots: GameplayScreenshots?
     /// Updated as the settings sheet changes them.
     var display: GameplayDisplaySettings
 

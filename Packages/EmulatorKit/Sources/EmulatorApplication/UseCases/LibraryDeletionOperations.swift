@@ -258,16 +258,18 @@ public struct LibraryDeletionOperations: Sendable {
         ))
     }
 
-    /// Keeps the Game's newest `keepCount` unpinned prints and moves the rest to Recently Deleted
-    /// together. Recordings are only ever deleted by the player, so they don't count.
+    /// Keeps the Game's newest `keepCount` unpinned prints and screenshots, counted together, and
+    /// moves the rest to Recently Deleted together. Recordings are only ever deleted by the player,
+    /// so they don't count.
     public func cleanCaptures(gameID: UUID, keepCount: Int) throws {
         guard let captures else { return }
-        let unpinned = try captures.fetchCaptures(gameID: gameID).filter { !$0.isPinned && $0.kind == .print }
+        let unpinned = try captures.fetchCaptures(gameID: gameID).filter { !$0.isPinned && $0.kind.countsTowardKeptCaptures }
         let expired = Array(unpinned.dropFirst(max(0, keepCount)))
         guard !expired.isEmpty else { return }
+        let kinds = Set(expired.map(\.kind))
         try delete(DeletionPlan(
             kind: .capture,
-            title: "Cleaned-up Prints",
+            title: "Cleaned-up \(kinds.count == 1 ? expired[0].kind.pluralDisplayName : "Captures")",
             gameID: gameID,
             records: LibraryRecordSet(captureIDs: expired.map(\.id)),
             dependentBuilds: [],
