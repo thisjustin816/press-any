@@ -512,7 +512,7 @@ struct LibraryView: View {
         let game = try? container.repositories.games.fetchGame(id: item.capture.gameID)
         return PrinterPreview(
             slips: [item.slip], plus: container.plus, gameArtworkURL: game.flatMap { container.artworkURL(for: $0) },
-            keeping: .captured, onDiscard: { _ in try? container.printCaptures.delete(captureID: item.id) }
+            gameName: game?.primaryTitle, printedAt: item.capture.createdAt, keeping: .captured, onDiscard: { _ in try? container.printCaptures.delete(captureID: item.id) }
         )
     }
 

@@ -1,4 +1,5 @@
 import AVKit
+import EmulatorDomain
 import SwiftUI
 import UIKit
 
@@ -21,6 +22,8 @@ final class RecordingExportModel: ObservableObject {
     @Published var errorMessage: String?
     private let cache: RecordingMovieCache
     private var movie: ExportedFile?
+    /// The name the movie is shared under.
+    private var shareName: String?
     private var task: Task<Void, Never>?
     /// The movie being made, so it can be started again after the app returns from the background.
     private var making: (recording: CapturedRecording, purpose: Purpose)?
@@ -32,7 +35,10 @@ final class RecordingExportModel: ObservableObject {
     }
 
     func play(_ recording: CapturedRecording) { prepare(recording, for: .play) }
-    func share(_ recording: CapturedRecording) { prepare(recording, for: .share) }
+    func share(_ recording: CapturedRecording, gameName: String?) {
+        shareName = CaptureFilename.name(game: gameName, kind: .recording, takenAt: recording.capture.createdAt, fileExtension: "mp4")
+        prepare(recording, for: .share)
+    }
 
     private func prepare(_ recording: CapturedRecording, for purpose: Purpose) {
         if movie == nil, let kept = cache.movie(for: recording.id) { movie = ExportedFile(keeping: kept) }
@@ -84,7 +90,9 @@ final class RecordingExportModel: ObservableObject {
             player?.play()
         case .share:
             player?.pause()
-            shared = SharedVideo(file: movie)
+            // The kept movie's own name is the same for every recording, so a copy under the
+            // recording's name is shared when one can be made.
+            shared = SharedVideo(file: shareName.flatMap { try? ExportedFile(sharing: movie.url, as: $0) } ?? movie)
         }
     }
 
@@ -117,6 +125,8 @@ final class RecordingExportModel: ObservableObject {
 /// Play, Export Video and Delete. Playing makes the same movie Export Video shares.
 struct RecordingCaptureView: View {
     let recording: CapturedRecording
+    /// Names the shared video.
+    let gameName: String?
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var export = RecordingExportModel()
@@ -141,7 +151,7 @@ struct RecordingCaptureView: View {
                     }
                     Button("Cancel", role: .cancel) { export.cancel() }
                 } else {
-                    Button { export.share(recording) } label: {
+                    Button { export.share(recording, gameName: gameName) } label: {
                         Label("Export Video", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }

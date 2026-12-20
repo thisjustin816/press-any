@@ -67,8 +67,8 @@ final class GameplayCaptureTests: XCTestCase {
     func testSharingKeepsSeparateFilesAndRemovesOnlyItsOwnTemporaryDirectory() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let first = try ExportedFile(png: Data([1]), temporaryDirectory: root)
-        var second: ExportedFile? = try ExportedFile(png: Data([2]), temporaryDirectory: root)
+        let first = try ExportedFile(png: Data([1]), filename: "Tetris Screenshot.png", temporaryDirectory: root)
+        var second: ExportedFile? = try ExportedFile(png: Data([2]), filename: "Tetris Screenshot.png", temporaryDirectory: root)
         let secondURL = try XCTUnwrap(second).url
         XCTAssertEqual(first.url.pathExtension, "png")
         XCTAssertNotEqual(first.url, secondURL)
@@ -80,6 +80,20 @@ final class GameplayCaptureTests: XCTestCase {
         second = nil
         XCTAssertFalse(FileManager.default.fileExists(atPath: secondURL.deletingLastPathComponent().path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
+    }
+
+    func testAKeptFileIsSharedUnderItsGameNameAndOutlivesTheShare() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let kept = root.appendingPathComponent("Recording.mp4")
+        try Data([7, 8, 9]).write(to: kept)
+        let shared = try ExportedFile(sharing: kept, as: "Tetris Recording.mp4", temporaryDirectory: root)
+        XCTAssertEqual(shared.url.lastPathComponent, "Tetris Recording.mp4")
+        XCTAssertEqual(try Data(contentsOf: shared.url), Data([7, 8, 9]))
+        shared.discard()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.url.path))
+        XCTAssertEqual(try Data(contentsOf: kept), Data([7, 8, 9]))
     }
 
     @MainActor

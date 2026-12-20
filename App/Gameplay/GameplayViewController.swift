@@ -125,6 +125,8 @@ final class GameplayViewController: UIViewController {
     /// Keeps each shared screenshot in the Game's Captures or the Quick Play session. Without it,
     /// a screenshot is only shared.
     var screenshots: GameplayScreenshots?
+    /// Names shared screenshots and prints. Nil leaves the game's name out of them.
+    var gameName: String?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -500,6 +502,7 @@ final class GameplayViewController: UIViewController {
         var preview = PrinterPreview(
             slips: printerFeed.slips, plus: plus ?? .fixed(ownsPlus: false), gameArtworkURL: artworkTarget?.currentFileURL()
         )
+        preview.gameName = gameName
         preview.keeping = prints == nil ? .session : prints?.gameID == nil ? .quickPlay : .captures
         preview.makeCapturesView = makeCapturesView
         preview.onDiscard = { [weak self] slip in self?.discardPrint(slip) }
@@ -776,7 +779,10 @@ final class GameplayViewController: UIViewController {
         guard presentedViewController == nil else { return }
         do {
             let png = try currentFramePNG()
-            let screenshot = try ExportedFile(png: png)
+            let screenshot = try ExportedFile(
+                png: png,
+                filename: CaptureFilename.name(game: gameName, kind: .screenshot, takenAt: Date(), fileExtension: "png")
+            )
             do {
                 try screenshots?.keep(png)
             } catch {

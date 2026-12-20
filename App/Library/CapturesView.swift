@@ -128,6 +128,8 @@ final class CapturesModel: ObservableObject {
     /// Unpinned prints and screenshots the Game keeps, or nil when the setting can't be read and
     /// all are kept.
     @Published private(set) var keptPrints: Int?
+    /// Names shared captures.
+    @Published private(set) var gameName: String?
     @Published var errorMessage: String?
     @Published var selection = ItemSelection<UUID>()
     @Published var pendingBatchDeletion: BatchDeletionPlan?
@@ -148,6 +150,7 @@ final class CapturesModel: ObservableObject {
             }.value
             items = loaded
             builds = (try? container.repositories.builds.fetchBuilds(gameID: gameID)) ?? []
+            gameName = (try? container.repositories.games.fetchGame(id: gameID))?.primaryTitle
             keptPrints = readers.prints.keptPrints()
         } catch {
             errorMessage = error.localizedDescription
@@ -226,6 +229,7 @@ final class CapturesShareModel: ObservableObject {
         let chosen: PrinterPreviewBackground
         let gate: PlusGate
         let artworkURL: URL?
+        let gameName: String?
     }
 
     /// The share of the captures prepared so far, nil when none are being prepared.
@@ -242,9 +246,9 @@ final class CapturesShareModel: ObservableObject {
         self.cache = cache
     }
 
-    func share(_ items: [CapturedItem], chosen: PrinterPreviewBackground, gate: PlusGate, artworkURL: URL?) {
+    func share(_ items: [CapturedItem], chosen: PrinterPreviewBackground, gate: PlusGate, artworkURL: URL?, gameName: String?) {
         guard task == nil, job == nil, !items.isEmpty else { return }
-        job = Job(items: items, chosen: chosen, gate: gate, artworkURL: artworkURL)
+        job = Job(items: items, chosen: chosen, gate: gate, artworkURL: artworkURL, gameName: gameName)
         count = items.count
         progress = 0
         if !isSuspended { start() }
@@ -279,13 +283,19 @@ final class CapturesShareModel: ObservableObject {
                     gate: job.gate
                 )
                 let count = Double(job.items.count)
+                let names = CaptureFilename.unique(job.items.map { item in
+                    CaptureFilename.name(
+                        game: job.gameName, kind: item.capture.kind, takenAt: item.capture.createdAt,
+                        fileExtension: item.capture.kind == .recording ? "mp4" : "png"
+                    )
+                })
                 var files: [ExportedFile] = []
                 for (index, item) in job.items.enumerated() {
                     try Task.checkCancellation()
                     switch item {
                     case .print(let print):
                         let png = try background.png(print.slip, custom: custom, artworkURL: job.artworkURL)
-                        files.append(try ExportedFile(png: png, filename: "Printer Slip.png"))
+                        files.append(try ExportedFile(png: png, filename: names[index]))
                     case .recording(let recording):
                         var reported = 0.0
                         let movie = try cache.movie(for: recording.id, recordingAt: recording.url) { fraction in
@@ -293,9 +303,9 @@ final class CapturesShareModel: ObservableObject {
                             reported = fraction
                             Task { @MainActor in self.progress = (Double(index) + fraction) / count }
                         }
-                        files.append(ExportedFile(keeping: movie))
+                        files.append(try ExportedFile(sharing: movie, as: names[index]))
                     case .screenshot(let screenshot):
-                        files.append(try ExportedFile(png: Data(contentsOf: screenshot.url)))
+                        files.append(try ExportedFile(png: Data(contentsOf: screenshot.url), filename: names[index]))
                     }
                     let done = Double(index + 1) / count
                     Task { @MainActor in self.progress = done }
@@ -410,7 +420,7 @@ struct CapturesView: View {
                 share: {
                     sharing.share(
                         model.items.filter { model.selection.ids.contains($0.id) }, chosen: printBackground,
-                        gate: model.plus.gate, artworkURL: model.artworkURL()
+                        gate: model.plus.gate, artworkURL: model.artworkURL(), gameName: model.gameName
                     )
                 }
             ) {
@@ -450,13 +460,14 @@ struct CapturesView: View {
                 switch item {
                 case .print(let print):
                     PrinterPreview(
-                        slips: [print.slip], plus: model.plus, gameArtworkURL: model.artworkURL(), keeping: .captured,
+                        slips: [print.slip], plus: model.plus, gameArtworkURL: model.artworkURL(),
+                        gameName: model.gameName, printedAt: print.capture.createdAt, keeping: .captured,
                         onDiscard: { _ in Task { await model.delete(item) } }
                     )
                 case .recording(let recording):
-                    RecordingCaptureView(recording: recording) { Task { await model.delete(item) } }
+                    RecordingCaptureView(recording: recording, gameName: model.gameName) { Task { await model.delete(item) } }
                 case .screenshot(let screenshot):
-                    ScreenshotCaptureView(screenshot: screenshot) { Task { await model.delete(item) } }
+                    ScreenshotCaptureView(screenshot: screenshot, gameName: model.gameName) { Task { await model.delete(item) } }
                 }
             }
             .sheet(item: $sharing.shared) { shared in ExportedFileSheet(files: shared.files) }
