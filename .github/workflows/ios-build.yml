@@ -76,13 +76,15 @@ jobs:
       - name: Bootstrap (boot ROMs and Xcode project)
         run: make bootstrap
       - name: Share-sheet UI tests
-        # Ends before the job's own limit, which would skip the steps that keep the results.
-        timeout-minutes: 32
+        # These three steps end before the job's own limit, which would discard the results and
+        # the log.
+        timeout-minutes: 30
         env:
           SHARE_UI_CONTROLS: ${{ inputs.share_ui_controls && '1' || '0' }}
         run: make test-share-ui
       - name: Export UI attachments
         if: always()
+        timeout-minutes: 4
         run: |
           for result in build/share-ui/*.xcresult; do
             [ -d "$result" ] || continue
@@ -91,6 +93,7 @@ jobs:
           done
       - name: Upload UI results and failure screenshots
         if: always()
+        timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shared-file-ui-results
