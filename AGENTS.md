@@ -93,7 +93,9 @@ The owner accepted the working MVP on 2026-10-06, so v1 work may proceed. Keep t
 
 ## App Store submissions
 
-Submission to App Store review isn't tagged. Create the stable release only after the owner
+Before the first beta of a new minor or major version and before an App Store submission, raise
+the checklist in `docs/release.md` ("Before a minor or major release") with the owner, including
+the No-Intro zips only they can download. Submission to App Store review isn't tagged. Create the stable release only after the owner
 confirms App Store publication, at the published build's commit (its `testflight/<build>` tag)
 even when `main` has advanced. Use the published build as the backlog's release boundary.
 

@@ -183,7 +183,8 @@ Set up once:
 2. In GitHub, add a repository variable (**Settings → Secrets and variables → Actions →
    Variables**) named `TESTFLIGHT_PUBLIC_GROUP`, set to that group's name.
 
-Then open **Actions → Release → Run workflow** on `main` and choose **beta**. The run tags
+Before the first beta of a new minor or major version, work through "Before a minor or major
+release" in [Release](release.md). Then open **Actions → Release → Run workflow** on `main` and choose **beta**. The run tags
 `main`'s newest TestFlight upload with the next beta tag for the version in `project.yml`, such as
 `v1.1.0-beta.1` and then `v1.1.0-beta.2`, publishes the pre-release, adds the build to the group
 and submits it for Beta App Review. It refuses a build that's already released. Testers get it once
@@ -202,7 +203,7 @@ Choosing **stable** tags the newest upload `v<version>`, such as `v1.1.0`, with 
 the previous stable release as its description. Use it after App Store publication, when that
 newest upload is the published candidate. If `main` has newer uploads, use Tag release instead
 (below). A version is released as stable once; raise `MARKETING_VERSION` for the next. App Store
-submission remains manual. The earlier `v0.1.0-beta.N` tags stay; beta numbering starts again at 1
+submission remains manual; work through that checklist again before submitting. The earlier `v0.1.0-beta.N` tags stay; beta numbering starts again at 1
 for each version.
 
 After the owner confirms App Store publication, publish the stable release at the published
