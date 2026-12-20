@@ -667,6 +667,31 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(gameplay.isShowingPaused)
     }
 
+    func testSharingAScreenshotInLibraryPlayKeepsItInTheGamesCaptures() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let now = Date()
+        let game = Game(id: UUID(), primaryTitle: "Snap", systemFamily: "gameboy", createdAt: now, modifiedAt: now)
+        try container.repositories.games.insertGame(game)
+        let context = LaunchContext(gameID: game.id, buildID: UUID(), saveProfileID: UUID())
+        let (gameplay, runtime, _) = makeGameplay()
+        runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
+        gameplay.screenshots = .library(captures: container.screenshotCaptures, context: context)
+        let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Share Screenshot" })
+        XCTAssertEqual(share.subtitle, "Kept in the Game’s Captures")
+
+        let button = UIButton(type: .system)
+        button.addAction(share, for: .touchUpInside)
+        button.sendActions(for: .touchUpInside)
+
+        let kept = try container.printCaptures.captures(gameID: game.id)
+        XCTAssertEqual(kept.map(\.kind), [.screenshot])
+        XCTAssertEqual(kept.first?.buildID, context.buildID)
+        let image = try XCTUnwrap(UIImage(data: Data(contentsOf: container.screenshotCaptures.imageURL(for: XCTUnwrap(kept.first)))))
+        XCTAssertEqual(image.size, CGSize(width: 160, height: 144))
+    }
+
     func testArtworkCaptureStoresAPausedFrameAndAsksBeforeReplacingIt() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

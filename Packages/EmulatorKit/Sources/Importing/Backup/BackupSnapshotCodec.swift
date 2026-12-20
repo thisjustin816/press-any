@@ -29,10 +29,12 @@ enum BackupSnapshotCodec {
             "fingerprints.json": try encoder.encode(snapshot.fingerprints),
             "settings.json": try encoder.encode(snapshot.settings),
         ]
-        // Recordings get a file of their own, written only when there are some, so an app that
-        // can't read them refuses the archive as an unknown payload file with its update message.
+        // Recordings and screenshots get a file each, written only when there are some, so an app
+        // that can't read them refuses the archive as an unknown payload file with its update message.
         let recordings = snapshot.captures.filter { $0.kind == .recording }
         if !recordings.isEmpty { records["recordings.json"] = try encoder.encode(recordings) }
+        let screenshots = snapshot.captures.filter { $0.kind == .screenshot }
+        if !screenshots.isEmpty { records["screenshots.json"] = try encoder.encode(screenshots) }
         return records
     }
 
@@ -40,6 +42,7 @@ enum BackupSnapshotCodec {
         "games.json", "manual-positions.json", "builds.json", "profiles.json", "states.json", "recipes.json",
         "variable-maps.json", "cheats.json", "captures.json", "managed-assets.json", "game-provenance.json", "build-provenance.json",
         "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json", "recordings.json",
+        "screenshots.json",
     ]
 
     static func decode(migrationID: String, read: (String) throws -> Data?) throws -> LibraryBackupSnapshot {
@@ -59,6 +62,7 @@ enum BackupSnapshotCodec {
         snapshot.cheats = try values([BuildCheat].self, "cheats.json")
         // An archive written before prints were kept has none.
         snapshot.captures = try values([Capture].self, "captures.json") + values([Capture].self, "recordings.json")
+            + values([Capture].self, "screenshots.json")
         snapshot.assets = try values([ManagedAsset].self, "managed-assets.json")
         snapshot.gameProvenance = try values([BackupProvenance].self, "game-provenance.json")
         snapshot.buildProvenance = try values([BackupProvenance].self, "build-provenance.json")

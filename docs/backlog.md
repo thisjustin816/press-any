@@ -26,10 +26,12 @@ roadmap; its final scope and timing are not fixed.
   fixed in v1.1.1 when the fix is small, and moves to a later release otherwise. A ROM hack moved
   into a Game of its own exports under that Game's title (#230). New features wait for later
   releases.
-- **v1.2:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable play
-  between two emulated systems (#222), infrared between those linked games (#223), collections
-  in the library (#231), screenshots kept in a Game's Captures (#235), screen recording (#257),
-  custom Game Boy palettes (#236) and Super Game Boy borders (#195).
+- **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235) and GB Studio
+  save migration (#251).
+- **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
+  play between two emulated systems (#222), infrared between those linked games (#223),
+  collections in the library (#231), custom Game Boy palettes (#236) and Super Game Boy borders
+  (#195).
 - **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
@@ -43,8 +45,8 @@ in its table row; this list records its v1.1 updates.
 
 ## Suggested order
 
-The v1.1 release follows v1.0, build 110, and v1.1.1 fixes it. v1.2 adds minor features, and
-the larger open roadmap targets v2.0.
+The v1.1 release follows v1.0, build 110, and v1.1.1 fixes it. v1.2 and later 1.x releases add
+minor features, and the larger open roadmap targets v2.0.
 
 The MVP is complete and working. Its device checklist remains a regression record.
 
@@ -363,7 +365,7 @@ loading state"; A separated Build's states follow it to the profile copies it pl
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | missing | Configurable retention Immediately / 24 h / 7 d | v2.0 |  |
-| partial | Session artifacts | v2.0 | battery + autosave kept; manual states ("Save states aren't kept in Quick Play"), a screenshot gallery, notes, debug captures and their transfer on promotion missing |
+| partial | Session artifacts | v2.0 | battery, autosave, prints, recordings and screenshots kept and moved on promotion; manual states ("Save states aren't kept in Quick Play"), notes, debug captures and their transfer on promotion missing |
 | missing | Background hash/identify/toolchain detection for Quick Play | v2.0 | not run |
 
 Done: Temporary sandbox, no library mutation until promotion; Time-to-first-frame path: read once,
@@ -404,7 +406,7 @@ the temporary file after sharing. Free, with no gallery or capture metadata.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; screenshots join the Game's Captures section that prints start in v1.1, with the same cap, pins and Build filter |
+| done | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; Share Screenshot also keeps each screenshot in the Game's Captures with its Build and Save Profile, or in a Quick Play session until Add to Library; screenshots count toward Keep Prints with prints, take pins, the Build filter and a kind filter, and open with Share and Delete; Library Backup and Game packages carry them |
 | missing | Export presets Clean / Build Info / Bug Report with rendered info strip and metadata fields | v2.0 |  |
 | missing | Optional atomic Capture Context (watches, named vars, memory ranges, registers, frame/time, Build/hash/patches, RTC, cheats, profile, core/settings) | v2.0 |  |
 | missing | Full-RAM snapshot (opt-in, Developer Mode) | v2.0 |  |
