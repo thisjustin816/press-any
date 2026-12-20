@@ -63,7 +63,9 @@ jobs:
         github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
         needs.share-ui-changes.outputs.required == 'true')
     runs-on: xcode-27
-    timeout-minutes: 45
+    # Each scenario takes one to two minutes on the simulator and a failure is tried up to three
+    # times, so the suite can run well past half an hour.
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -78,7 +80,7 @@ jobs:
       - name: Share-sheet UI tests
         # These three steps end before the job's own limit, which would discard the results and
         # the log.
-        timeout-minutes: 30
+        timeout-minutes: 60
         env:
           SHARE_UI_CONTROLS: ${{ inputs.share_ui_controls && '1' || '0' }}
         run: make test-share-ui
