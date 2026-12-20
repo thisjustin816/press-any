@@ -38,7 +38,7 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
 
 - Project: GRDB.swift
 - Upstream: https://github.com/groue/GRDB.swift
-- Pinned version: 7.11.1
+- Pinned version: 7.12.1
 - Usage: SQLite persistence through Swift Package Manager.
 - License: MIT; see the pinned upstream package for the authoritative license text.
 
