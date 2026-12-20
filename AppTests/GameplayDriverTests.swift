@@ -91,6 +91,29 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
     }
 
+    func testStoppingARecordingKeepsItAtThePlayersPriorityNotTheQueues() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = DispatchSemaphore(value: 0)
+        let priority = Counter()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in folder.appendingPathComponent("\(id.uuidString).recording") },
+                keep: { _, _, _ in
+                    if qos_class_self().rawValue >= QOS_CLASS_USER_INITIATED.rawValue { priority.increment() }
+                    kept.signal()
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(kept.wait(timeout: .now() + 10), .success)
+        XCTAssertEqual(priority.value, 1, "nothing lends a paused game's recording queue priority, so the stop brings its own")
+    }
+
     func testARecordingOpensOnTheNextFrameWhileItsQueueIsBehind() throws {
         let runtime = RecordingTestRuntime()
         let refreshes = ManualRefreshes()
@@ -302,7 +325,7 @@ final class GameplayDriverTests: XCTestCase {
             driver.stop()
         }
         XCTAssertEqual(runtime.intervalResets, 1)
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         XCTAssertFalse(runtime.timedWriteOnMainThread)
         let before = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > before }))
@@ -324,10 +347,10 @@ final class GameplayDriverTests: XCTestCase {
             runtime.allowSaveToFinish.signal()
             driver.stop()
         }
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         XCTAssertEqual(announcements.value, 0, "not before the write finishes")
         runtime.allowSaveToFinish.signal()
-        XCTAssertTrue(refreshes.send(until: { announcements.value == 1 }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { announcements.value == 1 }))
         let frames = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > frames + 30 }))
         XCTAssertEqual(announcements.value, 1, "the runtime says it's due once, and the driver passes that on")
@@ -349,7 +372,7 @@ final class GameplayDriverTests: XCTestCase {
         }
         // The test sends its own refreshes, so it doesn't depend on when a busy simulator's display
         // link starts. What it checks is that frames keep coming while the save is held.
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         let framesBeforeWait = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > framesBeforeWait }))
     }
@@ -389,10 +412,15 @@ private final class ManualRefreshes: DisplayRefreshSource, @unchecked Sendable {
         lock.withLock { cancelled = true }
     }
 
-    /// Sends refreshes until `condition` holds, for up to 10 seconds, and returns whether it did.
-    func send(until condition: () -> Bool) -> Bool {
+    /// How long to wait for the save queue. It runs at utility priority and nothing in a test
+    /// lends it more, so a busy simulator can leave it waiting far longer than the frame loop. The
+    /// tests check what happens around a save, not how soon it starts.
+    static let saveQueueSeconds: TimeInterval = 60
+
+    /// Sends refreshes until `condition` holds, for up to `seconds`, and returns whether it did.
+    func send(within seconds: TimeInterval = 10, until condition: () -> Bool) -> Bool {
         let interval: UInt64 = 16_742_706
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if condition() { return true }
             lock.withLock { if !cancelled { handler?(interval, interval) } }
