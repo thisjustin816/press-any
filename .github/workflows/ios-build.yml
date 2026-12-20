@@ -76,6 +76,8 @@ jobs:
       - name: Bootstrap (boot ROMs and Xcode project)
         run: make bootstrap
       - name: Share-sheet UI tests
+        # Ends before the job's own limit, which would skip the steps that keep the results.
+        timeout-minutes: 32
         env:
           SHARE_UI_CONTROLS: ${{ inputs.share_ui_controls && '1' || '0' }}
         run: make test-share-ui
