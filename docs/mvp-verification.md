@@ -408,6 +408,12 @@ Those checks remain unchecked above.
   keeps both videos and the print on the background the print preview last used. Switch to the
   Home Screen partway through and return: the progress starts again and the share sheet opens.
   On the smallest iPhone, Deselect All, Share and Delete fit in the bottom bar.
+- [ ] Save to Files a print, a screenshot and a recording from a library Game's Captures, plus a
+  screenshot and a print from the game menu: each file is named for the Game, the kind and the
+  time it was made (a print or video shared again later keeps its original time). From a Quick
+  Play of "my game.gbc" a screenshot reads "my game Screenshot …". Share two prints made in the
+  same second together and the second ends in " 2". A Game titled with a slash or colon saves
+  under one file, not a folder.
 
 Headless checks cover serial packet decoding, completed output, feed margins, reset and
 attachment, queue overflow, library and Quick Play worker forwarding, slip assembly, retention

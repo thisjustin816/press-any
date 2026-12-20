@@ -102,9 +102,11 @@ final class RecordingVideoExportTests: XCTestCase {
         let played = try await playedMovie(of: model)
         model.cancel()
 
-        model.share(recorded)
+        model.share(recorded, gameName: "Tetris")
         XCTAssertNil(model.progress, "the movie already made is shared as it is")
-        XCTAssertEqual(model.shared?.file.url, played)
+        let shared = try XCTUnwrap(model.shared?.file.url)
+        XCTAssertEqual(shared.lastPathComponent, sharedName(of: recorded))
+        XCTAssertEqual(try Data(contentsOf: shared), try Data(contentsOf: played))
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path))
     }
 
@@ -120,10 +122,12 @@ final class RecordingVideoExportTests: XCTestCase {
         first.cancel()
 
         let reopened = RecordingExportModel(cache: cache)
-        reopened.share(recorded)
+        reopened.share(recorded, gameName: "Tetris")
 
         XCTAssertNil(reopened.progress, "the kept movie is shared without making it again")
-        XCTAssertEqual(reopened.shared?.file.url, played)
+        let shared = try XCTUnwrap(reopened.shared?.file.url)
+        XCTAssertEqual(shared.lastPathComponent, sharedName(of: recorded))
+        XCTAssertEqual(try Data(contentsOf: shared), try Data(contentsOf: played))
         reopened.shared = nil
         XCTAssertTrue(FileManager.default.fileExists(atPath: played.path), "closing the share sheet keeps the movie")
     }
@@ -143,7 +147,7 @@ final class RecordingVideoExportTests: XCTestCase {
 
         model.share(
             [.print(CapturedPrint(capture: printCapture, slip: slip, thumbnail: nil)), .recording(recorded)],
-            chosen: .wood, gate: PlusGate(isUnlocked: false), artworkURL: nil
+            chosen: .wood, gate: PlusGate(isUnlocked: false), artworkURL: nil, gameName: "Tetris"
         )
         XCTAssertEqual(model.count, 2)
         XCTAssertNotNil(model.progress)
@@ -156,7 +160,12 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(files.count, 2)
         XCTAssertEqual(try Data(contentsOf: files[0].url), try PrinterPreviewBackground.transparent.png(slip, custom: nil, artworkURL: nil),
             "the print is the image Save or Share writes, on Transparent since Wood needs Plus")
-        XCTAssertEqual(files[1].url, cache.movie(for: recorded.id), "the recording is its kept movie")
+        XCTAssertEqual(files[0].url.lastPathComponent, CaptureFilename.name(
+            game: "Tetris", kind: .print, takenAt: printCapture.createdAt, fileExtension: "png"
+        ))
+        XCTAssertEqual(files[1].url.lastPathComponent, sharedName(of: recorded))
+        let kept = try XCTUnwrap(cache.movie(for: recorded.id))
+        XCTAssertEqual(try Data(contentsOf: files[1].url), try Data(contentsOf: kept), "the recording is its kept movie")
     }
 
     func testPastTheLimitTheMovieUsedLongestAgoGoesFirst() throws {
@@ -220,7 +229,7 @@ final class RecordingVideoExportTests: XCTestCase {
         let recorded = try capturedRecording(in: folder)
         let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
 
-        model.share(recorded)
+        model.share(recorded, gameName: "Tetris")
         model.suspend()
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertNil(model.errorMessage, "an export stopped by the background isn't reported as failing")
@@ -293,6 +302,10 @@ final class RecordingVideoExportTests: XCTestCase {
             createdAt: .now, modifiedAt: .now
         )
         return CapturedRecording(capture: capture, url: recordingURL, thumbnail: nil, durationNanoseconds: frameNanoseconds * 30)
+    }
+
+    private func sharedName(of recorded: CapturedRecording) -> String {
+        CaptureFilename.name(game: "Tetris", kind: .recording, takenAt: recorded.capture.createdAt, fileExtension: "mp4")
     }
 
     /// The movie `model` plays once it has been told to play a recording.

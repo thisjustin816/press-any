@@ -1,3 +1,4 @@
+import EmulatorDomain
 import SwiftUI
 import UIKit
 
@@ -10,6 +11,8 @@ struct ScreenshotCaptureView: View {
     }
 
     let screenshot: CapturedScreenshot
+    /// Names the shared image.
+    let gameName: String?
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDelete = false
@@ -63,7 +66,10 @@ struct ScreenshotCaptureView: View {
 
     private func share() {
         do {
-            shared = Shared(file: try ExportedFile(png: Data(contentsOf: screenshot.url)))
+            let filename = CaptureFilename.name(
+                game: gameName, kind: .screenshot, takenAt: screenshot.capture.createdAt, fileExtension: "png"
+            )
+            shared = Shared(file: try ExportedFile(png: Data(contentsOf: screenshot.url), filename: filename))
         } catch {
             failedToShare = true
         }

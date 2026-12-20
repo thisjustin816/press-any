@@ -1780,6 +1780,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   as its PNG, and each recording as the video Export Video shares, with a progress bar and Cancel
   while the videos are made. **Delete** asks once, naming how many Recordings, Prints, Screenshots
   or Captures, then moves each to Recently Deleted.
+  Every shared print, screenshot and video, from gameplay or from Captures, is named for the Game,
+  the kind and when it was made, as in "Tetris Screenshot 2026-12-19 at 23.55.12.png". Quick Play
+  uses the file's name without its extension. Slashes and colons in a title become hyphens, and
+  files shared together with the same name are numbered.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
   its newest 10 unpinned prints and screenshots, counted together. With Plus, Keep Prints in
   Settings > Playing keeps 25, 50 (the default) or 100 for every Game; without it the row reads 10
