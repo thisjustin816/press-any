@@ -282,8 +282,9 @@ public struct MigrateGBStudioSave: Sendable {
             )
         }
         let timestamp = now()
+        let name = try SaveProfileNaming.copyName(of: source, for: build, parent: { try profiles.fetchSaveProfile(id: $0) })
         let pending = SaveProfile(
-            id: makeID(), gameID: build.gameID, displayName: "\(source.displayName) for \(build.displayName)",
+            id: makeID(), gameID: build.gameID, displayName: name,
             badge: source.badge, pendingMigrationFromProfileID: source.id, createdAt: timestamp, modifiedAt: timestamp
         )
         try profiles.insertSaveProfile(pending)

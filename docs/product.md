@@ -761,7 +761,11 @@ A risky launch asks: Play with a Copy, Start a New Save, Always Use Saves Betwee
 Use "<profile>" Anyway, or Cancel. Always Use Saves Between These Builds records Shares Saves
 for the pair and launches with the same profile; it's available when the two Builds belong to
 the same Game. Use Anyway applies to that launch alone. The prompt says that using the profile here first
-keeps its current save as a copy. A copy or a new save becomes that
+keeps its current save as a copy. Play with a Copy names the copy "<profile> for <Build>". The name
+comes from the save the copy's lineage started at, so playing "Main for A" with a copy on B makes
+"Main for B", not "Main for A for B". A " for <Build>" part is dropped only while the name still matches
+the save it was made from; a save the player renamed keeps that name as its base, and a save whose
+source was deleted keeps its whole name. A copy or a new save becomes that
 Build's default, and the Game's preferred save when that Build is the Game's preferred Build; each
 other Build that played the Game's preferred save is then pinned to the save it had. A migrated
 copy follows the same rule. A save with no recorded writer, or an inferred check that fails, never blocks
@@ -796,7 +800,8 @@ Play with My Progress read "(Plus)" and open the Plus screen, and the rest of th
 once Plus is bought. Saying which Builds lack a globals map, or that no Build can take a save, needs
 no Plus.
 
-- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", and the original profile and its
+- Migrate a Copy makes a new Save Profile, "<profile> for <Build>", named from the lineage the same way
+  as Play with a Copy, and the original profile and its
   save are never changed. It first runs the new Build headless for up to ten emulated seconds, with
   no save, to see whether the game writes one as it boots. Nothing from that run is kept. If it does,
   the variables move at once and the game starts on the migrated save. The report appears as the game's
