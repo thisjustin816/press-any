@@ -272,11 +272,13 @@ public struct ChooseSaveForBuild: Sendable {
         self.makeID = makeID
     }
 
-    /// Copies the launch's save into a new profile for the Build; the original isn't touched.
+    /// Copies the launch's save into a new profile for the Build; the original isn't touched. The copy
+    /// is named after the save its lineage started at (`SaveProfileNaming`).
     public func playWithCopy(_ context: LaunchContext) throws -> LaunchContext {
         let (build, profile) = try fetch(context)
+        let name = try SaveProfileNaming.copyName(of: profile, for: build, parent: { try profiles.fetchSaveProfile(id: $0) })
         let copy = try DuplicateSaveProfile(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
-            .execute(sourceProfileID: profile.id, name: "\(profile.displayName) for \(build.displayName)")
+            .execute(sourceProfileID: profile.id, name: name)
         return try makeDefault(copy, for: build)
     }
 

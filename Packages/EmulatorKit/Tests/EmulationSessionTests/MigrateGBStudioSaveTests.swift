@@ -55,6 +55,20 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         XCTAssertEqual(try h.readSave(of: h.oldProfile.id), h.oldSave)
     }
 
+    func testMigratingACopyNamesTheNewSaveFromTheOriginalSave() throws {
+        let h = try Harness.make()
+        defer { h.cleanUp() }
+        let copy = SaveProfile(
+            id: UUID(), gameID: h.game.id, displayName: "Main for Old", copiedFromProfileID: h.oldProfile.id,
+            createdAt: Harness.now, modifiedAt: Harness.now
+        )
+        try h.profiles.insertSaveProfile(copy)
+
+        let context = try h.migration.begin(h.launch(buildID: h.newBuild.id, profileID: copy.id)).context
+
+        XCTAssertEqual(try h.profiles.fetchSaveProfile(id: context.saveProfileID)?.displayName, "Main for New")
+    }
+
     func testMigrationIsOfferedOnlyWhenBothBuildsHaveGlobalsMaps() throws {
         let h = try Harness.make()
         defer { h.cleanUp() }
