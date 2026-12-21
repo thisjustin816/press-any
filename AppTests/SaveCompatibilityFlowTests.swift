@@ -82,6 +82,7 @@ final class SaveCompatibilityFlowTests: XCTestCase {
         let offered = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main", canMigrate: true)
         XCTAssertTrue(offered.message.contains("Migrate a Copy"))
         XCTAssertTrue(offered.message.contains("can’t read it as it is"))
+        XCTAssertTrue(offered.message.contains("still plays “Main” as it is"), "says the Build that saved it keeps playing the save")
         XCTAssertTrue(offered.message.contains("play until it saves"), "says the save can move once the new Build has saved")
         XCTAssertTrue(offered.message.contains("original save isn’t changed"))
         XCTAssertFalse(offered.message.contains("A copy keeps the original save safe"), "no copy is offered, so it isn't mentioned")
@@ -96,7 +97,8 @@ final class SaveCompatibilityFlowTests: XCTestCase {
             buildsMissingMaps: ["Old", "New"]
         )
         XCTAssertTrue(prompt.message.contains("Attach the game’s variables file (game_globals.i) to Old and New"))
-        XCTAssertTrue(prompt.message.contains("Attach Variable Map in Build Details"))
+        XCTAssertTrue(prompt.message.contains("Attach Variable Map, in the Build’s menu under ROM and Patches"))
+        XCTAssertFalse(prompt.message.contains("Build Details"))
         XCTAssertFalse(RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main").message.contains("game_globals.i"))
     }
 

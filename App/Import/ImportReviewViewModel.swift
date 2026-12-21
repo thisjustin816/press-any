@@ -396,7 +396,7 @@ final class ImportReviewViewModel: ObservableObject {
     var importWarning: String? {
         var warnings: [String] = []
         if let variableMapFailure {
-            warnings.append("The variable map couldn't be attached: \(variableMapFailure) You can attach it from Build Details.")
+            warnings.append("The variable map couldn't be attached: \(variableMapFailure) You can attach it from the Build’s menu under ROM and Patches.")
         }
         if let artworkFailure {
             warnings.append("The artwork couldn't be saved: \(artworkFailure). You can add it from the Game.")
