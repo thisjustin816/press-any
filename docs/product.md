@@ -866,8 +866,14 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
 - **Saving and loading.** Taking a manual, Quick, slot or Auto State writes the battery save first.
   Manual, Quick and slot state actions stop frames until they finish. Loading asks first when the
   game has saved since the battery save was last written, or when the state is older than the
-  profile's save. Continuing keeps the current save as "<profile> before loading state". A state that fails
-  partway puts the latest save back in the game. A state loaded while the game is paused shows its
+  profile's save. Continuing keeps the current save as "<profile> before loading state". Loading again
+  while the save is the same reuses that copy instead of making another; a save that has changed since
+  gets a copy of its own. A state that fails partway puts the latest save back in the game, and removes
+  a copy that load made but keeps one an earlier load made.
+- **Save modified time.** A profile's modified time moves only when its save changes. Backgrounding or
+  closing a game whose save didn't change leaves it alone, so a state is older than the save only when
+  the game saved after the state was taken. The save is still written each time, since a cartridge clock
+  keeps time in it. A state loaded while the game is paused shows its
   own picture at once, without the game moving on.
 - **Quick Save and Quick Load.** In the game menu's icon row, Quick Save replaces the exact
   Build + Save Profile's Quick State in place, with no naming prompt, and confirms "State saved."
