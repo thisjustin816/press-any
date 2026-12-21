@@ -241,6 +241,20 @@ final class SaveCompatibilityTests: XCTestCase {
         XCTAssertEqual(try fixture.builds.fetchBuild(id: a.id)?.preferredSaveProfileID, nil)
     }
 
+    func testPlayingACopyWithACopyNamesItFromTheOriginalSave() throws {
+        let fixture = try Fixture()
+        let a = try fixture.addBuild(title: "NAME A")
+        let b = try fixture.addBuild(title: "NAME B")
+        let c = try fixture.addBuild(title: "NAME C")
+        let original = try fixture.addProfile(writtenBy: a.id, battery: Data([4]))
+
+        let first = try fixture.choose.playWithCopy(LaunchContext(gameID: fixture.gameID, buildID: b.id, saveProfileID: original.id))
+        let second = try fixture.choose.playWithCopy(LaunchContext(gameID: fixture.gameID, buildID: c.id, saveProfileID: first.saveProfileID))
+
+        XCTAssertEqual(try fixture.profiles.fetchSaveProfile(id: first.saveProfileID)?.displayName, "Main for NAME B")
+        XCTAssertEqual(try fixture.profiles.fetchSaveProfile(id: second.saveProfileID)?.displayName, "Main for NAME C")
+    }
+
     func testPlayingWithANewSaveStartsBlank() throws {
         let fixture = try Fixture()
         let a = try fixture.addBuild(title: "NEW A")
