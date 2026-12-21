@@ -51,6 +51,10 @@ final class GameDetailViewModel: ObservableObject {
     @Published var pendingDeletion: DeletionPlan?
     /// Set while a save that can be exported at another size waits for the player to pick one.
     @Published var saveExportChoice: SaveExportChoice?
+    /// Set while Export ROM asks what to bundle with the ROM.
+    @Published var romExport: ROMExportViewModel?
+    /// The exported ROM or save the share sheet is showing.
+    @Published var sharedExport: SharedExport?
     @Published var selection = ItemSelection<LibraryDeletionTarget>()
     @Published var pendingBatchDeletion: BatchDeletionPlan?
 
@@ -80,7 +84,6 @@ final class GameDetailViewModel: ObservableObject {
     private let saveReplacer: ReplaceBatterySave
     private let safetyCopyPutBack: PutBackSafetyCopy
     private let exporter: ExportLibraryFiles
-    private let exportsDirectory: URL
 
     init(
         gameID: UUID,
@@ -100,8 +103,7 @@ final class GameDetailViewModel: ObservableObject {
         variableMaps: AttachVariableMap,
         replaceSave: ReplaceBatterySave,
         putBack: PutBackSafetyCopy,
-        exporter: ExportLibraryFiles,
-        exportsDirectory: URL
+        exporter: ExportLibraryFiles
     ) {
         self.gameID = gameID
         self.games = games
@@ -121,7 +123,6 @@ final class GameDetailViewModel: ObservableObject {
         self.saveReplacer = replaceSave
         self.safetyCopyPutBack = putBack
         self.exporter = exporter
-        self.exportsDirectory = exportsDirectory
     }
 
     var preferredBuild: Build? {
@@ -421,21 +422,29 @@ final class GameDetailViewModel: ObservableObject {
         }
     }
 
+    /// Goes straight to the share sheet when the Build has nothing to bundle with its ROM, and
+    /// otherwise asks what to include first.
     func exportROM(of build: Build) {
         perform {
-            let url = try exporter.exportROM(buildID: build.id, to: exportsDirectory)
-            infoMessage = Self.exportedMessage(url)
+            let export = try ROMExportViewModel(
+                build: build, saves: listedSaveProfiles.filter { $0.persistentSaveAssetID != nil },
+                preferredSaveID: build.preferredSaveProfileID ?? defaultSaveProfile?.id, exporter: exporter
+            )
+            if export.hasChoices {
+                romExport = export
+            } else {
+                sharedExport = SharedExport(file: try ExportedFile { try exporter.exportROM(buildID: build.id, to: $0) })
+            }
         }
     }
 
     /// A save that can be exported at another size asks which size first. Any other save goes
-    /// straight to Files.
+    /// straight to the share sheet.
     func exportSave(of profile: SaveProfile) {
         perform {
             let options = try exporter.saveExportOptions(profileID: profile.id)
             guard options.hasChoices else {
-                let url = try exporter.exportSave(profileID: profile.id, to: exportsDirectory)
-                infoMessage = Self.exportedMessage(url)
+                try share(profile, size: .original)
                 return
             }
             saveExportChoice = SaveExportChoice(profile: profile, options: options)
@@ -443,14 +452,13 @@ final class GameDetailViewModel: ObservableObject {
     }
 
     func exportSave(of profile: SaveProfile, size: SaveExportSize) {
-        perform {
-            let url = try exporter.exportSave(profileID: profile.id, to: exportsDirectory, size: size)
-            infoMessage = Self.exportedMessage(url)
-        }
+        perform { try share(profile, size: size) }
     }
 
-    private static func exportedMessage(_ url: URL) -> String {
-        "Saved \(url.lastPathComponent) to Files, in \(AppBrand.displayName) › Exports."
+    private func share(_ profile: SaveProfile, size: SaveExportSize) throws {
+        sharedExport = SharedExport(file: try ExportedFile {
+            try exporter.exportSave(profileID: profile.id, to: $0, size: size)
+        })
     }
 
     func attachVariableMap(from url: URL, to build: Build) {

@@ -9,6 +9,8 @@ public enum ExportLibraryFilesError: LocalizedError, Equatable {
     case saveProfileNotFound(UUID)
     /// The profile is blank: the game hasn't saved to it yet.
     case noSave(UUID)
+    /// The Build has no GB Studio globals file attached, or its file is gone.
+    case noVariableMap(UUID)
     /// The size isn't one this save can be exported at.
     case sizeNotOffered
 
@@ -18,6 +20,8 @@ public enum ExportLibraryFilesError: LocalizedError, Equatable {
             "It’s no longer in the library."
         case .noSave:
             "There’s no save to export yet. The game hasn’t saved to this profile."
+        case .noVariableMap:
+            "This Build’s variable map isn’t in the library."
         case .sizeNotOffered:
             "That size isn’t available for this save."
         }
@@ -25,12 +29,13 @@ public enum ExportLibraryFilesError: LocalizedError, Equatable {
 }
 
 /// Copies a Build's ROM or a Save Profile's battery save out of the library into a folder the
-/// player can reach, such as the app's Exports folder in Files. The library's own files keep their
-/// content-addressed names; exports get readable ones.
+/// caller chooses. The library's own files keep their content-addressed names; exports get readable
+/// ones.
 public struct ExportLibraryFiles: Sendable {
     private let games: any GameRepository
     private let builds: any BuildRepository
     private let profiles: any SaveProfileRepository
+    private let maps: any BuildVariableMapRepository
     private let assets: any ManagedAssetRepository
     private let assetStore: any AssetStore
     private let images: any BuildImageResolving
@@ -40,6 +45,7 @@ public struct ExportLibraryFiles: Sendable {
         games: any GameRepository,
         builds: any BuildRepository,
         profiles: any SaveProfileRepository,
+        maps: any BuildVariableMapRepository,
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
         images: any BuildImageResolving,
@@ -48,6 +54,7 @@ public struct ExportLibraryFiles: Sendable {
         self.games = games
         self.builds = builds
         self.profiles = profiles
+        self.maps = maps
         self.assets = assets
         self.assetStore = assetStore
         self.images = images
@@ -60,6 +67,56 @@ public struct ExportLibraryFiles: Sendable {
     /// "Pokemon - Crystal Version (USA, Europe) (Rev 1) [Clear patch by Jane v2.0].gbc". Anything
     /// else is named from its metadata the same way, as Import Review suggests.
     public func exportROM(buildID: UUID, to directory: URL) throws -> URL {
+        let name = try romFilename(buildID: buildID)
+        // Read through the resolver, which holds a patched ROM until it's read, so cache trimming
+        // can't remove it first.
+        return try write(try images.readImage(buildID: buildID), named: name, into: directory)
+    }
+
+    /// A save to put in a package, and the size to write it at.
+    public struct PackagedSave: Equatable, Sendable {
+        public let profileID: UUID
+        public let size: SaveExportSize
+
+        public init(profileID: UUID, size: SaveExportSize = .original) {
+            self.profileID = profileID
+            self.size = size
+        }
+    }
+
+    /// The Build's ROM in a ZIP with a save, its GB Studio globals file, or both. The ZIP and the
+    /// save take the ROM's name, so an emulator that pairs files by name loads the save. The globals
+    /// file is always `globals.i`, since ZIP import finds a variable map by that name.
+    public func exportPackage(
+        buildID: UUID, save: PackagedSave?, includesVariableMap: Bool, to directory: URL
+    ) throws -> URL {
+        let romName = Self.safeFilename(try romFilename(buildID: buildID))
+        let stem = (romName as NSString).deletingPathExtension
+        var entries = [ZipArchiveEntry(relativePath: romName, data: try images.readImage(buildID: buildID))]
+        if let save {
+            entries.append(ZipArchiveEntry(relativePath: "\(stem).sav", data: try saveData(profileID: save.profileID, size: save.size)))
+        }
+        if includesVariableMap {
+            entries.append(ZipArchiveEntry(relativePath: "globals.i", data: try variableMapData(buildID: buildID)))
+        }
+        return try write(try ZipArchiveWriter.archive(entries: entries), named: "\(stem).zip", into: directory)
+    }
+
+    /// Whether the Build has a GB Studio globals file to put in a package.
+    public func hasVariableMap(buildID: UUID) throws -> Bool {
+        try maps.fetchGlobalsMap(buildID: buildID) != nil
+    }
+
+    private func variableMapData(buildID: UUID) throws -> Data {
+        guard let map = try maps.fetchGlobalsMap(buildID: buildID), let asset = try assets.fetchAsset(id: map.assetID) else {
+            throw ExportLibraryFilesError.noVariableMap(buildID)
+        }
+        let source = try assetStore.managedURL(relativePath: asset.relativePath)
+        guard assetStore.fileExists(at: source) else { throw ExportLibraryFilesError.noVariableMap(buildID) }
+        return try assetStore.readData(at: source)
+    }
+
+    private func romFilename(buildID: UUID) throws -> String {
         guard let build = try builds.fetchBuild(id: buildID) else {
             throw ExportLibraryFilesError.buildNotFound(buildID)
         }
@@ -78,12 +135,11 @@ public struct ExportLibraryFiles: Sendable {
             status: build.status
         )
         let fileExtension = build.system.rawValue
-        let name: String
         switch knownDumps?.verification(of: build, sha1: \.imageSHA1, lookup: { try? builds.fetchBuild(id: $0) }) {
         case .verified(let dump):
-            name = "\(dump.name) [!].\(fileExtension)"
+            return "\(dump.name) [!].\(fileExtension)"
         case .badDump(let dump):
-            name = "\(dump.name) [b].\(fileExtension)"
+            return "\(dump.name) [b].\(fileExtension)"
         case .modified(let dump):
             // A hack without a recorded base is a hack of its Game, so a hack title that repeats
             // the Game's is no title of its own: "[Hack by Jane]". One in a Game of its own is named
@@ -91,27 +147,21 @@ public struct ExportLibraryFiles: Sendable {
             var modification = metadata
             modification.baseTitle = modification.baseTitle ?? game.primaryTitle
             if FilenameMetadataParser.ownGameTitle(game.primaryTitle, for: modification) != nil {
-                name = FilenameMetadataParser.canonicalFilename(
+                return FilenameMetadataParser.canonicalFilename(
                     fileExtension: fileExtension, title: game.primaryTitle, metadata: modification, unknownGroups: []
                 )
             } else {
                 let groups = FilenameMetadataParser.modificationGroups(for: modification)
-                name = "\(([dump.name] + groups).joined(separator: " ")).\(fileExtension)"
+                return "\(([dump.name] + groups).joined(separator: " ")).\(fileExtension)"
             }
         case .unknown, nil:
-            name = FilenameMetadataParser.canonicalFilename(
+            return FilenameMetadataParser.canonicalFilename(
                 fileExtension: fileExtension,
                 title: game.primaryTitle,
                 metadata: metadata,
                 unknownGroups: []
             )
         }
-        // Read through the resolver, which holds a patched ROM until it's read, so cache trimming
-        // can't remove it first.
-        let image = try images.readImage(buildID: buildID)
-        let destination = try availableDestination(named: name, in: directory)
-        try image.write(to: destination, options: .withoutOverwriting)
-        return destination
     }
 
     /// The profile's battery save, named for the Game and the profile.
@@ -133,21 +183,21 @@ public struct ExportLibraryFiles: Sendable {
     public func exportSave(profileID: UUID, to directory: URL, size: SaveExportSize) throws -> URL {
         let save = try batterySave(profileID: profileID)
         let name = "\(save.game.primaryTitle) - \(save.profile.displayName)"
-        guard size != .original else { return try copy(save.source, named: "\(name).sav", into: directory) }
+        let data = try saveData(profileID: profileID, size: size)
+        let suffix = size == .original ? "" : " (\(GBROMHeader.sizeDescription(data.count)))"
+        return try write(data, named: "\(name)\(suffix).sav", into: directory)
+    }
 
+    private func saveData(profileID: UUID, size: SaveExportSize) throws -> Data {
+        let save = try batterySave(profileID: profileID)
         let data = try Data(contentsOf: save.source)
+        guard size != .original else { return data }
         let options = BatterySaveSizing.options(for: data, header: header(for: save.profile, in: save.game))
-        let resized: Data
         do {
-            resized = try BatterySaveSizing.bytes(of: data, size: size, options: options)
+            return try BatterySaveSizing.bytes(of: data, size: size, options: options)
         } catch {
             throw ExportLibraryFilesError.sizeNotOffered
         }
-        let destination = try availableDestination(
-            named: "\(name) (\(GBROMHeader.sizeDescription(resized.count))).sav", in: directory
-        )
-        try resized.write(to: destination, options: .withoutOverwriting)
-        return destination
     }
 
     /// The Build whose header says how big the save's RAM is: the one that last wrote the save,
@@ -178,15 +228,11 @@ public struct ExportLibraryFiles: Sendable {
         return (profile, game, source)
     }
 
-    private func copy(_ source: URL, named name: String, into directory: URL) throws -> URL {
-        let destination = try availableDestination(named: name, in: directory)
-        try FileManager.default.copyItem(at: source, to: destination)
-        return destination
-    }
-
-    private func availableDestination(named name: String, in directory: URL) throws -> URL {
+    private func write(_ data: Data, named name: String, into directory: URL) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return Self.availableURL(for: Self.safeFilename(name), in: directory)
+        let destination = Self.availableURL(for: Self.safeFilename(name), in: directory)
+        try data.write(to: destination, options: .withoutOverwriting)
+        return destination
     }
 
     /// A title can hold a slash or colon, which would name another folder or fail, and a leading

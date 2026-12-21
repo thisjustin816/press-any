@@ -26,8 +26,8 @@ roadmap; its final scope and timing are not fixed.
   fixed in v1.1.1 when the fix is small, and moves to a later release otherwise. A ROM hack moved
   into a Game of its own exports under that Game's title (#230). New features wait for later
   releases.
-- **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235) and GB Studio
-  save migration (#251).
+- **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
+  save migration (#251), and ROM and save export through the share sheet.
 - **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
   play between two emulated systems (#222), infrared between those linked games (#223),
   collections in the library (#231), custom Game Boy palettes (#236) and Super Game Boy borders
@@ -605,12 +605,11 @@ title placeholder fallback; Artwork follows Builds when a Game is emptied by pro
 | done | Migration Report before commit + retained summary | v1.0 | Review before writes, report after commit, Settings > Library > Last Restore retained in the database |
 | done | Export Save sizes: every real size the cartridge can use | v1.1 | a save that is exactly the header's RAM size and has plain banked RAM exports at another size on request: any real size (8, 32, 64 or 128 KB) from the smallest that holds everything but a `0xFF` tail up to what the mapper reaches (32 KB for MBC1 and MBC3, 128 KB for MBC5), listed with the minimum and the original marked, a larger file padded with `0xFF`; the size is in the name, nothing below the data is offered, clock-carrying, MBC2, MBC7, MMM01, TPP1, HuC3 and unknown-mapper saves are left alone, and every size is free; covered by package and app tests |
 | missing | Delta/Manic/Afterplay/Playtiles import adapters | future |  |
-| missing | Export ROM through the share sheet, with optional save and variable map | v1.2 | Export ROM opens the system share sheet, so the file can be saved anywhere instead of only the Press Any folder in Files. The export sheet has two checkboxes, off by default: bundle the Build's save (a Save Profile picks which when there are several) and bundle its attached variable map (`globals.i`), so one export carries what a GB Studio migration needs. With either box checked the export is a folder or ZIP of the ROM and the chosen files, each named for the Build. Reuses `ExportLibraryFiles` naming and the existing Export Save sizes choice |
+| done | Export ROM and Export Save through the share sheet, with optional save and variable map | v1.2 | both open the system share sheet and leave no copy in the Press Any folder. When there's a save or a GB Studio globals file to add, Export ROM first offers Include Save (with a Save Profile and a size to pick) and Include Variable Map, both off; with either on it shares a ZIP of the ROM, a save under the ROM's name and `globals.i`; covered by package and app tests |
 
 Done: Export Save writes a Save Profile's battery save as a .sav named for the Game and profile,
-at its own size or, when it can shrink, at a smaller real RAM size with the size in the name;
-Export ROM writes a Build's ROM, rebuilt first when patched, under its canonical name; both land in
-Files without replacing an earlier export.
+at its own size or another real RAM size with the size in the name; Export ROM writes a Build's ROM,
+rebuilt first when patched, under its canonical name; both go to the share sheet.
 
 ### Deletion and undo
 

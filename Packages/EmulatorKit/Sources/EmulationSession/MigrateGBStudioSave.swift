@@ -105,7 +105,7 @@ public struct MigrateGBStudioSave: Sendable {
               profile.persistentSaveAssetID != nil,
               let writerID = try writerID(of: profile), writerID != context.buildID
         else { return false }
-        return try globalsMap(of: writerID) != nil && globalsMap(of: context.buildID) != nil
+        return try maps.fetchGlobalsMap(buildID: writerID) != nil && maps.fetchGlobalsMap(buildID: context.buildID) != nil
     }
 
     /// The Game's Builds that Migrate a Copy could carry a profile's save into: both Builds have a
@@ -133,7 +133,7 @@ public struct MigrateGBStudioSave: Sendable {
     /// Studio Build gets.
     public func isMigrationCandidate(_ profile: SaveProfile) throws -> Bool {
         guard profile.persistentSaveAssetID != nil, profile.pendingMigrationFromProfileID == nil else { return false }
-        return try builds.fetchBuilds(gameID: profile.gameID).contains { try globalsMap(of: $0.id) != nil }
+        return try builds.fetchBuilds(gameID: profile.gameID).contains { try maps.fetchGlobalsMap(buildID: $0.id) != nil }
     }
 
     /// A launch assessment for a save that records no writer, such as one imported as a file. The Build
@@ -175,7 +175,7 @@ public struct MigrateGBStudioSave: Sendable {
               GBStudioSaveMigration.isReadable(save: save, by: writerImage),
               !GBStudioSaveMigration.isReadable(save: save, by: playingImage)
         else { return [] }
-        return try [writerID, context.buildID].filter { try globalsMap(of: $0) == nil }
+        return try [writerID, context.buildID].filter { try maps.fetchGlobalsMap(buildID: $0) == nil }
     }
 
     /// Whether a pending profile has the new Build's first save, so finishing would move variables now.
@@ -390,12 +390,8 @@ public struct MigrateGBStudioSave: Sendable {
         }?.id
     }
 
-    private func globalsMap(of buildID: UUID) throws -> BuildVariableMap? {
-        try maps.fetchVariableMaps(buildID: buildID).last { $0.format == .gbStudioGlobals }
-    }
-
     private func globals(of buildID: UUID) throws -> GBStudioGlobals? {
-        guard let map = try globalsMap(of: buildID), let asset = try assets.fetchAsset(id: map.assetID) else { return nil }
+        guard let map = try maps.fetchGlobalsMap(buildID: buildID), let asset = try assets.fetchAsset(id: map.assetID) else { return nil }
         let data = try assetStore.readData(at: try assetStore.managedURL(relativePath: asset.relativePath))
         guard let text = String(data: data, encoding: .utf8) else { return nil }
         return try? GBStudioGlobals(parsing: text)
