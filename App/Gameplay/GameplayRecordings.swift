@@ -226,7 +226,11 @@ final class GameplayRecordings: @unchecked Sendable {
 
     /// Stops recording and keeps what was recorded, then calls `completion` on the main thread.
     func stop(completion: @escaping @Sendable (Outcome) -> Void) {
-        queue.async { [self] in
+        // The player is waiting on this, and a paused game has no frame loop to lend the queue its
+        // priority, so at utility priority a busy device could leave the recording unsaved for as
+        // long as it stays busy. The queue has a priority of its own, so it ignores the caller's
+        // unless the block enforces one; enforced, it also speeds the frames queued ahead.
+        queue.async(qos: .userInitiated, flags: .enforceQoS) { [self] in
             let outcome = finishRecording()
             DispatchQueue.main.async { completion(outcome) }
         }

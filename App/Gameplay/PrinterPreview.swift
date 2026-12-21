@@ -1,4 +1,5 @@
 import EmulationCore
+import EmulatorDomain
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -126,6 +127,11 @@ struct PrinterPreview: View {
     @ObservedObject var plus: PlusStore
     /// The Game's library artwork file, when it has one.
     var gameArtworkURL: URL?
+    /// Names the shared image. Nil leaves the game's name out of it.
+    var gameName: String?
+    /// When the print came out, for its shared name. Nil names it for when it's shared, which for
+    /// a print just out of the printer is close enough.
+    var printedAt: Date?
     var keeping = Keeping.session
     /// The Game's Captures, offered as All Prints.
     var makeCapturesView: (() -> AnyView)?
@@ -221,7 +227,12 @@ struct PrinterPreview: View {
                     }
                     Button("Save or Share", systemImage: "square.and.arrow.up") {
                         guard let png else { return }
-                        do { shared = try PrinterSharedImage(png: png) }
+                        do {
+                            shared = try PrinterSharedImage(
+                                png: png,
+                                filename: CaptureFilename.name(game: gameName, kind: .print, takenAt: printedAt ?? Date(), fileExtension: "png")
+                            )
+                        }
                         catch { shareFailed = true }
                     }
                     .buttonStyle(.borderedProminent)
@@ -484,7 +495,7 @@ struct PrinterPreview: View {
 private final class PrinterSharedImage: Identifiable, Sendable {
     let id = UUID()
     let file: ExportedFile
-    init(png: Data) throws { file = try ExportedFile(png: png, filename: "Printer Slip.png") }
+    init(png: Data, filename: String) throws { file = try ExportedFile(png: png, filename: filename) }
 }
 
 /// The Printer background's tile: a gray printer with its smoked lid, the paper rising from the

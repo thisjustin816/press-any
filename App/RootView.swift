@@ -187,6 +187,7 @@ struct RootView: View {
                 prints: presentation.prints,
                 recordings: presentation.recordings,
                 screenshots: presentation.screenshots,
+                gameName: presentation.gameName,
                 makeCapturesView: capturesView(presentation),
                 plus: bootstrap.container?.plus
             )
@@ -724,6 +725,7 @@ struct RootView: View {
                     captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
                 ),
                 screenshots: .library(captures: container.screenshotCaptures, context: launch.context),
+                gameName: (try? container.repositories.games.fetchGame(id: launch.context.gameID))?.primaryTitle,
                 display: GameplayDisplaySettings(
                     controlStyle: container.controllerStyle(for: launch.context),
                     orientation: container.orientation(for: launch.context),
@@ -814,6 +816,7 @@ struct RootView: View {
             ),
             recordings: .quickPlay(session: session, files: container.fileStore),
             screenshots: .quickPlay(session: session, files: container.fileStore),
+            gameName: (session.originalFilename as NSString).deletingPathExtension,
             display: display
         )
     }
@@ -899,6 +902,8 @@ private struct GameplayPresentation: Identifiable {
     let recordings: GameplayRecordings?
     /// Where screenshots are kept when they're taken.
     let screenshots: GameplayScreenshots?
+    /// The Game's title, or the Quick Play file's name, for naming shared captures.
+    let gameName: String?
     /// Updated as the settings sheet changes them.
     var display: GameplayDisplaySettings
 

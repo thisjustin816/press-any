@@ -43,8 +43,20 @@ final class ExportedFile: Sendable {
         directory = nil
     }
 
-    convenience init(png: Data, filename: String = "Screenshot.png", temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+    convenience init(png: Data, filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
         try self.init(filename: filename, temporaryDirectory: temporaryDirectory) { try png.write(to: $0, options: .atomic) }
+    }
+
+    /// Shares a file that something else keeps under `filename`, linking to it where it can and
+    /// copying it where it can't.
+    convenience init(sharing source: URL, as filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+        try self.init(filename: filename, temporaryDirectory: temporaryDirectory) { url in
+            do {
+                try FileManager.default.linkItem(at: source, to: url)
+            } catch {
+                try FileManager.default.copyItem(at: source, to: url)
+            }
+        }
     }
 
     /// Makes the file with `write`, given the URL to write it to.
