@@ -1463,8 +1463,17 @@ extension EmulationSessionTests {
         try sessionA.stop(createAutoState: true)
         XCTAssertNotNil(try sessionA.resumableAutoState(for: harness.contextA))
 
+        let unchanged = harness.makeSession(now: later)
+        try unchanged.start(context: harness.contextB)
+        try unchanged.stop()
+        XCTAssertNotNil(
+            try sessionA.resumableAutoState(for: harness.contextA),
+            "Build B played without changing the save, so there is nothing to roll back"
+        )
+
         let sessionB = harness.makeSession(now: later)
         try sessionB.start(context: harness.contextB)
+        try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([3, 4]))
         try sessionB.stop()
 
         XCTAssertNil(
