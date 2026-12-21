@@ -1,0 +1,24 @@
+Screen recording
+Start Recording in the game menu records the picture and sound. Start Recording from Earlier also keeps up to 10 seconds from before you chose it. The logo shows the time and a Stop button while you play. Watch a recording in the Game's Captures, or export it as an MP4 to share or save to Photos. Recordings longer than a minute need Plus.
+
+Screenshots in Captures
+Share Screenshot now also keeps the screenshot in the Game's Captures, next to its prints and recordings. A Game keeps its newest 10 prints and screenshots plus any you pin, and Plus can keep up to 100. Show one kind at a time, or select several captures to share or delete together. Shared files are named for the game, the kind and the time they were made.
+
+Export through the share sheet
+Export ROM and Export Save now open the share sheet, so you can send a file to another app or save it to any folder in Files. Export ROM can include a save and a GB Studio game's globals.i file, and shares them with the ROM as a ZIP. Exports no longer leave a copy in the Press Any folder.
+
+GB Studio save migration (Plus)
+When a new Build of a GB Studio game can't read your old save, Press Any can move your progress into a copy. The original save stays as it was. Both Builds need the globals.i file from their own GB Studio build, and both must come from GB Studio 4.1 or 4.2, or both from 4.3. Progress moves by variable name, so the game may not reopen at the exact spot where you saved.
+
+Safety copies
+Press Any keeps a copy of your save before a step that changes it, such as loading an older state, importing over it or switching Builds. Loading another state now updates the same copy, so the list doesn't fill up. In Game Details, copies are folded under their save as Kept Copies, and Put Back returns the save to that copy.
+
+Also new
+- Game Details shows when each save was made, the Build that saved it and the save it was copied from
+- Import Save File on a Game's page asks for a name and says when the Game already has the same save
+- A copy made for another Build is named after the save it started from
+- Press Any appears in the share sheet for .ips patches on iOS 27.2
+
+Fixes
+- Closing and reopening a game no longer makes an unchanged save look newer than its states
+- Loading a state while the game is paused shows its picture right away
