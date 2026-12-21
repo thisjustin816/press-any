@@ -6,7 +6,9 @@ Choose how games look and feel. Nostalgic, the default, is the game as you remem
 
 Automatic picks the right hardware for each game: Game Boy Color games on a Game Boy Color, Super Game Boy games on a Super Game Boy, and games with Game Boy Advance extras on a Game Boy Advance.
 
-Keep your progress organized with Save Profiles. Use separate saves for different playthroughs, share compatible saves between versions, and return to an exact moment with save states.
+Keep your progress organized with Save Profiles. Use separate saves for different playthroughs, share compatible saves between versions, and return to an exact moment with save states. Before a step that changes a save, such as importing over it, Press Any keeps a copy you can put back.
+
+Record your games and export the video to share or save to Photos. Each game's screenshots, prints and recordings stay together in Captures.
 
 Want to try something quickly? Quick Play opens a ROM without adding it to your library. Add it later and keep your progress.
 
@@ -14,6 +16,7 @@ Features:
 • Game Boy and Game Boy Color emulation powered by SameBoy
 • Game Boy Printer: prints come out of a drawn printer, ready to save or share
 • Game Boy Camera through your iPhone's camera, and tilt cartridges that follow your iPhone
+• Screen recording with sound, free up to a minute at a time
 • Touch controls and compatible game controller support
 • Save Profiles and save states
 • IPS and BPS patching while preserving your original files
@@ -22,7 +25,7 @@ Features:
 • Technical information and homebrew toolchain detection
 • Offline play with your library stored on your device
 
-Press Any Plus, a one-time purchase, adds choosing the hardware each game runs on, changing each gameplay setting on its own, app icon colors, Auto State history and Timed States, and more print backgrounds and history.
+Press Any Plus, a one-time purchase, adds choosing the hardware each game runs on, changing each gameplay setting on its own, app icon colors, Auto State history and Timed States, recordings longer than a minute, more print backgrounds, and a longer history of prints and screenshots. For GB Studio games, it can also carry a save's progress into a new version of the game.
 
 No games are included. Import your own .gb and .gbc files to play.
 

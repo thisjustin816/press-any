@@ -170,7 +170,7 @@ suggests keeps the suggestion as an alias the same way, unless it's a generic na
 
 A Game stores whether it is a favorite. Merging Games keeps the survivor a favorite if either
 was, and Make Separate Game carries the source Game's favorite state. Game titles and Build
-metadata keep provenance. Collections follow in v1.2; tags, documents and typed artwork in v2.0.
+metadata keep provenance. Collections follow in a later 1.x release; tags, documents and typed artwork in v2.0.
 
 A Game's statistics sum playtime across its live Builds and session counts across its live Save
 Profiles. Last Played is the latest profile's last-played date; Added is the Game's creation date.
@@ -1460,7 +1460,7 @@ emulation is later work.
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
-- v1.2: slow motion at 0.25×, 0.5× and 0.75×; rewind with 5 s, 15 s, 30 s, 1 min, 2 min and 5 min
+- Later 1.x: slow motion at 0.25×, 0.5× and 0.75×; rewind with 5 s, 15 s, 30 s, 1 min, 2 min and 5 min
   presets, memory-budgeted so the effective length can shrink on smaller devices, muted by
   default, surviving a brief trip to the background but never saved as a timeline.
 - v2.0: Fast Forward from layouts, controller buttons and gestures through Quick Actions, hold or
@@ -1852,7 +1852,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   menu" once. v1 has nothing to opt into; the v2.0 opt-ins (crash reports, usage counts) and
   Developer Mode bring their own introductions.
 - v1: a separate statistics screen (no permanent session log).
-- v1.2: collections the player names and fills, browsed one at a time with search, Sort By and
+- Later 1.x: collections the player names and fills, browsed one at a time with search, Sort By and
   Favorites Only still applying.
 - v2.0: sorting by release year, developer and publisher, which metadata providers supply; SQLite
   FTS5 live search across titles, aliases, filenames, hack title, author, version,

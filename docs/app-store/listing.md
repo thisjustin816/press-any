@@ -1,8 +1,7 @@
 # App Store listing
 
 App Store ID: [6819330326](https://apps.apple.com/us/app/press-any-retro-game-emulator/id6819330326).
-App information comes from the published 1.0 listing. Version text reflects the 1.1 draft
-in App Store Connect.
+App information comes from the published 1.0 listing. Version text is for 1.2.
 
 ## App Information
 
@@ -44,4 +43,4 @@ game versions and saves together, or jump into Quick Play.
 
 ## Description
 
-[description.txt](description.txt), the 1.1 text. The 1.0 text as published is in its history.
+[description.txt](description.txt), the 1.2 text. Earlier versions' text is in its history.
