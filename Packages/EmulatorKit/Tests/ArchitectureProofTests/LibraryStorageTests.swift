@@ -167,6 +167,7 @@ struct LibraryStorageTests {
 
         try h.clear.execute()
         let exported = try ExportLibraryFiles(games: games, builds: h.builds, profiles: h.profiles,
+            maps: InMemoryBuildVariableMapRepository(),
             assets: h.assets, assetStore: h.store, images: resolver)
             .exportROM(buildID: patched.id, to: h.root.appendingPathComponent("Exports"))
         #expect(try h.store.hashFile(at: exported) == patched.imageSHA256)

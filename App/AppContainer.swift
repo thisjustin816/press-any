@@ -45,7 +45,7 @@ final class AppContainer {
     let patchCreator: CreatePatchedBuild
     let launchImageResolver: ResolveImageForLaunch
     let exportFiles: ExportLibraryFiles
-    /// Where exports land: Documents/Exports, which Files shows in the Press Any folder.
+    /// Where backups land: Documents/Exports, which Files shows in the Press Any folder.
     let exportsDirectory: URL
     let toolchainRefresh: RefreshToolchainReports
     let attachVariableMap: AttachVariableMap
@@ -275,6 +275,7 @@ final class AppContainer {
             games: repositories.games,
             builds: repositories.builds,
             profiles: repositories.saveProfiles,
+            maps: repositories.variableMaps,
             assets: repositories.assets,
             assetStore: fileStore,
             images: launchImageResolver,

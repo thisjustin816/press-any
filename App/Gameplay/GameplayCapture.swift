@@ -60,13 +60,22 @@ final class ExportedFile: Sendable {
     }
 
     /// Makes the file with `write`, given the URL to write it to.
-    init(filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory, write: (URL) throws -> Void) throws {
+    convenience init(filename: String, temporaryDirectory: URL = FileManager.default.temporaryDirectory, write: (URL) throws -> Void) throws {
+        try self.init(temporaryDirectory: temporaryDirectory) { directory in
+            let url = directory.appendingPathComponent(filename)
+            try write(url)
+            return url
+        }
+    }
+
+    /// Makes the file with `export`, which names it: given a new folder to write in, it returns the
+    /// file's URL.
+    init(temporaryDirectory: URL = FileManager.default.temporaryDirectory, export: (URL) throws -> URL) throws {
         let directory = temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        self.directory = directory
-        url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
-            try write(url)
+            url = try export(directory)
+            self.directory = directory
         } catch {
             try? FileManager.default.removeItem(at: directory)
             throw error

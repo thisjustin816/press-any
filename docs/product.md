@@ -342,9 +342,25 @@ not treat them as files.
 
 ### Exports and the Files folder
 
-Press Any has a folder in the Files app for what it writes out. Exports go to its Exports folder:
-a Save Profile's battery save as a `.sav`, and a Build's ROM (the original, or the rebuilt patched
-ROM) under its canonical name:
+Export ROM on a Build and Export Save on a Save Profile open the system share sheet, whose Save to
+Files keeps the file wherever the player picks. The file is temporary and goes when the sheet
+closes, so a canceled share leaves nothing behind. Both are free. Export Save shares the battery
+save as a `.sav`, and Export ROM the Build's ROM (the original, or the rebuilt patched ROM).
+
+Export ROM goes straight to the share sheet when there's nothing to bundle. When the Game has a
+save, or the Build has a GB Studio globals file, it first offers two switches, both off:
+
+- **Include Save** adds a save. With several, Save Profile picks which, starting from the save the
+  Build plays; safety copies aren't listed. Save Size offers the sizes Export Save would.
+- **Include Variable Map** adds the globals file attached to the Build most recently, the one a save
+  migration uses. A symbol file isn't offered.
+
+With both off the ROM is shared on its own. With either on, the share is a ZIP with the files at its
+root. The ZIP and the save take the ROM's name, whatever the save's size, so an emulator that pairs
+files by name loads the save. The globals file is always `globals.i`, the name ZIP import looks for,
+so opening the ZIP in Press Any offers Attach Variable Map.
+
+A ROM is shared under its canonical name:
 
 Names use No-Intro for the game and GoodTools' codes for what was done to it:
 
@@ -385,12 +401,13 @@ known, when its length isn't what the header declares, or when the header can't 
 header comes from the Build that last wrote the save, else the Game's preferred Build. Every size
 is free, and an export never changes the profile.
 
+Press Any has a folder in the Files app for the backups it writes, with an Exports folder inside.
 Settings > Library > Back Up Library writes an ordinary `.zip` backup there and offers sharing.
 Game Details > More > Export Game writes a Game package in the
 same format. ROMs are off by default; including them makes the backup personal and unsuitable
 for sharing. A summary shows counts and approximate size before export, and progress appears
-while the archive is written. Exports add a numbered copy when a filename already exists.
-Later captures (recordings, bug reports) land in the same folder.
+while the archive is written. A backup adds a numbered copy when a filename already exists.
+Later bug reports land in the same folder.
 
 The Exports folder is the app's own Documents folder, which Files shows under Press Any, so
 deleting the app deletes it with the library. The outcome of Back Up sits in a card pinned to the
@@ -398,7 +415,7 @@ bottom of the screen, outside the list, so it shows however far the list is scro
 while the archive is written, then either "Backup saved" with its filename, a share button and a
 note that the copy goes with the app and should be shared to iCloud Drive or another place to keep
 it, or "Backup failed" with the reason. A success or failure also taps the haptic. The welcome
-screen's Exports topic says the same.
+screen's Exports topic says where exports and backups go.
 
 ## Importing
 
@@ -1789,7 +1806,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Game. Play, Build Info, Cheats and Delete Build remain directly available.
 - A Save Profile's menu, which a tap or a touch and hold opens, has Play with This Save; Save
   States, Set as Preferred Save, Rename, Badge and Duplicate; Replace from File and Export Save,
-  which asks for a size when the save can shrink; then Delete Save Profile. Duplicate names the copy
+  which asks for a size when the save can change size; then Delete Save Profile. Duplicate names the copy
   "<profile> Copy", then "<profile> Copy 2" and on; a copy of "Main Copy" is the next free "Main Copy
   N", never "Main Copy Copy". New Save Profile… in the list makes a blank one. A star marks the Game's preferred save, which Play uses unless a Build
   picks its own.

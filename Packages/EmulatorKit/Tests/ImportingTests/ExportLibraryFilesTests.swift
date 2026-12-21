@@ -90,6 +90,63 @@ final class ExportLibraryFilesTests: XCTestCase {
         XCTAssertEqual(try name(separate), "Moon Garden Night (v2.7.8) [by Jane].gbc", "named for the Game it was moved to")
     }
 
+    func testAPackageHoldsTheROMTheSaveAndTheGlobalsUnderTheROMsName() throws {
+        let fixture = try Fixture(title: "Moon Garden", region: "USA", revision: "1")
+        let profile = try fixture.createProfile(name: "Main", battery: Data([1, 2, 3]))
+        try fixture.attachMap("VAR_COINS = 4\nVAR_LIVES = 5\n", named: "game_globals.i")
+
+        let package = try fixture.exporter.exportPackage(
+            buildID: fixture.build.id, save: .init(profileID: profile.id), includesVariableMap: true, to: fixture.exports
+        )
+
+        XCTAssertEqual(package.lastPathComponent, "Moon Garden (USA) (Rev 1).zip")
+        XCTAssertEqual(try ZipArchiveReader.backupEntries(in: Data(contentsOf: package)), [
+            ZipArchiveEntry(relativePath: "Moon Garden (USA) (Rev 1).gbc", data: fixture.romBytes),
+            ZipArchiveEntry(relativePath: "Moon Garden (USA) (Rev 1).sav", data: Data([1, 2, 3])),
+            ZipArchiveEntry(relativePath: "globals.i", data: Data("VAR_COINS = 4\nVAR_LIVES = 5\n".utf8)),
+        ])
+    }
+
+    func testAPackageHoldsOnlyWhatWasAskedForAndTheSaveAtTheChosenSize() throws {
+        let fixture = try Fixture(title: "Moon Garden", rom: Self.rom(ram: 0x04))
+        let battery = Self.battery(128 * 1024, writing: [0: 0x42])
+        let profile = try fixture.createProfile(name: "Main", battery: battery, writtenBy: fixture.build.id)
+        try fixture.attachMap("VAR_COINS = 4\n", named: "globals.i")
+
+        let withSave = try fixture.exporter.exportPackage(
+            buildID: fixture.build.id, save: .init(profileID: profile.id, size: .minimized),
+            includesVariableMap: false, to: fixture.exports
+        )
+        let withMap = try fixture.exporter.exportPackage(
+            buildID: fixture.build.id, save: nil, includesVariableMap: true, to: fixture.exports
+        )
+
+        let entries = try ZipArchiveReader.backupEntries(in: Data(contentsOf: withSave))
+        XCTAssertEqual(entries.map(\.relativePath), ["Moon Garden.gbc", "Moon Garden.sav"])
+        XCTAssertEqual(entries.last?.data, battery.prefix(8 * 1024))
+        XCTAssertEqual(
+            try ZipArchiveReader.backupEntries(in: Data(contentsOf: withMap)).map(\.relativePath),
+            ["Moon Garden.gbc", "globals.i"]
+        )
+    }
+
+    func testAPackageMissingWhatWasAskedForWritesNothing() throws {
+        let fixture = try Fixture(title: "Moon Garden")
+        let blank = SaveProfile(id: UUID(), gameID: fixture.game.id, displayName: "New", createdAt: now, modifiedAt: now)
+        try fixture.profiles.insertSaveProfile(blank)
+        // A symbol file is a variable map, but not one a GB Studio migration can use.
+        try fixture.attachMap("00:C0A0 _coins\n", named: "game.sym")
+
+        XCTAssertFalse(try fixture.exporter.hasVariableMap(buildID: fixture.build.id))
+        XCTAssertThrowsError(try fixture.exporter.exportPackage(
+            buildID: fixture.build.id, save: nil, includesVariableMap: true, to: fixture.exports
+        )) { XCTAssertEqual($0 as? ExportLibraryFilesError, .noVariableMap(fixture.build.id)) }
+        XCTAssertThrowsError(try fixture.exporter.exportPackage(
+            buildID: fixture.build.id, save: .init(profileID: blank.id), includesVariableMap: false, to: fixture.exports
+        )) { XCTAssertEqual($0 as? ExportLibraryFilesError, .noSave(blank.id)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.exports.path), "nothing is written")
+    }
+
     func testANameCannotEscapeTheFolderOrHideTheFile() {
         XCTAssertEqual(ExportLibraryFiles.safeFilename("AC/DC: Live.gb"), "AC-DC- Live.gb")
         XCTAssertEqual(ExportLibraryFiles.safeFilename("..hidden.sav"), "hidden.sav")
@@ -211,6 +268,7 @@ final class ExportLibraryFilesTests: XCTestCase {
         let build: Build
         let games: InMemoryGameRepository
         let profiles = InMemorySaveProfileRepository()
+        let maps = InMemoryBuildVariableMapRepository()
         let assets = InMemoryAssetRepository()
         let store: ManagedFileStore
         let resolver: RecordingResolver
@@ -254,6 +312,7 @@ final class ExportLibraryFilesTests: XCTestCase {
                 games: games,
                 builds: InMemoryBuildRepository(builds),
                 profiles: profiles,
+                maps: maps,
                 assets: assets,
                 assetStore: store,
                 images: resolver,
@@ -271,6 +330,17 @@ final class ExportLibraryFilesTests: XCTestCase {
                 parentBuildID: parent, versionString: version, baseTitle: baseTitle, hackTitle: hackTitle,
                 author: author, createdAt: now, modifiedAt: now
             )
+        }
+
+        func attachMap(_ text: String, named filename: String) throws {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let source = folder.appendingPathComponent(filename)
+            try Data(text.utf8).write(to: source)
+            _ = try AttachVariableMap(
+                builds: InMemoryBuildRepository([build]), maps: maps, assets: assets, assetStore: store,
+                transactions: PassthroughTransactionRunner()
+            ).execute(buildID: build.id, sourceURL: source)
         }
 
         /// `writtenBy` records the Build that last wrote the save, as a played profile has.

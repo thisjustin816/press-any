@@ -99,6 +99,13 @@ public protocol BuildVariableMapRepository: Sendable {
     func fetchVariableMaps(buildID: UUID) throws -> [BuildVariableMap]
 }
 
+extension BuildVariableMapRepository {
+    /// The GB Studio globals file attached to the Build most recently.
+    public func fetchGlobalsMap(buildID: UUID) throws -> BuildVariableMap? {
+        try fetchVariableMaps(buildID: buildID).last { $0.format == .gbStudioGlobals }
+    }
+}
+
 public protocol PatchRecipeRepository: Sendable {
     func insertPatchRecipe(_ recipe: PatchRecipe) throws
     func fetchPatchRecipe(resultBuildID: UUID) throws -> PatchRecipe?

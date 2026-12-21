@@ -1,6 +1,7 @@
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
+import Importing
 import XCTest
 @testable import PressAny
 
@@ -10,12 +11,11 @@ final class SaveExportChoiceTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
         var save = Data(repeating: 0xFF, count: 128 * 1024)
         save[0] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
@@ -24,28 +24,24 @@ final class SaveExportChoiceTests: XCTestCase {
             model.saveExportChoice?.entries.map(\.title),
             ["8 KB (minimum)", "32 KB", "64 KB", "128 KB (original)"]
         )
-        XCTAssertNil(model.infoMessage)
-        XCTAssertEqual(try exported(exports), [], "nothing is written until a size is chosen")
+        XCTAssertNil(model.sharedExport, "nothing is shared until a size is chosen")
 
         model.exportSave(of: profile, size: .minimized)
 
-        let files = try exported(exports)
-        XCTAssertEqual(files.count, 1)
-        XCTAssertTrue(files[0].hasSuffix(" (8 KB).sav"), files[0])
-        XCTAssertEqual(try Data(contentsOf: exports.appendingPathComponent(files[0])), save.prefix(8 * 1024))
-        XCTAssertEqual(model.infoMessage?.contains(files[0]), true)
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(" (8 KB).sav"), file.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: file), save.prefix(8 * 1024))
     }
 
     func testAnInBetweenSizeExportsAtThatSize() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
         var save = Data(repeating: 0xFF, count: 128 * 1024)
         save[0] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
         model.exportSave(of: profile)
         let choice = try XCTUnwrap(model.saveExportChoice)
@@ -53,22 +49,20 @@ final class SaveExportChoiceTests: XCTestCase {
 
         model.exportSave(of: choice.profile, size: entry.size)
 
-        let files = try exported(exports)
-        XCTAssertEqual(files.count, 1)
-        XCTAssertTrue(files[0].hasSuffix(" (32 KB).sav"), files[0])
-        XCTAssertEqual(try Data(contentsOf: exports.appendingPathComponent(files[0])), save.prefix(32 * 1024))
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(" (32 KB).sav"), file.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: file), save.prefix(32 * 1024))
     }
 
     func testTheOriginalSizeKeepsThePlainName() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
         var save = Data(repeating: 0xFF, count: 128 * 1024)
         save[0] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
         model.exportSave(of: profile)
         let choice = try XCTUnwrap(model.saveExportChoice)
@@ -76,22 +70,20 @@ final class SaveExportChoiceTests: XCTestCase {
 
         model.exportSave(of: choice.profile, size: entry.size)
 
-        let files = try exported(exports)
-        XCTAssertEqual(files.count, 1)
-        XCTAssertTrue(files[0].hasSuffix(" - Main.sav"), files[0])
-        XCTAssertEqual(try Data(contentsOf: exports.appendingPathComponent(files[0])), save)
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(" - Main.sav"), file.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: file), save)
     }
 
     func testAMinimumOf32KBListsEverySizeFromThere() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
         var save = Data(repeating: 0xFF, count: 128 * 1024)
         save[0x2000] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
@@ -106,12 +98,11 @@ final class SaveExportChoiceTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x03)
         var save = Data(repeating: 0xFF, count: 32 * 1024)
         save[0] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
@@ -126,26 +117,24 @@ final class SaveExportChoiceTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x02, cartridgeType: 0x03)
         var save = Data(repeating: 0xFF, count: 8 * 1024)
         save[0] = 0x42
         let profile = try savedProfile(in: container, root: root, build: build, save: save)
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
 
         let choice = try XCTUnwrap(model.saveExportChoice, "an 8 KB save is asked about when it can grow")
         XCTAssertEqual(choice.entries.map(\.title), ["8 KB (original)", "32 KB"])
-        XCTAssertEqual(try exported(exports), [], "nothing is written until a size is chosen")
+        XCTAssertNil(model.sharedExport, "nothing is shared until a size is chosen")
 
         model.exportSave(of: choice.profile, size: try XCTUnwrap(choice.entries.last).size)
 
-        let files = try exported(exports)
-        XCTAssertEqual(files.count, 1)
-        XCTAssertTrue(files[0].hasSuffix(" (32 KB).sav"), files[0])
-        let written = try Data(contentsOf: exports.appendingPathComponent(files[0]))
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(" (32 KB).sav"), file.lastPathComponent)
+        let written = try Data(contentsOf: file)
         XCTAssertEqual(written, save + Data(repeating: 0xFF, count: 24 * 1024))
     }
 
@@ -153,46 +142,114 @@ final class SaveExportChoiceTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         // A Pocket Camera cartridge, whose RAM isn't one of the mappers with a known limit.
         let build = try importROM(into: container, root: root, ramSizeCode: 0x02, cartridgeType: 0xFC)
         let profile = try savedProfile(
             in: container, root: root, build: build, save: Data(repeating: 0xFF, count: 8 * 1024)
         )
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
 
         XCTAssertNil(model.saveExportChoice)
-        XCTAssertEqual(try exported(exports).count, 1)
+        XCTAssertNotNil(model.sharedExport)
     }
 
     func testASaveThatCannotShrinkExportsStraightAway() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
-        let exports = root.appendingPathComponent("Exports", isDirectory: true)
         let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
         // Not the 128 KB the header declares, so it is exported as it is.
         let profile = try savedProfile(in: container, root: root, build: build, save: Data([1, 2, 3]))
-        let model = detailModel(container, gameID: build.gameID, exports: exports)
+        let model = detailModel(container, gameID: build.gameID)
         model.reload()
 
         model.exportSave(of: profile)
 
         XCTAssertNil(model.saveExportChoice)
-        let files = try exported(exports)
-        XCTAssertEqual(files.count, 1)
-        XCTAssertTrue(files[0].hasSuffix(" - Main.sav"), "the original size keeps the plain name: \(files[0])")
-        XCTAssertEqual(try Data(contentsOf: exports.appendingPathComponent(files[0])), Data([1, 2, 3]))
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(" - Main.sav"), "the original size keeps the plain name: \(file.lastPathComponent)")
+        XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3]))
     }
 
-    /// What is in `exports`, which is each test's own folder: the container's is the app's real
-    /// Exports folder, shared by every test.
-    private func exported(_ exports: URL) throws -> [String] {
-        guard FileManager.default.fileExists(atPath: exports.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: exports.path).sorted()
+    func testABuildWithNothingToBundleSharesItsROMStraightAway() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
+        _ = try container.createBlankSaveProfile.execute(gameID: build.gameID, name: "Main")
+        let model = detailModel(container, gameID: build.gameID)
+        model.reload()
+
+        model.exportROM(of: build)
+
+        XCTAssertNil(model.romExport, "a blank save is nothing to bundle")
+        let file = try XCTUnwrap(model.sharedExport).file.url
+        XCTAssertEqual(file.pathExtension, "gb")
+        XCTAssertEqual(try Data(contentsOf: file).count, 0x8000)
+    }
+
+    func testExportROMSharesTheROMAloneUntilASaveIsIncluded() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let build = try importROM(into: container, root: root, ramSizeCode: 0x04)
+        var save = Data(repeating: 0xFF, count: 128 * 1024)
+        save[0] = 0x42
+        let profile = try savedProfile(in: container, root: root, build: build, save: save)
+        let model = detailModel(container, gameID: build.gameID)
+        model.reload()
+
+        model.exportROM(of: build)
+
+        XCTAssertNil(model.sharedExport)
+        let export = try XCTUnwrap(model.romExport)
+        XCTAssertEqual(export.profileID, profile.id)
+        XCTAssertFalse(export.hasVariableMap)
+        XCTAssertEqual(export.sizeTitle, "128 KB (original)")
+        export.share()
+        XCTAssertEqual(try XCTUnwrap(export.shared).file.url.pathExtension, "gb")
+
+        export.includesSave = true
+        export.sizeTitle = "8 KB (minimum)"
+        export.share()
+
+        let package = try XCTUnwrap(export.shared).file.url
+        XCTAssertEqual(package.pathExtension, "zip")
+        let entries = try ZipArchiveReader.backupEntries(in: Data(contentsOf: package))
+        XCTAssertEqual(entries.map { ($0.relativePath as NSString).pathExtension }, ["gb", "sav"])
+        XCTAssertEqual(entries.last?.data, save.prefix(8 * 1024))
+    }
+
+    func testExportROMOffersTheBuildsPreferredSaveFirstAndItsGlobalsFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        var build = try importROM(into: container, root: root, ramSizeCode: 0x04)
+        _ = try savedProfile(in: container, root: root, build: build, save: Data([1]))
+        let second = try savedProfile(in: container, root: root, build: build, save: Data([2]))
+        build.preferredSaveProfileID = second.id
+        let globals = root.appendingPathComponent("globals.i")
+        try Data("VAR_COINS = 4\n".utf8).write(to: globals)
+        _ = try container.attachVariableMap.execute(buildID: build.id, sourceURL: globals)
+        let model = detailModel(container, gameID: build.gameID)
+        model.reload()
+
+        model.exportROM(of: build)
+
+        let export = try XCTUnwrap(model.romExport)
+        XCTAssertEqual(export.saves.count, 2)
+        XCTAssertEqual(export.profileID, second.id)
+        XCTAssertTrue(export.hasVariableMap)
+        XCTAssertTrue(export.sizes.isEmpty, "a save that can't change size has no size to pick")
+        export.includesVariableMap = true
+        export.share()
+        let package = try XCTUnwrap(export.shared).file.url
+        let entries = try ZipArchiveReader.backupEntries(in: Data(contentsOf: package))
+        XCTAssertEqual(entries.last?.relativePath, "globals.i")
+        XCTAssertEqual(entries.count, 2)
     }
 
     /// A profile that holds `save`, last written by `build` as a played profile is.
@@ -220,7 +277,7 @@ final class SaveExportChoiceTests: XCTestCase {
         return try review.commit().build
     }
 
-    private func detailModel(_ container: AppContainer, gameID: UUID, exports: URL) -> GameDetailViewModel {
+    private func detailModel(_ container: AppContainer, gameID: UUID) -> GameDetailViewModel {
         GameDetailViewModel(
             gameID: gameID, games: container.repositories.games, builds: container.repositories.builds,
             profiles: container.repositories.saveProfiles, buildOperations: container.buildOperations,
@@ -230,7 +287,7 @@ final class SaveExportChoiceTests: XCTestCase {
             importSave: container.importBatterySave, patchCreator: container.patchCreator,
             evictImage: container.evictGeneratedImage, artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap, replaceSave: container.replaceBatterySave, putBack: container.putBackSafetyCopy,
-            exporter: container.exportFiles, exportsDirectory: exports
+            exporter: container.exportFiles
         )
     }
 }

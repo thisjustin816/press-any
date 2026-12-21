@@ -100,8 +100,7 @@ struct GameDetailView: View {
             variableMaps: container.attachVariableMap,
             replaceSave: container.replaceBatterySave,
             putBack: container.putBackSafetyCopy,
-            exporter: container.exportFiles,
-            exportsDirectory: container.exportsDirectory
+            exporter: container.exportFiles
         ))
     }
 
@@ -455,6 +454,8 @@ struct GameDetailView: View {
             } message: { _ in
                 Text("The original keeps the plain name. Another size has its size in its name: a smaller file keeps all of the save, and a larger one is padded with empty space. Pick the size your cartridge or tool expects.")
             }
+            .sheet(item: $model.romExport) { ROMExportView(model: $0) }
+            .sheet(item: $model.sharedExport) { ExportedFileSheet(file: $0.file) }
             .sheet(item: $badgeTarget) { profile in
                 BadgePickerSheet(profile: profile) {
                     model.setBadge($0 ?? "", of: profile)
