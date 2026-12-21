@@ -56,6 +56,7 @@ public final class EmulationSession: @unchecked Sendable {
     private let coreRegistry: CoreRegistry
     private let persistentSaveService: PersistentSaveService
     private let saveBackup: BackUpSaveBeforeBuildSwitch
+    private let safetyCopies: KeepSafetyCopy
     private let stateService: SaveStateService
     private let settings: SettingsResolver?
     private let launchHistory: SessionLaunchHistory?
@@ -134,6 +135,7 @@ public final class EmulationSession: @unchecked Sendable {
         self.coreRegistry = coreRegistry
         self.persistentSaveService = PersistentSaveService(profiles: profiles, assets: assets, assetStore: assetStore, now: now)
         self.saveBackup = BackUpSaveBeforeBuildSwitch(profiles: profiles, assets: assets, assetStore: assetStore, now: now)
+        self.safetyCopies = KeepSafetyCopy(profiles: profiles, assets: assets, assetStore: assetStore, now: now)
         self.stateService = SaveStateService(
             states: states,
             assets: assets,
@@ -573,13 +575,19 @@ public final class EmulationSession: @unchecked Sendable {
         // The game is written whether or not it saved, since a cartridge clock keeps time in it.
         let changed = try batteryIsDirty(worker: worker)
         let battery = try worker.perform { try $0.persistentSaveData() }
-        let profile = try persistentSaveService.replacePersistentSaveData(
+        var profile = try persistentSaveService.replacePersistentSaveData(
             battery,
             profileID: context.saveProfileID,
             writtenByBuildID: context.buildID,
             changed: changed
         )
         lock.withLock { lastWrittenBattery = battery }
+        // Progress the game saved into a safety copy makes it a playthrough of its own, which the
+        // next safety step must not write over.
+        if changed, profile.safetyCopyKind != nil {
+            profile.safetyCopyKind = nil
+            try profiles.updateSaveProfile(profile)
+        }
         return profile
     }
 
@@ -794,48 +802,25 @@ public final class EmulationSession: @unchecked Sendable {
             || saveState.createdAt < profile.modifiedAt || batteryIsDirty(worker: worker)
     }
 
-    /// Writes the game's latest save, copies the profile to "<name> before loading state", then
-    /// loads the state, and returns the copy. A copy kept by an earlier load that holds this same
-    /// save is used again instead of making another. When the save or the copy can't be written,
-    /// nothing is loaded. A load that fails puts the latest save back in the game, and removes a
-    /// copy made for it only once it has.
+    /// Writes the game's latest save, keeps it in the profile's "<name> before loading state" copy,
+    /// then loads the state, and returns the copy, or nil when the game has no save to keep. When
+    /// the save or the copy can't be written, nothing is loaded. A load that fails puts the latest
+    /// save back in the game, and removes a copy made for it only once it has.
     @discardableResult
-    public func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile {
+    public func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? {
         let (worker, context, _) = try snapshotActive()
         let profile = try flushBattery()
         let latest = lock.withLock { lastWrittenBattery }
-        let name = "\(profile.displayName)\(Self.beforeLoadingStateSuffix)"
-        if let kept = try copyHoldingSave(of: profile, named: name) {
-            do {
-                try load(saveState, worker: worker, context: context, restoringBattery: latest)
-            } catch let failure as StateLoadFailure {
-                throw failure.underlying
-            }
-            return kept
-        }
-        let copy = try DuplicateSaveProfile(profiles: profiles, assets: assets, assetStore: assetStore, now: now)
-            .execute(sourceProfileID: profile.id, name: name)
+        let kept = try safetyCopies.execute(of: profile, kind: .beforeLoadingState)
         do {
             try load(saveState, worker: worker, context: context, restoringBattery: latest)
         } catch let failure as StateLoadFailure {
-            if failure.batteryRestored { profiles.discardNewProfile(copy, assets: assets, files: assetStore) }
+            if failure.batteryRestored, let kept, kept.isNew {
+                profiles.discardNewProfile(kept.profile, assets: assets, files: assetStore)
+            }
             throw failure.underlying
         }
-        return copy
-    }
-
-    public static let beforeLoadingStateSuffix = " before loading state"
-
-    /// The copy an earlier load kept of `profile` under `name`, when it holds the same save.
-    private func copyHoldingSave(of profile: SaveProfile, named name: String) throws -> SaveProfile? {
-        guard let assetID = profile.persistentSaveAssetID,
-              let hash = try assets.fetchAsset(id: assetID)?.contentSHA256 else { return nil }
-        for copy in try profiles.fetchSaveProfiles(gameID: profile.gameID)
-        where copy.copiedFromProfileID == profile.id && copy.displayName == name {
-            if let copyAssetID = copy.persistentSaveAssetID,
-               try assets.fetchAsset(id: copyAssetID)?.contentSHA256 == hash { return copy }
-        }
-        return nil
+        return kept?.profile
     }
 
     private struct StateLoadFailure: Error {

@@ -514,7 +514,8 @@ struct RootView: View {
         if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
-                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
+                context: context, assessment: assessment, profileName: profile.displayName,
+                profileIsBuildSwitchCopy: profile.safetyCopyKind == .beforeSwitchingBuilds, start: launchStart,
                 canMigrate: Self.offersMigration(for: context, container: container),
                 buildsMissingMaps: Self.namesOfBuildsMissingMaps(for: context, container: container)
             )

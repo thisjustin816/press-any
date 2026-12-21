@@ -222,6 +222,22 @@ There is no rolling battery-save history. Isolation comes from duplicating profi
 can carry only narrow playthrough settings (cheats, RTC offset, rewind where it makes sense; all
 v2.0), never a full fifth settings layer.
 
+Steps that change a save keep it first in a safety copy: loading a state that takes the save back,
+switching Builds, Replace from File, replacing a save from Quick Play, Use It Anyway and a restore
+that replaces it. A safety copy is a Save Profile that records the step that kept it. A profile has
+one copy for each step, which the next step of that kind refreshes and renames after its source's
+current name. Before switching Builds, each Build that wrote the save has its own copy, so going
+from A to B and back to A keeps A's save as well as B's. A restore makes a new copy each time. A
+library upgraded from a version that didn't record the step marks a copy by its name: one copied
+from another save whose name ends with a step's words, such as "before import".
+
+Game Details lists a save's safety copies folded under it as Kept Copies, and leaves them out of
+Play with Save and Preferred Save. A copy whose source was deleted is listed on its own. Put Back on
+a copy writes its save, writer and clock back into the profile it came from, after keeping that
+profile's save as "<profile> before putting back", so putting that copy back undoes it. The copy
+put back stays as it is. A safety copy the game saves into, or that the player renames, becomes a
+playthrough of its own: it leaves the group and the next step makes a new copy.
+
 ### Save state
 
 A save state belongs to one exact context: Build, Save Profile, image hash, core and state
@@ -288,7 +304,7 @@ not treat them as files.
   a profile's first save. A file the pending hash doesn't match is treated as damaged.
 - A mismatch with no matching pending hash can still be a good save, such as one written by an
   older version that closed before recording it, so the stopped launch asks: Use It Anyway, Start a
-  New Save, or Cancel. Use It Anyway first copies the file as found to "<profile> before playing",
+  New Save, or Cancel. Use It Anyway first keeps the file as found in "<profile> before playing",
   then records it as the profile's save and starts the game. The alert also points to Replace Save
   from File.
 - Launch rehashes the ROM and patches it's about to use. Settings > Check Library Files rehashes
@@ -718,7 +734,7 @@ isn't stored.
   since that time decides whether an Auto State can restore.
 - Deleting a profile asks first, naming it, and sends it to Recently Deleted with its save and
   states. A Game or Build that played it plays the Game's default instead.
-- **Replace from File** asks first when the profile has a save, copies it to "<profile>
+- **Replace from File** asks first when the profile has a save, keeps it in "<profile>
   before import", then writes the file. A blank profile fills without asking. An imported save
   records no writing Build, so it never raises the compatibility warning, and since it's newer
   than any Auto State, the next launch boots from it.
@@ -771,10 +787,10 @@ other Build that played the Game's preferred save is then pinned to the save it 
 copy follows the same rule. A save with no recorded writer, or an inferred check that fails, never blocks
 play. Detection adds caution and never proves two saves compatible.
 
-Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is copied to
-"<profile> before switching Builds", so the switch can be undone by playing the copy. Each profile
-keeps one such copy, refreshed in place on later switches; a copy the player renames is left alone
-and a new one is made. No copy is made when the playing Build wrote the save, when the save has no
+Before any library launch plays a save another Build wrote, prompted or not (for a GB Studio save with no recorded writer, the Build whose ROM holds the save's signature counts as its writer), the save is kept in
+"<profile> before switching Builds", so the switch can be undone with Put Back. A profile keeps one
+such copy for each Build that wrote its save, refreshed in place when that switch comes again; a
+copy the player renames is left alone and a new one is made. No copy is made when the playing Build wrote the save, when the save has no
 recorded writer that no Build in the Game can be matched to by signature, when the profile is itself that copy, or when the profile it was copied from still
 holds the same save, as after Play with a Copy. A launch that can't keep the copy doesn't play.
 
@@ -816,9 +832,8 @@ no Plus.
   says so before Import Review closes. Without a boot save no offer appears; the launch prompt covers it.
   A save imported as a file records no writer, so the Build in the Game whose ROM holds the save's
   signature stands in for it. The offer takes the newest profile this Build can carry over, so a newer
-  profile it already reads, or that has no map, doesn't hide an older one that works. Copies a safety
-  step made ("before switching Builds", "before loading state", "before import", "before playing") are
-  never the source.
+  profile it already reads, or that has no map, doesn't hide an older one that works. Safety copies
+  are never the source.
 - Saying Not Now at import changes nothing. The way back is the launch prompt, or a Save Profile's
   "Migrate to Build…" action in the Game's page, shown only for a save in a Game where a Build has a
   globals map, and never for a profile still waiting on a migration. It lists the Game's Builds that can take that
@@ -872,9 +887,9 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
 - **Saving and loading.** Taking a manual, Quick, slot or Auto State writes the battery save first.
   Manual, Quick and slot state actions stop frames until they finish. Loading asks first when the
   game has saved since the battery save was last written, or when the state is older than the
-  profile's save. Continuing keeps the current save as "<profile> before loading state". Loading again
-  while the save is the same reuses that copy instead of making another; a save that has changed since
-  gets a copy of its own. A state that fails partway puts the latest save back in the game, and removes
+  profile's save. Continuing keeps the current save in "<profile> before loading state", one copy that
+  each such load refreshes with the save it replaces. A game with no save makes no copy. A state that
+  fails partway puts the latest save back in the game, and removes
   a copy that load made but keeps one an earlier load made.
 - **Save modified time.** A profile's modified time moves only when its save changes. Backgrounding or
   closing a game whose save didn't change leaves it alone, so a state is older than the save only when

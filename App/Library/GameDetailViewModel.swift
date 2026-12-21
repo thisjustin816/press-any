@@ -78,6 +78,7 @@ final class GameDetailViewModel: ObservableObject {
     private let artwork: GameArtwork
     private let variableMaps: AttachVariableMap
     private let saveReplacer: ReplaceBatterySave
+    private let safetyCopyPutBack: PutBackSafetyCopy
     private let exporter: ExportLibraryFiles
     private let exportsDirectory: URL
 
@@ -98,6 +99,7 @@ final class GameDetailViewModel: ObservableObject {
         artwork: GameArtwork,
         variableMaps: AttachVariableMap,
         replaceSave: ReplaceBatterySave,
+        putBack: PutBackSafetyCopy,
         exporter: ExportLibraryFiles,
         exportsDirectory: URL
     ) {
@@ -117,6 +119,7 @@ final class GameDetailViewModel: ObservableObject {
         self.artwork = artwork
         self.variableMaps = variableMaps
         self.saveReplacer = replaceSave
+        self.safetyCopyPutBack = putBack
         self.exporter = exporter
         self.exportsDirectory = exportsDirectory
     }
@@ -203,6 +206,33 @@ final class GameDetailViewModel: ObservableObject {
         saveProfiles.sorted {
             let (lhs, rhs) = ($0.lastPlayedAt ?? $0.createdAt, $1.lastPlayedAt ?? $1.createdAt)
             return lhs == rhs ? $0.createdAt > $1.createdAt : lhs > rhs
+        }
+    }
+
+    /// The saves listed on their own: every save except a safety copy whose save is still here,
+    /// which is listed under that save instead.
+    var listedSaveProfiles: [SaveProfile] {
+        recentSaveProfiles.filter { !isKeptCopy($0) }
+    }
+
+    /// The safety copies kept of a save, most recent first.
+    func keptCopies(of profile: SaveProfile) -> [SaveProfile] {
+        recentSaveProfiles.filter { isKeptCopy($0) && $0.copiedFromProfileID == profile.id }
+    }
+
+    private func isKeptCopy(_ profile: SaveProfile) -> Bool {
+        guard profile.safetyCopyKind != nil, let source = profile.copiedFromProfileID else { return false }
+        return saveProfiles.contains { $0.id == source }
+    }
+
+    func putBack(_ copy: SaveProfile) {
+        perform {
+            let result = try safetyCopyPutBack.execute(copyID: copy.id)
+            infoMessage = if let replaced = result.replacedSaveCopy {
+                "Put back the save kept in \(copy.displayName). The save it replaced is in \(replaced.displayName)."
+            } else {
+                "Put back the save kept in \(copy.displayName)."
+            }
         }
     }
 

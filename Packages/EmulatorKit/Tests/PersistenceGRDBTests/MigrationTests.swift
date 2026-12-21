@@ -116,13 +116,13 @@ struct MigrationTests {
                 #expect(upgraded == rows, "migration changed existing rows in \(table)")
             }
             #expect(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)
-            #expect(try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid").suffix(16) == [
+            #expect(try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid").suffix(17) == [
                 "v1-v10-library-model", "v1-v11-save-compatibility",
                 "v1-v12-system-screen-colors", "v1-v13-patch-step-inputs", "v1-v14-metadata-provenance",
                 "v1-v15-save-state-slots", "v1-v16-image-fingerprints", "v1-v17-manual-order", "v1-v18-build-cheats",
                 "v1-v19-timed-states", "v1-v20-captures", "v1-v21-restore-state-provenance",
                 "v1-v21-pending-save-migration", "v1-v22-migrated-from-profile", "v1-v23-recording-captures",
-                "v1-v24-screenshot-captures",
+                "v1-v24-screenshot-captures", "v1-v25-safety-copy-kind",
             ])
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM build_save_declarations") == 0)
         }
@@ -145,6 +145,41 @@ struct MigrationTests {
             try repositories.deletions.restoreDeletion(id: deletion.id)
         }
         #expect(try repositories.builds.fetchBuild(id: fixture.patchedBuild.id) == fixture.patchedBuild)
+    }
+
+    @Test("copies named for a safety step after their source are marked as that kind of safety copy")
+    func safetyCopyKindUpgrade() throws {
+        let database = try AppDatabase.inMemory()
+        try database.migrate()
+        let repositories = database.makeRepositories()
+        let fixture = try Fixture.create(in: repositories)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        func insert(_ name: String, copied: Bool = true) throws -> UUID {
+            let profile = SaveProfile(
+                id: UUID(), gameID: fixture.game.id, displayName: name,
+                copiedFromProfileID: copied ? fixture.profile.id : nil, createdAt: date, modifiedAt: date
+            )
+            try repositories.saveProfiles.insertSaveProfile(profile)
+            return profile.id
+        }
+        let expected: [UUID: SafetyCopyKind?] = [
+            try insert("Main before loading state"): .beforeLoadingState,
+            try insert("Main before switching Builds"): .beforeSwitchingBuilds,
+            try insert("Main before import"): .beforeImport,
+            try insert("Main before Quick Play"): .beforeQuickPlay,
+            try insert("Main before playing"): .beforePlaying,
+            try insert("Main before restore"): .beforeRestore,
+            try insert("Main Copy"): nil,
+            try insert("Imported before import", copied: false): nil,
+            try insert(" before import"): nil,
+        ]
+
+        try database.writer.write { db in try V1V25SafetyCopyKindSchema.markSafetyCopies(db) }
+
+        for (id, kind) in expected {
+            #expect(try repositories.saveProfiles.fetchSaveProfile(id: id)?.safetyCopyKind == kind)
+        }
+        #expect(try repositories.saveProfiles.fetchSaveProfile(id: fixture.profile.id)?.safetyCopyKind == nil)
     }
 
     @Test("Screen Colors chosen in App Settings move to the system each applies to")

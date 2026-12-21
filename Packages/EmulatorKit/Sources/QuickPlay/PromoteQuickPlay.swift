@@ -149,16 +149,9 @@ public struct PromoteQuickPlay: Sendable {
                 guard let replacement, replacement.profile.gameID == result.game.id else {
                     throw PromoteQuickPlayError.profileInDifferentGame(profileID: profileID)
                 }
-                safetyCopy = try DuplicateSaveProfile(
-                    profiles: profiles,
-                    assets: assets,
-                    assetStore: assetStore,
-                    now: now,
-                    makeID: makeID
-                ).execute(
-                    sourceProfileID: profileID,
-                    name: "\(replacement.profile.displayName) before Quick Play"
-                )
+                let kept = try KeepSafetyCopy(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
+                    .execute(of: replacement.profile, kind: .beforeQuickPlay)
+                safetyCopy = kept?.profile
                 do {
                     promotedProfile = try persistentSaveService.replacePersistentSaveData(
                         replacement.battery,
@@ -166,9 +159,8 @@ public struct PromoteQuickPlay: Sendable {
                         writtenByBuildID: result.build.id
                     )
                 } catch {
-                    // The profile still has its old save, so the copy isn't needed, and a retry
-                    // would otherwise make another.
-                    if let copy = safetyCopy { profiles.discardNewProfile(copy, assets: assets, files: assetStore) }
+                    // The profile still has its old save, so a copy made for it isn't needed.
+                    if let kept, kept.isNew { profiles.discardNewProfile(kept.profile, assets: assets, files: assetStore) }
                     throw error
                 }
             case .createProfile(let name):

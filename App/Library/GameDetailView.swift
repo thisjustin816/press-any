@@ -97,6 +97,7 @@ struct GameDetailView: View {
             artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap,
             replaceSave: container.replaceBatterySave,
+            putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
             exportsDirectory: container.exportsDirectory
         ))
@@ -227,8 +228,21 @@ struct GameDetailView: View {
 
     private var profilesSection: some View {
         Section {
-            ForEach(model.recentSaveProfiles) { profile in
+            ForEach(model.listedSaveProfiles) { profile in
                 profileRow(profile).tag(LibraryDeletionTarget(kind: .saveProfile, id: profile.id))
+                // A save's safety copies sit under it, folded away, so they don't crowd the list.
+                let copies = model.keptCopies(of: profile)
+                if !copies.isEmpty {
+                    DisclosureGroup {
+                        ForEach(copies) { copy in
+                            profileRow(copy).tag(LibraryDeletionTarget(kind: .saveProfile, id: copy.id))
+                        }
+                    } label: {
+                        Text(copies.count == 1 ? "1 Kept Copy" : "\(copies.count) Kept Copies")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             if !model.selection.isSelecting {
@@ -607,7 +621,7 @@ struct GameDetailView: View {
                 Button("Start Over", systemImage: "arrow.counterclockwise") { launch(build: build, start: .startOver) }
                 if !model.saveProfiles.isEmpty {
                     Menu {
-                        ForEach(model.recentSaveProfiles) { profile in
+                        ForEach(model.listedSaveProfiles) { profile in
                             Button(profile.title) { launch(build: build, profile: profile) }
                         }
                     } label: {
@@ -679,7 +693,7 @@ struct GameDetailView: View {
                     Text(title)
                 }
             }
-            ForEach(model.recentSaveProfiles) { profile in
+            ForEach(model.listedSaveProfiles) { profile in
                 Button {
                     model.setDefaultProfile(profile, for: build)
                 } label: {
@@ -776,6 +790,10 @@ struct GameDetailView: View {
     @ViewBuilder
     private func profileMenu(_ profile: SaveProfile) -> some View {
         Button("Play with This Save", systemImage: "play.fill") { launch(build: model.preferredBuild, profile: profile) }
+        if profile.safetyCopyKind != nil, profile.persistentSaveAssetID != nil,
+           let source = model.profileName(id: profile.copiedFromProfileID) {
+            Button("Put Back into \(source)", systemImage: "arrow.uturn.backward") { model.putBack(profile) }
+        }
         Section {
             Button("Save States", systemImage: "square.stack") { statesProfile = profile }
             Button("Set as Preferred Save", systemImage: "star") { model.setPreferredSave(profile) }

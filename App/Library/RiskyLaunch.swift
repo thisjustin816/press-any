@@ -14,6 +14,8 @@ struct RiskyLaunch {
     let context: LaunchContext
     let assessment: SaveCompatibilityAssessment
     let profileName: String
+    /// The save is itself a copy kept before switching Builds, which isn't copied again.
+    var profileIsBuildSwitchCopy = false
     var start: LaunchStart = .resumeGames
     /// Both Builds have a GB Studio globals map and this Build can't read the save as it is, so
     /// Migrate a Copy is the way forward: a copy, a shared save or the save as it stands would all
@@ -57,10 +59,10 @@ struct RiskyLaunch {
         if !buildsMissingMaps.isEmpty {
             lines.append("This Build can’t read the save as it is, but your progress can carry over. Attach the game’s variables file (game_globals.i) to \(Self.list(buildsMissingMaps)) with Attach Variable Map, in the Build’s menu under ROM and Patches, then launch again.")
         }
-        if profileName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix) {
+        if profileIsBuildSwitchCopy {
             lines.append("A copy keeps the original save safe.")
         } else {
-            lines.append("A copy keeps the original save safe. Using “\(profileName)” here first keeps its current save as “\(profileName)\(BackUpSaveBeforeBuildSwitch.suffix)”.")
+            lines.append("A copy keeps the original save safe. Using “\(profileName)” here first keeps its current save as “\(profileName)\(SafetyCopyKind.beforeSwitchingBuilds.nameSuffix)”.")
         }
         return lines.joined(separator: "\n")
     }

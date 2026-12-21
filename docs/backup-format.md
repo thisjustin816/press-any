@@ -50,7 +50,7 @@ persistent enum values come from the Codable models in `EmulatorDomain`.
 | `games.json` | `games` | Games, aliases, title choice, favorite, preferences, artwork reference, lineage and dates |
 | `manual-positions.json` | `manualPositions` | `gameID` and zero-based `position` for Games with a manual sort position |
 | `builds.json` | `builds` | Builds, immutable image identity, metadata, notes, playtime, lineage, core pins and Cheats On |
-| `profiles.json` | `profiles` | Save Profiles, battery reference, recorded writer, copy lineage, RTC and statistics |
+| `profiles.json` | `profiles` | Save Profiles, battery reference, recorded writer, copy lineage, safety copy kind, RTC and statistics |
 | `states.json` | `states` | Manual, Quick, numbered-slot and Auto States, thumbnail references, labels and pins |
 | `recipes.json` | `recipes` | Patch recipes and all enabled and disabled items, input hashes and Apply Anyway flags |
 | `variable-maps.json` | `variableMaps` | Build variable maps and their file references |
@@ -154,7 +154,7 @@ its own leaves no tombstone, so a backup that still has it adds it back. Prints 
 Recently Deleted are left alone and counted.
 
 A Save Profile can be copied as `<name> from backup`. A replaced battery save is copied as
-`<profile> before restore`. A replaced state is retained as a pinned manual state with
+`<profile> before restore`, a safety copy of the restore kind. A replaced state is retained as a pinned manual state with
 `before restore` in its name. Keeping both versions of a profile copies its backup states to
 the copy once. The replaced save's or state's old asset row is removed when nothing else uses
 it, so the profile's own save path is free for the next save. A library file that is already

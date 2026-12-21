@@ -1002,9 +1002,9 @@ final class GameplayViewController: UIViewController {
             guard let states = self.runtime as? any SaveStateRuntime else { return }
             do {
                 self.gameJumped()
-                try states.loadStateKeepingCopy(state)
+                let kept = try states.loadStateKeepingCopy(state)
                 self.showLoadedPicture()
-                self.showTransientMessage("State loaded. The newer save was kept as a copy.")
+                self.showTransientMessage(kept == nil ? "State loaded." : "State loaded. The newer save was kept as a copy.")
             } catch {
                 self.showTransientMessage(Self.stateLoadFailure(error))
             }

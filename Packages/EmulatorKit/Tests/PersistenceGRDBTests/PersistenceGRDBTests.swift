@@ -339,6 +339,27 @@ struct PersistenceGRDBTests {
         #expect(try repositories.saveProfiles.fetchSaveProfile(id: migrated.id)?.migratedFromProfileID == source)
     }
 
+    @Test("a profile keeps the kind of safety copy it is")
+    func safetyCopyKind() throws {
+        let database = try AppDatabase.inMemory()
+        try database.migrate()
+        let repositories = database.makeRepositories()
+        let fixture = try Fixture.create(in: repositories)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+        for kind in SafetyCopyKind.allCases {
+            var copy = SaveProfile(
+                id: UUID(), gameID: fixture.game.id, displayName: "Copy", copiedFromProfileID: fixture.profile.id,
+                safetyCopyKind: kind, createdAt: date, modifiedAt: date
+            )
+            try repositories.saveProfiles.insertSaveProfile(copy)
+            #expect(try repositories.saveProfiles.fetchSaveProfile(id: copy.id) == copy)
+            copy.safetyCopyKind = nil
+            try repositories.saveProfiles.updateSaveProfile(copy)
+            #expect(try repositories.saveProfiles.fetchSaveProfile(id: copy.id)?.safetyCopyKind == nil)
+        }
+    }
+
     @Test("a profile remembers its save's writer and a Build keeps its variable maps")
     func saveWriterAndVariableMaps() throws {
         let database = try AppDatabase.inMemory()

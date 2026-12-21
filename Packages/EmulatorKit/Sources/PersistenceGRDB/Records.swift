@@ -413,6 +413,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
     var copiedFromProfileID: String?
     var pendingMigrationFromProfileID: String?
     var migratedFromProfileID: String?
+    var safetyCopyKind: String?
     var rtcContextJSON: String?
     var totalPlaytimeSeconds: Double
     var sessionCount: Int
@@ -429,6 +430,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
         case copiedFromProfileID = "copied_from_profile_id"
         case pendingMigrationFromProfileID = "pending_migration_from_profile_id"
         case migratedFromProfileID = "migrated_from_profile_id"
+        case safetyCopyKind = "safety_copy_kind"
         case rtcContextJSON = "rtc_context_json"
         case totalPlaytimeSeconds = "total_playtime_seconds"
         case sessionCount = "session_count"
@@ -447,6 +449,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
         copiedFromProfileID = value.copiedFromProfileID.map(PersistenceCodec.uuid)
         pendingMigrationFromProfileID = value.pendingMigrationFromProfileID.map(PersistenceCodec.uuid)
         migratedFromProfileID = value.migratedFromProfileID.map(PersistenceCodec.uuid)
+        safetyCopyKind = value.safetyCopyKind?.rawValue
         rtcContextJSON = value.rtcContextJSON
         totalPlaytimeSeconds = value.totalPlaytimeSeconds
         sessionCount = value.sessionCount
@@ -466,6 +469,7 @@ struct SaveProfileRecord: Codable, FetchableRecord, PersistableRecord {
             copiedFromProfileID: try PersistenceCodec.optionalUUID(copiedFromProfileID),
             pendingMigrationFromProfileID: try PersistenceCodec.optionalUUID(pendingMigrationFromProfileID),
             migratedFromProfileID: try PersistenceCodec.optionalUUID(migratedFromProfileID),
+            safetyCopyKind: safetyCopyKind.flatMap(SafetyCopyKind.init(rawValue:)),
             rtcContextJSON: rtcContextJSON,
             totalPlaytimeSeconds: totalPlaytimeSeconds,
             sessionCount: sessionCount,

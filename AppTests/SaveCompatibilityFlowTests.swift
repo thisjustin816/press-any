@@ -195,7 +195,10 @@ private final class Fixture {
         let message = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main").message
         XCTAssertTrue(message.contains("This Build is version 1.0, older than the version 1.2 that last saved."))
         XCTAssertTrue(message.contains("keeps its current save as “Main before switching Builds”"))
-        let copyMessage = RiskyLaunch(context: fixture.context, assessment: assessment, profileName: "Main before switching Builds").message
+        let copyMessage = RiskyLaunch(
+            context: fixture.context, assessment: assessment, profileName: "Main before switching Builds",
+            profileIsBuildSwitchCopy: true
+        ).message
         XCTAssertFalse(copyMessage.contains("first keeps"), "playing the copy makes no copy of it")
     }
 }
