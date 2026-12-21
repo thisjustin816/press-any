@@ -91,6 +91,29 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
     }
 
+    func testStoppingARecordingKeepsItAtThePlayersPriorityNotTheQueues() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = DispatchSemaphore(value: 0)
+        let priority = Counter()
+        let recordings = GameplayRecordings(
+            destination: .init(
+                fileURL: { id, _ in folder.appendingPathComponent("\(id.uuidString).recording") },
+                keep: { _, _, _ in
+                    if qos_class_self().rawValue >= QOS_CLASS_USER_INITIATED.rawValue { priority.increment() }
+                    kept.signal()
+                },
+                discard: { _ in },
+                keptMessage: "Kept"
+            ),
+            sampleRate: 48_000
+        )
+        try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        recordings.stop { _ in }
+        XCTAssertEqual(kept.wait(timeout: .now() + 10), .success)
+        XCTAssertEqual(priority.value, 1, "nothing lends a paused game's recording queue priority, so the stop brings its own")
+    }
+
     func testARecordingOpensOnTheNextFrameWhileItsQueueIsBehind() throws {
         let runtime = RecordingTestRuntime()
         let refreshes = ManualRefreshes()
@@ -147,11 +170,19 @@ final class GameplayDriverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let stalled = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         let keeps = Counter(), files = URLList()
+        // The steps below wait on three threads, and only the waits with a deadline can fail. The
+        // times say which step a slow run spent its time in, including the ones that can't fail.
+        let timeline = Timeline()
+        defer { timeline.attach(to: self) }
         let recordings = GameplayRecordings(
             destination: .init(
-                fileURL: { id, _ in files.add(folder.appendingPathComponent("\(id.uuidString).recording")) },
+                fileURL: { id, _ in
+                    timeline.mark("start asks for its file")
+                    return files.add(folder.appendingPathComponent("\(id.uuidString).recording"))
+                },
                 keep: { _, _, _ in
                     keeps.increment()
+                    timeline.mark("keep \(keeps.value) runs on the recording queue")
                     if keeps.value == 1 {
                         stalled.signal()
                         release.wait()
@@ -169,25 +200,37 @@ final class GameplayDriverTests: XCTestCase {
             release.signal()
             driver.stop()
         }
+        timeline.mark("driver started")
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= 10 }))
+        // The recent buffer only has time in it once the recording queue has taken a frame.
+        timeline.mark("10 frames ran, the recording queue has taken \(recordings.recentAvailableNanoseconds) ns of them")
         try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        timeline.mark("first start returned")
         recordings.stop { _ in }
         XCTAssertEqual(stalled.wait(timeout: .now() + 10), .success)
+        timeline.mark("waited for the first keep")
         let startedAt = runtime.frameCount
         try recordings.start(includingRecent: false, limitNanoseconds: nil) {}
+        timeline.mark("second start returned")
 
         // The queue takes 60 frames, so the next one runs and then waits for room.
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 61 }))
+        timeline.mark("waited for frame 61, at frame \(runtime.frameCount - startedAt)")
         Thread.sleep(forTimeInterval: 0.3)
         let held = runtime.frameCount
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertEqual(runtime.frameCount, held, "the game waits while the queue is full")
         XCTAssertLessThanOrEqual(held, startedAt + 62)
+        timeline.mark("checked the game is held")
         release.signal()
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount >= startedAt + 70 }))
+        timeline.mark("waited for frame 70, at frame \(runtime.frameCount - startedAt)")
         driver.stop()
+        timeline.mark("driver stopped")
 
-        guard case .kept = try XCTUnwrap(recordings.finish()) else { return XCTFail("the recording wasn't kept") }
+        let outcome = recordings.finish()
+        timeline.mark("recording finished")
+        guard case .kept = try XCTUnwrap(outcome) else { return XCTFail("the recording wasn't kept") }
         let reader = try GameplayRecordingReader(data: Data(contentsOf: XCTUnwrap(files.last)))
         var frames: [RecordedFrame] = []
         try reader.forEachFrame { frames.append($0) }
@@ -302,7 +345,7 @@ final class GameplayDriverTests: XCTestCase {
             driver.stop()
         }
         XCTAssertEqual(runtime.intervalResets, 1)
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         XCTAssertFalse(runtime.timedWriteOnMainThread)
         let before = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > before }))
@@ -324,10 +367,10 @@ final class GameplayDriverTests: XCTestCase {
             runtime.allowSaveToFinish.signal()
             driver.stop()
         }
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         XCTAssertEqual(announcements.value, 0, "not before the write finishes")
         runtime.allowSaveToFinish.signal()
-        XCTAssertTrue(refreshes.send(until: { announcements.value == 1 }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { announcements.value == 1 }))
         let frames = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > frames + 30 }))
         XCTAssertEqual(announcements.value, 1, "the runtime says it's due once, and the driver passes that on")
@@ -349,7 +392,7 @@ final class GameplayDriverTests: XCTestCase {
         }
         // The test sends its own refreshes, so it doesn't depend on when a busy simulator's display
         // link starts. What it checks is that frames keep coming while the save is held.
-        XCTAssertTrue(refreshes.send(until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(refreshes.send(within: ManualRefreshes.saveQueueSeconds, until: { runtime.saveStarted.wait(timeout: .now()) == .success }))
         let framesBeforeWait = runtime.frameCount
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > framesBeforeWait }))
     }
@@ -367,6 +410,29 @@ private final class URLList: @unchecked Sendable {
     private var urls: [URL] = []
     var last: URL? { lock.withLock { urls.last } }
     func add(_ url: URL) -> URL { lock.withLock { urls.append(url) }; return url }
+}
+
+/// When each step of a test happened, in seconds from its start, on whichever thread reached it.
+private final class Timeline: @unchecked Sendable {
+    private let lock = NSLock()
+    private let began = DispatchTime.now().uptimeNanoseconds
+    private var lines: [String] = []
+
+    func mark(_ step: String) {
+        let seconds = Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000_000
+        let thread = Thread.isMainThread ? "main" : "queue"
+        lock.withLock { lines.append("\(String(format: "%7.3f", seconds)) s  \(thread)  \(step)") }
+    }
+
+    /// Puts the times in the test log and in the result bundle, whether or not the test passed.
+    func attach(to test: XCTestCase) {
+        let text = lock.withLock { lines.joined(separator: "\n") }
+        print("Timeline of \(test.name):\n\(text)")
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "Timeline"
+        attachment.lifetime = .keepAlways
+        test.add(attachment)
+    }
 }
 
 /// Stands in for the display link: each `send` reports one 60 Hz refresh.
@@ -389,10 +455,15 @@ private final class ManualRefreshes: DisplayRefreshSource, @unchecked Sendable {
         lock.withLock { cancelled = true }
     }
 
-    /// Sends refreshes until `condition` holds, for up to 10 seconds, and returns whether it did.
-    func send(until condition: () -> Bool) -> Bool {
+    /// How long to wait for the save queue. It runs at utility priority and nothing in a test
+    /// lends it more, so a busy simulator can leave it waiting far longer than the frame loop. The
+    /// tests check what happens around a save, not how soon it starts.
+    static let saveQueueSeconds: TimeInterval = 60
+
+    /// Sends refreshes until `condition` holds, for up to `seconds`, and returns whether it did.
+    func send(within seconds: TimeInterval = 10, until condition: () -> Bool) -> Bool {
         let interval: UInt64 = 16_742_706
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if condition() { return true }
             lock.withLock { if !cancelled { handler?(interval, interval) } }
