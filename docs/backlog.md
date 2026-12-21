@@ -27,11 +27,11 @@ for the larger roadmap; its final scope and timing are not fixed.
   into a Game of its own exports under that Game's title (#230). New features wait for later
   releases.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
-  save migration (#251), and ROM and save export through the share sheet.
+  save migration (#251), collections in the library (#231), and ROM and save export through the
+  share sheet.
 - **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
   play between two emulated systems (#222), infrared between those linked games (#223),
-  collections in the library (#231), custom Game Boy palettes (#236) and Super Game Boy borders
-  (#195).
+  custom Game Boy palettes (#236) and Super Game Boy borders (#195).
 - **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
@@ -188,7 +188,7 @@ recently played first, when less than 500 MB is free, at launch and before a pat
 | done | Per-Build playtime | v1.0 | session time added to Build and Save Profile together on background and close, without double counting; shown in Build Details and Game rollups; a separate statistics screen comes later |
 | missing | Documents model (Game/Build/both; Manual/README/Changelog/Guide/Map/Other) | v2.0 |  |
 | missing | Typed multi-artwork model with primary selection | v2.0 | Game.artworkAssetID is a single image |
-| missing | Tags and collections | later 1.x collections / v2.0 tags | collections the player names and fills (#231); tags and smart collections remain v2.0 |
+| partial | Tags and collections | v1.2 collections / v2.0 tags | collections hold Games by ID and follow Game merges and Recently Deleted (#231); tags and smart collections remain v2.0 |
 
 Done: Game: UUID, primary title, system family, preferred Build/Profile, timestamps; Build: UUID,
 gameID, system, concise name, immutable hash, sourceKind, parent lineage, Base marker, preferred
@@ -205,7 +205,7 @@ ManagedAsset: hash, kind, length, relative path, original filename, provenance, 
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | missing | Optional Developer view (Build/version/profile details) | v2.0 |  |
-| missing | Manual collections/folders | later 1.x | #231: name, fill and browse collections; in backups and Game packages |
+| done | Manual collections/folders | v1.2 | #231: name, fill and browse collections with search, Sort By and Favorites Only; add several Games from Select; in backups and Game packages |
 | missing | Smart collections (GB, GBC, Homebrew, ROM Hacks, Favorites, Recently Played, Builds with updates) | v2.0 |  |
 | missing | Tags on Games/Builds via long-press/overflow | v2.0 |  |
 | done | Sorting | v1.0 | remembered Sort By in the More menu: title, recent play, added, last Build change, playtime, system, hack author, Build version and date, and manual order; Recently Played uses the later of date added and last played so new imports appear at the top; list second lines follow the sort; Reorder drags Games in the list under Manual, positions survive Recently Deleted; release year/developer/publisher move to v2.0 with metadata providers |
