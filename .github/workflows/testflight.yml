@@ -30,8 +30,11 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.head_repository.full_name == github.repository)
-    runs-on: macos-26
+    # The same image and Xcode as the iOS build workflow, so an upload carries the SDK CI tested.
+    runs-on: xcode-27
     timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     permissions:
       contents: read
       # Reads the CI workflow's result on the same commit.

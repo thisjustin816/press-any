@@ -1,5 +1,5 @@
 PROJECT_NAME ?= PressAny
-DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro
+DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 TEST_OPTIONS ?=
 
 .PHONY: bootstrap generate build test test-share-ui test-package-ios test-core test-sameboy-bridge bootroms known-dumps

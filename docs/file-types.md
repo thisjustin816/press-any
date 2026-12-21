@@ -17,6 +17,7 @@ checks them.
 | `.gbc` | `com.thisjustin816.emulator.rom.gbc` | Owner | Press Any's own |
 | `.sav`, `.srm` | `com.thisjustin816.emulator.save` | Owner | Press Any's own |
 | `.ips`, `.bps` | `com.thisjustin816.emulator.patch.ips`, `.bps` | Owner | Press Any's own |
+| `.ips` | `com.apple.ips` | Alternate | iOS 27.2 types `.ips` as its own crash-report type, which takes the place of Press Any's in Files; listing it at Alternate offers Press Any for patches while crash reports keep opening where they did |
 | `.zip` | `com.pkware.zip-archive`, `public.zip-archive` | Alternate | Files types a `.zip` as the first; listing only the second left Press Any out of the share sheet |
 
 ## Other emulators' types

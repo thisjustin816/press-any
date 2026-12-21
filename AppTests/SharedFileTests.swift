@@ -180,36 +180,50 @@ final class SharedFileTests: XCTestCase {
     func testAppRegistersTheFileTypesUsedByItsPickers() throws {
         let declarations = try XCTUnwrap(Bundle.main.infoDictionary?["UTImportedTypeDeclarations"] as? [[String: Any]])
         let documents = try XCTUnwrap(Bundle.main.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]])
-        let expected: [(type: UTType, suffixes: [String], compatible: [String])] = [
-            (.gameBoyROM, ["gb"], [
+        let expected: [(identifier: String, suffixes: [String], compatible: [String])] = [
+            ("com.thisjustin816.emulator.rom.gb", ["gb"], [
                 "com.rileytestut.delta.game.gbc", "com.provenance.rom.gb",
                 "com.github.liji32.sameboy.gb", "com.retroarch.gb",
                 "public.aoshuang.game.gb", "public.aoshuang.game.gbc"
             ]),
-            (.gameBoyColorROM, ["gbc"], [
+            ("com.thisjustin816.emulator.rom.gbc", ["gbc"], [
                 "com.rileytestut.delta.game.gbc", "com.provenance.rom.gbc",
                 "com.github.liji32.sameboy.gbc", "com.retroarch.gbc",
                 "public.aoshuang.game.gbc"
             ]),
-            (.ipsPatch, ["ips"], []),
-            (.bpsPatch, ["bps"], []),
-            (.gameBoySave, ["sav", "srm"], [])
+            ("com.thisjustin816.emulator.patch.ips", ["ips"], []),
+            ("com.thisjustin816.emulator.patch.bps", ["bps"], []),
+            ("com.thisjustin816.emulator.save", ["sav", "srm"], [])
         ]
-        for (type, suffixes, compatible) in expected {
-            let suffix = suffixes.joined(separator: ", ")
+        for (identifier, suffixes, compatible) in expected {
+            let label = "\(suffixes.joined(separator: ", ")): \(identifier)"
             let matchingDocuments = documents.filter {
-                ($0["LSItemContentTypes"] as? [String] ?? []).contains(type.identifier)
+                ($0["LSItemContentTypes"] as? [String] ?? []).contains(identifier)
             }
-            XCTAssertEqual(matchingDocuments.count, 1, suffix)
-            let document = try XCTUnwrap(matchingDocuments.first, suffix)
-            XCTAssertEqual(document["LSHandlerRank"] as? String, "Owner", suffix)
-            XCTAssertEqual(document["CFBundleTypeRole"] as? String, "Viewer", suffix)
+            XCTAssertEqual(matchingDocuments.count, 1, label)
+            let document = try XCTUnwrap(matchingDocuments.first, label)
+            XCTAssertEqual(document["LSHandlerRank"] as? String, "Owner", label)
+            XCTAssertEqual(document["CFBundleTypeRole"] as? String, "Viewer", label)
             let registered = Set(try XCTUnwrap(document["LSItemContentTypes"] as? [String]))
-            XCTAssertTrue(Set(compatible).isSubset(of: registered), suffix)
-            let declaration = try XCTUnwrap(declarations.first { $0["UTTypeIdentifier"] as? String == type.identifier })
+            XCTAssertTrue(Set(compatible).isSubset(of: registered), label)
+            let declaration = try XCTUnwrap(declarations.first { $0["UTTypeIdentifier"] as? String == identifier }, label)
             let tags = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any])
-            XCTAssertEqual(tags["public.filename-extension"] as? [String], suffixes)
-            XCTAssertTrue(type.conforms(to: .data))
+            XCTAssertEqual(tags["public.filename-extension"] as? [String], suffixes, label)
+            XCTAssertTrue(UTType(importedAs: identifier).conforms(to: .data), label)
+            // Files gives a file the type the system resolves for its extension, which can be the
+            // system's own, as iOS 27.2 does for .ips crash reports. The app is offered for that type
+            // too, at Alternate so files of that type keep opening where they did.
+            for suffix in suffixes {
+                let resolved = try XCTUnwrap(UTType(filenameExtension: suffix), suffix).identifier
+                let listing = documents.filter { ($0["LSItemContentTypes"] as? [String] ?? []).contains(resolved) }
+                XCTAssertFalse(listing.isEmpty, "\(suffix) resolves to \(resolved), which the app doesn't list")
+                if resolved != identifier {
+                    for other in listing {
+                        XCTAssertEqual(other["LSHandlerRank"] as? String, "Alternate", "\(suffix) resolves to \(resolved)")
+                        XCTAssertEqual(other["CFBundleTypeRole"] as? String, "Viewer", "\(suffix) resolves to \(resolved)")
+                    }
+                }
+            }
         }
         // Manic EMU types every .sav and .srm as one type shared with other systems' saves; Files gives a
         // file that one type, so Press Any is offered for it only when it lists the type.
