@@ -225,7 +225,7 @@ public struct MigrateGBStudioSave: Sendable {
     /// import", "before playing"), which holds a save to go back to rather than one to carry forward.
     private static func isSafetyCopy(_ profile: SaveProfile) -> Bool {
         guard profile.copiedFromProfileID != nil else { return false }
-        return [BackUpSaveBeforeBuildSwitch.suffix, " before loading state", " before import", " before playing"]
+        return [BackUpSaveBeforeBuildSwitch.suffix, EmulationSession.beforeLoadingStateSuffix, " before import", " before playing"]
             .contains { profile.displayName.hasSuffix($0) }
     }
 
