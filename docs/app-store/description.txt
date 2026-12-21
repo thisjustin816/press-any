@@ -2,7 +2,7 @@ Press Any is a Game Boy and Game Boy Color emulator for iPhone, built for player
 
 Keep every version of a game together. Import a ROM, review its details, and organize original releases, homebrew revisions, and patched versions in one library. Press Any can find a recognized game's artwork and ask you to review it.
 
-Choose how games look and feel. Nostalgic, the default, is the game as you remember it, polished for today's screens. Accurate is as the original looked and felt, from its own screen to the television a Super Game Boy or Game Boy Player played on. Clean is just the game, with no effects added. All three are free, and the Game Boy palettes stay free.
+Choose how games look and feel. Nostalgic, the default, is the game as you remember it, polished for today's screens. Accurate is as the original looked and felt, from its own screen to the television a Super Game Boy or Game Boy Player played on. Clean is just the game, with no effects added.
 
 Automatic picks the right hardware for each game: Game Boy Color games on a Game Boy Color, Super Game Boy games on a Super Game Boy, and games with Game Boy Advance extras on a Game Boy Advance.
 
@@ -16,7 +16,7 @@ Features:
 • Game Boy and Game Boy Color emulation powered by SameBoy
 • Game Boy Printer: prints come out of a drawn printer, ready to save or share
 • Game Boy Camera through your iPhone's camera, and tilt cartridges that follow your iPhone
-• Screen recording with sound, free up to a minute at a time
+• Screen recording with sound
 • Touch controls and compatible game controller support
 • Save Profiles and save states
 • ROM and save export through the share sheet
