@@ -367,6 +367,70 @@ public final class InMemoryBuildVariableMapRepository: BuildVariableMapRepositor
     func removeMaps(buildID: UUID) { lock.withLock { values = values.filter { $0.value.buildID != buildID } } }
 }
 
+/// Reads only the Games the Game repository still has, so a Game moved to Recently Deleted leaves
+/// its collections and returns to them as it does in the database.
+public final class InMemoryGameCollectionRepository: GameCollectionRepository, @unchecked Sendable {
+    private let lock = NSLock()
+    private let games: InMemoryGameRepository
+    private var values: [UUID: GameCollection] = [:]
+
+    public init(games: InMemoryGameRepository) {
+        self.games = games
+    }
+
+    public func fetchCollections() throws -> [GameCollection] {
+        let live = Set(games.all.map(\.id))
+        return lock.withLock { Array(values.values) }.map { collection in
+            var collection = collection
+            collection.setGames(collection.gameIDs.filter(live.contains))
+            return collection
+        }.sorted(by: GameCollection.nameOrder)
+    }
+
+    public func insertCollection(_ collection: GameCollection) throws {
+        try requireLive(collection.gameIDs)
+        lock.withLock { values[collection.id] = collection }
+    }
+
+    public func renameCollection(id: UUID, name: String, at date: Date) throws {
+        try update(id) {
+            $0.name = name
+            $0.modifiedAt = date
+        }
+    }
+
+    public func deleteCollection(id: UUID) throws { _ = lock.withLock { values.removeValue(forKey: id) } }
+
+    public func addGames(_ gameIDs: Set<UUID>, to collectionID: UUID) throws {
+        try requireLive(gameIDs)
+        try update(collectionID) { $0.setGames($0.gameIDs + gameIDs) }
+    }
+
+    public func removeGames(_ gameIDs: Set<UUID>, from collectionID: UUID) throws {
+        try update(collectionID) { $0.setGames($0.gameIDs.filter { !gameIDs.contains($0) }) }
+    }
+
+    public func moveMemberships(from sourceGameID: UUID, to targetGameID: UUID) throws {
+        lock.withLock {
+            for (id, collection) in values where collection.gameIDs.contains(sourceGameID) {
+                values[id]?.setGames(collection.gameIDs.filter { $0 != sourceGameID } + [targetGameID])
+            }
+        }
+    }
+
+    private func requireLive(_ gameIDs: some Sequence<UUID>) throws {
+        for id in gameIDs where try games.fetchGame(id: id) == nil { throw BuildOperationError.gameNotFound(id) }
+    }
+
+    private func update(_ id: UUID, _ change: (inout GameCollection) -> Void) throws {
+        try lock.withLock {
+            guard var collection = values[id] else { throw GameCollectionError.collectionNotFound(id) }
+            change(&collection)
+            values[id] = collection
+        }
+    }
+}
+
 /// Reads only the cheats of Builds the Build repository still has, so a Build moved to Recently
 /// Deleted hides its cheats as the database does.
 public final class InMemoryBuildCheatRepository: BuildCheatRepository, @unchecked Sendable {

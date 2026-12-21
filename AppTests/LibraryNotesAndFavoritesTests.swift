@@ -52,7 +52,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             gameRepository: container.repositories.games, buildRepository: container.repositories.builds,
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
-            deletion: container.libraryDeletion
+            deletion: container.libraryDeletion,
+            collections: container.collections
         )
         library.reload()
         library.favoritesOnly = true
@@ -85,6 +86,88 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         XCTAssertEqual(try reopened.repositories.games.fetchGame(id: second.gameID)?.isFavorite, false)
     }
 
+    func testCollectionsFilterTheLibraryWithSearchSortAndFavorites() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let alpha = try importROM(into: container, root: root, title: "Alpha").gameID
+        let beta = try importROM(into: container, root: root, title: "Beta", byte: 1).gameID
+        let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
+        let library = libraryModel(container)
+        library.reload()
+
+        // Selecting several Games adds them all to a new collection and ends selecting.
+        library.selection.toggleMode()
+        library.selection.ids = [alpha, gamma]
+        library.createCollection(named: "Hacks", gameIDs: library.selection.ids)
+        XCTAssertFalse(library.selection.isSelecting)
+        XCTAssertNil(library.collectionID, "adding Games leaves the library where it was")
+        let hacks = try XCTUnwrap(library.collections.first)
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta, gamma])
+
+        library.collectionID = hacks.id
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, gamma])
+        library.searchText = "Gam"
+        XCTAssertEqual(library.visibleGames.map(\.id), [gamma])
+        library.searchText = "Beta"
+        XCTAssertTrue(library.visibleGames.isEmpty)
+        library.searchText = ""
+        try container.repositories.builds.addPlaytime(
+            buildID: try XCTUnwrap(container.repositories.builds.fetchBuilds(gameID: gamma).first).id, seconds: 125)
+        library.sort = .playtime
+        library.reload()
+        XCTAssertEqual(library.visibleGames.map(\.id), [gamma, alpha])
+        library.toggleFavorite(try XCTUnwrap(library.games.first { $0.id == alpha }))
+        library.toggleFavorite(try XCTUnwrap(library.games.first { $0.id == beta }))
+        library.favoritesOnly = true
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha])
+        library.favoritesOnly = false
+
+        // A selected Game that leaves the collection on screen is no longer selected.
+        library.selection.toggleMode()
+        library.selection.ids = [alpha, gamma]
+        library.setMembership(of: alpha, in: hacks, false)
+        XCTAssertEqual(library.selection.ids, [gamma])
+        XCTAssertEqual(library.visibleGames.map(\.id), [gamma])
+
+        library.deleteCollection(hacks)
+        XCTAssertNil(library.collectionID, "deleting the collection on screen shows All Games")
+        XCTAssertEqual(library.visibleGames.count, 3)
+    }
+
+    func testGameDetailsChangesCollectionsAndNamesMustBeUnique() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let gameID = try importROM(into: container, root: root, title: "Alpha").gameID
+        let library = libraryModel(container)
+        library.reload()
+        library.createCollection(named: "In progress")
+        let empty = try XCTUnwrap(library.currentCollection, "a new empty collection is shown at once")
+        XCTAssertTrue(library.visibleGames.isEmpty)
+
+        let details = detailModel(container, gameID: gameID)
+        details.reload()
+        details.setMembership(in: empty, true)
+        details.createCollection(named: "Hacks")
+        XCTAssertEqual(details.collections.map(\.name), ["Hacks", "In progress"])
+        XCTAssertEqual(details.collections.map(\.gameIDs), [[gameID], [gameID]])
+        library.reload()
+        XCTAssertEqual(library.visibleGames.map(\.id), [gameID])
+        details.setMembership(in: empty, false)
+        library.reload()
+        XCTAssertTrue(library.visibleGames.isEmpty)
+
+        library.renameCollection(empty, to: "hacks")
+        XCTAssertEqual(library.errorMessage, "You already have a collection named Hacks.")
+        library.renameCollection(empty, to: " Done ")
+        XCTAssertEqual(library.currentCollection?.name, "Done")
+        details.createCollection(named: " ")
+        XCTAssertEqual(details.errorMessage, "A collection name can't be blank.")
+        let reopened = try AppContainer(rootURL: root)
+        XCTAssertEqual(try reopened.collections.fetchAll().map(\.name), ["Done", "Hacks"])
+    }
+
     func testLibraryAndGameStatisticsRefreshAndSortingPreservesFilters() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -98,7 +181,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             gameRepository: container.repositories.games, buildRepository: container.repositories.builds,
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
-            deletion: container.libraryDeletion
+            deletion: container.libraryDeletion,
+            collections: container.collections
         )
         library.reload()
         XCTAssertEqual(library.visibleGames.map(\.id), [first.gameID, second.gameID])
@@ -174,7 +258,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             gameRepository: container.repositories.games, buildRepository: container.repositories.builds,
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
-            deletion: container.libraryDeletion
+            deletion: container.libraryDeletion,
+            collections: container.collections
         )
     }
 
@@ -198,7 +283,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             importSave: container.importBatterySave, patchCreator: container.patchCreator,
             evictImage: container.evictGeneratedImage, artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap, replaceSave: container.replaceBatterySave, putBack: container.putBackSafetyCopy,
-            exporter: container.exportFiles
+            exporter: container.exportFiles,
+            collections: container.collections
         )
     }
 }

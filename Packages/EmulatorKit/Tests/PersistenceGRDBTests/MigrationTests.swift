@@ -116,13 +116,13 @@ struct MigrationTests {
                 #expect(upgraded == rows, "migration changed existing rows in \(table)")
             }
             #expect(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)
-            #expect(try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid").suffix(17) == [
+            #expect(try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid").suffix(18) == [
                 "v1-v10-library-model", "v1-v11-save-compatibility",
                 "v1-v12-system-screen-colors", "v1-v13-patch-step-inputs", "v1-v14-metadata-provenance",
                 "v1-v15-save-state-slots", "v1-v16-image-fingerprints", "v1-v17-manual-order", "v1-v18-build-cheats",
                 "v1-v19-timed-states", "v1-v20-captures", "v1-v21-restore-state-provenance",
                 "v1-v21-pending-save-migration", "v1-v22-migrated-from-profile", "v1-v23-recording-captures",
-                "v1-v24-screenshot-captures", "v1-v25-safety-copy-kind",
+                "v1-v24-screenshot-captures", "v1-v25-safety-copy-kind", "v1-v26-collections",
             ])
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM build_save_declarations") == 0)
         }

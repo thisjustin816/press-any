@@ -76,7 +76,7 @@ public enum LibrarySort: String, CaseIterable, Sendable {
     }
 
     /// The whole library's manual order after the player drags the Games they can see into
-    /// `rearrangedVisible`. Games hidden by search or Favorites Only keep their places; the visible
+    /// `rearrangedVisible`. Games hidden by a collection, search or Favorites Only keep their places; the visible
     /// ones take the places the visible Games held, in their new order.
     public static func manualOrder(current: [UUID], rearrangedVisible: [UUID]) -> [UUID] {
         let visible = Set(rearrangedVisible)

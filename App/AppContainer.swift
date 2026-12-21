@@ -27,6 +27,7 @@ final class AppContainer {
     let importAnalyzer: ROMImportAnalyzer
     let importCommitter: ImportCommitter
     let buildOperations: BuildOperations
+    let collections: GameCollectionOperations
     let buildCheats: BuildCheatOperations
     let createBlankSaveProfile: CreateBlankSaveProfile
     let duplicateSaveProfile: DuplicateSaveProfile
@@ -153,11 +154,13 @@ final class AppContainer {
             states: repositories.saveStates,
             recipes: repositories.patchRecipes,
             cheats: repositories.cheats,
+            collections: repositories.collections,
             assets: repositories.assets,
             assetStore: fileStore,
             transactions: repositories.transactions,
             releasePins: releaseGBStudioPins
         )
+        collections = GameCollectionOperations(collections: repositories.collections, transactions: repositories.transactions)
         buildCheats = BuildCheatOperations(
             builds: repositories.builds,
             cheats: repositories.cheats,

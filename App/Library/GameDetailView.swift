@@ -55,6 +55,8 @@ struct GameDetailView: View {
     @State private var showRenameGame = false
     @State private var showGameExport = false
     @State private var gameTitle = ""
+    @State private var collectionNaming: CollectionNaming?
+    @State private var collectionName = ""
 
     private struct SettingsTarget: Identifiable {
         let id = UUID()
@@ -100,7 +102,8 @@ struct GameDetailView: View {
             variableMaps: container.attachVariableMap,
             replaceSave: container.replaceBatterySave,
             putBack: container.putBackSafetyCopy,
-            exporter: container.exportFiles
+            exporter: container.exportFiles,
+            collections: container.collections
         ))
     }
 
@@ -113,6 +116,9 @@ struct GameDetailView: View {
                 model.requestSelectedDeletion()
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
+            .collectionNameAlert(naming: $collectionNaming, name: $collectionName) { _, name in
+                model.createCollection(named: name)
+            }
             .task { model.reload() }
             .onReceive(NotificationCenter.default.publisher(for: .libraryDidChange)) { _ in model.reload() }
     }
@@ -296,6 +302,14 @@ struct GameDetailView: View {
                         gameTitle = model.game?.primaryTitle ?? ""
                         showRenameGame = true
                     }
+                    GameCollectionsMenu(
+                        gameID: model.gameID, collections: model.collections,
+                        setMembership: { model.setMembership(in: $0, $1) },
+                        createCollection: {
+                            collectionName = ""
+                            collectionNaming = .new(gameIDs: [model.gameID])
+                        }
+                    )
                     artworkMenu
                     Button("Export Game...", systemImage: "square.and.arrow.up") {
                         showGameExport = true

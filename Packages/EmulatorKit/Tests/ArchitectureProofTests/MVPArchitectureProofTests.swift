@@ -225,6 +225,7 @@ private struct ArchitectureHarness {
             states: states,
             recipes: recipes,
             cheats: InMemoryBuildCheatRepository(builds: builds),
+            collections: InMemoryGameCollectionRepository(games: games),
             assets: assets,
             assetStore: store,
             transactions: PassthroughTransactionRunner(),

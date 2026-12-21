@@ -171,6 +171,7 @@ final class PatchedBuildTests: XCTestCase {
             states: InMemorySaveStateRepository(),
             recipes: harness.recipes,
             cheats: InMemoryBuildCheatRepository(builds: harness.builds),
+            collections: InMemoryGameCollectionRepository(games: harness.games),
             assets: harness.assets,
             assetStore: harness.store
         )
@@ -227,6 +228,7 @@ final class PatchedBuildTests: XCTestCase {
             states: InMemorySaveStateRepository(),
             recipes: harness.recipes,
             cheats: InMemoryBuildCheatRepository(builds: harness.builds),
+            collections: InMemoryGameCollectionRepository(games: harness.games),
             assets: harness.assets,
             assetStore: harness.store
         )
@@ -676,7 +678,8 @@ struct PatchStepInputTests {
         let operations = BuildOperations(
             games: h.games, builds: h.builds, profiles: InMemorySaveProfileRepository(),
             states: InMemorySaveStateRepository(), recipes: h.recipes,
-            cheats: InMemoryBuildCheatRepository(builds: h.builds), assets: h.assets, assetStore: h.store
+            cheats: InMemoryBuildCheatRepository(builds: h.builds),
+            collections: InMemoryGameCollectionRepository(games: h.games), assets: h.assets, assetStore: h.store
         )
         let game = try operations.promoteBuild(buildID: build.id, title: "Copy", mode: .copy)
         let copy = try #require(try h.builds.fetchBuilds(gameID: game.id).first)

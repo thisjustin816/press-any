@@ -24,7 +24,7 @@ enum PlusRoadmap {
     static let upcoming = [
         Item(title: "iCloud Sync", detail: "Saves, states, settings and library details on all your devices. ROMs stay on each device."),
         Item(title: "Community Catalog", detail: "Game details, expected hashes and patch links from a shared catalog and other sources. Never ROMs."),
-        Item(title: "Tags and Collections", detail: "Group and filter the library your own way."),
+        Item(title: "Tags", detail: "Label Games your own way and filter the library by them."),
         Item(title: "More Imports", detail: "7z archives, and a game with its saves, patches, artwork and manuals in one step."),
         Item(title: "Artwork and Documents", detail: "Multiple artwork images, regional covers, and manuals and guides that open over a paused game."),
         Item(title: "Rewind", detail: "Step back from a few seconds to a few minutes."),

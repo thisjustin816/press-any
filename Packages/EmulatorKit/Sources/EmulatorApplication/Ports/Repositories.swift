@@ -42,6 +42,22 @@ public protocol BuildRepository: MetadataProvenanceRepository {
     func moveBuild(id: UUID, toGameID: UUID) throws
 }
 
+/// The player's collections. A Game in Recently Deleted is left out of its collections until it is
+/// restored, and purging it removes it from them.
+public protocol GameCollectionRepository: Sendable {
+    /// In name order.
+    func fetchCollections() throws -> [GameCollection]
+    /// Saves the collection with its Games, which must be live.
+    func insertCollection(_ collection: GameCollection) throws
+    func renameCollection(id: UUID, name: String, at date: Date) throws
+    func deleteCollection(id: UUID) throws
+    /// The Games must be live. One already in the collection is left alone.
+    func addGames(_ gameIDs: Set<UUID>, to collectionID: UUID) throws
+    func removeGames(_ gameIDs: Set<UUID>, from collectionID: UUID) throws
+    /// Puts `targetGameID` in every collection that holds `sourceGameID`, and takes the source out.
+    func moveMemberships(from sourceGameID: UUID, to targetGameID: UUID) throws
+}
+
 /// Each Build's cheats. A Build in Recently Deleted keeps its cheats hidden until it is restored,
 /// and purging the Build removes them.
 public protocol BuildCheatRepository: Sendable {

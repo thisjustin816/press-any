@@ -29,12 +29,13 @@ enum BackupSnapshotCodec {
             "fingerprints.json": try encoder.encode(snapshot.fingerprints),
             "settings.json": try encoder.encode(snapshot.settings),
         ]
-        // Recordings and screenshots get a file each, written only when there are some, so an app
-        // that can't read them refuses the archive as an unknown payload file with its update message.
+        // Recordings, screenshots and collections get a file each, written only when there are some,
+        // so an app that can't read them refuses the archive as an unknown payload file with its update message.
         let recordings = snapshot.captures.filter { $0.kind == .recording }
         if !recordings.isEmpty { records["recordings.json"] = try encoder.encode(recordings) }
         let screenshots = snapshot.captures.filter { $0.kind == .screenshot }
         if !screenshots.isEmpty { records["screenshots.json"] = try encoder.encode(screenshots) }
+        if !snapshot.collections.isEmpty { records["collections.json"] = try encoder.encode(snapshot.collections) }
         return records
     }
 
@@ -42,7 +43,7 @@ enum BackupSnapshotCodec {
         "games.json", "manual-positions.json", "builds.json", "profiles.json", "states.json", "recipes.json",
         "variable-maps.json", "cheats.json", "captures.json", "managed-assets.json", "game-provenance.json", "build-provenance.json",
         "toolchain-reports.json", "save-declarations.json", "fingerprints.json", "settings.json", "recordings.json",
-        "screenshots.json",
+        "screenshots.json", "collections.json",
     ]
 
     static func decode(migrationID: String, read: (String) throws -> Data?) throws -> LibraryBackupSnapshot {
@@ -54,6 +55,7 @@ enum BackupSnapshotCodec {
         var snapshot = LibraryBackupSnapshot(migrationID: migrationID)
         snapshot.games = try values([Game].self, "games.json")
         snapshot.manualPositions = try values([BackupManualPosition].self, "manual-positions.json")
+        snapshot.collections = try values([GameCollection].self, "collections.json")
         snapshot.builds = try values([Build].self, "builds.json")
         snapshot.profiles = try values([SaveProfile].self, "profiles.json")
         snapshot.states = try values([SaveState].self, "states.json")
@@ -75,7 +77,8 @@ enum BackupSnapshotCodec {
     }
 
     static func counts(_ snapshot: LibraryBackupSnapshot) -> [String: Int] {
-        ["games": snapshot.games.count, "manualPositions": snapshot.manualPositions.count, "builds": snapshot.builds.count,
+        ["games": snapshot.games.count, "manualPositions": snapshot.manualPositions.count,
+         "collections": snapshot.collections.count, "builds": snapshot.builds.count,
          "profiles": snapshot.profiles.count, "states": snapshot.states.count,
          "recipes": snapshot.recipes.count, "variableMaps": snapshot.variableMaps.count, "cheats": snapshot.cheats.count,
          "captures": snapshot.captures.count,
@@ -88,6 +91,7 @@ enum BackupSnapshotCodec {
         var snapshot = snapshot
         snapshot.games.sort { $0.id.uuidString < $1.id.uuidString }
         snapshot.manualPositions.sort { $0.gameID.uuidString < $1.gameID.uuidString }
+        snapshot.collections.sort { $0.id.uuidString < $1.id.uuidString }
         snapshot.builds.sort { $0.id.uuidString < $1.id.uuidString }
         snapshot.profiles.sort { $0.id.uuidString < $1.id.uuidString }
         snapshot.states.sort { $0.id.uuidString < $1.id.uuidString }
@@ -120,6 +124,7 @@ enum BackupSnapshotCodec {
         }
         try unique(snapshot.games) { $0.id.uuidString }
         try unique(snapshot.manualPositions) { $0.gameID.uuidString }
+        try unique(snapshot.collections) { $0.id.uuidString }
         try unique(snapshot.builds) { $0.id.uuidString }
         let buildsByGame = Dictionary(grouping: snapshot.builds, by: \.gameID)
         for game in snapshot.games {
@@ -166,6 +171,9 @@ enum BackupSnapshotCodec {
         }
         for value in snapshot.manualPositions {
             try require(games.contains(value.gameID) && value.position >= 0)
+        }
+        for collection in snapshot.collections {
+            try require(!collection.name.isEmpty && collection.gameIDs.allSatisfy(games.contains))
         }
         for game in snapshot.games {
             try asset(game.artworkAssetID, kind: .artwork)

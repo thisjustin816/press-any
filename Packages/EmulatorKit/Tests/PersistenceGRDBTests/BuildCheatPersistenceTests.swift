@@ -163,7 +163,8 @@ struct BuildCheatPersistenceTests {
         let source = try repositories.cheats.fetchCheats(buildID: fixture.build.id)
         let builds = BuildOperations(games: repositories.games, builds: repositories.builds,
             profiles: repositories.saveProfiles, states: repositories.saveStates, recipes: repositories.patchRecipes,
-            cheats: repositories.cheats, assets: repositories.assets, assetStore: try ManagedFileStore(rootURL: root),
+            cheats: repositories.cheats, collections: repositories.collections,
+            assets: repositories.assets, assetStore: try ManagedFileStore(rootURL: root),
             transactions: repositories.transactions, now: { Self.now })
         let game = try builds.promoteBuild(buildID: fixture.build.id, title: "Jane's Moon Garden", mode: mode)
         let promoted = try #require(try repositories.builds.fetchBuilds(gameID: game.id).first)
@@ -200,7 +201,8 @@ struct BuildCheatPersistenceTests {
             codes: "010100C0", isValid: Self.isValid)
         let builds = BuildOperations(games: repositories.games, builds: repositories.builds,
             profiles: repositories.saveProfiles, states: repositories.saveStates, recipes: repositories.patchRecipes,
-            cheats: repositories.cheats, assets: repositories.assets, assetStore: try ManagedFileStore(rootURL: root),
+            cheats: repositories.cheats, collections: repositories.collections,
+            assets: repositories.assets, assetStore: try ManagedFileStore(rootURL: root),
             transactions: repositories.transactions, now: { Self.now })
         try builds.mergeGame(sourceGameID: fixture.game.id, into: target.id, mode: mode)
         let merged = try #require(try repositories.builds.fetchBuilds(gameID: target.id).first { $0.imageSHA256 == fixture.build.imageSHA256 })

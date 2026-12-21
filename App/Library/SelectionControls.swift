@@ -9,11 +9,12 @@ extension View {
         selectAll: Bool = false,
         selectInToolbar: Bool = true,
         share: (() -> Void)? = nil,
+        accessory: AnyView? = nil,
         perform: @escaping () -> Void
     ) -> some View {
         modifier(SelectionControls(
             selection: selection, available: available, action: action, selectAll: selectAll,
-            selectInToolbar: selectInToolbar, share: share, perform: perform
+            selectInToolbar: selectInToolbar, share: share, accessory: accessory, perform: perform
         ))
     }
 
@@ -46,6 +47,8 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
     let selectInToolbar: Bool
     /// Nil offers no Share beside the action.
     let share: (() -> Void)?
+    /// Another control for the selected items, between Select All and the action.
+    let accessory: AnyView?
     let perform: () -> Void
 
     func body(content: Content) -> some View {
@@ -66,6 +69,7 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
                             }
                         }
                         Spacer()
+                        if let accessory { accessory }
                         if let share {
                             Button("Share (\(selection.ids.count))", action: share)
                                 .disabled(selection.ids.isEmpty)

@@ -80,6 +80,40 @@ final class BuildAndSaveOperationsTests: XCTestCase {
         XCTAssertEqual(try harness.games.fetchGame(id: game.id), game)
     }
 
+    func testMergeMovesCollectionsAndSeparatingLeavesTheNewGameOut() throws {
+        for mode in [ReorganizationMode.move, .copy] {
+            let harness = try Harness.make(twoBuilds: true)
+            let operations = harness.buildOperations()
+            let collections = GameCollectionOperations(collections: harness.collections)
+            let hacks = try collections.create(name: "Hacks", gameIDs: [harness.game.id])
+            let hack = try XCTUnwrap(harness.builds.fetchAllBuilds().first { $0.id != harness.baseBuild.id })
+
+            let separated = try operations.promoteBuild(buildID: hack.id, title: "Hack", mode: mode)
+            XCTAssertEqual(try collections.fetchAll().first?.gameIDs, [harness.game.id])
+
+            let shared = try collections.create(name: "Shared", gameIDs: [harness.game.id, separated.id])
+            _ = try collections.create(name: "Unrelated")
+            if mode == .move {
+                try operations.mergeGame(sourceGameID: harness.game.id, into: separated.id, mode: .move)
+                let result = try collections.fetchAll()
+                XCTAssertEqual(result.first { $0.id == hacks.id }?.gameIDs, [separated.id])
+                XCTAssertEqual(result.first { $0.id == shared.id }?.gameIDs, [separated.id])
+                XCTAssertEqual(result.first { $0.name == "Unrelated" }?.gameIDs, [])
+            } else {
+                try operations.mergeGame(sourceGameID: harness.game.id, into: separated.id, mode: .copy)
+                XCTAssertEqual(try collections.fetchAll().first { $0.id == hacks.id }?.gameIDs, [harness.game.id])
+            }
+        }
+    }
+
+    func testSeparatingAGamesOnlyBuildKeepsItsCollections() throws {
+        let harness = try Harness.make()
+        let collections = GameCollectionOperations(collections: harness.collections)
+        try collections.create(name: "Hacks", gameIDs: [harness.game.id])
+        let renamed = try harness.buildOperations().promoteBuild(buildID: harness.baseBuild.id, title: "Renamed", mode: .move)
+        XCTAssertEqual(try collections.fetchAll().first?.gameIDs, [renamed.id])
+    }
+
     func testMergeCarriesAliasesAndRecordedBaseLineage() throws {
         let harness = try Harness.make(twoBuilds: true)
         var second = try XCTUnwrap(harness.builds.fetchBuilds(gameID: harness.game.id).first { !$0.isBase })
@@ -597,6 +631,7 @@ private struct Harness {
     let builds: InMemoryBuildRepository
     let profiles: InMemorySaveProfileRepository
     let states = InMemorySaveStateRepository()
+    let collections: InMemoryGameCollectionRepository
     let assets: InMemoryAssetRepository
     let store: ManagedFileStore
 
@@ -639,7 +674,8 @@ private struct Harness {
         var preferred = game
         preferred.preferredBuildID = base.id
         try games.updateGame(preferred)
-        return Harness(game: preferred, baseBuild: base, games: games, builds: builds, profiles: profiles, assets: assets, store: store)
+        return Harness(game: preferred, baseBuild: base, games: games, builds: builds, profiles: profiles,
+            collections: InMemoryGameCollectionRepository(games: games), assets: assets, store: store)
     }
 
     func buildOperations() -> BuildOperations {
@@ -650,6 +686,7 @@ private struct Harness {
             states: states,
             recipes: InMemoryPatchRecipeRepository(),
             cheats: InMemoryBuildCheatRepository(builds: builds),
+            collections: collections,
             assets: assets,
             assetStore: store,
             now: { now }

@@ -806,6 +806,7 @@ public struct GRDBRepositorySet: Sendable {
     public let fingerprints: GRDBImageFingerprintRepository
     public let variableMaps: GRDBBuildVariableMapRepository
     public let cheats: GRDBBuildCheatRepository
+    public let collections: GRDBGameCollectionRepository
     public let assets: GRDBManagedAssetRepository
     public let settings: GRDBSettingsStore
     public let transactions: GRDBLibraryTransactionRunner
@@ -823,6 +824,7 @@ public struct GRDBRepositorySet: Sendable {
         fingerprints = GRDBImageFingerprintRepository(writer: writer)
         variableMaps = GRDBBuildVariableMapRepository(writer: writer)
         cheats = GRDBBuildCheatRepository(writer: writer)
+        collections = GRDBGameCollectionRepository(writer: writer)
         assets = GRDBManagedAssetRepository(writer: writer)
         settings = GRDBSettingsStore(writer: writer)
         transactions = GRDBLibraryTransactionRunner(writer: writer)

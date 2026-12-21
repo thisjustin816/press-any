@@ -73,6 +73,7 @@ struct BackupMerge {
             }, choices: choices)
         result.manualPositions = selectedOwnerRecords(archive.manualPositions, library.manualPositions,
             by: \.gameID, kind: "Game", choices: choices)
+        result.collections = try mergedCollections(choices: choices)
         result.builds = try records(archive.builds, library.builds, kind: "Build", key: { $0.id.uuidString },
             name: { $0.displayName }, date: { $0.modifiedAt }, equivalent: { a, b in
                 // A backup without ROM bytes cannot supply the derived checksum. It is not a
@@ -124,6 +125,29 @@ struct BackupMerge {
         result.fingerprints = library.fingerprints + archive.fingerprints.filter { !knownImages.contains($0.identity) }
         result.gameProvenance = selectedOwnerRecords(archive.gameProvenance, library.gameProvenance, by: \.ownerID, kind: "Game", choices: choices)
         result.buildProvenance = selectedOwnerRecords(archive.buildProvenance, library.buildProvenance, by: \.ownerID, kind: "Build", choices: choices)
+        return result
+    }
+
+    /// Merging only ever adds Games to a collection, since a backup or Game package without a Game
+    /// in one can't say the player took it out. Only a different name asks for a choice. A collection
+    /// the library has under the same name but another ID, such as one made on another device,
+    /// joins the library's.
+    private mutating func mergedCollections(choices: [String: RestoreChoice]?) throws -> [GameCollection] {
+        let libraryByID = indexed(library.collections, by: \.id)
+        var result = try records(archive.collections.filter { libraryByID[$0.id] != nil }, library.collections,
+            kind: "Collection", key: { $0.id.uuidString }, name: { $0.name }, date: { $0.modifiedAt },
+            equivalent: { $0.name == $1.name }, choices: choices)
+        for incoming in archive.collections {
+            guard let index = result.firstIndex(where: { $0.id == incoming.id })
+                    ?? result.firstIndex(where: { $0.isNamed(incoming.name) }) else {
+                result.append(incoming)
+                added += 1
+                continue
+            }
+            if libraryByID[incoming.id] == nil { skipped += 1 }
+            let current = libraryByID[result[index].id]?.gameIDs ?? []
+            result[index].setGames(result[index].gameIDs + current + incoming.gameIDs)
+        }
         return result
     }
 
