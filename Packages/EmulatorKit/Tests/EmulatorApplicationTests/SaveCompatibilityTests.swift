@@ -265,8 +265,10 @@ final class SaveCompatibilityTests: XCTestCase {
 
         let blank = try XCTUnwrap(fixture.profiles.fetchSaveProfile(id: context.saveProfileID))
         XCTAssertNil(blank.persistentSaveAssetID)
-        XCTAssertEqual(blank.displayName, "NEW B")
+        XCTAssertEqual(blank.displayName, "New Save", "named as Play names a new save, not after the Build")
         XCTAssertEqual(try fixture.builds.fetchBuild(id: b.id)?.preferredSaveProfileID, blank.id)
+        let second = try fixture.choose.playWithNewSave(LaunchContext(gameID: fixture.gameID, buildID: a.id, saveProfileID: original.id))
+        XCTAssertEqual(try fixture.profiles.fetchSaveProfile(id: second.saveProfileID)?.displayName, "New Save 2")
     }
 
     func testANewSaveForThePreferredBuildBecomesTheGamesPreferredSaveAndOtherBuildsKeepTheOldOne() throws {

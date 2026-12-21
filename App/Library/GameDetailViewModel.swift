@@ -381,7 +381,8 @@ final class GameDetailViewModel: ObservableObject {
         return sentences.joined(separator: " ")
     }
 
-    func duplicate(_ profile: SaveProfile, name: String) {
+    func duplicate(_ profile: SaveProfile) {
+        let name = SaveProfileNaming.duplicateName(of: profile.displayName, existing: saveProfiles.map(\.displayName))
         perform { _ = try duplicateProfile.execute(sourceProfileID: profile.id, name: name) }
     }
 

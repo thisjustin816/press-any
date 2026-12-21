@@ -252,7 +252,7 @@ struct GameDetailView: View {
                     newProfileName = "New Save"
                     showNewProfile = true
                 } label: {
-                    Label("New Blank Save…", systemImage: "plus.circle")
+                    Label("New Save Profile…", systemImage: "plus.circle")
                 }
                 Button {
                     request(.batterySave)
@@ -465,7 +465,7 @@ struct GameDetailView: View {
                 get: { model.pendingDeletion != nil },
                 set: { if !$0 { model.pendingDeletion = nil } }
             ), presenting: model.pendingDeletion) { plan in
-                Button("Delete \(plan.title)", role: .destructive) { model.confirm(plan) }
+                Button("Delete", role: .destructive) { model.confirm(plan) }
                 Button("Cancel", role: .cancel) {}
             } message: { plan in
                 Text(model.deletionMessage(for: plan))
@@ -819,7 +819,7 @@ struct GameDetailView: View {
                 }
             }
             Button("Duplicate", systemImage: "plus.square.on.square") {
-                model.duplicate(profile, name: profile.displayName + " Copy")
+                model.duplicate(profile)
             }
         }
         Section {

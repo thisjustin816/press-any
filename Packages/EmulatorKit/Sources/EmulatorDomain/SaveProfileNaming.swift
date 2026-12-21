@@ -36,6 +36,31 @@ public enum SaveProfileNaming {
         return base
     }
 
+    static let copySuffix = " Copy"
+
+    /// The name Duplicate gives a copy of a save named `name`: "<base> Copy", then "<base> Copy 2"
+    /// and on, where the base is `name` without a " Copy" or " Copy N" ending, so a copy of a copy
+    /// is never "Main Copy Copy". `existing` holds the Game's names in use.
+    public static func duplicateName(of name: String, existing: [String]) -> String {
+        var base = name
+        if let range = name.range(of: copySuffix, options: .backwards) {
+            let rest = name[range.upperBound...]
+            if rest.isEmpty || (rest.first == " " && rest.dropFirst().allSatisfy(\.isNumber) && rest.count > 1) {
+                base = String(name[..<range.lowerBound])
+            }
+        }
+        return availableName(base + copySuffix, existing: existing)
+    }
+
+    /// `name`, or "<name> N" from 2 on when a save in `existing` already has it.
+    public static func availableName(_ name: String, existing: [String]) -> String {
+        let taken = Set(existing)
+        guard taken.contains(name) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)") { number += 1 }
+        return "\(name) \(number)"
+    }
+
     /// The profile this one was made from: the GB Studio migration source, otherwise the copy
     /// source.
     public static func lineageParentID(of profile: SaveProfile) -> UUID? {

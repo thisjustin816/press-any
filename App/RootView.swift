@@ -293,7 +293,7 @@ struct RootView: View {
                         Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
                             .accessibilityIdentifier("launch.alwaysUseSaves")
                     }
-                    Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
+                    Button("Use This Save Anyway", role: .destructive) {
                         riskyLaunch = nil
                         if let container = bootstrap.container {
                             launch(risky.context, container: container, checkSave: false, start: risky.start)

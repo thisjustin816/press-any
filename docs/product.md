@@ -774,14 +774,15 @@ recorded and names them in the reason. A save with no recorded writer, or either
 region, never raises this reason. A Shares Saves declaration clears it with the other risks.
 
 A risky launch asks: Play with a Copy, Start a New Save, Always Use Saves Between These Builds,
-Use "<profile>" Anyway, or Cancel. Always Use Saves Between These Builds records Shares Saves
+Use This Save Anyway, or Cancel. Always Use Saves Between These Builds records Shares Saves
 for the pair and launches with the same profile; it's available when the two Builds belong to
 the same Game. Use Anyway applies to that launch alone. The prompt says that using the profile here first
 keeps its current save as a copy. Play with a Copy names the copy "<profile> for <Build>". The name
 comes from the save the copy's lineage started at, so playing "Main for A" with a copy on B makes
 "Main for B", not "Main for A for B". A " for <Build>" part is dropped only while the name still matches
 the save it was made from; a save the player renamed keeps that name as its base, and a save whose
-source was deleted keeps its whole name. A copy or a new save becomes that
+source was deleted keeps its whole name. Start a New Save names the blank save "New Save", as Play
+does, numbered from 2 when the Game already has one. A copy or a new save becomes that
 Build's default, and the Game's preferred save when that Build is the Game's preferred Build; each
 other Build that played the Game's preferred save is then pinned to the save it had. A migrated
 copy follows the same rule. A save with no recorded writer, or an inferred check that fails, never blocks
@@ -1788,7 +1789,9 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Game. Play, Build Info, Cheats and Delete Build remain directly available.
 - A Save Profile's menu, which a tap or a touch and hold opens, has Play with This Save; Save
   States, Set as Preferred Save, Rename, Badge and Duplicate; Replace from File and Export Save,
-  which asks for a size when the save can shrink; then Delete Save Profile. A star marks the Game's preferred save, which Play uses unless a Build
+  which asks for a size when the save can shrink; then Delete Save Profile. Duplicate names the copy
+  "<profile> Copy", then "<profile> Copy 2" and on; a copy of "Main Copy" is the next free "Main Copy
+  N", never "Main Copy Copy". New Save Profile… in the list makes a blank one. A star marks the Game's preferred save, which Play uses unless a Build
   picks its own.
 - Build Info opens Build Details, which links to Technical Info. Technical Info shows hashes (four
   groups of 16 on two lines, copied by touch and hold), the stored metadata, verification, when
