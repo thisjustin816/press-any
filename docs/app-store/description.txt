@@ -19,6 +19,7 @@ Features:
 • Screen recording with sound, free up to a minute at a time
 • Touch controls and compatible game controller support
 • Save Profiles and save states
+• ROM and save export through the share sheet
 • IPS and BPS patching while preserving your original files
 • Fast Forward
 • Import review, duplicate detection and artwork lookup
