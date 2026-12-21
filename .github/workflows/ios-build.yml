@@ -62,12 +62,12 @@ jobs:
       !cancelled() && (
         github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
         needs.share-ui-changes.outputs.required == 'true')
-    runs-on: xcode-27
-    # Each scenario takes one to two minutes on the simulator and a failure is tried up to three
-    # times, so the suite can run well past half an hour.
-    timeout-minutes: 75
+    # The iOS 27.2 simulator on the xcode-27 image starves the runner during these UI tests until
+    # it loses contact with GitHub, so they run on the Xcode 26 image and its iPhone 17 Pro.
+    runs-on: macos-26
+    timeout-minutes: 45
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVICE: iPhone 17 Pro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -78,15 +78,11 @@ jobs:
       - name: Bootstrap (boot ROMs and Xcode project)
         run: make bootstrap
       - name: Share-sheet UI tests
-        # These three steps end before the job's own limit, which would discard the results and
-        # the log.
-        timeout-minutes: 60
         env:
           SHARE_UI_CONTROLS: ${{ inputs.share_ui_controls && '1' || '0' }}
         run: make test-share-ui
       - name: Export UI attachments
         if: always()
-        timeout-minutes: 4
         run: |
           for result in build/share-ui/*.xcresult; do
             [ -d "$result" ] || continue
@@ -95,7 +91,6 @@ jobs:
           done
       - name: Upload UI results and failure screenshots
         if: always()
-        timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shared-file-ui-results
