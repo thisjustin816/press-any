@@ -17,7 +17,8 @@ import Testing
         let database = try AppDatabase.inMemory()
         try AppDatabase.migrator.migrate(database.writer, upTo: "v1-v22-migrated-from-profile")
         let repositories = database.makeRepositories()
-        let fixture = try Fixture.create(in: repositories)
+        // Copied in by column, since today's records hold columns this schema doesn't have yet.
+        let fixture = try legacyFixture(in: database)
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         let asset = ManagedAsset(id: UUID(), kind: .capture, storageClass: .userData, contentSHA256: String(repeating: "b", count: 64),
             byteLength: 10, relativePath: "UserData/Captures/old.print", integrityStatus: .verified, createdAt: date)
