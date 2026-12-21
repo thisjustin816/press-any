@@ -2,11 +2,13 @@ import EmulatorDomain
 import Importing
 import SwiftUI
 
-/// A battery save opened from Files or shared by another app. It becomes a new Save Profile in the
-/// chosen Game, so no existing save changes.
+/// A battery save opened from Files, shared by another app or imported from a Game's page. It
+/// becomes a new Save Profile in the chosen Game, so no existing save changes.
 struct SharedSaveView: View {
     let file: SharedFile
     let container: AppContainer
+    /// The Game a Game's page imports into, which isn't offered as a choice.
+    var fixedGameID: UUID? = nil
     let onFinished: () -> Void
 
     @State private var games: [Game] = []
@@ -15,19 +17,25 @@ struct SharedSaveView: View {
     @State private var usesAsPreferred = true
     @State private var errorMessage: String?
     @State private var importedProfile: SaveProfile?
+    /// A save in the chosen Game that already holds this file's save.
+    @State private var alreadyImported: SaveProfile?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     LabeledContent("File", value: file.originalFilename)
-                    Picker("Game", selection: $gameID) {
-                        Text("Choose a Game").tag(nil as UUID?)
-                        ForEach(games) { game in
-                            Text(game.primaryTitle).tag(Optional(game.id))
+                    if let fixedGameID {
+                        LabeledContent("Game", value: games.first { $0.id == fixedGameID }?.primaryTitle ?? "")
+                    } else {
+                        Picker("Game", selection: $gameID) {
+                            Text("Choose a Game").tag(nil as UUID?)
+                            ForEach(games) { game in
+                                Text(game.primaryTitle).tag(Optional(game.id))
+                            }
                         }
+                        .accessibilityIdentifier("sharedSave.gamePicker")
                     }
-                    .accessibilityIdentifier("sharedSave.gamePicker")
                     LabeledContent("Save Profile") {
                         TextField("New profile name", text: $profileName)
                             .accessibilityLabel("New profile name")
@@ -38,11 +46,16 @@ struct SharedSaveView: View {
                 } footer: {
                     Text(footerText)
                 }
+                if let alreadyImported {
+                    Section {
+                        Text("This save is already in “\(alreadyImported.title)”.")
+                    }
+                }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
                 }
                 Section {
-                    Button("Import Save") { importSave() }
+                    Button(alreadyImported == nil ? "Import Save" : "Import Anyway") { importSave() }
                         .disabled(gameID == nil || profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -55,6 +68,7 @@ struct SharedSaveView: View {
                 }
             }
             .task { load() }
+            .onChange(of: gameID) { checkAlreadyImported() }
             .alert("Save Imported", isPresented: Binding(
                 get: { importedProfile != nil },
                 set: { if !$0 { importedProfile = nil } }
@@ -87,13 +101,21 @@ struct SharedSaveView: View {
                     }
                 }
             }
-            gameID = SaveFileMatcher.matchingGameID(
+            gameID = fixedGameID ?? SaveFileMatcher.matchingGameID(
                 forSaveNamed: file.originalFilename,
                 games: games,
                 romFilenames: romFilenames
             )
+            checkAlreadyImported()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// A failed check only withholds the notice; the import itself still says what went wrong.
+    private func checkAlreadyImported() {
+        alreadyImported = gameID.flatMap {
+            try? container.importBatterySave.profileHoldingSave(fileAt: file.url, gameID: $0)
         }
     }
 

@@ -177,6 +177,17 @@ public struct ImportBatterySave: Sendable {
         self.makeID = makeID
     }
 
+    /// A Save Profile in the Game that already holds exactly this file's save, so importing it again
+    /// can be questioned first. Nil when none does.
+    public func profileHoldingSave(fileAt url: URL, gameID: UUID) throws -> SaveProfile? {
+        try ImportSizeLimit.batterySave.check(fileAt: url)
+        let hash = try assetStore.hashFile(at: url)
+        return try profiles.fetchSaveProfiles(gameID: gameID).first { profile in
+            guard let assetID = profile.persistentSaveAssetID else { return false }
+            return try assets.fetchAsset(id: assetID)?.contentSHA256 == hash
+        }
+    }
+
     /// The imported save becomes the Game's preferred save when `makePreferred` is set, and
     /// otherwise only when the Game has none. Existing profiles and saves are never changed.
     public func execute(gameID: UUID, sourceURL: URL, name: String, makePreferred: Bool = false) throws -> SaveProfile {

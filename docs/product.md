@@ -1724,8 +1724,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Open Save, which imports it as a new Save Profile in the chosen Game. The Game is preselected
   when the save is named like exactly one Game's ROM file, as emulators name saves, or when its
   title matches one Game. A switch, on by default, makes the profile the Game's preferred save so
-  Play uses it; turned off, the Game's current preferred save stays. Importing a save from a
-  Game's page makes it the preferred save too. Existing profiles and saves are never changed.
+  Play uses it; turned off, the Game's current preferred save stays. Import Save File… on a Game's
+  page opens the same Open Save with that Game fixed. When a save in the chosen Game already holds
+  the same bytes, Open Save names it and its button reads Import Anyway. Existing profiles and saves
+  are never changed.
 - A file shared mid-game opens over the game, which pauses as for the game menu and stays paused
   afterward. Quick Play from that sheet reads "Close Game and Quick Play": the running game closes
   the normal way, saving first, and a Quick Play session still offers Keep for Later before the new

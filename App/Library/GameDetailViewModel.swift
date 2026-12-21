@@ -385,18 +385,26 @@ final class GameDetailViewModel: ObservableObject {
         perform { _ = try duplicateProfile.execute(sourceProfileID: profile.id, name: name) }
     }
 
-    func importSave(from url: URL) {
-        perform {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let profile = try saveImporter.execute(
-                gameID: gameID,
-                sourceURL: url,
-                name: url.deletingPathExtension().lastPathComponent,
-                makePreferred: true
-            )
-            infoMessage = "Imported the save as \(profile.displayName). Play uses it now."
+    /// Copies a picked save file somewhere the import form can read it after the picker's access
+    /// ends. The form imports it, then the copy is removed with `discardStagedSave`.
+    func stageSave(from url: URL) -> SharedFile? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staged = directory.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: staged)
+            return SharedFile(id: UUID(), url: staged, originalFilename: url.lastPathComponent, kind: .save)
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
         }
+    }
+
+    func discardStagedSave(_ file: SharedFile) {
+        try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+        reload()
     }
 
     func replaceSave(of profile: SaveProfile, from url: URL) {

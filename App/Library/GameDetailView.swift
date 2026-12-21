@@ -42,6 +42,8 @@ struct GameDetailView: View {
     @State private var buildDetails: Build?
     @State private var cheatsBuild: Build?
     @State private var pendingReplacement: PendingReplacement?
+    /// A picked save waiting in the import form, which names it and asks whether Play uses it.
+    @State private var importingSave: SharedFile?
     @State private var badgeTarget: SaveProfile?
     /// Counts badge choices, since the picker has closed by the time the choice is saved.
     @State private var badgesChosen = 0
@@ -389,6 +391,12 @@ struct GameDetailView: View {
                     hasCamera: container.hasCameraCartridge(gameID: model.gameID, buildID: target.buildID),
                     gameplayHardware: container.hardware
                 )
+            }
+            .sheet(item: $importingSave) { file in
+                SharedSaveView(file: file, container: container, fixedGameID: model.gameID) {
+                    importingSave = nil
+                    model.discardStagedSave(file)
+                }
             }
             .sheet(item: $buildDetails) { build in
                 BuildDetailView(build: build, container: container)
@@ -863,7 +871,7 @@ struct GameDetailView: View {
         case .variableMap(let build):
             if let url = urls.first { model.attachVariableMap(from: url, to: build) }
         case .batterySave:
-            if let url = urls.first { model.importSave(from: url) }
+            if let url = urls.first { importingSave = model.stageSave(from: url) }
         case .replacementSave(let profile):
             guard let url = urls.first else { break }
             // Replacing a blank profile loses nothing, so only a profile with a save asks first.

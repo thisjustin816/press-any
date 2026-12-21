@@ -398,6 +398,28 @@ final class BuildAndSaveOperationsTests: XCTestCase {
         XCTAssertEqual(try harness.persistentSaveBytes(profileID: first.id), Data([1]))
     }
 
+    func testAnImportFindsTheSaveThatAlreadyHoldsTheSameFile() throws {
+        let harness = try Harness.make()
+        let main = try harness.createProfile(name: "Main", battery: Data([1, 2]))
+        _ = try harness.createProfile(name: "Other", battery: Data([3]))
+        let importer = ImportBatterySave(
+            games: harness.games, profiles: harness.profiles, assets: harness.assets, assetStore: harness.store
+        )
+        func file(_ bytes: Data) throws -> URL {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).sav")
+            try bytes.write(to: url)
+            return url
+        }
+
+        XCTAssertEqual(try importer.profileHoldingSave(fileAt: file(Data([1, 2])), gameID: harness.game.id)?.id, main.id)
+        XCTAssertNil(try importer.profileHoldingSave(fileAt: file(Data([1, 2, 0])), gameID: harness.game.id))
+        let otherGame = Game(id: UUID(), primaryTitle: "Elsewhere", systemFamily: "gameboy",
+                             createdAt: harness.game.createdAt, modifiedAt: harness.game.createdAt)
+        try harness.games.insertGame(otherGame)
+        XCTAssertNil(try importer.profileHoldingSave(fileAt: file(Data([1, 2])), gameID: otherGame.id),
+                     "only the chosen Game's saves count")
+    }
+
     func testAnOversizedSaveIsNotImported() throws {
         let harness = try Harness.make()
         let huge = try ImportTestFiles.sparse(
