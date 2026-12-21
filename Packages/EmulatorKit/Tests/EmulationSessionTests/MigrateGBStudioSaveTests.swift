@@ -363,10 +363,10 @@ final class MigrateGBStudioSaveTests: XCTestCase {
     func testASafetyCopyIsNotTheSourceOfAnOffer() throws {
         let h = try Harness.make(bootSave: { _, _ in Harness.donor() })
         defer { h.cleanUp() }
-        for suffix in [" before loading state", " before import", " before playing"] {
+        for kind in [SafetyCopyKind.beforeLoadingState, .beforeImport, .beforePlaying, .beforePuttingBack] {
             let copy = SaveProfile(
-                id: UUID(), gameID: h.game.id, displayName: "Elsewhere" + suffix, copiedFromProfileID: h.oldProfile.id,
-                createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
+                id: UUID(), gameID: h.game.id, displayName: "Elsewhere", copiedFromProfileID: h.oldProfile.id,
+                safetyCopyKind: kind, createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
             )
             try h.profiles.insertSaveProfile(copy)
             _ = try h.saves.replacePersistentSaveData(h.oldSave, profileID: copy.id, writtenByBuildID: h.oldBuild.id)
@@ -433,7 +433,7 @@ final class MigrateGBStudioSaveTests: XCTestCase {
         defer { h.cleanUp() }
         let copy = SaveProfile(
             id: UUID(), gameID: h.game.id, displayName: "Main before import", copiedFromProfileID: h.oldProfile.id,
-            createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
+            safetyCopyKind: .beforeImport, createdAt: Harness.now, modifiedAt: Harness.now.addingTimeInterval(1_000)
         )
         try h.profiles.insertSaveProfile(copy)
         _ = try h.saves.replacePersistentSaveData(h.oldSave, profileID: copy.id, writtenByBuildID: h.oldBuild.id)

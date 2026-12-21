@@ -80,7 +80,7 @@ final class MenuScreenshots: XCTestCase {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
         // A seeded Game has no profile until one is played or made, so make one.
-        let newSave = app.buttons["New Blank Save…"]
+        let newSave = app.buttons["New Save Profile…"]
         scrollTo(newSave, in: app)
         newSave.tap()
         let create = app.alerts.buttons["Create"]

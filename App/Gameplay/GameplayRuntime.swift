@@ -95,7 +95,7 @@ protocol SaveStateRuntime: GameplayRuntime {
     /// Whether loading the state would take back a newer game save.
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool
     /// Keeps the current save as "<profile> before loading state", then loads the state.
-    @discardableResult func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile
+    @discardableResult func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile?
     func thumbnailData(for state: SaveState) -> Data?
 }
 

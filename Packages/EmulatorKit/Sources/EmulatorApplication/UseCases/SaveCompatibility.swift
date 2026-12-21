@@ -282,10 +282,15 @@ public struct ChooseSaveForBuild: Sendable {
         return try makeDefault(copy, for: build)
     }
 
+    /// Starts a blank profile for the Build, named "New Save" as Play names one, numbered when the
+    /// Game already has that name.
     public func playWithNewSave(_ context: LaunchContext) throws -> LaunchContext {
         let (build, _) = try fetch(context)
+        let name = SaveProfileNaming.availableName(
+            "New Save", existing: try profiles.fetchSaveProfiles(gameID: build.gameID).map(\.displayName)
+        )
         let blank = try CreateBlankSaveProfile(games: games, profiles: profiles, now: now, makeID: makeID)
-            .execute(gameID: build.gameID, name: build.displayName)
+            .execute(gameID: build.gameID, name: name)
         return try makeDefault(blank, for: build)
     }
 

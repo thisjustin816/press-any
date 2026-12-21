@@ -221,12 +221,9 @@ public struct MigrateGBStudioSave: Sendable {
         return nil
     }
 
-    /// A copy made by a safety step ("before switching Builds", "before loading state", "before
-    /// import", "before playing"), which holds a save to go back to rather than one to carry forward.
+    /// A copy a safety step kept, which holds a save to go back to rather than one to carry forward.
     private static func isSafetyCopy(_ profile: SaveProfile) -> Bool {
-        guard profile.copiedFromProfileID != nil else { return false }
-        return [BackUpSaveBeforeBuildSwitch.suffix, EmulationSession.beforeLoadingStateSuffix, " before import", " before playing"]
-            .contains { profile.displayName.hasSuffix($0) }
+        profile.safetyCopyKind != nil
     }
 
     /// Carries the newest save of a Game in the library into a ROM that is only being Quick Played,

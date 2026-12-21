@@ -83,6 +83,9 @@ extension AppDatabase {
         migrator.registerMigration("v1-v24-screenshot-captures") { db in
             try db.execute(sql: V1V24ScreenshotCapturesSchema.sql)
         }
+        migrator.registerMigration("v1-v25-safety-copy-kind") { db in
+            try V1V25SafetyCopyKindSchema.migrate(db)
+        }
         return migrator
     }
 }
@@ -583,4 +586,36 @@ enum V1V20CapturesSchema {
     );
     CREATE INDEX captures_game ON captures(game_id, created_at);
     """
+}
+
+/// Marks the copies safety steps kept, which until then were known only by their name. A copy
+/// named for one of those steps after its source is taken to be one. The pairs are fixed here, as
+/// stored values and the names in use when this ran.
+enum V1V25SafetyCopyKindSchema {
+    static let suffixes: [(kind: String, suffix: String)] = [
+        ("before_loading_state", " before loading state"),
+        ("before_switching_builds", " before switching Builds"),
+        ("before_import", " before import"),
+        ("before_quick_play", " before Quick Play"),
+        ("before_playing", " before playing"),
+        ("before_restore", " before restore"),
+    ]
+
+    static func migrate(_ db: Database) throws {
+        try db.execute(sql: "ALTER TABLE save_profiles ADD COLUMN safety_copy_kind TEXT")
+        try markSafetyCopies(db)
+    }
+
+    static func markSafetyCopies(_ db: Database) throws {
+        for (kind, suffix) in suffixes {
+            try db.execute(
+                sql: """
+                    UPDATE save_profiles SET safety_copy_kind = ?
+                    WHERE safety_copy_kind IS NULL AND copied_from_profile_id IS NOT NULL
+                    AND length(display_name) > length(?) AND substr(display_name, -length(?)) = ?
+                    """,
+                arguments: [kind, suffix, suffix, suffix]
+            )
+        }
+    }
 }

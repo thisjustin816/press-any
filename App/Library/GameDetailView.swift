@@ -42,6 +42,8 @@ struct GameDetailView: View {
     @State private var buildDetails: Build?
     @State private var cheatsBuild: Build?
     @State private var pendingReplacement: PendingReplacement?
+    /// A picked save waiting in the import form, which names it and asks whether Play uses it.
+    @State private var importingSave: SharedFile?
     @State private var badgeTarget: SaveProfile?
     /// Counts badge choices, since the picker has closed by the time the choice is saved.
     @State private var badgesChosen = 0
@@ -97,6 +99,7 @@ struct GameDetailView: View {
             artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap,
             replaceSave: container.replaceBatterySave,
+            putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
             exportsDirectory: container.exportsDirectory
         ))
@@ -227,8 +230,21 @@ struct GameDetailView: View {
 
     private var profilesSection: some View {
         Section {
-            ForEach(model.recentSaveProfiles) { profile in
+            ForEach(model.listedSaveProfiles) { profile in
                 profileRow(profile).tag(LibraryDeletionTarget(kind: .saveProfile, id: profile.id))
+                // A save's safety copies sit under it, folded away, so they don't crowd the list.
+                let copies = model.keptCopies(of: profile)
+                if !copies.isEmpty {
+                    DisclosureGroup {
+                        ForEach(copies) { copy in
+                            profileRow(copy).tag(LibraryDeletionTarget(kind: .saveProfile, id: copy.id))
+                        }
+                    } label: {
+                        Text(copies.count == 1 ? "1 Kept Copy" : "\(copies.count) Kept Copies")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             if !model.selection.isSelecting {
@@ -236,7 +252,7 @@ struct GameDetailView: View {
                     newProfileName = "New Save"
                     showNewProfile = true
                 } label: {
-                    Label("New Blank Save…", systemImage: "plus.circle")
+                    Label("New Save Profile…", systemImage: "plus.circle")
                 }
                 Button {
                     request(.batterySave)
@@ -376,6 +392,12 @@ struct GameDetailView: View {
                     gameplayHardware: container.hardware
                 )
             }
+            .sheet(item: $importingSave) { file in
+                SharedSaveView(file: file, container: container, fixedGameID: model.gameID) {
+                    importingSave = nil
+                    model.discardStagedSave(file)
+                }
+            }
             .sheet(item: $buildDetails) { build in
                 BuildDetailView(build: build, container: container)
             }
@@ -443,7 +465,7 @@ struct GameDetailView: View {
                 get: { model.pendingDeletion != nil },
                 set: { if !$0 { model.pendingDeletion = nil } }
             ), presenting: model.pendingDeletion) { plan in
-                Button("Delete \(plan.title)", role: .destructive) { model.confirm(plan) }
+                Button("Delete", role: .destructive) { model.confirm(plan) }
                 Button("Cancel", role: .cancel) {}
             } message: { plan in
                 Text(model.deletionMessage(for: plan))
@@ -607,7 +629,7 @@ struct GameDetailView: View {
                 Button("Start Over", systemImage: "arrow.counterclockwise") { launch(build: build, start: .startOver) }
                 if !model.saveProfiles.isEmpty {
                     Menu {
-                        ForEach(model.recentSaveProfiles) { profile in
+                        ForEach(model.listedSaveProfiles) { profile in
                             Button(profile.title) { launch(build: build, profile: profile) }
                         }
                     } label: {
@@ -679,7 +701,7 @@ struct GameDetailView: View {
                     Text(title)
                 }
             }
-            ForEach(model.recentSaveProfiles) { profile in
+            ForEach(model.listedSaveProfiles) { profile in
                 Button {
                     model.setDefaultProfile(profile, for: build)
                 } label: {
@@ -776,6 +798,10 @@ struct GameDetailView: View {
     @ViewBuilder
     private func profileMenu(_ profile: SaveProfile) -> some View {
         Button("Play with This Save", systemImage: "play.fill") { launch(build: model.preferredBuild, profile: profile) }
+        if profile.safetyCopyKind != nil, profile.persistentSaveAssetID != nil,
+           let source = model.profileName(id: profile.copiedFromProfileID) {
+            Button("Put Back into \(source)", systemImage: "arrow.uturn.backward") { model.putBack(profile) }
+        }
         Section {
             Button("Save States", systemImage: "square.stack") { statesProfile = profile }
             Button("Set as Preferred Save", systemImage: "star") { model.setPreferredSave(profile) }
@@ -793,7 +819,7 @@ struct GameDetailView: View {
                 }
             }
             Button("Duplicate", systemImage: "plus.square.on.square") {
-                model.duplicate(profile, name: profile.displayName + " Copy")
+                model.duplicate(profile)
             }
         }
         Section {
@@ -845,7 +871,7 @@ struct GameDetailView: View {
         case .variableMap(let build):
             if let url = urls.first { model.attachVariableMap(from: url, to: build) }
         case .batterySave:
-            if let url = urls.first { model.importSave(from: url) }
+            if let url = urls.first { importingSave = model.stageSave(from: url) }
         case .replacementSave(let profile):
             guard let url = urls.first else { break }
             // Replacing a blank profile loses nothing, so only a profile with a save asks first.

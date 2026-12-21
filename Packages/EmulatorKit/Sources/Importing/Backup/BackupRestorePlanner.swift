@@ -161,9 +161,10 @@ struct BackupRestorePlanner {
                     }
                     assetID = copyAsset(sourceAsset, path: try store.managedRelativePath(for: store.persistentSaveURL(profileID: id)), bytes: bytes)
                 }
-                let suffix = choice == .keepBoth ? " from backup" : " before restore"
+                let kind: SafetyCopyKind? = choice == .keepBoth ? nil : .beforeRestore
+                let suffix = kind?.nameSuffix ?? " from backup"
                 let name = availableProfileName(source.displayName + suffix, gameID: source.gameID, in: result)
-                result.profiles.append(source.backupCopy(id: id, name: name, assetID: assetID))
+                result.profiles.append(source.backupCopy(id: id, name: name, assetID: assetID, safetyCopyKind: kind))
                 if choice == .keepBoth {
                     result.states.removeAll { $0.saveProfileID == incoming.id && !stateIDs.contains($0.id) }
                     for state in archive.states where state.saveProfileID == incoming.id {

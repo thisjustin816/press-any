@@ -251,6 +251,8 @@ final class QuickPlayTests: XCTestCase {
         XCTAssertFalse(harness.store.fileExists(at: session.rootURL))
         let safetyCopy = try XCTUnwrap(promoted.safetyCopy)
         XCTAssertEqual(safetyCopy.copiedFromProfileID, harness.profile.id)
+        XCTAssertEqual(safetyCopy.safetyCopyKind, .beforeQuickPlay)
+        XCTAssertEqual(safetyCopy.displayName, "Main before Quick Play")
         XCTAssertEqual(try harness.libraryBatteryData(profileID: safetyCopy.id), Data([1, 2, 3]))
     }
 
@@ -419,6 +421,7 @@ final class QuickPlayTests: XCTestCase {
         let newProfile = try XCTUnwrap(result.saveProfile)
         XCTAssertNotEqual(newProfile.id, harness.profile.id)
         XCTAssertEqual(newProfile.displayName, "Testing")
+        XCTAssertEqual(newProfile.copiedFromProfileID, harness.profile.id, "the save the session started from")
         XCTAssertEqual(try harness.libraryBatteryData(profileID: newProfile.id), Data([2, 2]))
         XCTAssertEqual(try harness.libraryBatteryData(), Data([1]))
     }

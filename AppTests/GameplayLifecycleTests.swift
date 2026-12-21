@@ -1633,7 +1633,7 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
     private(set) var refreshesBeforeLoad: Int?
     func loadState(_ saveState: SaveState) throws { refreshesBeforeLoad = pictureRefreshes }
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
-    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile { throw NotRunning() }
+    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? { throw NotRunning() }
     func thumbnailData(for state: SaveState) -> Data? { nil }
 }
 

@@ -17,6 +17,9 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
     /// finishes so a Build isn't migrated from the same save twice. Not set when the migration
     /// couldn't move anything.
     public var migratedFromProfileID: UUID?
+    /// Set when a safety step kept this copy of `copiedFromProfileID`'s save. Cleared once the
+    /// game saves into the copy, which makes it a playthrough of its own.
+    public var safetyCopyKind: SafetyCopyKind?
     public var rtcContextJSON: String?
     public var totalPlaytimeSeconds: Double
     public var sessionCount: Int
@@ -34,6 +37,7 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
         copiedFromProfileID: UUID? = nil,
         pendingMigrationFromProfileID: UUID? = nil,
         migratedFromProfileID: UUID? = nil,
+        safetyCopyKind: SafetyCopyKind? = nil,
         rtcContextJSON: String? = nil,
         totalPlaytimeSeconds: Double = 0,
         sessionCount: Int = 0,
@@ -50,6 +54,7 @@ public struct SaveProfile: Identifiable, Codable, Equatable, Sendable {
         self.copiedFromProfileID = copiedFromProfileID
         self.pendingMigrationFromProfileID = pendingMigrationFromProfileID
         self.migratedFromProfileID = migratedFromProfileID
+        self.safetyCopyKind = safetyCopyKind
         self.rtcContextJSON = rtcContextJSON
         self.totalPlaytimeSeconds = totalPlaytimeSeconds
         self.sessionCount = sessionCount

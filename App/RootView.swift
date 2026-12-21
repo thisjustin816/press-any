@@ -293,7 +293,7 @@ struct RootView: View {
                         Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
                             .accessibilityIdentifier("launch.alwaysUseSaves")
                     }
-                    Button("Use “\(risky.profileName)” Anyway", role: .destructive) {
+                    Button("Use This Save Anyway", role: .destructive) {
                         riskyLaunch = nil
                         if let container = bootstrap.container {
                             launch(risky.context, container: container, checkSave: false, start: risky.start)
@@ -514,7 +514,8 @@ struct RootView: View {
         if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
-                context: context, assessment: assessment, profileName: profile.displayName, start: launchStart,
+                context: context, assessment: assessment, profileName: profile.displayName,
+                profileIsBuildSwitchCopy: profile.safetyCopyKind == .beforeSwitchingBuilds, start: launchStart,
                 canMigrate: Self.offersMigration(for: context, container: container),
                 buildsMissingMaps: Self.namesOfBuildsMissingMaps(for: context, container: container)
             )

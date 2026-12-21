@@ -257,7 +257,7 @@ final class EmulationSessionTests: XCTestCase {
         core.writeBattery(Data([3]))
         XCTAssertTrue(try session.loadingWouldRollBackSave(quick))
 
-        let copy = try session.loadStateKeepingCopy(quick)
+        let copy = try XCTUnwrap(session.loadStateKeepingCopy(quick))
 
         XCTAssertEqual(try harness.batteryData(of: copy), Data([3]))
         XCTAssertEqual(try core.persistentSaveData(), Data([2]))
@@ -367,8 +367,9 @@ final class EmulationSessionTests: XCTestCase {
         try harness.store.writeDataAtomically(found, to: url)
         XCTAssertThrowsError(try harness.makeSession().start(context: harness.contextA))
 
-        let copy = try AcceptDamagedSave(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
-            .execute(profileID: harness.profile.id)
+        let copy = try XCTUnwrap(AcceptDamagedSave(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+            .execute(profileID: harness.profile.id))
+        XCTAssertEqual(copy.safetyCopyKind, .beforePlaying)
 
         XCTAssertEqual(copy.displayName, "\(harness.profile.displayName) before playing")
         let copyAsset = try XCTUnwrap(harness.assets.fetchAsset(id: try XCTUnwrap(copy.persistentSaveAssetID)))
@@ -1326,37 +1327,46 @@ extension EmulationSessionTests {
         try other.stop(createAutoState: false)
     }
 
-    func testSwitchingBuildsKeepsTheSaveAsOneRefreshedCopy() throws {
+    func testSwitchingBuildsKeepsOneCopyForEachBuildThatWroteTheSave() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1, 2]))
         var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
         profile.saveWrittenByBuildID = harness.buildA.id
         try harness.profiles.updateSaveProfile(profile)
+        let saves = PersistentSaveService(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
         func copies() throws -> [SaveProfile] {
             try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).filter { $0.id != profile.id }
         }
+        func play(_ context: LaunchContext) throws {
+            let session = harness.makeSession()
+            try session.start(context: context)
+            try session.stop()
+        }
 
-        let sessionB = harness.makeSession()
-        try sessionB.start(context: harness.contextB)
-        let copy = try XCTUnwrap(copies().first)
+        try play(harness.contextB)
+        let fromA = try XCTUnwrap(copies().first)
         XCTAssertEqual(try copies().map(\.displayName), ["Main before switching Builds"])
-        XCTAssertEqual(copy.copiedFromProfileID, profile.id)
-        XCTAssertEqual(copy.saveWrittenByBuildID, harness.buildA.id)
-        XCTAssertEqual(try harness.batteryData(of: copy), Data([1, 2]))
-        try sessionB.stop()
+        XCTAssertEqual(fromA.copiedFromProfileID, profile.id)
+        XCTAssertEqual(fromA.safetyCopyKind, .beforeSwitchingBuilds)
+        XCTAssertEqual(fromA.saveWrittenByBuildID, harness.buildA.id)
+        XCTAssertEqual(try harness.batteryData(of: fromA), Data([1, 2]))
 
-        _ = try PersistentSaveService(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
-            .replacePersistentSaveData(Data([3, 4]), profileID: profile.id, writtenByBuildID: harness.buildB.id)
-        let sessionA = harness.makeSession()
-        try sessionA.start(context: harness.contextA)
-        try sessionA.stop()
-        XCTAssertEqual(try copies().map(\.id), [copy.id], "the profile keeps one copy, refreshed")
-        XCTAssertEqual(try harness.batteryData(of: copy), Data([3, 4]))
-        XCTAssertEqual(try harness.profiles.fetchSaveProfile(id: copy.id)?.saveWrittenByBuildID, harness.buildB.id)
+        _ = try saves.replacePersistentSaveData(Data([3, 4]), profileID: profile.id, writtenByBuildID: harness.buildB.id)
+        try play(harness.contextA)
+        XCTAssertEqual(try copies().count, 2, "going back to A keeps B's save beside A's")
+        XCTAssertEqual(try harness.batteryData(of: fromA), Data([1, 2]), "A's save isn't written over")
+        let fromB = try XCTUnwrap(copies().first { $0.id != fromA.id })
+        XCTAssertEqual(fromB.saveWrittenByBuildID, harness.buildB.id)
+        XCTAssertEqual(try harness.batteryData(of: fromB), Data([3, 4]))
 
-        let copySession = harness.makeSession()
-        try copySession.start(context: LaunchContext(gameID: harness.game.id, buildID: harness.buildA.id, saveProfileID: copy.id))
-        try copySession.stop()
-        XCTAssertEqual(try copies().map(\.id), [copy.id], "playing the copy elsewhere makes no copy of it")
+        _ = try saves.replacePersistentSaveData(Data([5, 6]), profileID: profile.id, writtenByBuildID: harness.buildA.id)
+        try play(harness.contextB)
+        XCTAssertEqual(try copies().map(\.id).sorted { $0.uuidString < $1.uuidString },
+                       [fromA.id, fromB.id].sorted { $0.uuidString < $1.uuidString },
+                       "the same switch again refreshes that Build's copy")
+        XCTAssertEqual(try harness.batteryData(of: fromA), Data([5, 6]))
+
+        try play(LaunchContext(gameID: harness.game.id, buildID: harness.buildB.id, saveProfileID: fromA.id))
+        XCTAssertEqual(try copies().count, 2, "playing a copy elsewhere makes no copy of it")
     }
 
     func testNoCopyForTheSameBuildAnUnknownWriterOrAFreshCopy() throws {
@@ -1428,6 +1438,107 @@ extension EmulationSessionTests {
         XCTAssertNil(result.safetyCopy)
         XCTAssertEqual(try harness.batteryData(of: result.profile), Data([7]))
         XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 1)
+    }
+
+    func testImportingTwiceKeepsOneCopyHoldingTheSaveTheLastImportReplaced() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1, 2, 3]))
+        let first = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([4])))
+        let second = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([5])))
+
+        let copy = try XCTUnwrap(second.safetyCopy)
+        XCTAssertEqual(copy.id, try XCTUnwrap(first.safetyCopy).id)
+        XCTAssertEqual(copy.safetyCopyKind, .beforeImport)
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([4]))
+        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 2)
+    }
+
+    func testACopyFollowsItsSourcesNameWhenRefreshed() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        _ = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([2])))
+        _ = try RenameSaveProfile(profiles: harness.profiles).execute(profileID: harness.profile.id, name: "Nuzlocke")
+        let result = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([3])))
+        XCTAssertEqual(try XCTUnwrap(result.safetyCopy).displayName, "Nuzlocke before import")
+    }
+
+    func testACopyThePlayerRenamesIsLeftAlone() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let copy = try XCTUnwrap(harness.replaceSave()
+            .execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([2]))).safetyCopy)
+        let renames = RenameSaveProfile(profiles: harness.profiles)
+        _ = try renames.execute(profileID: copy.id, name: copy.displayName)
+        XCTAssertEqual(try harness.profiles.fetchSaveProfile(id: copy.id)?.safetyCopyKind, .beforeImport, "the same name is no rename")
+        _ = try renames.execute(profileID: copy.id, name: "Before the boss")
+        XCTAssertNil(try harness.profiles.fetchSaveProfile(id: copy.id)?.safetyCopyKind)
+
+        let next = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([3])))
+        XCTAssertNotEqual(try XCTUnwrap(next.safetyCopy).id, copy.id)
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([1]))
+    }
+
+    func testACopyTheGameSavesIntoBecomesAPlaythroughOfItsOwn() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let copy = try XCTUnwrap(harness.replaceSave()
+            .execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([2]))).safetyCopy)
+        let context = LaunchContext(gameID: harness.game.id, buildID: harness.buildA.id, saveProfileID: copy.id)
+
+        let unchanged = harness.makeSession()
+        try unchanged.start(context: context)
+        try unchanged.stop()
+        XCTAssertEqual(try harness.profiles.fetchSaveProfile(id: copy.id)?.safetyCopyKind, .beforeImport,
+                       "playing without saving leaves it a copy")
+
+        let played = harness.makeSession()
+        try played.start(context: context)
+        try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([7]))
+        try played.stop()
+        XCTAssertNil(try harness.profiles.fetchSaveProfile(id: copy.id)?.safetyCopyKind)
+
+        let next = try harness.replaceSave().execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([3])))
+        XCTAssertNotEqual(try XCTUnwrap(next.safetyCopy).id, copy.id, "the next import doesn't write over it")
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([7]))
+    }
+
+    func testPuttingBackACopyRestoresItsSaveAndKeepsTheReplacedOne() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        var profile = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id))
+        profile.saveWrittenByBuildID = harness.buildA.id
+        try harness.profiles.updateSaveProfile(profile)
+        let copy = try XCTUnwrap(harness.replaceSave()
+            .execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([2]))).safetyCopy)
+        let putBack = PutBackSafetyCopy(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+
+        let result = try putBack.execute(copyID: copy.id)
+        XCTAssertEqual(result.profile.id, harness.profile.id)
+        XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([1]))
+        XCTAssertEqual(result.profile.saveWrittenByBuildID, harness.buildA.id, "the copy's writer comes back with it")
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([1]), "the copy put back is left as it was")
+        let replaced = try XCTUnwrap(result.replacedSaveCopy)
+        XCTAssertEqual(replaced.displayName, "Main before putting back")
+        XCTAssertEqual(replaced.safetyCopyKind, .beforePuttingBack)
+        XCTAssertEqual(try harness.batteryData(of: replaced), Data([2]))
+
+        let undone = try putBack.execute(copyID: replaced.id)
+        XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([2]), "putting that copy back undoes it")
+        XCTAssertEqual(try XCTUnwrap(undone.replacedSaveCopy).id, replaced.id)
+        XCTAssertEqual(try harness.batteryData(of: replaced), Data([1]))
+        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 3)
+    }
+
+    func testOnlyASafetyCopyWithItsSourceCanBePutBack() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let putBack = PutBackSafetyCopy(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+        let duplicate = try DuplicateSaveProfile(profiles: harness.profiles, assets: harness.assets, assetStore: harness.store)
+            .execute(sourceProfileID: harness.profile.id, name: "Main Copy")
+        XCTAssertThrowsError(try putBack.execute(copyID: duplicate.id)) {
+            XCTAssertEqual($0 as? PutBackSafetyCopyError, .notASafetyCopy(duplicate.id))
+        }
+
+        let copy = try XCTUnwrap(harness.replaceSave()
+            .execute(profileID: harness.profile.id, sourceURL: harness.writeExternalFile(Data([2]))).safetyCopy)
+        try harness.profiles.deleteSaveProfile(id: harness.profile.id)
+        XCTAssertThrowsError(try putBack.execute(copyID: copy.id)) {
+            XCTAssertEqual($0 as? PutBackSafetyCopyError, .sourceNotFound(harness.profile.id))
+        }
     }
 
     func testAnEmptyFileReplacesNothing() throws {
@@ -1763,10 +1874,11 @@ extension EmulationSessionTests {
         XCTAssertTrue(try second.loadingWouldRollBackSave(old))
         XCTAssertFalse(try second.loadingWouldRollBackSave(second.saveManualState(label: "new")))
 
-        let copy = try second.loadStateKeepingCopy(old)
+        let copy = try XCTUnwrap(second.loadStateKeepingCopy(old))
         try second.stop()
 
         XCTAssertEqual(copy.displayName, "Main before loading state")
+        XCTAssertEqual(copy.safetyCopyKind, .beforeLoadingState)
         XCTAssertEqual(try harness.batteryData(of: copy), Data([9]))
         XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([1]), "the state's save, as chosen")
     }
@@ -1809,28 +1921,27 @@ extension EmulationSessionTests {
         XCTAssertFalse(try session.loadingWouldRollBackSave(state), "the game saved nothing since the state")
     }
 
-    func testLoadingStatesRepeatedlyKeepsOneCopyOfASaveThatDidNotChange() throws {
+    func testLoadingStatesRepeatedlyKeepsOneCopyRefreshedWithTheLatestSave() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1]))
         let session = harness.makeSession()
         try session.start(context: harness.contextA)
         let state = try session.saveManualState(label: "earlier")
 
-        let first = try session.loadStateKeepingCopy(state)
-        let second = try session.loadStateKeepingCopy(state)
-        let third = try session.loadStateKeepingCopy(state)
+        let first = try XCTUnwrap(session.loadStateKeepingCopy(state))
+        let second = try XCTUnwrap(session.loadStateKeepingCopy(state))
+        let third = try XCTUnwrap(session.loadStateKeepingCopy(state))
         XCTAssertEqual(second.id, first.id)
         XCTAssertEqual(third.id, first.id)
         XCTAssertEqual(first.displayName, "Main before loading state")
         XCTAssertEqual(try harness.batteryData(of: first), Data([1]))
         XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 2, "the save and one copy")
 
-        // A save the game made since is not what the copy holds, so it gets a copy of its own.
+        // A save the game made since replaces what the copy holds, so copies never pile up.
         try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([9]))
-        let changed = try session.loadStateKeepingCopy(state)
-        XCTAssertNotEqual(changed.id, first.id)
+        let changed = try XCTUnwrap(session.loadStateKeepingCopy(state))
+        XCTAssertEqual(changed.id, first.id)
         XCTAssertEqual(try harness.batteryData(of: changed), Data([9]))
-        XCTAssertEqual(try harness.batteryData(of: first), Data([1]), "the earlier copy is untouched")
-        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 3)
+        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 2)
     }
 
     func testAFailedLoadKeepsACopyAnEarlierLoadMade() throws {
@@ -1838,7 +1949,7 @@ extension EmulationSessionTests {
         let session = harness.makeSession()
         try session.start(context: harness.contextA)
         let state = try session.saveManualState(label: "earlier")
-        let kept = try session.loadStateKeepingCopy(state)
+        let kept = try XCTUnwrap(session.loadStateKeepingCopy(state))
 
         let core = try XCTUnwrap(harness.factory.cores.last)
         core.failsNextStateLoadPartway = true
@@ -1859,7 +1970,7 @@ extension EmulationSessionTests {
         core.writeBattery(Data([9]))
 
         XCTAssertTrue(try session.loadingWouldRollBackSave(state))
-        let copy = try session.loadStateKeepingCopy(state)
+        let copy = try XCTUnwrap(session.loadStateKeepingCopy(state))
         XCTAssertEqual(try harness.batteryData(of: copy), Data([9]), "the unwritten save is in the copy")
         XCTAssertEqual(try core.persistentSaveData(), Data([1]), "the state is loaded")
         try session.stop()
@@ -1915,7 +2026,7 @@ extension EmulationSessionTests {
         XCTAssertEqual(try core.persistentSaveData(), Data([9]), "nothing was loaded")
         XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 1)
         try harness.repairSaveDirectory()
-        let copy = try session.loadStateKeepingCopy(state)
+        let copy = try XCTUnwrap(session.loadStateKeepingCopy(state))
         XCTAssertEqual(try harness.batteryData(of: copy), Data([9]), "trying again works once the save can be written")
     }
 

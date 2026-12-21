@@ -24,10 +24,10 @@ extension ManagedAsset {
 }
 
 extension SaveProfile {
-    func backupCopy(id: UUID, name: String, assetID: UUID?) -> SaveProfile {
+    func backupCopy(id: UUID, name: String, assetID: UUID?, safetyCopyKind: SafetyCopyKind? = nil) -> SaveProfile {
         SaveProfile(id: id, gameID: gameID, displayName: name, badge: badge,
             persistentSaveAssetID: assetID, saveWrittenByBuildID: saveWrittenByBuildID,
-            copiedFromProfileID: self.id, rtcContextJSON: rtcContextJSON,
+            copiedFromProfileID: self.id, safetyCopyKind: safetyCopyKind, rtcContextJSON: rtcContextJSON,
             totalPlaytimeSeconds: totalPlaytimeSeconds, sessionCount: sessionCount,
             lastPlayedAt: lastPlayedAt, createdAt: createdAt, modifiedAt: modifiedAt)
     }

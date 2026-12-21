@@ -81,8 +81,10 @@ public struct DuplicateSaveProfile: Sendable {
     }
 
     /// Copies the profile and its save. `gameID` puts the copy in another Game; by default it
-    /// stays in the source's.
-    public func execute(sourceProfileID: UUID, name: String, gameID: UUID? = nil) throws -> SaveProfile {
+    /// stays in the source's. `safetyCopyKind` marks a copy a safety step keeps.
+    public func execute(
+        sourceProfileID: UUID, name: String, gameID: UUID? = nil, safetyCopyKind: SafetyCopyKind? = nil
+    ) throws -> SaveProfile {
         guard let source = try profiles.fetchSaveProfile(id: sourceProfileID) else {
             throw SaveProfileOperationError.sourceProfileNotFound(sourceProfileID)
         }
@@ -132,6 +134,7 @@ public struct DuplicateSaveProfile: Sendable {
             persistentSaveAssetID: persistentSaveAssetID,
             saveWrittenByBuildID: source.saveWrittenByBuildID,
             copiedFromProfileID: source.id,
+            safetyCopyKind: safetyCopyKind,
             rtcContextJSON: source.rtcContextJSON,
             createdAt: timestamp,
             modifiedAt: timestamp
@@ -172,6 +175,17 @@ public struct ImportBatterySave: Sendable {
         self.releasePins = releasePins
         self.now = now
         self.makeID = makeID
+    }
+
+    /// A Save Profile in the Game that already holds exactly this file's save, so importing it again
+    /// can be questioned first. Nil when none does.
+    public func profileHoldingSave(fileAt url: URL, gameID: UUID) throws -> SaveProfile? {
+        try ImportSizeLimit.batterySave.check(fileAt: url)
+        let hash = try assetStore.hashFile(at: url)
+        return try profiles.fetchSaveProfiles(gameID: gameID).first { profile in
+            guard let assetID = profile.persistentSaveAssetID else { return false }
+            return try assets.fetchAsset(id: assetID)?.contentSHA256 == hash
+        }
     }
 
     /// The imported save becomes the Game's preferred save when `makePreferred` is set, and
@@ -277,6 +291,8 @@ public struct RenameSaveProfile: Sendable {
         guard var profile = try profiles.fetchSaveProfile(id: profileID) else {
             throw SaveProfileOperationError.profileNotFound(profileID)
         }
+        // A safety copy the player names is theirs to keep, so the next safety step leaves it alone.
+        if profile.displayName != trimmed { profile.safetyCopyKind = nil }
         profile.displayName = trimmed
         try profiles.updateSaveProfile(profile)
         return profile

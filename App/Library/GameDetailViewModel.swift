@@ -78,6 +78,7 @@ final class GameDetailViewModel: ObservableObject {
     private let artwork: GameArtwork
     private let variableMaps: AttachVariableMap
     private let saveReplacer: ReplaceBatterySave
+    private let safetyCopyPutBack: PutBackSafetyCopy
     private let exporter: ExportLibraryFiles
     private let exportsDirectory: URL
 
@@ -98,6 +99,7 @@ final class GameDetailViewModel: ObservableObject {
         artwork: GameArtwork,
         variableMaps: AttachVariableMap,
         replaceSave: ReplaceBatterySave,
+        putBack: PutBackSafetyCopy,
         exporter: ExportLibraryFiles,
         exportsDirectory: URL
     ) {
@@ -117,6 +119,7 @@ final class GameDetailViewModel: ObservableObject {
         self.artwork = artwork
         self.variableMaps = variableMaps
         self.saveReplacer = replaceSave
+        self.safetyCopyPutBack = putBack
         self.exporter = exporter
         self.exportsDirectory = exportsDirectory
     }
@@ -203,6 +206,33 @@ final class GameDetailViewModel: ObservableObject {
         saveProfiles.sorted {
             let (lhs, rhs) = ($0.lastPlayedAt ?? $0.createdAt, $1.lastPlayedAt ?? $1.createdAt)
             return lhs == rhs ? $0.createdAt > $1.createdAt : lhs > rhs
+        }
+    }
+
+    /// The saves listed on their own: every save except a safety copy whose save is still here,
+    /// which is listed under that save instead.
+    var listedSaveProfiles: [SaveProfile] {
+        recentSaveProfiles.filter { !isKeptCopy($0) }
+    }
+
+    /// The safety copies kept of a save, most recent first.
+    func keptCopies(of profile: SaveProfile) -> [SaveProfile] {
+        recentSaveProfiles.filter { isKeptCopy($0) && $0.copiedFromProfileID == profile.id }
+    }
+
+    private func isKeptCopy(_ profile: SaveProfile) -> Bool {
+        guard profile.safetyCopyKind != nil, let source = profile.copiedFromProfileID else { return false }
+        return saveProfiles.contains { $0.id == source }
+    }
+
+    func putBack(_ copy: SaveProfile) {
+        perform {
+            let result = try safetyCopyPutBack.execute(copyID: copy.id)
+            infoMessage = if let replaced = result.replacedSaveCopy {
+                "Put back the save kept in \(copy.displayName). The save it replaced is in \(replaced.displayName)."
+            } else {
+                "Put back the save kept in \(copy.displayName)."
+            }
         }
     }
 
@@ -351,22 +381,31 @@ final class GameDetailViewModel: ObservableObject {
         return sentences.joined(separator: " ")
     }
 
-    func duplicate(_ profile: SaveProfile, name: String) {
+    func duplicate(_ profile: SaveProfile) {
+        let name = SaveProfileNaming.duplicateName(of: profile.displayName, existing: saveProfiles.map(\.displayName))
         perform { _ = try duplicateProfile.execute(sourceProfileID: profile.id, name: name) }
     }
 
-    func importSave(from url: URL) {
-        perform {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let profile = try saveImporter.execute(
-                gameID: gameID,
-                sourceURL: url,
-                name: url.deletingPathExtension().lastPathComponent,
-                makePreferred: true
-            )
-            infoMessage = "Imported the save as \(profile.displayName). Play uses it now."
+    /// Copies a picked save file somewhere the import form can read it after the picker's access
+    /// ends. The form imports it, then the copy is removed with `discardStagedSave`.
+    func stageSave(from url: URL) -> SharedFile? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staged = directory.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: staged)
+            return SharedFile(id: UUID(), url: staged, originalFilename: url.lastPathComponent, kind: .save)
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
         }
+    }
+
+    func discardStagedSave(_ file: SharedFile) {
+        try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+        reload()
     }
 
     func replaceSave(of profile: SaveProfile, from url: URL) {

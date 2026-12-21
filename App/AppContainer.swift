@@ -40,6 +40,7 @@ final class AppContainer {
     let importBatterySave: ImportBatterySave
     let replaceBatterySave: ReplaceBatterySave
     let acceptDamagedSave: AcceptDamagedSave
+    let putBackSafetyCopy: PutBackSafetyCopy
     let preferredLaunchResolver: ResolvePreferredLaunchContext
     let patchCreator: CreatePatchedBuild
     let launchImageResolver: ResolveImageForLaunch
@@ -223,6 +224,11 @@ final class AppContainer {
             assetStore: fileStore
         )
         acceptDamagedSave = AcceptDamagedSave(
+            profiles: repositories.saveProfiles,
+            assets: repositories.assets,
+            assetStore: fileStore
+        )
+        putBackSafetyCopy = PutBackSafetyCopy(
             profiles: repositories.saveProfiles,
             assets: repositories.assets,
             assetStore: fileStore

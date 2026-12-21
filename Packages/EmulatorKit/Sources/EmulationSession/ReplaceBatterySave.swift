@@ -13,8 +13,8 @@ public struct BatterySaveReplacement: Equatable, Sendable {
     public let safetyCopy: SaveProfile?
 }
 
-/// Imports a `.sav` file into an existing Save Profile. A save already there is first copied to
-/// "<name> before import", so the replacement can be undone by playing the copy.
+/// Imports a `.sav` file into an existing Save Profile. A save already there is first kept in the
+/// profile's "<name> before import" copy, so the replacement can be undone with Put Back.
 public struct ReplaceBatterySave: Sendable {
     private let profiles: any SaveProfileRepository
     private let assets: any ManagedAssetRepository
@@ -46,23 +46,15 @@ public struct ReplaceBatterySave: Sendable {
         let battery = try assetStore.readData(at: sourceURL)
         guard !battery.isEmpty else { throw ReplaceBatterySaveError.emptyFile }
 
-        var safetyCopy: SaveProfile?
-        if profile.persistentSaveAssetID != nil {
-            safetyCopy = try DuplicateSaveProfile(
-                profiles: profiles,
-                assets: assets,
-                assetStore: assetStore,
-                now: now,
-                makeID: makeID
-            ).execute(sourceProfileID: profileID, name: "\(profile.displayName) before import")
-        }
+        let kept = try KeepSafetyCopy(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
+            .execute(of: profile, kind: .beforeImport)
         do {
             // An imported file's writer isn't known, so no Build is recorded as having written it.
             let replaced = try persistentSaves.replacePersistentSaveData(battery, profileID: profileID, writtenByBuildID: nil)
-            return BatterySaveReplacement(profile: replaced, safetyCopy: safetyCopy)
+            return BatterySaveReplacement(profile: replaced, safetyCopy: kept?.profile)
         } catch {
-            // The profile still has its old save, so the copy isn't needed.
-            if let safetyCopy { profiles.discardNewProfile(safetyCopy, assets: assets, files: assetStore) }
+            // The profile still has its old save, so a copy made for it isn't needed.
+            if let kept, kept.isNew { profiles.discardNewProfile(kept.profile, assets: assets, files: assetStore) }
             throw error
         }
     }

@@ -10,8 +10,8 @@ public enum AcceptDamagedSaveError: Error, Equatable {
 
 /// Plays a Save Profile whose save file no longer matches what was recorded when it was written.
 /// That happens when the file is damaged, or when the app closed between writing the file and
-/// recording it. The file is first copied to "<name> before playing", so the bytes found stay
-/// available, then recorded as the profile's save as they are.
+/// recording it. The file is first kept in the profile's "<name> before playing" copy, so the
+/// bytes found stay available, then recorded as the profile's save as they are.
 public struct AcceptDamagedSave: Sendable {
     private let profiles: any SaveProfileRepository
     private let assets: any ManagedAssetRepository
@@ -33,22 +33,17 @@ public struct AcceptDamagedSave: Sendable {
         self.makeID = makeID
     }
 
-    /// Returns the copy kept of the file as found.
+    /// Returns the copy kept of the file as found, or nil when the file is empty.
     @discardableResult
-    public func execute(profileID: UUID) throws -> SaveProfile {
+    public func execute(profileID: UUID) throws -> SaveProfile? {
         guard let profile = try profiles.fetchSaveProfile(id: profileID) else {
             throw AcceptDamagedSaveError.profileNotFound(profileID)
         }
         guard let assetID = profile.persistentSaveAssetID else { throw AcceptDamagedSaveError.noSave(profileID) }
         guard let asset = try assets.fetchAsset(id: assetID) else { throw AcceptDamagedSaveError.assetNotFound(assetID) }
 
-        let copy = try DuplicateSaveProfile(
-            profiles: profiles,
-            assets: assets,
-            assetStore: assetStore,
-            now: now,
-            makeID: makeID
-        ).execute(sourceProfileID: profileID, name: "\(profile.displayName) before playing")
+        let kept = try KeepSafetyCopy(profiles: profiles, assets: assets, assetStore: assetStore, now: now, makeID: makeID)
+            .execute(of: profile, kind: .beforePlaying)
         do {
             let data = try assetStore.readData(at: try assetStore.managedURL(relativePath: asset.relativePath))
             try assets.updateMutableAsset(ManagedAsset(
@@ -64,10 +59,10 @@ public struct AcceptDamagedSave: Sendable {
                 createdAt: asset.createdAt
             ))
         } catch {
-            // The profile still refuses to load, so the copy isn't needed.
-            profiles.discardNewProfile(copy, assets: assets, files: assetStore)
+            // The profile still refuses to load, so a copy made for it isn't needed.
+            if let kept, kept.isNew { profiles.discardNewProfile(kept.profile, assets: assets, files: assetStore) }
             throw error
         }
-        return copy
+        return kept?.profile
     }
 }

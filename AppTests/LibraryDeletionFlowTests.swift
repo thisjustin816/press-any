@@ -167,6 +167,7 @@ final class LibraryDeletionFlowTests: XCTestCase {
             artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap,
             replaceSave: container.replaceBatterySave,
+            putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
             exportsDirectory: container.exportsDirectory
         )

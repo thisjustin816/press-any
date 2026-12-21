@@ -555,7 +555,7 @@ private final class BlockingTimedStateRuntime: BlockingSaveRuntime, SaveStateRun
     func saveSlotState(slot: Int) throws -> SaveState { throw NotSupported() }
     func loadState(_ saveState: SaveState) throws {}
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
-    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile { throw NotSupported() }
+    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? { throw NotSupported() }
     func thumbnailData(for state: SaveState) -> Data? { nil }
     private struct NotSupported: Error {}
 }
