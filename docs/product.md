@@ -1043,7 +1043,10 @@ fresh build.
   state is written and to the main record after, so a session closed partway resumes from the
   state the pending record describes. A state that neither record describes is skipped.
 - **Add to Library** runs Import Review and can keep the library's existing save, replace it after
-  a "<profile> before Quick Play" copy, or create a new profile. Kept progress becomes what the
+  a "<profile> before Quick Play" copy, or create a new profile. A new profile is named "<profile>
+  from Quick Play" after the library save the session started from, and records it as the save it
+  was copied from when both are in the same Game; a session that started without one names it "New
+  Save". Kept progress becomes what the
   promoted Build plays, even when its ROM was already in the library; the Game's default and other
   Builds don't change. The session's autosave becomes the Build's Auto State for that profile, and
   a session with only a resume point can keep it in a new profile. Keeping the existing profile

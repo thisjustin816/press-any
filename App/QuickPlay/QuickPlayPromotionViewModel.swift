@@ -15,7 +15,8 @@ final class QuickPlayPromotionViewModel: ObservableObject {
     }
 
     @Published var saveChoice: SaveChoice
-    @Published var newProfileName = "Quick Play"
+    /// Named after the library save the session started from, or as Play names a new save.
+    @Published var newProfileName: String
     @Published private(set) var errorMessage: String?
     /// Set when the Build was added but a later step didn't finish, to tell the player before
     /// the review closes.
@@ -40,6 +41,7 @@ final class QuickPlayPromotionViewModel: ObservableObject {
         sourceProfile = try session.sourceSaveProfileID.flatMap {
             try container.repositories.saveProfiles.fetchSaveProfile(id: $0)
         }
+        newProfileName = sourceProfile.map { "\($0.displayName) from Quick Play" } ?? "New Save"
         let battery = try container.quickPlayWorkspace.temporaryBatteryData(sessionID: session.id)
         hasBattery = !(battery?.isEmpty ?? true)
         hasResumePoint = session.hasResumePoint(files: container.fileStore)

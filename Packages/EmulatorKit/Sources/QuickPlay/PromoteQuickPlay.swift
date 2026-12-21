@@ -164,9 +164,13 @@ public struct PromoteQuickPlay: Sendable {
                     throw error
                 }
             case .createProfile(let name):
+                // A save copied into the session from the library is where the new one came from,
+                // when it lands in the same Game.
+                let source = try session.sourceSaveProfileID.flatMap { try profiles.fetchSaveProfile(id: $0) }
                 promotedProfile = try createProfile(
                     gameID: result.game.id,
                     name: name,
+                    copiedFromProfileID: source?.gameID == result.game.id ? source?.id : nil,
                     temporaryBattery: try workspace.temporaryBatteryData(sessionID: session.id),
                     writtenByBuildID: result.build.id
                 )
@@ -323,12 +327,15 @@ public struct PromoteQuickPlay: Sendable {
         }
     }
 
-    private func createProfile(gameID: UUID, name: String, temporaryBattery: Data?, writtenByBuildID: UUID) throws -> SaveProfile {
+    private func createProfile(
+        gameID: UUID, name: String, copiedFromProfileID: UUID?, temporaryBattery: Data?, writtenByBuildID: UUID
+    ) throws -> SaveProfile {
         let timestamp = now()
         var profile = SaveProfile(
             id: makeID(),
             gameID: gameID,
             displayName: name,
+            copiedFromProfileID: copiedFromProfileID,
             createdAt: timestamp,
             modifiedAt: timestamp
         )

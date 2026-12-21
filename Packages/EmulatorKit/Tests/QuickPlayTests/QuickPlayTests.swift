@@ -421,6 +421,7 @@ final class QuickPlayTests: XCTestCase {
         let newProfile = try XCTUnwrap(result.saveProfile)
         XCTAssertNotEqual(newProfile.id, harness.profile.id)
         XCTAssertEqual(newProfile.displayName, "Testing")
+        XCTAssertEqual(newProfile.copiedFromProfileID, harness.profile.id, "the save the session started from")
         XCTAssertEqual(try harness.libraryBatteryData(profileID: newProfile.id), Data([2, 2]))
         XCTAssertEqual(try harness.libraryBatteryData(), Data([1]))
     }
