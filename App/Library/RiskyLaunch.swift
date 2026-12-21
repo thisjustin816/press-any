@@ -30,7 +30,7 @@ struct RiskyLaunch {
         if canMigrate {
             return [
                 "“\(profileName)” was last saved by \(assessment.writtenBy?.displayName ?? "another Build").",
-                "A GB Studio build only reads saves it wrote itself, so this Build can’t read it as it is.",
+                "A GB Studio build only reads saves it wrote itself, so this Build can’t read it as it is. \(assessment.writtenBy?.displayName ?? "That Build") still plays “\(profileName)” as it is, so you can go back to it any time.",
                 "Migrate a Copy moves your saved variables into this Build by name. If this Build saves when it starts, that happens right away. If not, play until it saves, which depends on the game, and you’ll be told when your progress can move over. Your original save isn’t changed.",
             ].joined(separator: "\n")
         }
@@ -55,7 +55,7 @@ struct RiskyLaunch {
             }
         }
         if !buildsMissingMaps.isEmpty {
-            lines.append("This Build can’t read the save as it is, but your progress can carry over. Attach the game’s variables file (game_globals.i) to \(Self.list(buildsMissingMaps)) with Attach Variable Map in Build Details, then launch again.")
+            lines.append("This Build can’t read the save as it is, but your progress can carry over. Attach the game’s variables file (game_globals.i) to \(Self.list(buildsMissingMaps)) with Attach Variable Map, in the Build’s menu under ROM and Patches, then launch again.")
         }
         if profileName.hasSuffix(BackUpSaveBeforeBuildSwitch.suffix) {
             lines.append("A copy keeps the original save safe.")

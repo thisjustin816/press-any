@@ -483,7 +483,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   (saves, artwork, documents, patches).
 - **GB Studio globals in ZIPs.** A folder containing exactly one ROM and one `globals.i` or
   `game_globals.i` (case insensitive) offers Attach Variable Map in Import Review, on by default.
-  It attaches through the same action as Build Details after the ROM import succeeds. The file
+  It attaches through the same action as the Build's menu (ROM and Patches) after the ROM import succeeds. The file
   belongs to that exact Build, including an existing duplicate. Different folders never share
   a map; multiple ROMs or maps in one folder leave attachment to the player. Unrelated include
   and symbol files are ignored. Globals count toward the ZIP's 32 matching-file cap and keep
@@ -789,7 +789,8 @@ Build can't read the old save as it is, and the new Build runs first with the ol
 into its own save. When a launch would play a save another Build wrote, both Builds have a GB Studio
 globals map, and the new Build's ROM doesn't hold the save's signature, the prompt offers only
 Migrate a Copy, Start a New Save and Cancel: a copy, a shared save or Use Anyway would all start the
-game with no progress. Where a check can't be made, or the Build reads the save as it is, the usual
+game with no progress. The prompt says the Build that saved it still plays the save as it is, with or
+without Plus. Where it points to Attach Variable Map, it names the Build's menu under ROM and Patches. Where a check can't be made, or the Build reads the save as it is, the usual
 choices stay. Migrating is part of Plus: without it, Migrate a Copy, Migrate to Build… and Quick
 Play with My Progress read "(Plus)" and open the Plus screen, and the rest of this section applies
 once Plus is bought. Saying which Builds lack a globals map, or that no Build can take a save, needs
@@ -817,7 +818,7 @@ no Plus.
   "Migrate to Build…" action in the Game's page, shown only for a save in a Game where a Build has a
   globals map, and never for a profile still waiting on a migration. It lists the Game's Builds that can take that
   save (both have a globals map, and the Build can't already read it) and starts the same
-  migration. With no such Build it says what's missing. A save that records no writer, such as one
+  migration. With no such Build it says why: a missing variables file, a Build that already reads the save, or a Build that already has a migrated copy of it. A save that records no writer, such as one
   imported as a file, is checked at launch too: the Build whose ROM holds its signature stands in as
   the writer, and a declared share between the two Builds skips the prompt.
 - Only the named variables move. The new Build's first-boot save supplies the signature, the size
@@ -1748,8 +1749,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   instead of playing.
 - Save Profiles are listed with the one played most recently first; a save never played counts from
   when it was made, and the Play with Save and Default Save menus use the same order. Each row shows
-  when it was created, the Build that saved it ("No save yet" before the first save), and a
-  "Migrated from" or "Copied from" line, so saves that share a name can be told apart.
+  when it was created, the Build that saved it ("No save yet" before the first save, or "Waiting
+  for its first save" for a migrated copy whose Build hasn't saved yet), and a "Migrated from",
+  "Will carry over progress from" (a migration still waiting on its first save) or "Copied from"
+  line, so saves that share a name can be told apart.
 - A Build's menu has eight entries, with an icon on each: Play, Play Options, Build Info, Cheats,
   Build Preferences, ROM and Patches, Organize and Delete Build. Play Options groups Start Over
   and Play with Save; Play with Save appears only when the Game has Save Profiles. Build

@@ -514,7 +514,7 @@ struct GameDetailView: View {
             .alert("No Build Can Take This Save", isPresented: $showNoMigrationTarget) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Migrating needs a variables file (game_globals.i) attached to the Build that wrote the save and to the Build receiving it, and a receiving Build that can’t already read the save. Attach one from a Build’s ROM and Patches menu.")
+                Text("None of this Game’s other Builds can take this save right now. Migrating needs a variables file (game_globals.i) on the Build that saved it and on the receiving Build. A Build that can already read the save, or that already has a migrated copy of it, isn’t offered. Attach a variables file from a Build’s menu under ROM and Patches.")
             }
             .alert(migrationSummary?.title ?? "", isPresented: Binding(
                 get: { migrationSummary != nil }, set: { if !$0 { migrationSummary = nil } }
@@ -720,6 +720,8 @@ struct GameDetailView: View {
         var parts = ["Created \(profile.createdAt.formatted(date: .abbreviated, time: .shortened))"]
         if profile.persistentSaveAssetID != nil {
             if let name = model.buildName(id: profile.saveWrittenByBuildID) { parts.append("Saved by \(name)") }
+        } else if profile.pendingMigrationFromProfileID != nil {
+            parts.append("Waiting for its first save")
         } else {
             parts.append("No save yet")
         }
@@ -748,8 +750,12 @@ struct GameDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 // A copy brought from another Game by a promote or merge has its original there.
-                if let parent = model.profileName(id: profile.migratedFromProfileID ?? profile.pendingMigrationFromProfileID) {
+                if let parent = model.profileName(id: profile.migratedFromProfileID) {
                     Text("Migrated from \(parent)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let parent = model.profileName(id: profile.pendingMigrationFromProfileID) {
+                    Text("Will carry over progress from \(parent)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if let parent = model.profileName(id: profile.copiedFromProfileID) {
