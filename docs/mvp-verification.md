@@ -164,6 +164,8 @@ Verify with a user-supplied legal ROM:
 - [x] In Quick Play the game menu shows States grayed with "Add to Library to save states", and Add to Library... opens the promotion review.
 - [x] Settings > Systems > Game Boy Color opens, as a page, settings that apply to every Game Boy Color game without its own.
 - [x] Save in a game, then within a few seconds load a state taken before that save: it asks first, Cancel changes nothing, and Load keeps the newer save as "<profile> before loading state".
+- [ ] Take a state, background the app and return, then close the game and reopen it without saving in the game: loading that state doesn't ask "Load an Older State?", and Save Profiles shows the profile with the same modified time as before.
+- [ ] Load the same state three times with no saving in the game in between: the Game has one "<profile> before loading state" copy, not three. Save in the game and load again: a second copy appears and the first keeps its earlier save.
 - [x] Quick Play a game with no battery save, play past the title screen, and Add to Library with a new profile: Play on the new Build resumes there.
 - [x] Quick Play a ROM already in the library with a copy of its save, play, and Add to Library with a new profile: Play on that Build continues the Quick Play progress, and the Game's other Builds keep their saves.
 - [x] A patch that turns a Game Boy game into a Game Boy Color one makes a Game Boy Color Build that boots in color, and still does after Remove Generated ROM.

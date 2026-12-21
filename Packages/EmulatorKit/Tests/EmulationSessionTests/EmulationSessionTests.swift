@@ -1463,8 +1463,17 @@ extension EmulationSessionTests {
         try sessionA.stop(createAutoState: true)
         XCTAssertNotNil(try sessionA.resumableAutoState(for: harness.contextA))
 
+        let unchanged = harness.makeSession(now: later)
+        try unchanged.start(context: harness.contextB)
+        try unchanged.stop()
+        XCTAssertNotNil(
+            try sessionA.resumableAutoState(for: harness.contextA),
+            "Build B played without changing the save, so there is nothing to roll back"
+        )
+
         let sessionB = harness.makeSession(now: later)
         try sessionB.start(context: harness.contextB)
+        try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([3, 4]))
         try sessionB.stop()
 
         XCTAssertNil(
@@ -1760,6 +1769,85 @@ extension EmulationSessionTests {
         XCTAssertEqual(copy.displayName, "Main before loading state")
         XCTAssertEqual(try harness.batteryData(of: copy), Data([9]))
         XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([1]), "the state's save, as chosen")
+    }
+
+    func testASaveTheGameDidNotChangeKeepsItsModifiedTimeWhenBackgroundedOrClosed() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let clock = TimedStateClock()
+        let session = harness.makeSession(clock: { clock.now })
+        try session.start(context: harness.contextA)
+        let before = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id)).modifiedAt
+
+        clock.advance(60)
+        try session.background()
+        XCTAssertEqual(try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id)).modifiedAt, before)
+        clock.advance(60)
+        try session.stop()
+        XCTAssertEqual(try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id)).modifiedAt, before)
+
+        let second = harness.makeSession(clock: { clock.now })
+        try second.start(context: harness.contextA)
+        try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([2]))
+        clock.advance(60)
+        try second.background()
+        let saved = try XCTUnwrap(harness.profiles.fetchSaveProfile(id: harness.profile.id)).modifiedAt
+        XCTAssertEqual(saved, clock.now, "a save the game made is when the save changed")
+        XCTAssertGreaterThan(saved, before)
+    }
+
+    func testLoadingAnEarlierStateAfterBackgroundingWithoutSavingNeedsNoCopy() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let clock = TimedStateClock()
+        let session = harness.makeSession(clock: { clock.now })
+        try session.start(context: harness.contextA)
+        clock.advance(10)
+        let state = try session.saveManualState(label: "earlier")
+        clock.advance(60)
+        try session.background()
+        try session.resume()
+
+        XCTAssertFalse(try session.loadingWouldRollBackSave(state), "the game saved nothing since the state")
+    }
+
+    func testLoadingStatesRepeatedlyKeepsOneCopyOfASaveThatDidNotChange() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        let state = try session.saveManualState(label: "earlier")
+
+        let first = try session.loadStateKeepingCopy(state)
+        let second = try session.loadStateKeepingCopy(state)
+        let third = try session.loadStateKeepingCopy(state)
+        XCTAssertEqual(second.id, first.id)
+        XCTAssertEqual(third.id, first.id)
+        XCTAssertEqual(first.displayName, "Main before loading state")
+        XCTAssertEqual(try harness.batteryData(of: first), Data([1]))
+        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 2, "the save and one copy")
+
+        // A save the game made since is not what the copy holds, so it gets a copy of its own.
+        try XCTUnwrap(harness.factory.cores.last).writeBattery(Data([9]))
+        let changed = try session.loadStateKeepingCopy(state)
+        XCTAssertNotEqual(changed.id, first.id)
+        XCTAssertEqual(try harness.batteryData(of: changed), Data([9]))
+        XCTAssertEqual(try harness.batteryData(of: first), Data([1]), "the earlier copy is untouched")
+        XCTAssertEqual(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count, 3)
+    }
+
+    func testAFailedLoadKeepsACopyAnEarlierLoadMade() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        let state = try session.saveManualState(label: "earlier")
+        let kept = try session.loadStateKeepingCopy(state)
+
+        let core = try XCTUnwrap(harness.factory.cores.last)
+        core.failsNextStateLoadPartway = true
+        XCTAssertThrowsError(try session.loadStateKeepingCopy(state))
+
+        let profiles = try harness.profiles.fetchSaveProfiles(gameID: harness.game.id)
+        XCTAssertEqual(profiles.count, 2, "the copy the first load made is still there")
+        XCTAssertTrue(profiles.contains { $0.id == kept.id })
+        XCTAssertEqual(try harness.batteryData(of: kept), Data([1]))
     }
 
     func testAnInGameSaveNotYetWrittenIsKeptInTheCopy() throws {

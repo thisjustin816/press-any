@@ -48,9 +48,12 @@ public struct PersistentSaveService: Sendable {
     }
 
     /// Writes `battery` as the profile's save. `writtenByBuildID` is the Build whose game wrote it,
-    /// or nil when that isn't known.
+    /// or nil when that isn't known. `changed` false keeps the profile's modified time, for a write
+    /// that holds the same save: states are offered and loaded by comparing their time with it.
     @discardableResult
-    public func replacePersistentSaveData(_ battery: Data, profileID: UUID, writtenByBuildID: UUID?) throws -> SaveProfile {
+    public func replacePersistentSaveData(
+        _ battery: Data, profileID: UUID, writtenByBuildID: UUID?, changed: Bool = true
+    ) throws -> SaveProfile {
         guard !battery.isEmpty else {
             guard let profile = try profiles.fetchSaveProfile(id: profileID) else {
                 throw PersistentSaveServiceError.profileNotFound(profileID)
@@ -104,7 +107,7 @@ public struct PersistentSaveService: Sendable {
 
             profile.persistentSaveAssetID = asset.id
             profile.saveWrittenByBuildID = writtenByBuildID
-            profile.modifiedAt = timestamp
+            if changed { profile.modifiedAt = timestamp }
             try profiles.updateSaveProfile(profile)
             assetStore.endPendingSaveWrite(for: destination)
             return profile
