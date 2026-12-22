@@ -48,6 +48,22 @@ jobs:
       - name: Run C bridge smoke test
         run: ./Scripts/test-sameboy-bridge-linux.sh
 
+  # The app ships optimized, where a mistake in how the C cores are compiled can change what they do.
+  optimized-link:
+    name: Linked Game Boy Advance games, optimized
+    runs-on: ubuntu-24.04
+    container: swift:6.1.2-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install SQLite headers
+        run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Run the link tests as a release build
+        run: swift test -c release -Xswiftc -enable-testing --package-path Packages/EmulatorKit --filter GameBoyAdvanceLinkTests
+
   # The gbtoolsid port must match the C tool at the pinned revision. The package tests run the
   # synthetic detector tests; this job adds the comparison, which needs the C tool built.
   toolchain-detection:

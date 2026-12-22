@@ -127,6 +127,21 @@ final class GameBoyAdvanceLinkTests: XCTestCase {
         for count in samples { XCTAssertEqual(Double(count) / 48000, Double(nanoseconds) / 1e9, accuracy: 0.05) }
     }
 
+    /// The consoles' 32-bit clocks go negative after 128 seconds. Only an optimized build
+    /// can get that comparison wrong, so CI also runs this class as a release build.
+    func testTheLinkOutlastsTheConsolesClockTurningNegative() throws {
+        #if DEBUG
+        throw XCTSkip("Needs swift test -c release -Xswiftc -enable-testing")
+        #endif
+        let (first, second) = try makeLinkedPair()
+        try run(first, frames: 7_600)
+        let before = report(first).transfers
+        try run(first, frames: 300)
+        XCTAssertGreaterThan(report(first).transfers, before + 200)
+        XCTAssertEqual(report(first).errors, 0)
+        XCTAssertEqual(report(second).errors, 0)
+    }
+
     func testStatesAndSingleFramesWaitForTheCableToComeOut() throws {
         let (first, second) = try makeLinkedPair()
         let state = try makeCore().serializeState()
