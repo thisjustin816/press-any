@@ -104,6 +104,7 @@ public final class EmulationSession: @unchecked Sendable {
 
     /// The cable to a game on another device, while one is plugged in. It is used on the worker.
     private var remoteCable: RemoteCable?
+    private var remoteLine: (line: any RemoteCableLine, onEnd: @Sendable (any Error) -> Void)?
 
     public init(
         builds: any BuildRepository,
@@ -427,6 +428,7 @@ public final class EmulationSession: @unchecked Sendable {
     public func stepFrame(input: EmulatorInputState = .init()) throws -> EmulatorVideoFrame {
         let (worker, context, running) = try snapshotActive()
         guard running else { throw EmulationSessionError.sessionNotRunning }
+        if let frame = try stepOnLine(input: input) { return frame }
         let frame = try worker.perform { try $0.runFrame(input: input) }
         ranFrame(frame, context: context)
         return frame
@@ -470,7 +472,14 @@ public final class EmulationSession: @unchecked Sendable {
     public func unplugCable() throws {
         if let cable = lock.withLock({ remoteCable }) {
             let (worker, _, _) = try snapshotActive()
-            defer { lock.withLock { remoteCable = nil } }
+            defer {
+                let line = lock.withLock {
+                    remoteCable = nil
+                    defer { remoteLine = nil }
+                    return remoteLine?.line
+                }
+                line?.close()
+            }
             try worker.perform { _ in try cable.unplug() }
         }
         guard let link = lock.withLock({ link }) else { return }
@@ -494,6 +503,39 @@ public final class EmulationSession: @unchecked Sendable {
         ranFrame(frames.first, context: context)
         other.ranFrame(frames.second, context: otherContext)
         return frames
+    }
+
+    /// Puts in a cable whose other end is at the end of `line`, which `stepFrame` then exchanges
+    /// packets over. When the line ends the cable comes out by itself, the game carries on alone
+    /// from the last moment both devices agree on, and `onEnd` says why, on the thread that runs
+    /// frames. On failure the line is closed.
+    public func plugRemoteCable(
+        player: Int, line: any RemoteCableLine, onEnd: @escaping @Sendable (any Error) -> Void
+    ) throws {
+        do { try plugRemoteCable(player: player) } catch {
+            line.close()
+            throw error
+        }
+        lock.withLock { remoteLine = (line, onEnd) }
+    }
+
+    /// Nil when there's no line, or it has just ended and the game runs its next frame alone.
+    /// While this device lets the other one catch up, the last picture again.
+    private func stepOnLine(input: EmulatorInputState) throws -> EmulatorVideoFrame? {
+        guard let (line, onEnd) = lock.withLock({ remoteLine }) else { return nil }
+        do {
+            let step = try stepRemoteFrame(input: input, received: line.receive())
+            try line.send(step.packet)
+            guard let frame = step.frame ?? currentFrame else { throw EmulationSessionError.sessionNotRunning }
+            return frame
+        } catch EmulationSessionError.sessionNotRunning {
+            // The game paused under this frame, which leaves the cable in.
+            throw EmulationSessionError.sessionNotRunning
+        } catch {
+            try unplugCable()
+            onEnd(error)
+            return nil
+        }
     }
 
     /// Puts a link cable between this game and one on another device, which does the same as the

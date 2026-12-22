@@ -32,6 +32,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var gameName: String?
     var makeCapturesView: (() -> AnyView)?
     var linkCable: GameplayLinkCable?
+    var linkInvitations: LinkInvitations?
     var startsInFastForward = false
     var plus: PlusStore?
 
@@ -77,6 +78,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.gameName = gameName
         controller.makeCapturesView = makeCapturesView
         controller.linkCable = linkCable
+        controller.linkInvitations = linkInvitations
         controller.startsInFastForward = startsInFastForward
         controller.plus = plus
         return controller

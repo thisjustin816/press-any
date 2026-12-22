@@ -3,6 +3,8 @@ import EmulatorApplication
 import EmulatorDomain
 import Foundation
 import Importing
+import Network
+import os
 import SwiftUI
 import UIKit
 import XCTest
@@ -114,6 +116,109 @@ final class LinkCableTests: XCTestCase {
         XCTAssertEqual(carried, true)
         XCTAssertTrue(games.first.isLinked, "the games stay open for the next screen")
         try games.stop(createAutoState: false, discardUnsaved: true)
+    }
+
+    // MARK: Nearby iPhone
+
+    func testAGameLinkedToANearbyIPhoneKeepsPlayingOnceUnplugged() throws {
+        let library = try makeLibrary()
+        defer { try? FileManager.default.removeItem(at: library.root) }
+        let (window, gameplay) = try open(library)
+        defer { window.isHidden = true }
+        let session = try XCTUnwrap(library.container.activeSession)
+        let there = try linkNearby(gameplay, library)
+
+        try wait("the capsule shows the link") {
+            _ = try? there.stepFrame()
+            return (try? self.logo(of: gameplay).activity?.text) == "Linked"
+        }
+        XCTAssertTrue(session.isLinked)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNil(menu("Game Boy Printer", in: gameplay))
+        XCTAssertNil(action("Start Recording", in: gameplay))
+        for title in ["States", "Fast Forward", "Quick Save", "Restart"] {
+            XCTAssertTrue(try XCTUnwrap(action(title, in: gameplay)).attributes.contains(.disabled), title)
+        }
+
+        try choose("Unplug", in: gameplay)
+        XCTAssertFalse(session.isLinked)
+        XCTAssertNil(try logo(of: gameplay).activity)
+        XCTAssertNotNil(action("Start Recording", in: gameplay))
+        try wait("the other iPhone hears of it") {
+            _ = try? there.stepFrame()
+            return !there.isLinked
+        }
+        try there.stop(createAutoState: false, discardUnsaved: true)
+        try choose("Close Game", in: gameplay)
+        try wait("the game closes") { library.container.activeSession == nil }
+    }
+
+    func testTheGameCarriesOnWhenTheOtherIPhoneUnplugs() throws {
+        let library = try makeLibrary()
+        defer { try? FileManager.default.removeItem(at: library.root) }
+        let (window, gameplay) = try open(library)
+        defer { window.isHidden = true }
+        let session = try XCTUnwrap(library.container.activeSession)
+        let there = try linkNearby(gameplay, library)
+        try there.stop(createAutoState: false, discardUnsaved: true)
+        try wait("the cable comes out here too") {
+            !session.isLinked && (try? self.logo(of: gameplay).activity) == nil
+        }
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNotNil(menu("Game Boy Printer", in: gameplay))
+        gameplay.requestClose()
+    }
+
+    func testAQuietIPhoneShowsAsWaiting() throws {
+        let library = try makeLibrary()
+        defer { try? FileManager.default.removeItem(at: library.root) }
+        let (window, gameplay) = try open(library)
+        defer { window.isHidden = true }
+        let there = try linkNearby(gameplay, library)
+        try wait("the capsule says so") { (try? self.logo(of: gameplay).activity?.text) == "Waiting…" }
+        try wait("it plays again") {
+            _ = try? there.stepFrame()
+            return (try? self.logo(of: gameplay).activity?.text) == "Linked"
+        }
+        gameplay.requestClose()
+        try there.stop(createAutoState: false, discardUnsaved: true)
+    }
+
+    func testAnInvitationWaitsForAGameAndGoesStale() {
+        let invitations = LinkInvitations()
+        XCTAssertNil(invitations.takePending())
+        let invitation = LinkInvitation(device: UUID(), key: UUID())
+        invitations.receive(invitation)
+        XCTAssertEqual(invitations.takePending(), invitation)
+        XCTAssertNil(invitations.takePending())
+    }
+
+    /// Links the game on screen to the library's second game, over a connection within this device.
+    private func linkNearby(_ gameplay: GameplayViewController, _ library: Library) throws -> EmulationSession {
+        let there = library.container.makeEmulationSession(recordsLaunch: false)
+        _ = try there.start(context: library.second)
+        _ = try there.stepFrame()
+        let (here, other) = try connect()
+        try there.plugRemoteCable(player: 1, line: other) { _ in }
+        gameplay.linkNearby(here, player: 0)
+        return there
+    }
+
+    private func connect() throws -> (LinkConnection, LinkConnection) {
+        let listener = try NWListener(using: .linkCable)
+        let accepted = OSAllocatedUnfairLock<LinkConnection?>(initialState: nil)
+        listener.newConnectionHandler = { connection in
+            let answering = LinkConnection(connection)
+            answering.open { _ in }
+            accepted.withLock { $0 = answering }
+        }
+        listener.start(queue: .global())
+        try wait("the listener has a port") { listener.port.map { $0.rawValue != 0 } ?? false }
+        let calling = LinkConnection(NWConnection(host: "127.0.0.1", port: try XCTUnwrap(listener.port), using: .linkCable))
+        calling.open { _ in }
+        try wait("the connection opens") { accepted.withLock { $0 } != nil }
+        listener.cancel()
+        return (calling, try XCTUnwrap(accepted.withLock { $0 }))
     }
 
     func testThePickerOffersOnlyGamesAndSavesThatCanLink() throws {

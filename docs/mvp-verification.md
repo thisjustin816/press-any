@@ -511,9 +511,38 @@ behavior or Apple SDK compilation.
   game without reaching it.
 - [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
 
-### Link cable
+### Link cable between two iPhones
 
-- [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable… in the game menu. The open Save
+Both iPhones need the same build. Use copies of your saves.
+
+- [ ] With `gbdk450-link.gbc` open on both, choose Link Cable > Nearby iPhone… on one and hold the
+  tops together. iOS offers Link Cable, the other person accepts, and both capsules read Linked.
+  Repeat with the other iPhone in the library: it asks for a game and links once one opens. Repeat
+  with two people who aren't in each other's contacts, and with internet off on both.
+- [ ] After linking by bump, the SharePlay indicator goes away on both iPhones.
+- [ ] Open the sheet on both instead. iOS asks once for local network access, each lists the other's
+  code, and choosing it asks the other person. Don't Link says so on the first iPhone. Refusing local
+  network access explains where to turn it on.
+- [ ] Repeat on one Wi-Fi network, on none with Wi-Fi on, and with a Bluetooth controller and
+  headphones connected.
+- [ ] Press START in `gbdk450-link.gbc` on both: the transfer count rises and errors stay at 0. Do
+  the same with `gba-link.gba`, and let `gbdk450-trade.gbc` run for 10 minutes on both.
+- [ ] Trade and then finish a battle between two Pokémon Emerald saves. The games keep their speed
+  and sound, and both saves show the trade when each game is opened on its own. Repeat with a Game Boy
+  generation.
+- [ ] Play 10 minutes linked with a Game Boy Advance game on the minimum QA device: no dropped
+  frames or crackling, and no more heat than playing alone.
+- [ ] Open the game menu on one iPhone for a minute: the other reads Waiting… and carries on when
+  that game resumes. Do the same with the first iPhone locked.
+- [ ] Unplug on one iPhone: the other says so and plays on. Turn Wi-Fi off on one, then walk out of
+  range: both say the link was lost and play on.
+- [ ] Unplug in the middle of a trade: each save opens and holds either its own Pokémon or the
+  other's, the same as after pulling a real cable.
+
+### Link cable on one iPhone
+
+- [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable > Another Game on This iPhone…
+  in the game menu. The open Save
   Profile can't be picked; New Save Profile links the game to itself and the capsule reads Game 1.
   Press START: the transfer count rises and errors stay at 0. Hold a D-pad direction and tap Switch:
   Game 2 shows what Game 1 sent. Repeat with `gba-link.gba`.

@@ -73,6 +73,7 @@ struct RootView: View {
     @State private var showsGameplaySettings = false
     /// The open game's cheats, from its menu.
     @State private var showsGameplayCheats = false
+    @StateObject private var linkInvitations = LinkInvitations()
     @State private var showsWelcome = false
     @State private var welcomeFollowsUpdate = false
 
@@ -90,6 +91,11 @@ struct RootView: View {
                 Text(errorMessage ?? "Unknown error")
             }
             .errorHaptic(isShowing: errorMessage != nil)
+            .task { await linkInvitations.listen() }
+            .onChange(of: linkInvitations.pending) { _, invitation in
+                guard invitation != nil, gameplay == nil else { return }
+                errorMessage = "Open the game you want to link. It connects to the other iPhone once it’s open."
+            }
             // Last, so every screen and sheet below reads it.
             .environment(\.uiHaptics, UIHaptics(container: bootstrap.container))
     }
@@ -190,6 +196,7 @@ struct RootView: View {
                 gameName: presentation.gameName,
                 makeCapturesView: capturesView(presentation),
                 linkCable: linkCable(for: presentation),
+                linkInvitations: linkInvitations,
                 startsInFastForward: presentation.startsInFastForward,
                 plus: bootstrap.container?.plus
             )

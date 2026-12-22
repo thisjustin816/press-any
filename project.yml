@@ -56,6 +56,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Game Boy Camera games see through your iPhone's camera. Images stay on your iPhone."
         # Document types and exempt encryption declaration, merged into the generated Info.plist.
         INFOPLIST_FILE: Config/PressAny-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/PressAny.entitlements
         # Without a launch screen, iOS runs the app letterboxed at an old iPhone's size.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # The app delegate restricts landscape to gameplay.

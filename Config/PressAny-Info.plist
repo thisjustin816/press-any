@@ -22,6 +22,14 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Link Cable finds and connects to a nearby iPhone itself, with this Bonjour service
+	     (LinkFinder.serviceType). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_pressany-link._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Link Cable connects your game to a friend's iPhone nearby.</string>
 	<!-- A Press Any folder in Files, holding Documents: exports and backups. The library itself
 	     lives in Application Support, which Files never shows. -->
 	<key>UIFileSharingEnabled</key>

@@ -1,4 +1,6 @@
+import Combine
 import EmulationCore
+import EmulationSession
 import EmulatorDomain
 import GameplayInput
 import MetalKit
@@ -132,6 +134,12 @@ final class GameplayViewController: UIViewController {
     var makeCapturesView: (() -> AnyView)?
     /// What the menu's Link Cable does. Nil in Quick Play, which has no Save Profile to link with.
     var linkCable: GameplayLinkCable?
+    /// Where an invitation from a bump arrives. Set before the view loads.
+    var linkInvitations: LinkInvitations?
+    private var invitationArrival: AnyCancellable?
+    private var linkFinder: LinkFinder?
+    /// The cable to a nearby iPhone, while it's in.
+    private var nearbyLink: NearbyLink?
     /// Fast Forward was on in the game this screen takes over from. Set before the view loads.
     var startsInFastForward = false
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -252,6 +260,8 @@ final class GameplayViewController: UIViewController {
         }
         configureInput()
         observeLifecycle()
+        invitationArrival = linkInvitations?.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.answerLinkInvitation() } }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: GameplayViewController, _: UITraitCollection) in
             self.updateMenuButtonAppearance()
         }
@@ -336,6 +346,11 @@ final class GameplayViewController: UIViewController {
     /// The controller layout drawn, for tests.
     var touchControlStyle: TouchControlStyle { touchControls.style }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        answerLinkInvitation()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
@@ -414,10 +429,11 @@ final class GameplayViewController: UIViewController {
 
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
-        let states = runtime as? any SaveStateRuntime
+        // Linked games make and load no states.
+        let states = nearbyLink == nil ? runtime as? any SaveStateRuntime : nil
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        if linkedGames != nil {
+        if linkedGames != nil || nearbyLink != nil {
             elements.append(UIAction(
                 title: "States",
                 subtitle: "Unplug the link cable to use states",
@@ -455,7 +471,7 @@ final class GameplayViewController: UIViewController {
         if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
         elements.append(makeCaptureMenu())
         if runtime.hasCamera { elements.append(makeCameraMenu()) }
-        if runtime.supportsPrinter { elements.append(makePrinterMenu()) }
+        if runtime.supportsPrinter, nearbyLink == nil { elements.append(makePrinterMenu()) }
         if let linkElement = makeLinkCableElement() { elements.append(linkElement) }
         elements.append(UIMenu(
             title: "Sound",
@@ -478,7 +494,10 @@ final class GameplayViewController: UIViewController {
                 self?.finishFromMenu(.addToLibrary)
             })
         }
-        let restart = UIAction(title: "Restart", image: UIImage(systemName: "arrow.counterclockwise")) { [weak self] _ in
+        let restart = UIAction(
+            title: "Restart", subtitle: nearbyLink == nil ? nil : "Unplug the link cable to restart",
+            image: UIImage(systemName: "arrow.counterclockwise"), attributes: nearbyLink == nil ? [] : .disabled
+        ) { [weak self] _ in
             self?.restartTapped()
         }
         let close = UIAction(title: "Close Game", image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
@@ -500,9 +519,21 @@ final class GameplayViewController: UIViewController {
 
     private func makeLinkCableElement() -> UIMenuElement? {
         let title = "Link Cable", image = UIImage(systemName: "cable.connector")
+        if nearbyLink != nil {
+            let unplug = UIAction(title: "Unplug", image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                self?.unplugNearbyLink()
+            }
+            return UIMenu(title: title, subtitle: "Linked to a nearby iPhone", image: image, children: [unplug])
+        }
         switch linkCable {
         case .unplugged(let unplugged):
-            return UIAction(title: "\(title)…", image: image) { [weak self] _ in self?.showLinkCablePicker(unplugged) }
+            let nearby = UIAction(title: "Nearby iPhone…", image: UIImage(systemName: "iphone.gen3.radiowaves.left.and.right")) { [weak self] _ in
+                self?.showLinkFinder()
+            }
+            let here = UIAction(title: "Another Game on This iPhone…", image: UIImage(systemName: "iphone")) { [weak self] _ in
+                self?.showLinkCablePicker(unplugged)
+            }
+            return UIMenu(title: title, image: image, children: [nearby, here])
         case .linked(let linked):
             let switchGames = UIAction(
                 title: "Switch to \(linked.otherName)", image: UIImage(systemName: "arrow.left.arrow.right")
@@ -556,6 +587,117 @@ final class GameplayViewController: UIViewController {
         }
         handOver()
         linkedGames.showFirst(fastForward)
+    }
+
+    // MARK: Nearby iPhone
+
+    private struct NearbyLink {
+        let session: EmulationSession
+        /// The other iPhone has sent nothing for a moment, as while its game is paused.
+        var isQuiet = false
+    }
+
+    /// Looks for an iPhone to link with, or for the one that sent `invitation`.
+    private func showLinkFinder(invitation: LinkInvitation? = nil) {
+        guard presentedViewController == nil else { return }
+        let system: GameSystem = console == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy
+        let finder = LinkFinder(family: system.family) { [weak self] connection, player in
+            guard let self else { return connection.close() }
+            self.linkNearby(connection, player: player)
+        }
+        linkFinder = finder
+        linkInvitations?.ownDevice = finder.greeting.device
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: LinkFinderView(finder: finder))
+        sheet.activityItemsConfiguration = LinkCableActivity.itemsConfiguration(for: finder.invitation)
+        sheet.onClose = { [weak self] in
+            finder.stop()
+            self?.linkInvitations?.sheetClosed()
+            self?.linkFinder = nil
+            self?.setCoveredBySheet(false)
+        }
+        present(sheet, animated: true)
+        finder.start()
+        if let invitation { finder.take(invitation) }
+    }
+
+    /// Takes the invitation a bump brought, unless something covers the game. Then it waits for that
+    /// to close.
+    private func answerLinkInvitation() {
+        guard !stopped, !halted, linkInvitations?.pending != nil else { return }
+        if let linkFinder {
+            if let invitation = linkInvitations?.takePending() { linkFinder.take(invitation) }
+            return
+        }
+        guard viewIfLoaded?.window != nil, presentedViewController == nil, !coveredBySheet else { return }
+        guard let invitation = linkInvitations?.takePending() else { return }
+        if nearbyLink != nil || linkedGames != nil {
+            showTransientMessage("Unplug the link cable first, then hold the iPhones together again.")
+        } else if case .unplugged = linkCable {
+            showLinkFinder(invitation: invitation)
+        } else {
+            showTransientMessage("Add this game to your library to link it.")
+        }
+    }
+
+    /// Plugs in the cable both people agreed on and goes on playing. The game stays as it was when
+    /// that fails.
+    func linkNearby(_ connection: LinkConnection, player: Int) {
+        guard let session = runtime as? EmulationSession, !stopped, !halted else { return connection.close() }
+        pauseGameplay()
+        // A recording replays from its states and buttons, which leave out what the cable brought.
+        stopRecording()
+        if fastForward { toggleFastForward() }
+        var message = "Linked. You each play your own game."
+        do {
+            try session.plugRemoteCable(player: player, line: connection) { [weak self] error in
+                DispatchQueue.main.async { self?.nearbyLinkEnded(error) }
+            }
+            driver.recordings = nil
+            nearbyLink = NearbyLink(session: session)
+            connection.watchQuiet { [weak self] quiet in
+                DispatchQueue.main.async {
+                    self?.nearbyLink?.isQuiet = quiet
+                    self?.updateMenuActivity()
+                }
+            }
+            updateMenuActivity()
+        } catch {
+            message = "Couldn’t link the games: \(error.localizedDescription)"
+        }
+        let play = { [weak self] in
+            self?.resumeTapped()
+            self?.showTransientMessage(message)
+        }
+        guard presentedViewController != nil else { return play() }
+        dismiss(animated: true, completion: play)
+    }
+
+    private func unplugNearbyLink() {
+        guard let nearbyLink, !stopped, !halted else { return }
+        do { try nearbyLink.session.unplugCable() } catch { return presentRuntimeError(error) }
+        playAlone()
+        showTransientMessage("Unplugged.")
+    }
+
+    /// The cable came out by itself while the game ran, and the game went on without it.
+    private func nearbyLinkEnded(_ error: any Error) {
+        guard nearbyLink != nil, !stopped, !halted else { return }
+        holdFrames()
+        playAlone()
+        releaseFrames()
+        showTransientMessage(
+            error as? LinkConnectionError == .unplugged
+                ? "The other iPhone unplugged." : "The link to the other iPhone was lost."
+        )
+    }
+
+    /// Call it with the frame loop stopped.
+    private func playAlone() {
+        nearbyLink = nil
+        driver.recordings = recordings
+        gameJumped()
+        updateMenuActivity()
     }
 
     private func makePrinterMenu() -> UIMenu {
@@ -644,7 +786,7 @@ final class GameplayViewController: UIViewController {
     }
 
     private func makeRecordingActions() -> [UIMenuElement] {
-        guard let recordings else { return [] }
+        guard let recordings, nearbyLink == nil else { return [] }
         if let recorded = recordings.recordedNanoseconds {
             return [UIAction(
                 title: "Stop Recording", subtitle: Self.recordingTime(recorded),
@@ -773,6 +915,12 @@ final class GameplayViewController: UIViewController {
             activities.append(GameMenuActivity(kind: .linked, text: game, shortText: game,
                                                spokenText: "Linked, showing \(linkedGames.shownName)"))
         }
+        if let nearbyLink {
+            activities.append(GameMenuActivity(
+                kind: .linkedNearby, text: nearbyLink.isQuiet ? "Waiting…" : "Linked", shortText: nearbyLink.isQuiet ? "Waiting…" : "Linked",
+                spokenText: nearbyLink.isQuiet ? "Waiting for the other iPhone" : "Linked to a nearby iPhone"
+            ))
+        }
         var shown = activities.first
         shown?.others = activities.count - 1
         return shown
@@ -786,7 +934,7 @@ final class GameplayViewController: UIViewController {
             showCaptures()
         case .printReady: showPrinterPrints()
         case .linked: finish(.switchGames)
-        case .recordingSaving, .printing: break
+        case .recordingSaving, .printing, .linkedNearby: break
         }
     }
 
@@ -968,6 +1116,7 @@ final class GameplayViewController: UIViewController {
         let fastForwardToggle = UIAction(
             title: "Fast Forward",
             image: UIImage(systemName: "forward.fill"),
+            attributes: nearbyLink == nil ? [] : .disabled,
             state: fastForward ? .on : .off
         ) { [weak self] _ in
             self?.toggleFastForward()
@@ -1703,8 +1852,10 @@ final class GameplayViewController: UIViewController {
         guard covered else {
             if settingsOpen {
                 settingsOpen = false
-                restartOnChangedHardware()
+                // The Model waits for the cable to come out, since a restart would pull it.
+                if nearbyLink == nil { restartOnChangedHardware() }
             }
+            DispatchQueue.main.async { [weak self] in self?.answerLinkInvitation() }
             return
         }
         pauseGameplay()

@@ -1295,7 +1295,40 @@ fingers reach them over the top while the thumbs stay on the tiles.
 
 ### Link cable
 
-Two library games play linked on one iPhone. **Link Cable…** in the game menu picks the second game,
+**Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
+another game on the same one.
+
+#### Nearby iPhone
+
+Two people each play their own game, with their own save, on their own iPhone. No ROM, save or
+state is sent, only what a link cable would carry.
+
+- **Nearby iPhone…** opens the Link Cable sheet. Bringing the tops of the iPhones together while it
+  shows offers the link through SharePlay, and the other iPhone links once its person accepts. With
+  no game open there, the app asks for one and links when it opens; an invitation lasts 5 minutes.
+  SharePlay delivers only the invitation.
+- Without the bump, both people open the sheet. Each sheet shows its own four-digit code and lists
+  the other iPhones looking for the same kind of game. Choosing one asks the person holding it, and
+  two people who choose each other link at once.
+- The iPhones connect to each other directly, on their Wi-Fi network or without one, never over the
+  internet or cellular. Both need a version of the app that speaks the same link format; otherwise
+  the sheet says to update.
+- A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another
+  Game Boy Advance game.
+- Each iPhone runs ahead of what the other has sent and corrects its own game when that differs, so
+  the delay between them doesn't slow play. When one iPhone falls quiet or its game pauses, the other
+  game waits, and the logo's capsule reads **Waiting…** instead of **Linked**.
+- A save is written only from a moment both iPhones agree on. When the cable comes out, each game
+  goes back to the last such moment, at most a fraction of a second, and carries on alone.
+- **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
+  connection, and the other iPhone says which it was.
+- States, Auto State, Timed States, session recovery, Restart, Fast Forward, gameplay recording and
+  the Game Boy Printer are off while linked. A recording in progress stops and is kept. Plugging in
+  keeps an Auto State first. A changed Model waits for the game's next start.
+
+#### Two games on one iPhone
+
+**Another Game on This iPhone…** picks the second game,
 its Build when it has several, and its Save Profile; New Save Profile makes one named “Player 2”.
 A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another Game
 Boy Advance game. The same Game can be on both sides, with a different Save Profile on each.
@@ -1319,7 +1352,10 @@ Boy Advance game. The same Game can be on both sides, with a different Save Prof
   closes both, each with an Auto State.
 - A save that needs a decision first, because another Build wrote it, it waits for a GB Studio
   migration or its file may be damaged, isn't linked; the picker says to play it on its own.
-- Quick Play has no Save Profile to link and says to add the game to the library.
+
+Neither kind of link works in Quick Play, which has no Save Profile to link and says to add the game
+to the library.
+
 - Not supported: more than two consoles, Game Boy Advance games that send themselves to a console
   with no cartridge, the Wireless Adapter, and linking a Game Boy Advance game to a Game Boy one.
 
