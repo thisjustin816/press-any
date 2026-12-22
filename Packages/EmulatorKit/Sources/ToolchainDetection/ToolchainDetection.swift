@@ -14,7 +14,7 @@ public struct ToolchainDetectorRegistry: Sendable {
         self.detectors = detectors
     }
 
-    public static let standard = ToolchainDetectorRegistry(detectors: [GBToolsIDDetector()])
+    public static let standard = ToolchainDetectorRegistry(detectors: [GBToolsIDDetector(), GBASoundDriverDetector()])
 
     /// Runs every detector that supports `system`, in registration order.
     public func detect(image: Data, system: GameSystem) -> [ToolchainDetectionReport] {

@@ -1098,7 +1098,8 @@ library still play.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
   exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
   save and where it left off. Gameplay recording works as in other games, and its video is 960×640.
-  Variable maps and SDK and toolchain detection are for GB and GBC games.
+  Variable maps are for GB and GBC games, and Made With names only a GBA game's sound driver (see
+  Toolchain detection).
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
 - Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
@@ -1987,13 +1988,18 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 
 ## Toolchain detection
 
-A port of gbtoolsid's fingerprint logic and data, never its command-line tool. One detector
-serves Import Review, Technical Info, Quick Play and the save check. A Build keeps one report per
+For GB and GBC games, a port of gbtoolsid's fingerprint logic and data, never its command-line
+tool. The same detection serves Import Review, Technical Info, Quick Play and the save check. A Build keeps one report per
 detector; Technical Info detects again and keeps a changed result, and "not recognized" is a
 stored result. Each finding carries a version or range, evidence, and a confidence from its own
 signatures: high for two or more, medium for one, low when inferred. Layers can coexist (GB
-Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed. Detection never names
-or groups a Game and never proves two saves compatible.
+Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed.
+
+For GBA games it recognizes two sound drivers by the names they write into every ROM that has
+them: Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or m4a, and Maxmod (`*maxmod*`), common
+in homebrew. Any other driver, and the tools a game was built with, show as not recognized.
+
+Detection never names or groups a Game and never proves two saves compatible.
 
 ## Planned areas
 
