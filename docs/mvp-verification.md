@@ -482,6 +482,7 @@ behavior or Apple SDK compilation.
   with Original shows plain colors, and a screenshot matches the game. Without Plus the row opens the
   Plus screen.
 - [ ] Load a state from the menu while paused: the picture changes to the loaded one before Resume.
+- [ ] Open States for a GBA game: its pictures are wide and not squashed, and the names line up.
 - [ ] Play `TestROMs/roms/gba-light.gba`: the game menu has Sunlight, at 50%. Full Sun moves the square
   right and lowers the reading to 50, Dark moves it left and raises it to 233, and the choice is still
   there after closing and reopening the game. `gba-buttons.gba` has no Sunlight. With your own Boktai
