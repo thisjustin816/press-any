@@ -278,6 +278,87 @@ import Testing
         #expect(try repository.readSnapshot { $0.manualPositions.first?.position } == (choice == .archive ? 2 : 7))
     }
 
+    @Test func mergeAddsGamesToCollectionsAndNeverTakesThemOut() throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        let prepared = try fixture.service.prepare(from: fixture.export())
+        let gameID = fixture.snapshot.games[0].id
+        let other = Game(id: UUID(), primaryTitle: "Other", systemFamily: "gameboy", createdAt: fixture.date, modifiedAt: fixture.date)
+        var current = fixture.snapshot
+        current.games.append(other)
+        // Hacks lost the backed-up Game and gained another; Empty was deleted and made again.
+        current.collections[0].setGames([other.id])
+        current.collections[1] = GameCollection(id: UUID(), name: "empty", gameIDs: [other.id], createdAt: fixture.date, modifiedAt: fixture.date)
+        let own = GameCollection(id: UUID(), name: "Library Only", createdAt: fixture.date, modifiedAt: fixture.date)
+        current.collections.append(own)
+        let repository = InMemoryLibraryBackupRepository(current)
+        let service = LibraryBackupService(repository: repository, assetStore: fixture.store)
+        let review = try service.review(prepared)
+        #expect(review.conflicts.isEmpty)
+        _ = try service.restore(prepared, review: review, choices: [:])
+        var expected = current.collections
+        expected[0].setGames([gameID, other.id])
+        #expect(try repository.readSnapshot { $0.collections } == expected)
+    }
+
+    @Test(arguments: [RestoreChoice.library, .archive])
+    func aRenamedCollectionAsksWhichNameToKeepAndKeepsBothSidesGames(_ choice: RestoreChoice) throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        let prepared = try fixture.service.prepare(from: fixture.export())
+        let other = Game(id: UUID(), primaryTitle: "Other", systemFamily: "gameboy", createdAt: fixture.date, modifiedAt: fixture.date)
+        var current = fixture.snapshot
+        current.games.append(other)
+        current.collections[0].name = "ROM hacks"
+        current.collections[0].setGames([other.id])
+        let repository = InMemoryLibraryBackupRepository(current)
+        let service = LibraryBackupService(repository: repository, assetStore: fixture.store)
+        let review = try service.review(prepared)
+        let conflict = try #require(review.conflicts.first)
+        #expect(review.conflicts.count == 1)
+        #expect(conflict.kind == "Collection")
+        _ = try service.restore(prepared, review: review, choices: [conflict.id: choice])
+        let merged = try #require(try repository.readSnapshot { $0.collections.first })
+        #expect(merged.name == (choice == .archive ? "Hacks" : "ROM hacks"))
+        #expect(Set(merged.gameIDs) == [fixture.snapshot.games[0].id, other.id])
+    }
+
+    @Test func aGamePackageCarriesOnlyItsGamesCollections() throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        let gameID = fixture.snapshot.games[0].id
+        let unrelated = Game(id: UUID(), primaryTitle: "Unrelated", systemFamily: "gameboy", createdAt: fixture.date, modifiedAt: fixture.date)
+        var current = fixture.snapshot
+        current.games.append(unrelated)
+        current.collections[0].setGames([gameID, unrelated.id])
+        current.collections.append(GameCollection(id: UUID(), name: "Others", gameIDs: [unrelated.id], createdAt: fixture.date, modifiedAt: fixture.date))
+        let service = LibraryBackupService(repository: InMemoryLibraryBackupRepository(current), assetStore: fixture.store)
+        let package = try service.prepare(from: service.export(to: fixture.root, displayName: "Test", appVersion: "1", appBuild: "1", includeROMs: true, gameID: gameID))
+        #expect(package.snapshot.collections.map(\.name) == ["Hacks"])
+        #expect(package.snapshot.collections.map(\.gameIDs) == [[gameID]])
+        #expect(package.manifest.recordCounts["collections"] == 1)
+        let destination = try fixture.destination()
+        _ = try destination.service.restore(package, review: destination.service.review(package), choices: [:])
+        #expect(try destination.repository.readSnapshot { $0.collections } == package.snapshot.collections)
+    }
+
+    @Test func aGameLeftAloneStaysOutOfTheRestoredCollection() throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        let result = fixture.snapshot.leavingOut([fixture.snapshot.games[0].id])
+        #expect(result.snapshot.collections.map(\.name) == ["Hacks", "Empty"])
+        #expect(result.snapshot.collections.allSatisfy { $0.gameIDs.isEmpty })
+    }
+
+    @Test func aLibraryWithoutCollectionsWritesNoCollectionsFile() throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        #expect(try BackupSnapshotCodec.records(fixture.snapshot)["collections.json"] != nil)
+        var snapshot = fixture.snapshot
+        snapshot.collections = []
+        #expect(try BackupSnapshotCodec.records(snapshot)["collections.json"] == nil)
+    }
+
     @Test func gamePackageCarriesCrossGamePatchBaseButExcludesUnrelatedGames() throws {
         let fixture = try BackupFixture()
         defer { fixture.remove() }
@@ -712,6 +793,8 @@ private struct BackupFixture {
             hasPlayerTitle: true, isFavorite: true, preferredBuildID: patchedID, preferredSaveProfileID: profileID,
             artworkAssetID: art.id, createdAt: date, modifiedAt: date)]
         value.manualPositions = [BackupManualPosition(gameID: gameID, position: 2)]
+        value.collections = [GameCollection(id: UUID(), name: "Hacks", gameIDs: [gameID], createdAt: date, modifiedAt: date),
+            GameCollection(id: UUID(), name: "Empty", createdAt: date, modifiedAt: date)]
         value.builds = [Build(id: baseID, gameID: gameID, system: .gameBoy, displayName: "Base", imageAssetID: source.id,
             imageSHA256: source.contentSHA256, sourceKind: .importedImage, isBase: true, region: "USA", language: "English",
             notes: "My notes", totalPlaytimeSeconds: 30, preferredSaveProfileID: profileID, createdAt: date, modifiedAt: date),

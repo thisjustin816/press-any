@@ -526,6 +526,7 @@ struct PersistenceGRDBTests {
             states: repositories.saveStates,
             recipes: repositories.patchRecipes,
             cheats: repositories.cheats,
+            collections: repositories.collections,
             assets: repositories.assets,
             assetStore: try ManagedFileStore(rootURL: FileManager.default.temporaryDirectory
                 .appendingPathComponent("grdb-operations-\(UUID().uuidString)", isDirectory: true)),
@@ -558,6 +559,7 @@ struct PersistenceGRDBTests {
             states: repositories.saveStates,
             recipes: repositories.patchRecipes,
             cheats: repositories.cheats,
+            collections: repositories.collections,
             assets: repositories.assets,
             assetStore: try ManagedFileStore(rootURL: FileManager.default.temporaryDirectory
                 .appendingPathComponent("grdb-operations-\(UUID().uuidString)", isDirectory: true)),
@@ -591,6 +593,7 @@ struct PersistenceGRDBTests {
             states: repositories.saveStates,
             recipes: repositories.patchRecipes,
             cheats: repositories.cheats,
+            collections: repositories.collections,
             assets: repositories.assets,
             assetStore: store,
             transactions: repositories.transactions,
@@ -704,6 +707,7 @@ struct PersistenceGRDBTests {
             states: repositories.saveStates,
             recipes: repositories.patchRecipes,
             cheats: repositories.cheats,
+            collections: repositories.collections,
             assets: repositories.assets,
             assetStore: try ManagedFileStore(rootURL: FileManager.default.temporaryDirectory
                 .appendingPathComponent("grdb-operations-\(UUID().uuidString)", isDirectory: true)),

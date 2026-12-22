@@ -41,6 +41,7 @@ final class GameDetailViewModel: ObservableObject {
     @Published private(set) var builds: [Build] = []
     @Published private(set) var saveProfiles: [SaveProfile] = []
     @Published private(set) var otherGames: [Game] = []
+    @Published private(set) var collections: [GameCollection] = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var infoMessage: String?
     /// Set once a move leaves this Game deleted, so the screen can close.
@@ -84,6 +85,7 @@ final class GameDetailViewModel: ObservableObject {
     private let saveReplacer: ReplaceBatterySave
     private let safetyCopyPutBack: PutBackSafetyCopy
     private let exporter: ExportLibraryFiles
+    private let collectionOperations: GameCollectionOperations
 
     init(
         gameID: UUID,
@@ -103,7 +105,8 @@ final class GameDetailViewModel: ObservableObject {
         variableMaps: AttachVariableMap,
         replaceSave: ReplaceBatterySave,
         putBack: PutBackSafetyCopy,
-        exporter: ExportLibraryFiles
+        exporter: ExportLibraryFiles,
+        collections: GameCollectionOperations
     ) {
         self.gameID = gameID
         self.games = games
@@ -123,6 +126,7 @@ final class GameDetailViewModel: ObservableObject {
         self.saveReplacer = replaceSave
         self.safetyCopyPutBack = putBack
         self.exporter = exporter
+        self.collectionOperations = collections
     }
 
     var preferredBuild: Build? {
@@ -159,6 +163,7 @@ final class GameDetailViewModel: ObservableObject {
                 return
             }
             game = fetched
+            collections = try collectionOperations.fetchAll()
             builds = try buildRepository.fetchBuilds(gameID: gameID).sorted(by: Self.buildSort)
             saveProfiles = try profiles.fetchSaveProfiles(gameID: gameID).sorted {
                 $0.createdAt < $1.createdAt
@@ -253,6 +258,25 @@ final class GameDetailViewModel: ObservableObject {
     func setFavorite(_ isFavorite: Bool) {
         do {
             try buildOperations.setFavorite(gameID: gameID, isFavorite: isFavorite)
+            reload()
+            NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func setMembership(in collection: GameCollection, _ isMember: Bool) {
+        changeCollections { try collectionOperations.setMembership(of: gameID, in: collection.id, isMember) }
+    }
+
+    /// Creates a collection holding this Game.
+    func createCollection(named name: String) {
+        changeCollections { _ = try collectionOperations.create(name: name, gameIDs: [gameID]) }
+    }
+
+    private func changeCollections(_ change: () throws -> Void) {
+        do {
+            try change()
             reload()
             NotificationCenter.default.post(name: .libraryDidChange, object: nil)
         } catch {

@@ -39,6 +39,9 @@ struct LibraryView: View {
     @State private var screenshotSheetShown = false
     @State private var gameToRename: Game?
     @State private var renameTitle = ""
+    @State private var collectionNaming: CollectionNaming?
+    @State private var collectionName = ""
+    @State private var collectionToDelete: GameCollection?
     /// Drag handles in the list, for the Manual sort.
     @State private var isReordering = false
     /// Off hides the titles under grid tiles, for libraries whose box art carries the name.
@@ -78,50 +81,14 @@ struct LibraryView: View {
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver,
             buildOperations: container.buildOperations,
-            deletion: container.libraryDeletion
+            deletion: container.libraryDeletion,
+            collections: container.collections
         ))
     }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.visibleGames.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Games", systemImage: "gamecontroller")
-                    } description: {
-                        Text(model.favoritesOnly
-                             ? "No favorite games match this view."
-                             : model.searchText.isEmpty
-                             ? "\(AppBrand.displayName) comes with no games. Import a Game Boy or Game Boy Color ROM to get started."
-                             : "No games match your search.")
-                    } actions: {
-                        if model.searchText.isEmpty && !model.favoritesOnly {
-                            Button("Import Files…") {
-                                pendingFileAction = .importFiles
-                                showROMImporter = true
-                            }
-                                .buttonStyle(.borderedProminent)
-                                .tint(Color(uiColor: AppBrand.Colors.button))
-                            VStack(spacing: 8) {
-                                Text("Need something to play?")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Link("Free Games on Homebrew Hub", destination: HomebrewSources.homebrewHub)
-                                    .accessibilityHint("Opens in your browser")
-                                Link("Game Boy Games on itch.io", destination: HomebrewSources.itch)
-                                    .accessibilityHint("Opens in your browser")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .padding(.top, 12)
-                        }
-                    }
-                } else if displayMode == .grid {
-                    gameGrid
-                } else {
-                    gameList
-                }
-            }
+            withCollections(games)
             .navigationTitle(AppBrand.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $model.searchText, prompt: "Search games")
@@ -188,6 +155,8 @@ struct LibraryView: View {
                         } label: {
                             Label("Import Files…", systemImage: "square.and.arrow.down")
                         }
+                        Button("New Collection…", systemImage: "folder.badge.plus") { nameNewCollection() }
+                            .accessibilityIdentifier("library.newCollection")
                         Section("Quick Play") {
                             Button {
                                 pendingFileAction = .quickPlay(copiedSaveProfileID: nil)
@@ -214,7 +183,7 @@ struct LibraryView: View {
             }
             .selectionControls(
                 selection: $model.selection, available: Set(model.visibleGames.map(\.id)),
-                selectAll: true, selectInToolbar: false
+                selectAll: true, selectInToolbar: false, accessory: AnyView(addSelectionMenu)
             ) {
                 model.requestSelectedDeletion()
             }
@@ -320,6 +289,130 @@ struct LibraryView: View {
             }
             .errorHaptic(isShowing: model.errorMessage != nil)
         }
+    }
+
+    @ViewBuilder
+    private var games: some View {
+        if model.visibleGames.isEmpty {
+            ContentUnavailableView {
+                Label("No Games", systemImage: "gamecontroller")
+            } description: {
+                Text(emptyMessage)
+            } actions: {
+                if model.searchText.isEmpty && !model.favoritesOnly && model.currentCollection == nil {
+                    Button("Import Files…") {
+                        pendingFileAction = .importFiles
+                        showROMImporter = true
+                    }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(uiColor: AppBrand.Colors.button))
+                    VStack(spacing: 8) {
+                        Text("Need something to play?")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Link("Free Games on Homebrew Hub", destination: HomebrewSources.homebrewHub)
+                            .accessibilityHint("Opens in your browser")
+                        Link("Game Boy Games on itch.io", destination: HomebrewSources.itch)
+                            .accessibilityHint("Opens in your browser")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .padding(.top, 12)
+                }
+            }
+        } else if displayMode == .grid {
+            gameGrid
+        } else {
+            gameList
+        }
+    }
+
+    private var emptyMessage: String {
+        if model.favoritesOnly { return "No favorite games match this view." }
+        if !model.searchText.isEmpty { return "No games match your search." }
+        if model.currentCollection != nil {
+            return "This collection is empty. In All Games, touch and hold a Game, then choose Collections to add it."
+        }
+        return "\(AppBrand.displayName) comes with no games. Import a Game Boy or Game Boy Color ROM to get started."
+    }
+
+    /// The collection bar and the alerts its menus open.
+    private func withCollections(_ content: some View) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) { collectionBar }
+            .collectionNameAlert(naming: $collectionNaming, name: $collectionName) { purpose, name in
+                switch purpose {
+                case .new(let gameIDs): model.createCollection(named: name, gameIDs: gameIDs)
+                case .rename(let collection): model.renameCollection(collection, to: name)
+                }
+            }
+            .alert("Delete \(collectionToDelete?.name ?? "Collection")?", isPresented: Binding(
+                get: { collectionToDelete != nil },
+                set: { if !$0 { collectionToDelete = nil } }
+            ), presenting: collectionToDelete) { collection in
+                Button("Delete Collection", role: .destructive) { model.deleteCollection(collection) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Its Games stay in the library.")
+            }
+    }
+
+    /// Names the collection on screen and switches between them. Hidden until there is a collection.
+    @ViewBuilder
+    private var collectionBar: some View {
+        if !model.collections.isEmpty {
+            let name = model.currentCollection?.name ?? "All Games"
+            Menu {
+                Picker("Collection", selection: $model.collectionID) {
+                    Text("All Games").tag(UUID?.none)
+                    ForEach(model.collections) { Text($0.name).tag(Optional($0.id)) }
+                }
+                Section {
+                    Button("New Collection…", systemImage: "plus") { nameNewCollection() }
+                    if let collection = model.currentCollection {
+                        Button("Rename Collection…", systemImage: "pencil") {
+                            collectionName = collection.name
+                            collectionNaming = .rename(collection)
+                        }
+                        Button("Delete Collection…", systemImage: "trash", role: .destructive) { collectionToDelete = collection }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(name).font(.headline).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Collection")
+            .accessibilityValue(name)
+            .accessibilityIdentifier("library.collectionMenu")
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .background(.bar)
+        }
+    }
+
+    private func nameNewCollection(gameIDs: Set<UUID> = []) {
+        collectionName = ""
+        collectionNaming = .new(gameIDs: gameIDs)
+    }
+
+    /// Adds the selected Games to a collection.
+    private var addSelectionMenu: some View {
+        Menu {
+            ForEach(model.collections) { collection in
+                Button(collection.name) { model.addSelection(to: collection) }
+            }
+            Section {
+                Button("New Collection…", systemImage: "plus") { nameNewCollection(gameIDs: model.selection.ids) }
+            }
+        } label: {
+            Label("Add to Collection", systemImage: "folder.badge.plus")
+        }
+        .disabled(model.selection.ids.isEmpty)
+        .accessibilityIdentifier("library.addSelectionToCollection")
     }
 
     private var gameGrid: some View {
@@ -455,6 +548,11 @@ struct LibraryView: View {
                 model.toggleFavorite(game)
             }
             .accessibilityIdentifier("library.toggleFavorite")
+            GameCollectionsMenu(
+                gameID: game.id, collections: model.collections,
+                setMembership: { model.setMembership(of: game.id, in: $0, $1) },
+                createCollection: { nameNewCollection(gameIDs: [game.id]) }
+            )
             Button("Rename…", systemImage: "pencil") {
                 renameTitle = game.primaryTitle
                 gameToRename = game

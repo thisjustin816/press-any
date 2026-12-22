@@ -72,6 +72,7 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         value.manualPositions = try repositories.games.fetchManualPositions().map {
             BackupManualPosition(gameID: $0.key, position: $0.value)
         }.sorted { $0.gameID.uuidString < $1.gameID.uuidString }
+        value.collections = try repositories.collections.fetchCollections()
         value.builds = try repositories.builds.fetchAllBuilds()
         value.states = try SaveStateRecord.fetchAll(db, sql: """
             SELECT state.* FROM save_states state
@@ -275,7 +276,8 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         for table in [
             "save_states", "captures", "patch_recipe_items", "patch_recipes", "build_variable_maps", "build_cheats",
             "build_toolchain_reports", "build_save_declarations", "build_metadata_provenance",
-            "game_metadata_provenance", "game_aliases", "game_manual_positions", "save_profiles", "builds", "games",
+            "game_metadata_provenance", "game_aliases", "game_manual_positions", "game_collection_members",
+            "game_collections", "save_profiles", "builds", "games",
             "managed_assets", "library_deletions", "tombstones", "settings_overrides", "image_fingerprints",
         ] {
             try db.execute(sql: "DELETE FROM \(table)")
@@ -300,6 +302,10 @@ public final class GRDBLibraryBackupRepository: LibraryBackupRepository, GRDBRep
         for value in value.manualPositions {
             try db.execute(sql: "INSERT INTO game_manual_positions (game_id, position) VALUES (?, ?)",
                 arguments: [PersistenceCodec.uuid(value.gameID), value.position])
+        }
+        for collection in value.collections {
+            try GRDBGameCollectionRepository.save(collection, db: db)
+            try GRDBGameCollectionRepository.addGames(collection.gameIDs, to: collection.id, db: db)
         }
 
         // Unique Base and slot assignments may trade owners within the same restore.
@@ -391,6 +397,8 @@ enum BackupCoverage {
         "games": "All live Game metadata.",
         "game_aliases": "Canonical aliases of live Games.",
         "game_manual_positions": "Manual sort positions of live Games; follows the Game conflict choice.",
+        "game_collections": "Every collection, with or without Games.",
+        "game_collection_members": "The live Games in each collection.",
         "builds": "All live Build metadata, source and generated image references, playtime and the Cheats On switch.",
         "save_profiles": "All live Save Profiles, battery references, RTC, and session history; a pending GB Studio migration stays on this device.",
         "save_states": "Live states, their timed origin and thumbnails except crash recovery checkpoints.",
@@ -435,6 +443,8 @@ enum BackupCoverage {
         ],
         "game_aliases": ["game_id", "title"],
         "game_manual_positions": ["game_id", "position"],
+        "game_collections": ["id", "name", "created_at", "modified_at"],
+        "game_collection_members": ["collection_id", "game_id"],
         "game_metadata_provenance": ["game_id", "field", "source", "confidence", "provided_value", "recorded_at"],
         "games": [
             "id", "primary_title", "system_family", "preferred_build_id", "preferred_save_profile_id", "created_at",
@@ -472,6 +482,7 @@ enum BackupCoverage {
 
     static let ports: [String: String] = [
         "GameRepository": "Live Games, aliases and manual sort positions.",
+        "GameCollectionRepository": "Collections with their live Games.",
         "BuildRepository": "Live Builds and save compatibility declarations.",
         "SaveProfileRepository": "Live Save Profiles.",
         "SaveStateRepository": "Live states except crash recovery. Restore provenance is determined locally.",

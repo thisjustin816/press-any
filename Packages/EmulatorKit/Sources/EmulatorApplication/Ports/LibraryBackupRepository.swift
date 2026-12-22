@@ -119,6 +119,7 @@ public struct LibraryBackupSnapshot: Equatable, Sendable {
     public var migrationID: String
     public var games: [Game] = []
     public var manualPositions: [BackupManualPosition] = []
+    public var collections: [GameCollection] = []
     public var builds: [Build] = []
     public var profiles: [SaveProfile] = []
     public var states: [SaveState] = []

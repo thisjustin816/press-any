@@ -45,9 +45,9 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
 v1 is a good core experience: the library model with search, sorting and favorites, saves and
 states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, Bluetooth controllers,
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
-v1.2 adds screen recording, screenshots kept in a Game's Captures, and carrying a GB Studio save's
-progress into another build. Later 1.x releases add collections the player names and fills, rewind
-and slow motion, local link cable play and infrared between linked games, custom Game Boy palettes
+v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
+progress into another build, and collections the player names and fills. Later 1.x releases add
+rewind and slow motion, local link cable play and infrared between linked games, custom Game Boy palettes
 and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
@@ -170,7 +170,15 @@ suggests keeps the suggestion as an alias the same way, unless it's a generic na
 
 A Game stores whether it is a favorite. Merging Games keeps the survivor a favorite if either
 was, and Make Separate Game carries the source Game's favorite state. Game titles and Build
-metadata keep provenance. Collections follow in a later 1.x release; tags, documents and typed artwork in v2.0.
+metadata keep provenance. Tags, documents and typed artwork come in v2.0.
+
+A collection is a name and the Games in it, held by their IDs. A Game can be in any number of
+collections, and a collection can be empty. Two collections can't share a name, ignoring case.
+Merging Games moves the merged Game's memberships to the survivor; a copy merge changes none. Make
+Separate Game leaves the new Game out of the source Game's collections, unless it moves the Game's
+only Build, which renames the Game. A Game in Recently Deleted leaves its collections and returns
+to them when restored. Deleting a collection keeps its Games, and the collection doesn't go to
+Recently Deleted. Collections are free.
 
 A Game's statistics sum playtime across its live Builds and session counts across its live Save
 Profiles. Last Played is the latest profile's last-played date; Added is the Game's creation date.
@@ -435,7 +443,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 - An empty library says the app comes with no games and offers Import Files, and under "Need
   something to play?" two links that open the browser: Homebrew Hub (hh.gbdev.io) and itch.io's
   Game Boy ROM tag. The app downloads nothing from them. They show only when the library is
-  empty, not for a search or Favorites Only with no match. The in-app browse and download
+  empty, not for an empty collection, or a search or Favorites Only with no match. The in-app browse and download
   described under v2.0 is separate, and takes on Guideline 4.7's index, filtering and age rules.
 - Every picked or shared file is untrusted. Its size is checked before it's read, against a limit
   for its kind: 8 MB for a ROM (the most a header can declare), 16 MB for a patch, 4 MB for a
@@ -1758,17 +1766,17 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   per system and print the title on the label.
 - The toolbar holds Settings, the wordmark, More and Add, as Photos and Files arrange theirs. More
   opens Select, with Reorder in the list under Manual; Grid and List as a row of icons; Sort By;
-  Show Titles in the grid; and Favorites Only. Add opens Import Files, then Quick Play ROM, Quick
+  Show Titles in the grid; and Favorites Only. Add opens Import Files and New Collection, then Quick Play ROM, Quick
   Play with a Save and Quick Play Sessions. The wordmark shrinks to fit rather than losing letters
   at large text sizes.
 - The wordmark uses rounded Corporatus artwork with a pink A and navy lettering in Light Mode,
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
 - Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
-  it. The bottom bar offers Select All / Deselect All and Delete (n) for the visible Games, with one
-  confirmation. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
+  it. The bottom bar offers Select All / Deselect All, Add to Collection and Delete (n) for the
+  visible Games, and deleting asks once. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
   the selection without opening or playing a Game.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
-  Favorites, Rename and Game Settings; then Delete Game. A list row swipes right to Play and left
+  Favorites, Collections, Rename and Game Settings; then Delete Game. A list row swipes right to Play and left
   to Delete.
 - Sort By remembers Title (the default), Recently Played, Recently Added, Recently Changed,
   Playtime, System, Hack Author, Version or Manual. Recent play, added, changed and playtime sort
@@ -1776,18 +1784,26 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   imports appear at the top. Games never played go last under Playtime. Recently Changed
   uses the newest Build added or edited in the Game. Hack Author sorts by the Preferred Build's
   author, A to Z, and Version by its version, newest first; Games without one go last. System groups Game Boy before Game Boy Color. Ties use title
-  order. Search and Favorites Only filter the sorted list. List rows show the system under Title,
+  order. A collection, search and Favorites Only filter the sorted list. List rows show the system under Title,
   System and Manual, relative last played under Recently Played, the relative last change under
   Recently Changed, playtime under Playtime, the date added under Recently Added, the author under
   Hack Author and the version under Version. Grid tiles keep their usual appearance.
 - Manual is the player's own order. In the list, Reorder shows drag handles and Done ends it; the
-  grid shows the same order. Games hidden by search or Favorites Only keep their places while the
-  visible ones move. Games never placed, new ones included, follow the placed Games in title order.
+  grid shows the same order. Games hidden by a collection, search or Favorites Only keep their places
+  while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
+- Once there is a collection, a bar above the Games names the one on screen, All Games or a
+  collection, and its menu switches between them. The menu also has New Collection, and Rename
+  Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
+  inside a collection, which has no order of its own. The library opens at All Games. A collection
+  made without Games, from Add or the bar, is shown at once.
+- Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
+  Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
+  Collection while selecting, starts with those Games. Adding selected Games ends selecting.
 - Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
   preferred save. Builds list the Base first, then newest first: higher versions, then Builds
   without a version, most recently added first. The toolbar has a Favorite star, Select and More (Game Settings, Rename Game,
-  Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
+  Collections, Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
   sections with one selection across both and Delete (n) in the bottom bar. Build taps select
   instead of playing.
 - Save Profiles are listed with the one played most recently first; a save never played counts from
@@ -1869,8 +1885,6 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   menu" once. v1 has nothing to opt into; the v2.0 opt-ins (crash reports, usage counts) and
   Developer Mode bring their own introductions.
 - v1: a separate statistics screen (no permanent session log).
-- Later 1.x: collections the player names and fills, browsed one at a time with search, Sort By and
-  Favorites Only still applying.
 - v2.0: sorting by release year, developer and publisher, which metadata providers supply; SQLite
   FTS5 live search across titles, aliases, filenames, hack title, author, version,
   system, region, Build names, tags and document titles, title matches ranked first; smart

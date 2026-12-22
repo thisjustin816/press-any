@@ -12,6 +12,12 @@ final class LibraryViewModel: ObservableObject {
     /// The Build each Game plays, which Hack Author and Version sort by.
     @Published private(set) var preferredBuilds: [UUID: Build] = [:]
     @Published private(set) var manualPositions: [UUID: Int] = [:]
+    /// In name order.
+    @Published private(set) var collections: [GameCollection] = []
+    /// The collection the library shows, or nil for All Games.
+    @Published var collectionID: UUID? {
+        didSet { selection.reconcile(with: Set(visibleGames.map(\.id))) }
+    }
     @Published var sort: LibrarySort = .title
     @Published var selection = ItemSelection<UUID>()
     @Published var pendingBatchDeletion: BatchDeletionPlan?
@@ -29,6 +35,7 @@ final class LibraryViewModel: ObservableObject {
     private let launchResolver: ResolvePreferredLaunchContext
     private let buildOperations: BuildOperations
     private let deletion: LibraryDeletionOperations
+    private let collectionOperations: GameCollectionOperations
 
     init(
         gameRepository: any GameRepository,
@@ -36,7 +43,8 @@ final class LibraryViewModel: ObservableObject {
         profiles: any SaveProfileRepository,
         launchResolver: ResolvePreferredLaunchContext,
         buildOperations: BuildOperations,
-        deletion: LibraryDeletionOperations
+        deletion: LibraryDeletionOperations,
+        collections: GameCollectionOperations
     ) {
         self.gameRepository = gameRepository
         self.buildRepository = buildRepository
@@ -44,6 +52,7 @@ final class LibraryViewModel: ObservableObject {
         self.launchResolver = launchResolver
         self.buildOperations = buildOperations
         self.deletion = deletion
+        self.collectionOperations = collections
     }
 
     /// One Game from its long-press menu or swipe, confirmed the way a selection is.
@@ -69,8 +78,15 @@ final class LibraryViewModel: ObservableObject {
         systems[game.id] ?? .gameBoy
     }
 
+    var currentCollection: GameCollection? {
+        collections.first { $0.id == collectionID }
+    }
+
     var visibleGames: [Game] {
-        let sorted = ordered(by: sort).filter { !favoritesOnly || $0.isFavorite }
+        let members = currentCollection.map { Set($0.gameIDs) }
+        let sorted = ordered(by: sort).filter {
+            (!favoritesOnly || $0.isFavorite) && members?.contains($0.id) != false
+        }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return sorted }
         return sorted.filter { $0.matchesSearch(query) }
@@ -83,7 +99,10 @@ final class LibraryViewModel: ObservableObject {
             let statistics = try fetchStatistics.execute(games: games, builds: builds)
             let preferredBuilds = LibrarySort.preferredBuilds(games: games, builds: builds)
             let manualPositions = try gameRepository.fetchManualPositions()
+            let collections = try collectionOperations.fetchAll()
             self.games = games
+            self.collections = collections
+            if let collectionID, !collections.contains(where: { $0.id == collectionID }) { self.collectionID = nil }
             self.systems = preferredBuilds.mapValues(\.system)
             self.statistics = statistics
             self.preferredBuilds = preferredBuilds
@@ -95,8 +114,56 @@ final class LibraryViewModel: ObservableObject {
         }
     }
 
-    /// Saves the order the player dragged the visible Games into. Games that search or Favorites
-    /// Only hide keep their places among them.
+    /// Creates a collection holding these Games. One made with none, from the library's own menus,
+    /// is shown at once.
+    func createCollection(named name: String, gameIDs: Set<UUID> = []) {
+        changeCollections {
+            let collection = try collectionOperations.create(name: name, gameIDs: gameIDs)
+            if gameIDs.isEmpty {
+                collections = try collectionOperations.fetchAll()
+                collectionID = collection.id
+            } else {
+                endSelecting()
+            }
+        }
+    }
+
+    func renameCollection(_ collection: GameCollection, to name: String) {
+        changeCollections { try collectionOperations.rename(collectionID: collection.id, to: name) }
+    }
+
+    func deleteCollection(_ collection: GameCollection) {
+        changeCollections { try collectionOperations.delete(collectionID: collection.id) }
+    }
+
+    func setMembership(of gameID: UUID, in collection: GameCollection, _ isMember: Bool) {
+        changeCollections { try collectionOperations.setMembership(of: gameID, in: collection.id, isMember) }
+    }
+
+    /// Adds every selected Game and ends selecting.
+    func addSelection(to collection: GameCollection) {
+        changeCollections {
+            try collectionOperations.add(selection.ids, to: collection.id)
+            endSelecting()
+        }
+    }
+
+    private func endSelecting() {
+        if selection.isSelecting { selection.toggleMode() }
+    }
+
+    private func changeCollections(_ change: () throws -> Void) {
+        do {
+            try change()
+            reload()
+            NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+        } catch {
+            report(error.localizedDescription)
+        }
+    }
+
+    /// Saves the order the player dragged the visible Games into. Games that a collection, search or
+    /// Favorites Only hide keep their places among them.
     func reorder(visible: [UUID]) {
         let current = ordered(by: .manual).map(\.id)
         do {

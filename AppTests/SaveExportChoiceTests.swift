@@ -287,7 +287,8 @@ final class SaveExportChoiceTests: XCTestCase {
             importSave: container.importBatterySave, patchCreator: container.patchCreator,
             evictImage: container.evictGeneratedImage, artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap, replaceSave: container.replaceBatterySave, putBack: container.putBackSafetyCopy,
-            exporter: container.exportFiles
+            exporter: container.exportFiles,
+            collections: container.collections
         )
     }
 }

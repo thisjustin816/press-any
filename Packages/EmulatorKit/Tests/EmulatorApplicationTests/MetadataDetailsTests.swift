@@ -141,6 +141,7 @@ private struct MetadataEditFixture {
         return BuildOperations(games: games, builds: builds,
             profiles: InMemorySaveProfileRepository(), states: InMemorySaveStateRepository(),
             recipes: InMemoryPatchRecipeRepository(), cheats: InMemoryBuildCheatRepository(builds: builds),
+            collections: InMemoryGameCollectionRepository(games: games),
             assets: InMemoryAssetRepository(), assetStore: store,
             transactions: transactions, now: { timestamp })
     }

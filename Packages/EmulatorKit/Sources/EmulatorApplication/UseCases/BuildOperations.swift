@@ -48,6 +48,7 @@ public struct BuildOperations: Sendable {
     private let states: any SaveStateRepository
     private let recipes: any PatchRecipeRepository
     private let cheats: any BuildCheatRepository
+    private let collections: any GameCollectionRepository
     private let assets: any ManagedAssetRepository
     private let assetStore: any AssetStore
     private let transactions: any LibraryTransactionRunner
@@ -62,6 +63,7 @@ public struct BuildOperations: Sendable {
         states: any SaveStateRepository,
         recipes: any PatchRecipeRepository,
         cheats: any BuildCheatRepository,
+        collections: any GameCollectionRepository,
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
         transactions: any LibraryTransactionRunner = PassthroughTransactionRunner(),
@@ -75,6 +77,7 @@ public struct BuildOperations: Sendable {
         self.states = states
         self.recipes = recipes
         self.cheats = cheats
+        self.collections = collections
         self.assets = assets
         self.assetStore = assetStore
         self.transactions = transactions
@@ -337,7 +340,8 @@ public struct BuildOperations: Sendable {
                         moved.gameID = updatedNewGame.id
                         try profiles.updateSaveProfile(moved)
                     }
-                    // The Build carries the Game's identity on, so its artwork goes too.
+                    // The Build carries the Game's identity on, so its artwork and collections go too.
+                    try collections.moveMemberships(from: oldGame.id, to: updatedNewGame.id)
                     updatedNewGame.preferredSaveProfileID = oldGame.preferredSaveProfileID
                     updatedNewGame.artworkAssetID = oldGame.artworkAssetID
                     try games.updateGame(updatedNewGame)
@@ -471,6 +475,7 @@ public struct BuildOperations: Sendable {
             updatedTargetGame.modifiedAt = timestamp
             try games.updateGame(updatedTargetGame)
             if mode == .move {
+                try collections.moveMemberships(from: sourceGameID, to: targetGameID)
                 try games.deleteGame(id: sourceGameID)
             }
         }

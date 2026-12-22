@@ -86,6 +86,9 @@ extension AppDatabase {
         migrator.registerMigration("v1-v25-safety-copy-kind") { db in
             try V1V25SafetyCopyKindSchema.migrate(db)
         }
+        migrator.registerMigration("v1-v26-collections") { db in
+            try db.execute(sql: V1V26CollectionsSchema.sql)
+        }
         return migrator
     }
 }
@@ -618,4 +621,23 @@ enum V1V25SafetyCopyKindSchema {
             )
         }
     }
+}
+
+/// The player's collections and the Games in them. Deleting a Game keeps its memberships, which go
+/// only when the Game itself is purged, so restoring it puts it back in its collections.
+enum V1V26CollectionsSchema {
+    static let sql = """
+    CREATE TABLE game_collections (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        modified_at TEXT NOT NULL
+    );
+    CREATE TABLE game_collection_members (
+        collection_id TEXT NOT NULL REFERENCES game_collections(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        PRIMARY KEY (collection_id, game_id)
+    );
+    CREATE INDEX game_collection_members_game ON game_collection_members(game_id);
+    """
 }

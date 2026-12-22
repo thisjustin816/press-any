@@ -49,6 +49,7 @@ persistent enum values come from the Codable models in `EmulatorDomain`.
 |---|---|---|
 | `games.json` | `games` | Games, aliases, title choice, favorite, preferences, artwork reference, lineage and dates |
 | `manual-positions.json` | `manualPositions` | `gameID` and zero-based `position` for Games with a manual sort position |
+| `collections.json` | `collections` | Collections: name, dates and the `gameIDs` of the live Games in each. Written only when there is a collection, so an app that can't read collections refuses the archive as an unknown payload file |
 | `builds.json` | `builds` | Builds, immutable image identity, metadata, notes, playtime, lineage, core pins and Cheats On |
 | `profiles.json` | `profiles` | Save Profiles, battery reference, recorded writer, copy lineage, safety copy kind, RTC and statistics |
 | `states.json` | `states` | Manual, Quick, numbered-slot and Auto States, thumbnail references, labels and pins |
@@ -128,7 +129,8 @@ unread, along with links and bytes after the end of the archive.
 
 A Game package uses the same files and merge rules. It includes the selected Game's Builds,
 profiles, states, prints, recordings, recipes, cheats, patches, artwork, notes, declarations, maps, reports,
-provenance and scoped settings. A patch's base Build and its parent chain travel with it,
+provenance and scoped settings. It includes the collections that hold a Game in the package,
+listing only those Games. A patch's base Build and its parent chain travel with it,
 including their owning Game when necessary, but a base Build in another Game travels without its
 cheats. That dependency is visible in the review's contents. Unrelated Games and App/System
 settings stay out of a Game package, and restore refuses a package that holds any record
@@ -152,6 +154,12 @@ them, the report notes how many there were, and the restore skips them with the 
 depend on them. A Build's cheats are left alone with it and listed by name. A cheat deleted on
 its own leaves no tombstone, so a backup that still has it adds it back. Prints and recordings in
 Recently Deleted are left alone and counted.
+
+Merging adds Games to a collection and never takes one out: a collection in both holds the Games
+of each. A Game taken out since the backup returns to the collection. A backup collection with
+the same name as one in the library joins it, ignoring case, even when their IDs differ. When
+the IDs match and the names differ, the name is a conflict. A deleted collection leaves no
+tombstone, so a backup that still has it adds it back.
 
 A Save Profile can be copied as `<name> from backup`. A replaced battery save is copied as
 `<profile> before restore`, a safety copy of the restore kind. A replaced state is retained as a pinned manual state with

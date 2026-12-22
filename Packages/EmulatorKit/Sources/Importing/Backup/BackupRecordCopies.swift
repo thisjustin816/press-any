@@ -74,6 +74,7 @@ extension LibraryBackupSnapshot {
         let gameIDs = Set(result.builds.map(\.gameID)).union([gameID])
         result.games = games.filter { gameIDs.contains($0.id) }
         result.manualPositions = manualPositions.filter { gameIDs.contains($0.gameID) }
+        result.collections = collections(holding: gameIDs).filter { !$0.gameIDs.isEmpty }
         let selectedProfiles = Set(result.builds.compactMap(\.preferredSaveProfileID))
         result.profiles = profiles.filter { $0.gameID == gameID || selectedProfiles.contains($0.id) }
         let profileIDs = Set(result.profiles.map(\.id))
@@ -153,6 +154,7 @@ extension LibraryBackupSnapshot {
         gameIDs = Set(result.games.map(\.id))
         let buildIDs = Set(result.builds.map(\.id))
         result.manualPositions = manualPositions.filter { gameIDs.contains($0.gameID) }
+        result.collections = collections(holding: gameIDs)
         result.profiles = profiles.filter { !deletedIDs.contains($0.id) && gameIDs.contains($0.gameID) }
         let profileIDs = Set(result.profiles.map(\.id))
         result.states = states.filter {
@@ -177,6 +179,15 @@ extension LibraryBackupSnapshot {
         result = result.backupOmittingExternalLineage()
         result.assets = assets.filter { result.referencedAssetIDs.contains($0.id) }
         return (result, leftAlone)
+    }
+
+    /// Every collection, holding only those of its Games that are in `gameIDs`.
+    private func collections(holding gameIDs: Set<UUID>) -> [GameCollection] {
+        collections.map { collection in
+            var collection = collection
+            collection.setGames(collection.gameIDs.filter(gameIDs.contains))
+            return collection
+        }
     }
 
     /// Names an asset by what uses it, for messages and the report.
