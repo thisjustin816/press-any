@@ -33,7 +33,7 @@ enum SharedFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedFile: "Choose a Game Boy ROM (.gb or .gbc), a patch (.ips, .bps or .ups), a save (.sav or .srm), a library backup, or a zip holding game files."
+        case .unsupportedFile: "Choose a Game Boy ROM (.gb, .gbc or .gba), a patch (.ips, .bps or .ups), a save (.sav or .srm), a library backup, or a zip holding game files."
         case .notAFile: "Only regular files can be opened. Folders and links aren’t supported."
         case .emptyArchive: "This zip has no Game Boy ROM, patch or save in it."
         }

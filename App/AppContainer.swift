@@ -687,9 +687,7 @@ final class AppContainer {
     }
 
     /// Unset, unreadable or incompatible layouts use Game Boy without changing stored settings.
-    /// A Game Boy Advance game always does, since a Playtiles has no L or R.
     func controllerStyle(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> TouchControlStyle {
-        guard system != .gameBoyAdvance else { return .gameBoy }
         let style = launchSetting(
             TouchControlStyle.self, .controllerLayout, system: system, gameID: gameID, buildID: buildID
         )
@@ -699,8 +697,7 @@ final class AppContainer {
     }
 
     func controllerStyle(for context: LaunchContext) -> TouchControlStyle {
-        guard console(for: context) != .gameBoyAdvance else { return .gameBoy }
-        return (ScreenshotScene.layoutOverride ?? launchSetting(TouchControlStyle.self, .controllerLayout, for: context) ?? .gameBoy)
+        (ScreenshotScene.layoutOverride ?? launchSetting(TouchControlStyle.self, .controllerLayout, for: context) ?? .gameBoy)
             .forGameplay(controllerConnected: false, playtilesSupported: ControllerLayoutAvailability.supportsPlaytiles)
     }
 

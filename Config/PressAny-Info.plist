@@ -67,6 +67,19 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Game Boy Advance ROM</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.thisjustin816.emulator.rom.gba</string>
+				<string>com.rileytestut.delta.game.gba</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Game Boy Save</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -192,6 +205,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>gbc</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.thisjustin816.emulator.rom.gba</string>
+			<key>UTTypeDescription</key>
+			<string>Game Boy Advance ROM</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gba</string>
 				</array>
 			</dict>
 		</dict>

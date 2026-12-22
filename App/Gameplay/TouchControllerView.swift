@@ -94,14 +94,12 @@ final class TouchControllerView: UIView {
         let layout = resolver.layout
         let palette = self.palette
         drawBody(around: layout.screen, palette: palette, in: context)
-        if let bezel = layout.bezel { drawBezel(bezel, around: layout.screen, palette: palette, in: context) }
+        if let bezel = layout.bezel { drawBezel(bezel, around: layout.screen, panel: layout.panel, palette: palette, in: context) }
         guard showsControls else { return }
 
-        switch style {
+        switch layout.panel {
         case .gameBoy:
-            drawPill(layout.drawnRect(.l), label: "L", active: lastInput.l, palette: palette, in: context)
-            drawPill(layout.drawnRect(.r), label: "R", active: lastInput.r, palette: palette, in: context)
-            if let dpad = layout.drawnRect(.dpad) { drawCrossDPad(dpad, input: lastInput, palette: palette, in: context) }
+            if let dpad = layout.drawnRect(.dpad) { drawCrossDPad(dpad, face: palette.dpad, input: lastInput, palette: palette, in: context) }
             drawButtonGroove(palette: palette, in: context)
             drawRoundButton(.a, label: "A", active: lastInput.a, palette: palette, in: context)
             drawRoundButton(.b, label: "B", active: lastInput.b, palette: palette, in: context)
@@ -112,9 +110,13 @@ final class TouchControllerView: UIView {
                 drawPlatedButton(.select, label: "SELECT", active: lastInput.select, palette: palette, in: context)
                 drawPlatedButton(.start, label: "START", active: lastInput.start, palette: palette, in: context)
             }
+        case .gameBoyAdvance, .gameBoyAdvanceSP:
+            drawAdvanceControls(layout, palette: palette, in: context)
         case .playtiles:
             if let guide = layout.alignmentGuide { drawAlignmentGuide(guide, palette: palette, in: context) }
             for guide in layout.additionalAlignmentGuides { drawAlignmentGuide(guide, palette: palette, in: context) }
+            drawPill(layout.drawnRect(.l), label: "L", labelScale: 0.55, active: lastInput.l, palette: palette, in: context)
+            drawPill(layout.drawnRect(.r), label: "R", labelScale: 0.55, active: lastInput.r, palette: palette, in: context)
             if let dpad = layout.drawnRect(.dpad) { drawCircleDPad(dpad, input: lastInput, palette: palette, in: context) }
             if bounds.width > bounds.height {
                 for control in [TouchControl.a, .b, .start, .select] {
@@ -219,20 +221,146 @@ final class TouchControllerView: UIView {
     /// The glass around the game picture, rounded more at the bottom right, as on a Game Boy. That
     /// corner's arc passes the picture's corner at half the border's width: with radius r and border
     /// b the gap is r - √2 (r - b), so r = (√2 - 1/2) b / (√2 - 1), about 2.2 b.
-    private func drawBezel(_ bezelRect: TouchRect, around screen: TouchRect, palette: ControllerPalette, in context: CGContext) {
+    /// A Game Boy Advance's bows out above and below, and an SP's has small even corners.
+    private func drawBezel(_ bezelRect: TouchRect, around screen: TouchRect, panel: TouchPanel, palette: ControllerPalette, in context: CGContext) {
         let picture = cgRect(screen)
         let bezel = cgRect(bezelRect)
         // Playtiles under Fill scaling fills its whole frame, leaving no border to draw.
         let border = picture.minY - bezel.minY
         guard border >= 1 else { return }
-        let bottomRightRadius = (2.0.squareRoot() - 0.5) * border / (2.0.squareRoot() - 1)
-        let path = roundedRect(bezel, radius: border * 0.8, bottomRightRadius: bottomRightRadius)
+        let path: UIBezierPath
+        switch panel {
+        case .gameBoyAdvance:
+            path = bowedBezel(bezel)
+        case .gameBoyAdvanceSP:
+            path = UIBezierPath(roundedRect: bezel, cornerRadius: border * 0.4)
+        case .gameBoy, .playtiles:
+            let bottomRightRadius = (2.0.squareRoot() - 0.5) * border / (2.0.squareRoot() - 1)
+            path = roundedRect(bezel, radius: border * 0.8, bottomRightRadius: bottomRightRadius)
+        }
         path.append(UIBezierPath(rect: picture))
         path.usesEvenOddFillRule = true
         context.saveGState()
         path.addClip()
         fillVerticalGradient(bezel, from: palette.bezelTop, to: palette.bezelBottom, in: context)
         context.restoreGState()
+    }
+
+    /// A Game Boy Advance's lens: a little narrower at the top, its top and bottom edges curving
+    /// outward between rounded corners.
+    private func bowedBezel(_ rect: CGRect) -> UIBezierPath {
+        let taper: CGFloat = 4, topBow: CGFloat = 5, bottomBow: CGFloat = 9
+        let topRadius: CGFloat = 16, bottomRadius: CGFloat = 24
+        let topLeft = CGPoint(x: rect.minX + taper, y: rect.minY + topBow)
+        let topRight = CGPoint(x: rect.maxX - taper, y: rect.minY + topBow)
+        let bottomRight = CGPoint(x: rect.maxX, y: rect.maxY - bottomBow)
+        let bottomLeft = CGPoint(x: rect.minX, y: rect.maxY - bottomBow)
+        let path = CGMutablePath()
+        // Each curve's control point sits a bow beyond the edge, so its middle just reaches it.
+        path.move(to: CGPoint(x: topLeft.x + topRadius, y: topLeft.y))
+        path.addQuadCurve(to: CGPoint(x: topRight.x - topRadius, y: topRight.y), control: CGPoint(x: rect.midX, y: rect.minY - topBow))
+        path.addArc(tangent1End: topRight, tangent2End: bottomRight, radius: topRadius)
+        path.addArc(tangent1End: bottomRight, tangent2End: bottomLeft, radius: bottomRadius)
+        path.addQuadCurve(to: CGPoint(x: bottomLeft.x + bottomRadius, y: bottomLeft.y), control: CGPoint(x: rect.midX, y: rect.maxY + bottomBow))
+        path.addArc(tangent1End: bottomLeft, tangent2End: topLeft, radius: bottomRadius)
+        path.addArc(tangent1End: topLeft, tangent2End: topRight, radius: topRadius)
+        path.closeSubpath()
+        return UIBezierPath(cgPath: path)
+    }
+
+    /// A Game Boy Advance's or SP's controls: all one gray, with A, B, L and R pressed into the
+    /// buttons' faces.
+    private func drawAdvanceControls(_ layout: TouchControlLayout, palette: ControllerPalette, in context: CGContext) {
+        let isSP = layout.panel == .gameBoyAdvanceSP
+        if let hinge = layout.hinge { drawHinge(cgRect(hinge), palette: palette, in: context) }
+        drawShoulder(.l, label: "L", active: lastInput.l, palette: palette, in: context)
+        drawShoulder(.r, label: "R", active: lastInput.r, palette: palette, in: context)
+        if let dpad = layout.drawnRect(.dpad) {
+            if isSP {
+                let rect = cgRect(dpad)
+                drawHollow(UIBezierPath(ovalIn: rect.insetBy(dx: -rect.width * 0.15, dy: -rect.width * 0.15)), palette: palette, in: context)
+            }
+            drawCrossDPad(dpad, face: palette.pill, input: lastInput, palette: palette, in: context)
+        }
+        if isSP { drawButtonGroove(margin: 19, palette: palette, in: context) }
+        drawFaceButton(.a, label: "A", active: lastInput.a, palette: palette, in: context)
+        drawFaceButton(.b, label: "B", active: lastInput.b, palette: palette, in: context)
+        if let speaker = layout.speaker { drawSpeaker(cgRect(speaker), palette: palette, in: context) }
+        for (control, label, active) in [(TouchControl.select, "SELECT", lastInput.select), (.start, "START", lastInput.start)] {
+            guard isSP else {
+                drawPlatedButton(control, label: label, active: active, palette: palette, in: context)
+                continue
+            }
+            guard let button = layout.drawnRect(control) else { continue }
+            let rect = cgRect(button)
+            let hollow = rect.insetBy(dx: -rect.width / 2, dy: -rect.height / 2)
+            drawHollow(UIBezierPath(ovalIn: hollow), palette: palette, in: context)
+            drawFaceButton(control, label: nil, active: active, palette: palette, in: context)
+            drawLettering(label, size: 11, at: CGPoint(x: rect.midX, y: rect.midY), distance: -hollow.height / 2 - 17, tilt: 0, in: context, palette: palette)
+        }
+    }
+
+    /// A dish pressed into the body: shade under its top edge, light along its bottom.
+    private func drawHollow(_ path: UIBezierPath, palette: ControllerPalette, in context: CGContext) {
+        context.setFillColor(palette.groove.cgColor)
+        context.addPath(path.cgPath)
+        context.fillPath()
+        drawEdges(path, top: palette.edgeShade, bottom: palette.edgeLight, in: context)
+    }
+
+    /// A round gray button, its letter pressed into the face.
+    private func drawFaceButton(_ control: TouchControl, label: String?, active: Bool, palette: ControllerPalette, in context: CGContext) {
+        guard let button = resolver.layout.drawnRect(control) else { return }
+        let face = cgRect(button).offsetBy(dx: 0, dy: active ? Self.pressDepth : 0)
+        drawRaised(UIBezierPath(ovalIn: face), top: lighter(palette.pill, by: 0.3), bottom: darker(palette.pill, by: 0.1), pressedFace: palette.pillPressed, pressed: active, palette: palette, in: context)
+        if let label { drawPressedLettering(label, size: face.height * 0.42, in: face, palette: palette) }
+    }
+
+    /// L or R, square where it meets the screen's edge: the top for a Game Boy Advance's, whose outer
+    /// corner is broad like the console's own, and the side for an SP's.
+    private func drawShoulder(_ control: TouchControl, label: String, active: Bool, palette: ControllerPalette, in context: CGContext) {
+        guard let button = resolver.layout.drawnRect(control) else { return }
+        let face = cgRect(button).offsetBy(dx: 0, dy: active ? Self.pressDepth : 0)
+        let isSP = resolver.layout.panel == .gameBoyAdvanceSP
+        let outer: (top: CGFloat, bottom: CGFloat) = isSP ? (0, 0) : (0, face.height * 0.5)
+        let inner: (top: CGFloat, bottom: CGFloat) = isSP ? (9, 9) : (0, face.height * 0.25)
+        let left = control == .l ? outer : inner, right = control == .l ? inner : outer
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: face.midX, y: face.minY))
+        path.addArc(tangent1End: CGPoint(x: face.maxX, y: face.minY), tangent2End: CGPoint(x: face.maxX, y: face.maxY), radius: right.top)
+        path.addArc(tangent1End: CGPoint(x: face.maxX, y: face.maxY), tangent2End: CGPoint(x: face.minX, y: face.maxY), radius: right.bottom)
+        path.addArc(tangent1End: CGPoint(x: face.minX, y: face.maxY), tangent2End: CGPoint(x: face.minX, y: face.minY), radius: left.bottom)
+        path.addArc(tangent1End: CGPoint(x: face.minX, y: face.minY), tangent2End: CGPoint(x: face.maxX, y: face.minY), radius: left.top)
+        path.closeSubpath()
+        drawRaised(UIBezierPath(cgPath: path), top: lighter(palette.pill, by: 0.45), bottom: darker(palette.pill, by: 0.2), pressedFace: palette.pillPressed, pressed: active, palette: palette, in: context)
+        drawPressedLettering(label, size: face.height * 0.5, in: face, palette: palette)
+    }
+
+    /// The SP's hinge: a barrel in the body's color, in three sections.
+    private func drawHinge(_ rect: CGRect, palette: ControllerPalette, in context: CGContext) {
+        let end = rect.width * 0.14
+        for section in [
+            CGRect(x: rect.minX, y: rect.minY, width: end, height: rect.height),
+            CGRect(x: rect.minX + end + 2, y: rect.minY, width: rect.width - 2 * end - 4, height: rect.height),
+            CGRect(x: rect.maxX - end, y: rect.minY, width: end, height: rect.height),
+        ] {
+            drawRaised(UIBezierPath(roundedRect: section, cornerRadius: 4), top: lighter(palette.bodyTop, by: 0.25), bottom: darker(palette.bodyBottom, by: 0.12), pressedFace: palette.bodyBottom, pressed: false, palette: palette, in: context)
+        }
+    }
+
+    /// Four rows of four small holes.
+    private func drawSpeaker(_ rect: CGRect, palette: ControllerPalette, in context: CGContext) {
+        let hole: CGFloat = 4
+        let step = (rect.width - hole) / 3
+        for row in 0..<4 {
+            for column in 0..<4 {
+                let origin = CGPoint(x: rect.minX + CGFloat(column) * step, y: rect.minY + CGFloat(row) * step)
+                context.setFillColor(palette.edgeLight.cgColor)
+                context.fillEllipse(in: CGRect(x: origin.x, y: origin.y + 1, width: hole, height: hole))
+                context.setFillColor(palette.dpadDimple.cgColor)
+                context.fillEllipse(in: CGRect(origin: origin, size: CGSize(width: hole, height: hole)))
+            }
+        }
     }
 
     /// Where the physical controller lines up: a band joined to a rounded tab, lit from above
@@ -269,7 +397,7 @@ final class TouchControllerView: UIView {
     /// A Game Boy's D-pad: one raised cross with an arrow pressed into each arm and a shallow dip
     /// at the center. The pad doesn't sink when pressed; it tips, so the pressed arm's end goes into
     /// shade that fades out toward the center, with no edge between pressed and unpressed.
-    private func drawCrossDPad(_ touchRect: TouchRect, input: EmulatorInputState, palette: ControllerPalette, in context: CGContext) {
+    private func drawCrossDPad(_ touchRect: TouchRect, face: UIColor, input: EmulatorInputState, palette: ControllerPalette, in context: CGContext) {
         let rect = cgRect(touchRect)
         let arm = rect.width / 3
         let corner = arm * 0.18
@@ -277,8 +405,9 @@ final class TouchControllerView: UIView {
         // One outline, so the rim follows the cross's edge and not the two bars inside it.
         let path = UIBezierPath(cgPath: UIBezierPath(roundedRect: rect.insetBy(dx: 0, dy: arm), cornerRadius: corner).cgPath
             .union(UIBezierPath(roundedRect: rect.insetBy(dx: arm, dy: 0), cornerRadius: corner).cgPath))
-        drawRaised(path, top: lighter(palette.dpad), bottom: palette.dpad, pressedFace: palette.dpad, pressed: false, palette: palette, in: context)
+        drawRaised(path, top: lighter(face), bottom: face, pressedFace: face, pressed: false, palette: palette, in: context)
 
+        let dimpleColor = face == palette.dpad ? palette.dpadDimple : darker(face, by: 0.2)
         // Each arm's outer end, and the angle its arrow points.
         let sides: [(end: CGPoint, angle: CGFloat, pressed: Bool)] = [
             (CGPoint(x: rect.midX, y: rect.minY), -.pi / 2, input.up),
@@ -289,12 +418,12 @@ final class TouchControllerView: UIView {
         // Each arrow sits in the middle of its arm, two thirds of the way out from the center.
         for side in sides {
             let point = CGPoint(x: (side.end.x * 2 + center.x) / 3, y: (side.end.y * 2 + center.y) / 3)
-            drawArrow(pointing: side.angle, at: point, size: rect.width / 7, palette: palette, in: context)
+            drawArrow(pointing: side.angle, at: point, size: rect.width / 7, color: dimpleColor, palette: palette, in: context)
         }
 
         let dimple = arm * 0.62
         let dip = UIBezierPath(ovalIn: CGRect(x: center.x - dimple / 2, y: center.y - dimple / 2, width: dimple, height: dimple))
-        context.setFillColor(palette.dpadDimple.cgColor)
+        context.setFillColor(dimpleColor.cgColor)
         context.addPath(dip.cgPath)
         context.fillPath()
         // Hollowed out, so lit the other way round: shade under its top edge, light along its bottom.
@@ -316,7 +445,7 @@ final class TouchControllerView: UIView {
 
     /// An arrow pressed into a D-pad arm, pointing outward. Like the menu button's wordmark, lit from
     /// above: its floor is in shade and light catches the edge below it.
-    private func drawArrow(pointing angle: CGFloat, at point: CGPoint, size: CGFloat, palette: ControllerPalette, in context: CGContext) {
+    private func drawArrow(pointing angle: CGFloat, at point: CGPoint, size: CGFloat, color: UIColor, palette: ControllerPalette, in context: CGContext) {
         let triangle = UIBezierPath()
         triangle.move(to: CGPoint(x: size / 2, y: 0))
         triangle.addLine(to: CGPoint(x: -size / 2, y: -size * 0.55))
@@ -330,7 +459,7 @@ final class TouchControllerView: UIView {
         context.addPath(triangle.cgPath)
         context.fillPath()
         context.restoreGState()
-        context.setFillColor(palette.dpadDimple.cgColor)
+        context.setFillColor(color.cgColor)
         context.addPath(triangle.cgPath)
         context.fillPath()
     }
@@ -404,13 +533,14 @@ final class TouchControllerView: UIView {
         drawRaised(UIBezierPath(ovalIn: face), top: lighter(palette.pill, by: 0.45), bottom: darker(palette.pill, by: 0.2), pressedFace: palette.pillPressed, pressed: active, palette: palette, in: context)
     }
 
-    /// The recessed channel A and B sit in, along the line between them.
-    private func drawButtonGroove(palette: ControllerPalette, in context: CGContext) {
+    /// The recessed channel A and B sit in, along the line between them, reaching half of `margin`
+    /// past each.
+    private func drawButtonGroove(margin: CGFloat = 10, palette: ControllerPalette, in context: CGContext) {
         guard let a = resolver.layout.drawnRect(.a), let b = resolver.layout.drawnRect(.b) else { return }
         let from = CGPoint(x: b.center.x, y: b.center.y)
         let to = CGPoint(x: a.center.x, y: a.center.y)
         let length = hypot(to.x - from.x, to.y - from.y)
-        let height = CGFloat(a.width) + 10
+        let height = CGFloat(a.width) + margin
         context.saveGState()
         context.translateBy(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
         context.rotate(by: atan2(to.y - from.y, to.x - from.x))
@@ -451,22 +581,26 @@ final class TouchControllerView: UIView {
     }
 
     /// A pill with its label inside, as in the Playtiles artwork.
-    private func drawPill(_ touchRect: TouchRect?, label: String, active: Bool, palette: ControllerPalette, in context: CGContext) {
+    private func drawPill(_ touchRect: TouchRect?, label: String, labelScale: CGFloat = 0.36, active: Bool, palette: ControllerPalette, in context: CGContext) {
         guard let touchRect else { return }
         let rect = cgRect(touchRect).offsetBy(dx: 0, dy: active ? Self.pressDepth : 0)
         // A rubber pill is rounded across its height, so its top catches more light than a flat face.
-        drawRaised(UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2), top: lighter(palette.pill, by: 0.45), bottom: darker(palette.pill, by: 0.2), pressedFace: palette.pillPressed, pressed: active, palette: palette, in: context)
+        drawRaised(UIBezierPath(roundedRect: rect, cornerRadius: min(rect.width, rect.height) / 2), top: lighter(palette.pill, by: 0.45), bottom: darker(palette.pill, by: 0.2), pressedFace: palette.pillPressed, pressed: active, palette: palette, in: context)
+        drawPressedLettering(label, size: max(9, min(rect.width, rect.height) * labelScale), kern: 1, in: rect, palette: palette)
+    }
+
+    /// Lettering pressed into a face like the menu button's wordmark: the top edge of each letter's
+    /// recess throws shade over it, and light catches the edge below it.
+    private func drawPressedLettering(_ label: String, size fontSize: CGFloat, kern: CGFloat = 0, in rect: CGRect, palette: ControllerPalette) {
         func lettering(_ color: UIColor) -> NSAttributedString {
             NSAttributedString(string: label, attributes: [
-                .font: UIFont.systemFont(ofSize: max(9, rect.height * 0.36), weight: .bold),
-                .kern: 1.0,
+                .font: UIFont.systemFont(ofSize: fontSize, weight: .bold),
+                .kern: kern,
                 .foregroundColor: color,
             ])
         }
         let size = lettering(palette.pillText).size()
         let origin = CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2)
-        // Pressed into the face like the menu button's wordmark: the top edge of each letter's
-        // recess throws shade over it, and light catches the edge below it.
         lettering(palette.edgeLight).draw(at: CGPoint(x: origin.x, y: origin.y + 1))
         lettering(palette.edgeShade).draw(at: CGPoint(x: origin.x, y: origin.y - 1.5))
         lettering(palette.pillText).draw(at: origin)

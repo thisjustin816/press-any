@@ -63,8 +63,7 @@ struct ScopedSettingsView: View {
             gameplayPresetSection
             if let presetError { Section { Text(presetError).foregroundStyle(.red) } }
             displaySection
-            // A Game Boy Advance game always has the Game Boy layout, since a Playtiles has no L or R.
-            if !isGameBoyAdvance { controlsSection }
+            controlsSection
             fastForwardSection
             playingSection
             if !isGameBoyAdvance, hasCamera || gameID == nil { cameraSection }
@@ -318,7 +317,7 @@ struct ScopedSettingsView: View {
                 title: "Controller Layout",
                 key: .controllerLayout,
                 defaultValue: TouchControlStyle.gameBoy,
-                options: [(.gameBoy, "Game Boy"), (.playtiles, "Playtiles")],
+                options: [(.gameBoy, isGameBoyAdvance ? "Game Boy Advance" : "Game Boy"), (.playtiles, "Playtiles")],
                 isAvailable: ControllerLayoutAvailability.isAvailable,
                 reloadToken: settingsRevision,
                 context: context

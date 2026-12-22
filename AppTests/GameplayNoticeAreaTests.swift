@@ -27,30 +27,32 @@ final class GameplayNoticeAreaTests: XCTestCase {
     /// A Playtile on a small phone, or across a wide one, leaves no visible room beside the
     /// picture, so those layouts may show no notices; every Game Boy layout has room.
     func testNoticesNeverCoverThePictureOrTheControls() throws {
-        for phone in phones {
-            for style in [TouchControlStyle.gameBoy, .playtiles] {
-                for landscape in [false, true] {
-                    let (width, height) = landscape ? (phone.height, phone.width) : (phone.width, phone.height)
-                    let layout = landscape
-                        ? TouchControlLayout.make(style, width: width, height: height, safeBottom: 21, safeLeft: phone.top, safeRight: phone.top)
-                        : TouchControlLayout.make(style, width: width, height: height, safeTop: phone.top, safeBottom: phone.bottom)
-                    let safe = landscape
-                        ? CGRect(x: phone.top, y: 0, width: width - 2 * phone.top, height: height - 21)
-                        : bounds(width, height, top: phone.top, bottom: phone.bottom)
-                    let name = "\(style) \(Int(width))×\(Int(height))"
-                    guard let placement = GameplayNoticeArea.placement(for: layout, in: safe) else {
-                        XCTAssertEqual(style, .playtiles, "\(name) has room for notices")
-                        continue
-                    }
-                    if style == .playtiles, let guide = layout.alignmentGuide, guide.rotation == 0 {
-                        XCTAssertLessThanOrEqual(placement.top.y + GameplayNoticeArea.compactHeight, guide.bar.y + guide.bar.height,
-                                                 "\(name) stays above the tile")
-                    }
-                    let noticeHeight = placement.isCompact ? GameplayNoticeArea.compactHeight : GameplayNoticeArea.regularHeight
-                    let notice = CGRect(x: placement.top.x - placement.maxWidth / 2, y: placement.top.y, width: placement.maxWidth, height: noticeHeight)
-                    XCTAssertTrue(safe.contains(notice), name)
-                    for drawn in [layout.bezel ?? layout.screen, layout.screen, layout.dpad, layout.a, layout.b, layout.start, layout.select] {
-                        XCTAssertFalse(notice.intersects(rect(drawn)), "\(name) covers \(drawn)")
+        for console in [TouchConsole.gameBoy, .gameBoyAdvance] {
+            for phone in phones {
+                for style in [TouchControlStyle.gameBoy, .playtiles] {
+                    for landscape in [false, true] {
+                        let (width, height) = landscape ? (phone.height, phone.width) : (phone.width, phone.height)
+                        let layout = landscape
+                            ? TouchControlLayout.make(style, console: console, width: width, height: height, safeBottom: 21, safeLeft: phone.top, safeRight: phone.top)
+                            : TouchControlLayout.make(style, console: console, width: width, height: height, safeTop: phone.top, safeBottom: phone.bottom)
+                        let safe = landscape
+                            ? CGRect(x: phone.top, y: 0, width: width - 2 * phone.top, height: height - 21)
+                            : bounds(width, height, top: phone.top, bottom: phone.bottom)
+                        let name = "\(console) \(style) \(Int(width))×\(Int(height))"
+                        guard let placement = GameplayNoticeArea.placement(for: layout, in: safe) else {
+                            XCTAssertEqual(style, .playtiles, "\(name) has room for notices")
+                            continue
+                        }
+                        if style == .playtiles, let guide = layout.alignmentGuide, guide.rotation == 0 {
+                            XCTAssertLessThanOrEqual(placement.top.y + GameplayNoticeArea.compactHeight, guide.bar.y + guide.bar.height,
+                                                     "\(name) stays above the tile")
+                        }
+                        let noticeHeight = placement.isCompact ? GameplayNoticeArea.compactHeight : GameplayNoticeArea.regularHeight
+                        let notice = CGRect(x: placement.top.x - placement.maxWidth / 2, y: placement.top.y, width: placement.maxWidth, height: noticeHeight)
+                        XCTAssertTrue(safe.contains(notice), name)
+                        for drawn in [layout.bezel ?? layout.screen, layout.screen, layout.dpad, layout.a, layout.b, layout.start, layout.select] + [TouchControl.l, .r].compactMap(layout.drawnRect) {
+                            XCTAssertFalse(notice.intersects(rect(drawn)), "\(name) covers \(drawn)")
+                        }
                     }
                 }
             }

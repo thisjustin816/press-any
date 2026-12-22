@@ -1,10 +1,5 @@
-import Foundation
-
-/// The hidden switch for opening Game Boy Advance games. With it off, games already in the library
-/// still play. Holding the About heading in
-/// Settings shows it. It stays out of the library's settings, so backups don't carry it.
+/// Whether the app opens Game Boy Advance games and shows their settings. Off, games already in the
+/// library still play, and `.gba` should leave the document types in the app's Info.plist too.
 enum GameBoyAdvancePlay {
-    static let storageKey = "playsGameBoyAdvanceGames"
-
-    static var isOn: Bool { UserDefaults.standard.bool(forKey: storageKey) }
+    static let isOn = true
 }

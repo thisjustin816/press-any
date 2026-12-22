@@ -25,26 +25,18 @@ final class SharedFileTests: XCTestCase {
         }
     }
 
-    func testGameBoyAdvanceGamesAreAcceptedOnlyWithTheHiddenSwitchOn() throws {
-        let saved = UserDefaults.standard.object(forKey: GameBoyAdvancePlay.storageKey)
-        defer { UserDefaults.standard.set(saved, forKey: GameBoyAdvancePlay.storageKey) }
+    func testGameBoyAdvanceGamesAreAccepted() throws {
         try withInbox { inbox, root, _ in
             let game = root.appendingPathComponent("Buttons.GBA")
             try Data([1, 2, 3]).write(to: game)
             let zip = root.appendingPathComponent("Buttons.zip")
             try storedZip([("Buttons.gba", Data([1, 2, 3])), ("Buttons.sav", Data([4]))]).write(to: zip)
 
-            UserDefaults.standard.removeObject(forKey: GameBoyAdvancePlay.storageKey)
-            XCTAssertThrowsError(try inbox.receive(game))
-            XCTAssertEqual(try inbox.receiveAll(zip).map(\.originalFilename), ["Buttons.sav"])
-            XCTAssertEqual(UTType.quickPlayFileTypes, UTType.romFileTypes)
-
-            UserDefaults.standard.set(true, forKey: GameBoyAdvancePlay.storageKey)
-            let received = try inbox.receive(game)
-            XCTAssertEqual(received.kind, .rom)
+            XCTAssertEqual(try inbox.receive(game).kind, .rom)
             let extracted = try XCTUnwrap(inbox.receiveAll(zip).first)
+            XCTAssertEqual(extracted.originalFilename, "Buttons.gba")
             XCTAssertNotNil(extracted.companionSaveURL)
-            XCTAssertGreaterThan(UTType.quickPlayFileTypes.count, UTType.romFileTypes.count)
+            XCTAssertTrue(UTType.quickPlayFileTypes.contains(.gameBoyAdvanceROM))
         }
     }
 
@@ -194,7 +186,7 @@ final class SharedFileTests: XCTestCase {
     }
 
     func testImportFileAcceptsEveryKindTheShareSheetDoes() {
-        for fileExtension in ["gb", "gbc", "ips", "bps", "ups", "sav", "srm", "zip"] {
+        for fileExtension in ["gb", "gbc", "gba", "ips", "bps", "ups", "sav", "srm", "zip"] {
             let type = UTType(filenameExtension: fileExtension)
             XCTAssertTrue(UTType.importFileTypes.contains { type?.conforms(to: $0) == true }, fileExtension)
         }
@@ -214,6 +206,7 @@ final class SharedFileTests: XCTestCase {
                 "com.github.liji32.sameboy.gbc", "com.retroarch.gbc",
                 "public.aoshuang.game.gbc"
             ]),
+            ("com.thisjustin816.emulator.rom.gba", ["gba"], ["com.rileytestut.delta.game.gba"]),
             ("com.thisjustin816.emulator.patch.ips", ["ips"], []),
             ("com.thisjustin816.emulator.patch.bps", ["bps"], []),
             ("com.thisjustin816.emulator.patch.ups", ["ups"], []),

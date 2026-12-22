@@ -3,12 +3,15 @@ import Foundation
 extension TouchControlLayout {
     /// Two copies of the measured Playtiles control band, turned clockwise so each D-pad is above
     /// its face buttons. The software-only portrait START and SELECT pills are outside this band.
+    /// For a Game Boy Advance, L and R sit at the top of the screen beside each tile's guide, clear
+    /// of both tiles, where index fingers reach over the top.
     static func playtilesLandscape(
+        console: TouchConsole,
         width: Double, height: Double,
         safeTop: Double, safeBottom: Double,
         displayScale: Double, scaling: ScreenScaling, pictureOpensMenu: Bool
     ) -> TouchControlLayout {
-        let portrait = playtiles(width: height, height: width, safeBottom: 0,
+        let portrait = playtiles(console: .gameBoy, width: height, height: width, safeBottom: 0,
                                  displayScale: displayScale, scaling: scaling, pictureOpensMenu: false)
         let scale = min(height / 1080, width / 2340)
         // Include the extended D-pad hit area, down to the skin's y=1719 line.
@@ -28,7 +31,8 @@ extension TouchControlLayout {
         let menuTop = menuAreas(logo: proposedLogo, screen: portrait.screen, pictureOpensMenu: false)[0].y
         let frame = TouchRect(x: pictureLeft, y: safeTop + 8, width: pictureWidth,
                               height: max(1, menuTop - 8 - safeTop - 8))
-        let screen = scaling.picture(sourceWidth: 160, sourceHeight: 144, in: frame, pixelsPerPoint: displayScale)
+        let source = console.picture
+        let screen = scaling.picture(sourceWidth: source.width, sourceHeight: source.height, in: frame, pixelsPerPoint: displayScale)
         let fittedLogoWidth = min(logoWidth, max(1, screen.width - 20))
         let logo = TouchRect(x: screen.center.x - fittedLogoWidth / 2, y: proposedLogo.y,
                              width: fittedLogoWidth, height: proposedLogo.height)
@@ -72,16 +76,41 @@ extension TouchControlLayout {
                       width: rect.width + 20 * scale, height: rect.height + 20 * scale)
         }
 
+        var artwork: [TouchControl: TouchRect] = [
+            .dpad: art(.dpad, at: left), .a: rightButton, .b: down,
+            .start: art(.a, at: left), .select: art(.b, at: left),
+        ]
+        var l: TouchRect?, r: TouchRect?
+        if console == .gameBoyAdvance {
+            // In line with each guide, in the space between its end and the top of the screen. The
+            // top gap keeps R out of the screen's rounded corner.
+            func shoulder(at x: Double) -> TouchRect {
+                let bar = guide(at: x).bar
+                let top = safeTop + 28, bottom = bar.center.y - bar.width / 2 - 6
+                return TouchRect(x: bar.center.x - bar.height / 2, y: top, width: bar.height, height: bottom - top)
+            }
+            func shoulderReach(_ button: TouchRect) -> TouchRect {
+                let right = min(button.x + button.width + 8, width)
+                return TouchRect(x: button.x, y: safeTop, width: right - button.x, height: button.y + button.height + 4 - safeTop)
+            }
+            let leftShoulder = shoulder(at: left), rightShoulder = shoulder(at: right)
+            artwork[.l] = leftShoulder
+            artwork[.r] = rightShoulder
+            l = shoulderReach(leftShoulder)
+            r = shoulderReach(rightShoulder)
+        }
+
         return TouchControlLayout(
+            panel: .playtiles,
             dpad: rotated(portrait.dpad, at: left),
             dpadHitArea: TouchRect(x: dpadHitLeft, y: dpadHit.y,
                                    width: dpadHit.x + dpadHit.width - dpadHitLeft, height: dpadHit.height),
             a: reach(rightButton), b: reach(down),
             start: rotated(portrait.a, at: left), select: rotated(portrait.b, at: left),
+            l: l, r: r,
             screen: screen,
             menuAreas: menuAreas(logo: logo, screen: screen, pictureOpensMenu: pictureOpensMenu),
-            artwork: [.dpad: art(.dpad, at: left), .a: rightButton, .b: down,
-                      .start: art(.a, at: left), .select: art(.b, at: left)],
+            artwork: artwork,
             alignmentGuide: guide(at: left),
             additionalAlignmentGuides: [guide(at: right)],
             additionalButtons: [

@@ -32,7 +32,7 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
   on it, and their states load. SameBoy's `iOS/` directory needs its author's written permission to ship
   on the App Store, so none of its code, artwork or layouts are used.
 - mGBA for GBA, at the commit `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
-  GBA games play behind a hidden switch (see Game Boy Advance games). Other
+  See Game Boy Advance games. Other
   systems aren't planned, but the library, storage, input and core abstractions
   mustn't rule them out.
 - Light and Dark appearance. Pink actions, navy brand lettering and warm gray controller and
@@ -103,7 +103,7 @@ Plus also includes everything on its roadmap and anything added later, at no ext
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
 crash reporting and usage counts. Playing GBA games isn't on it, and is separate from the Game Boy
 Advance Model, which runs GB and GBC games. The Plus screen lists GBA games under Also Planned, as
-planned for a later version, with no promise that they're free or part of Plus.
+in testing, with no promise that they're free or part of Plus.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
 Plus follows these rules:
@@ -1085,14 +1085,11 @@ fresh build.
 
 ### Game Boy Advance games
 
-Holding the About heading in Settings for two seconds shows an Experiments section, whose Game Boy
-Advance Games switch is off by default. The section stays while the switch is on. The switch
-belongs to the phone and isn't in Library Backups.
+`GameBoyAdvancePlay.isOn` turns the feature on for the whole app; without it GBA games already in the
+library still play.
 
-- With the switch on, Quick Play, the library's importer and shared files, zips included, take
-  `.gba` files up to 32 MB. With it off, they're treated as any file Press Any doesn't open, but
-  GBA games already in the library still play. A file whose header lacks the fixed byte every
-  cartridge has is refused.
+- Quick Play, the library's importer and shared files, zips included, take `.gba` files up to 32 MB.
+  A file whose header lacks the fixed byte every cartridge has is refused.
 - The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
   exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
@@ -1101,8 +1098,8 @@ belongs to the phone and isn't in Library Backups.
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
 - Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
-  Bounce, the audio filter, Skip Boot Logo, the camera and Controller Layout. While the switch is on, App Settings has a Game Boy Advance page beside the other
-  systems. The Model chosen for all games doesn't apply to it.
+  Bounce, the audio filter, Skip Boot Logo and the camera. App Settings has a Game Boy Advance page
+  beside the other systems. The Model chosen for all games doesn't apply to it.
 - The presets set its screen, Frame Blending and Color Correction as they do for a Game Boy Color
   game with Game Boy Advance features (see Picture), because GBA games brighten their colors for the
   same dark screen: Nostalgic is the Backlit GBA SP LCD with Modern Accurate, Accurate the Game Boy
@@ -1110,8 +1107,9 @@ belongs to the phone and isn't in Library Backups.
   the same choices as for that game.
 - Technical Info shows the header's title, game code, maker code, revision and checksum. A wrong
   header checksum is noted in Import Review and doesn't stop the import.
-- The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
-  with L and R added. A controller's shoulder buttons are L and R.
+- The picture is 240×160. Controller Layout offers Game Boy Advance, which takes the place of Game
+  Boy, and Playtiles, both with L and R (see Controller layouts). A controller's shoulder buttons
+  are L and R.
 - The cartridge clock is the iPhone's own time. mGBA picks a game's kind of save and clock by its game
   code, and gives an edited Pokémon Ruby, FireRed or Emerald the 128 KB save and the clock.
 - Rumble, tilt and turning work in the games that shipped with them, which mGBA knows by game code
@@ -1156,6 +1154,17 @@ for any unexpected disconnect.
   and controls respond across both the frame and the artwork. A raised alignment guide marks where the physical overlay
   sits. Landscape fits two sideways tiles with their D-pads at the top, each with its own guide.
   The skin's artwork isn't used.
+- **Game Boy Advance** is what Game Boy becomes for a GBA game: an open Game Boy Advance SP
+  (AGS-001) in portrait and a Game Boy Advance (AGB-001) in landscape (see Landscape), both measured
+  from Evan-Amos's photographs on Wikimedia Commons and drawn at about 6.1 points per millimeter. In
+  portrait the hinge runs below the picture with L and R at its ends, coming in from the screen's
+  sides. The D-pad (19.3 mm) sits in a round hollow and A and B (8.2 mm) in a slanted one, with
+  SELECT and START as round buttons side by side at the bottom, named above. A screen
+  too short for the hardware's spacing moves SELECT and START up and leaves out the speaker holes.
+- **Playtiles** for a GBA game puts L and R on the alignment guide, just above the physical
+  controller, where the Delta skin has its Quick Save and Quick Load buttons. A touch above them, out
+  to the screen's edge, counts too. The picture's frame is the skin's width and as tall as the wider
+  picture needs.
 
 The controls are drawn in code on a controller body behind them. Every control is raised like
 the menu button: a face lit from above, light along the inside of its top edge and shade along its
@@ -1167,7 +1176,8 @@ into shade that fades out toward the center with no hard edge. Each arm has an a
 it, and the dip at the center is lit as a hollow. The Game Boy layout prints "A" and "B" below the
 buttons along their tilt and "SELECT" and "START" level below their pills; portrait Playtiles keeps
 unlabeled buttons and labeled pills. Landscape Playtiles labels each remapped button with the
-input it sends.
+input it sends. The Game Boy Advance layout's buttons are all one gray, like the hardware's, with A, B,
+L and R pressed into their faces.
 
 **Controller Theme** (app-wide, Match System by default): Classic uses an original Game Boy's
 form with the app's colors (warm gray body, gray lens, pink A and B, dark
@@ -1224,6 +1234,12 @@ Game Boy layout's sizes and drawing, and the game controls clear the phone's saf
 releases held input and keeps the game running or paused as it was, with Resume centered on the
 picture. A connected controller still hides the touch controls.
 
+For a GBA game the layout follows the hardware's own sizes too: a 19.4 mm D-pad, and A and B at
+9.1 mm on its 18.6° slope, moved a little closer together to leave the picture more
+room. L and R come down from the top edge above each side's controls. The bezel bows out above and
+below the picture and is deeper below it, and the Press Any button sits under A and B, where the
+hardware has its speaker.
+
 Playtiles landscape uses two copies of the measured portrait control band, turned clockwise with
 both D-pads at the top. Each physical tile is 40 mm tall in portrait, so its full body takes 40 mm
 across the phone when turned sideways. The game picture fits above the menu and between the full
@@ -1239,7 +1255,9 @@ Left and Down send B.
 The physical A button on each tile sends START, and each physical B button sends SELECT. The
 portrait layout's software START and SELECT pills are omitted. Duplicate buttons combine with
 other touches and release independently. The menu is centered beneath the game picture,
-clear of both overlays.
+clear of both overlays. For a GBA game, L and R sit at the top of the screen in line with each
+tile's guide, L beside the picture and R at the right edge. Neither tile covers them, so index
+fingers reach them over the top while the thumbs stay on the tiles.
 
 ### Game menu
 
@@ -2419,7 +2437,7 @@ silently. The default shader must hold full speed on the slowest supported devic
   save migration, RAR, skin authoring beyond the editor, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.
-- **Later:** GBA games in the library, network link play, RetroAchievements, a full debugger,
+- **Later:** network link play, RetroAchievements, a full debugger,
   deterministic replay, arbitrary `.slang` shaders, Apple TV and macOS, creator-published
   homebrew, document annotations and OCR, Save Profile locking, developer tools (a watched folder
   whose new ROMs import as Builds, GitHub releases or CI builds as Builds, a tester bug-report

@@ -41,6 +41,6 @@ enum PlusRoadmap {
 
     /// Planned, but not part of what Plus promises: whether it's free or Plus isn't decided.
     static let alsoPlanned = [
-        Item(title: "Game Boy Advance", detail: "Playing Game Boy Advance games is planned for a later version, with no date yet."),
+        Item(title: "Game Boy Advance", detail: "Playing Game Boy Advance games is in testing."),
     ]
 }

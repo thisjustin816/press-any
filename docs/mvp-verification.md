@@ -452,11 +452,14 @@ behavior or Apple SDK compilation.
 
 ### Game Boy Advance games
 
-- [ ] On a fresh install, Settings shows no Experiments section, and sharing
-  `TestROMs/roms/gba-buttons.gba` doesn't offer Quick Play.
-- [ ] Hold the About heading for two seconds: Experiments appears. Turn on Game Boy Advance Games,
-  then Quick Play `gba-buttons.gba` from the file picker and from the share sheet. The picture is
-  wide, sharp and runs at full speed.
+- [ ] Quick Play `TestROMs/roms/gba-buttons.gba` from the file picker and from the share sheet, also
+  with Delta installed. The picture is wide, sharp and runs at full speed.
+- [ ] In portrait the controls look like an open Game Boy Advance SP, and in both landscape
+  orientations like a Game Boy Advance, in Classic and Dark. Index fingers reach L and R in landscape
+  with the thumbs on the D-pad and A.
+- [ ] Set Controller Layout to Playtiles in the Game Boy Advance settings. In portrait, L and R sit on
+  the guide just above the controller, and holding either while pressing its buttons works. In
+  landscape with two tiles, neither covers L or R, and index fingers reach them.
 - [ ] Press every on-screen button in portrait and both landscape orientations. Each lights its
   label; L plays a tone on the left, R on the right and A on both, without crackling.
 - [ ] Press A a few times to raise the counter, close with Keep for Later, quit the app and choose
@@ -467,7 +470,8 @@ behavior or Apple SDK compilation.
   the counter is back. Restart keeps the counter and adds one boot. Quit the app and open it again:
   it resumes where it was.
 - [ ] Open the game's Settings, from the library and while playing: there's no Model,
-  Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout. App Settings has a Game Boy Advance page, and a display filter
+  Button Bounce, audio filter, Skip Boot Logo or camera, and Controller Layout offers Game Boy Advance
+  and Playtiles. App Settings has a Game Boy Advance page, and a display filter
   chosen there applies to this game and not to a Game Boy game.
 - [ ] Pause `gba-buttons.gba` and open Settings: Nostalgic, Accurate and Clean each look different.
   With Plus, each choice under Customize > Color Correction changes the paused picture at once, Clean
@@ -499,8 +503,6 @@ behavior or Apple SDK compilation.
   its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
 - [ ] Add a cheat to your own GBA game from the game menu, with codes for its exact version: it
   works from the next frame, stops when switched off, and a line in another format is named.
-- [ ] Turn Game Boy Advance Games off: the library's game still plays, and Import Files no longer
-  offers `.gba` files.
 - [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused
   game without reaching it.
 - [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
