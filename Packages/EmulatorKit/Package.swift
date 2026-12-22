@@ -155,7 +155,9 @@ let package = Package(
         .testTarget(name: "GameplayInputTests", dependencies: ["GameplayInput", "EmulationCore"]),
         .testTarget(name: "GameplayAudioTests", dependencies: ["GameplayAudio", "EmulationCore"]),
         .testTarget(name: "SameBoyAdapterTests", dependencies: ["SameBoyAdapter", "EmulatorKitTestSupport"]),
-        .testTarget(name: "MGBAAdapterTests", dependencies: ["MGBAAdapter", "EmulatorKitTestSupport"]),
+        .testTarget(name: "MGBAAdapterTests", dependencies: [
+            "MGBAAdapter", "QuickPlay", "AssetStorage", "EmulatorKitTestSupport",
+        ]),
         .testTarget(name: "GameIdentityTests", dependencies: ["GameIdentity", "EmulatorDomain", "EmulatorKitTestSupport", "AssetStorage"]),
         .testTarget(name: "ToolchainDetectionTests", dependencies: ["ToolchainDetection", "EmulatorDomain", "EmulatorKitTestSupport"]),
         .testTarget(

@@ -31,6 +31,10 @@ public struct QuickPlaySession: Identifiable, Codable, Hashable, Sendable {
         self.sourceSaveProfileID = sourceSaveProfileID
     }
 
+    /// The library holds Game Boy and Game Boy Color games only, so a Game Boy Advance game stays in
+    /// Quick Play.
+    public var canJoinLibrary: Bool { system != .gameBoyAdvance }
+
     public var imageURL: URL { rootURL.appendingPathComponent("rom.bin") }
     public var persistentSaveURL: URL { rootURL.appendingPathComponent("battery.sav") }
     public var manifestURL: URL { rootURL.appendingPathComponent("session.json") }

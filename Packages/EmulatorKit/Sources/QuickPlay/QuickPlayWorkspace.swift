@@ -39,7 +39,8 @@ public struct QuickPlayWorkspace: Sendable {
         copiedSaveProfileID: UUID? = nil,
         initialBattery: Data? = nil
     ) throws -> QuickPlaySession {
-        try ImportSizeLimit.rom.check(fileAt: romURL)
+        let isGameBoyAdvance = GBAROMHeader.isNamedAsGame(romURL)
+        try (isGameBoyAdvance ? ImportSizeLimit.gameBoyAdvanceROM : .rom).check(fileAt: romURL)
         if let initialBattery, initialBattery.count > ImportSizeLimit.batterySave.bytes {
             throw ImportSizeError.fileTooLarge(limit: ImportSizeLimit.batterySave.bytes)
         }
@@ -51,14 +52,20 @@ public struct QuickPlayWorkspace: Sendable {
             // Time to first frame is Quick Play's primary metric (docs/product.md): read the
             // image once and validate, copy and hash that same buffer.
             let romData = try assetStore.readData(at: romURL)
-            let header = try GBROMHeaderParser.parse(romData)
+            let system: GameSystem
+            if isGameBoyAdvance {
+                try GBAROMHeader.validate(romData)
+                system = .gameBoyAdvance
+            } else {
+                system = try GBROMHeaderParser.parse(romData).system
+            }
             try assetStore.writeDataAtomically(romData, to: destinationROM)
             let startedAt = now()
             let session = QuickPlaySession(
                 id: id,
                 imageSHA256: assetStore.hashData(romData),
                 originalFilename: romURL.lastPathComponent.removingPercentEncoding ?? romURL.lastPathComponent,
-                system: header.system,
+                system: system,
                 rootURL: root,
                 startedAt: startedAt,
                 expiresAt: startedAt.addingTimeInterval(retentionSeconds),

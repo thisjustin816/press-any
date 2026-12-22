@@ -24,6 +24,8 @@ public struct ImportSizeLimit: Equatable, Sendable {
     /// The largest size a GB/GBC header can declare (code $08). Patch results and the images the
     /// core loads are held to it too.
     public static let rom = ImportSizeLimit(bytes: 8 * 1_048_576)
+    /// The largest cartridge a Game Boy Advance can address.
+    public static let gameBoyAdvanceROM = ImportSizeLimit(bytes: 32 * 1_048_576)
     /// Twice the largest result a patch may produce, room for any IPS or BPS encoding of it.
     public static let patch = ImportSizeLimit(bytes: 16 * 1_048_576)
     /// TPP1 cartridges can declare 2 MB of RAM, and RTC trailers add under 100 bytes.
