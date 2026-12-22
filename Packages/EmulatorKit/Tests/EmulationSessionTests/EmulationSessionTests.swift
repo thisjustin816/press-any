@@ -2421,12 +2421,12 @@ extension EmulationSessionTests {
         let harness = try SessionHarness.make()
         let repository = InMemoryBuildCheatRepository(builds: harness.builds)
         let cheats = BuildCheatOperations(builds: harness.builds, cheats: repository)
-        let accept: (String) -> Bool = { _ in true }
-        try cheats.add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", isValid: accept)
-        let jump = try cheats.add(buildID: harness.buildA.id, name: "Moon Jump", codes: "010100C1\n010200C2", isValid: accept)
+        let accept: ([String]) -> Int? = { _ in nil }
+        try cheats.add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", firstUnreadable: accept)
+        let jump = try cheats.add(buildID: harness.buildA.id, name: "Moon Jump", codes: "010100C1\n010200C2", firstUnreadable: accept)
         try cheats.setEnabled(cheatID: jump.id, false)
-        try cheats.add(buildID: harness.buildB.id, name: "Other Build", codes: "010300C3", isValid: accept)
-        try cheats.add(buildID: harness.buildA.id, name: "Unreadable", codes: "010400C4\nNOT A CODE", isValid: accept)
+        try cheats.add(buildID: harness.buildB.id, name: "Other Build", codes: "010300C3", firstUnreadable: accept)
+        try cheats.add(buildID: harness.buildA.id, name: "Unreadable", codes: "010400C4\nNOT A CODE", firstUnreadable: accept)
         let session = harness.makeSession(cheats: repository)
 
         try session.start(context: harness.contextA)
@@ -2462,7 +2462,7 @@ extension EmulationSessionTests {
         let harness = try SessionHarness.make()
         let repository = InMemoryBuildCheatRepository(builds: harness.builds)
         try BuildCheatOperations(builds: harness.builds, cheats: repository)
-            .add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", isValid: { _ in true })
+            .add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", firstUnreadable: { _ in nil })
         let first = harness.makeSession(cheats: repository)
         try first.start(context: harness.contextA)
         let auto = try first.saveAutoState()

@@ -118,6 +118,31 @@ final class GameBoyAdvanceLibraryTests: XCTestCase {
         XCTAssertEqual(try counter(launch.saveProfileID), saved, "a resumed game doesn't boot again")
     }
 
+    func testCheatsRunWithTheGame() throws {
+        let launch = try context(of: importGame())
+        let core = try MGBACoreFactory().makeCore()
+        let checker = try XCTUnwrap(core as? any CheatCapability)
+        let cheats = BuildCheatOperations(builds: repositories.builds, cheats: repositories.cheats)
+        // CodeBreaker's fill, which takes two lines: 160 pixels of the screen's first row turn red.
+        let cheat = try cheats.add(buildID: launch.buildID, name: "Red line", codes: "46000000 001F\n000000A0 0002",
+                                   firstUnreadable: checker.firstUnreadableCode)
+        XCTAssertThrowsError(try cheats.add(buildID: launch.buildID, name: "Half", codes: "\n46000000 001F",
+                                            firstUnreadable: checker.firstUnreadableCode)) {
+            XCTAssertEqual($0 as? BuildCheatError, .unreadableLine(2))
+        }
+        let session = makeSession()
+        try session.start(context: launch)
+        try step(session, Self.bootFrames)
+        let red = Array(try session.stepFrame().bgra8888.prefix(160 * 4))
+        XCTAssertTrue(stride(from: 0, to: red.count, by: 4).allSatisfy { red[$0] == 0 && red[$0 + 2] == 0xFF })
+        try cheats.setEnabled(cheatID: cheat.id, false)
+        try session.reloadCheats()
+        try session.restart()
+        try step(session, Self.bootFrames)
+        XCTAssertEqual(try session.stepFrame().bgra8888.prefix(3), Data([0x63, 0x18, 0x18]))
+        try session.stop()
+    }
+
     func testAModelChosenForGameBoyGamesDoesNotApply() throws {
         try repositories.settings.set(HardwareModel.superGameBoy, key: SettingKey.hardwareModel.rawValue, scope: .app)
         let launch = try context(of: importGame())

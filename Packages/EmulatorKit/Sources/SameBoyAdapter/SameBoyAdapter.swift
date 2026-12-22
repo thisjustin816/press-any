@@ -369,6 +369,15 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         SBSetDMGPalette(instance, palette)
     }
 
+    /// Each Game Boy code stands alone, so how they're grouped makes no difference.
+    public func setCheats(_ cheats: [[String]]) throws {
+        try setCheatCodes(cheats.flatMap { $0 })
+    }
+
+    public func firstUnreadableCode(in codes: [String]) -> Int? {
+        codes.firstIndex { !isValidCheatCode($0) }
+    }
+
     public func setCheatCodes(_ codes: [String]) throws {
         if let instance {
             guard Self.setCheats(codes, on: instance) else { throw SameBoyAdapterError.cheatCodeRefused }

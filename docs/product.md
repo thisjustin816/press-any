@@ -266,7 +266,7 @@ identity is the result's hash, not the recipe.
 ### Cheat
 
 A cheat belongs to one Build, because its codes only fit that Build's exact ROM. The
-`build_cheats` table keeps its name, its Game Genie or GameShark codes (one per line, applied
+`build_cheats` table keeps its name, its codes (one per line, applied
 together), whether it's on, its place in the list, and when it was made and last changed. Each
 Build also has a Cheats On switch for all of its cheats. Copying a Build copies its cheats, and
 moving a Build or merging Games keeps them. They go to Recently Deleted with their Build, come
@@ -1095,8 +1095,8 @@ belongs to the phone and isn't in Library Backups.
   cartridge has is refused.
 - The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
-  exports and backups like any other. A Quick Play session joins it through Add to Library with its
-  save and where it left off. Cheats, gameplay recording, variable maps, SDK and toolchain
+  exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
+  save and where it left off. Gameplay recording, variable maps, SDK and toolchain
   detection and the link cable are for GB and GBC games.
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
@@ -1941,7 +1941,11 @@ footer says once that cheats can change a game's save, and that a backup or a se
 Profile protects it. Add Cheat… asks for a name and codes, one per line, in Game Genie
 (`XXX-XXX` or `XXX-XXX-XXX`) or GameShark (`01VVAAAA`) format. SameBoy checks each line before
 anything is saved, and the first that doesn't read is named in place ("Line 2 isn't a Game Genie
-or GameShark code"). Touch and hold or swipe a cheat to edit or delete it; Reorder lets the list
+or GameShark code"). A GBA game takes GameShark and Action Replay codes (`XXXXXXXX YYYYYYYY`,
+encrypted or not), CodeBreaker codes (`XXXXXXXX YYYY`) and `address:value`, checked by mGBA. Its
+codes can span lines and depend on earlier ones, so each cheat is read on its own as a whole: a
+master or encryption code goes in the cheat that needs it, and a code that stops partway is
+refused. Codes that wait for a button on the cheat device are refused too. Touch and hold or swipe a cheat to edit or delete it; Reorder lets the list
 be dragged. A change applies as soon as it's made, from the next frame of a running game,
 without a restart. A game starts with its Build's cheats that are on, before its first frame.
 Save states don't record cheats, so loading one keeps the cheats that are on now. Playtime and

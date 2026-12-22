@@ -15,7 +15,7 @@ struct CheatListView: View {
             buildID: buildID,
             builds: container.repositories.builds,
             operations: container.buildCheats,
-            isValid: container.cheatCodeChecker(buildID: buildID),
+            firstUnreadable: container.cheatCodeChecker(buildID: buildID),
             onChange: onChange
         ))
     }
@@ -133,7 +133,7 @@ struct CheatListView: View {
                 } header: {
                     Text("Codes")
                 } footer: {
-                    Text("One code per line: Game Genie (ABC-DEF or ABC-DEF-GHI) or GameShark (01VVAAAA). They apply together.")
+                    Text(model.codesFooter)
                 }
             }
             .scrollOverflowCue()

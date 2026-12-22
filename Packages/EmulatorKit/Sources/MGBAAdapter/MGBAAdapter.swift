@@ -11,9 +11,10 @@ public enum MGBAAdapterError: Error, Equatable {
     case batterySaveFailed
     case stateSaveFailed
     case stateLoadFailed
+    case cheatCodeRefused
 }
 
-public final class MGBAAdapter: EmulatorCore {
+public final class MGBAAdapter: EmulatorCore, CheatCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
         identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
@@ -24,6 +25,8 @@ public final class MGBAAdapter: EmulatorCore {
     public let stateSerializationVersion = "mgba-v11"
 
     private var instance: OpaquePointer?
+    private var cheats: [[String]] = []
+    private var cheatsEnabled = true
 
     public init() {}
 
@@ -43,6 +46,7 @@ public final class MGBAAdapter: EmulatorCore {
         }
         if let instance { MGDestroy(instance) }
         instance = created
+        try applyCheats(cheats)
     }
 
     /// Restarts the game, which mGBA needs to read the save's kind and clock.
@@ -104,6 +108,54 @@ public final class MGBAAdapter: EmulatorCore {
             MGLoadState(instance, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
         guard loaded else { throw MGBAAdapterError.stateLoadFailed }
+    }
+
+    public func setCheats(_ cheats: [[String]]) throws {
+        guard cheats.allSatisfy({ firstUnreadableCode(in: $0) == nil }) else { throw MGBAAdapterError.cheatCodeRefused }
+        try applyCheats(cheats)
+        self.cheats = cheats
+    }
+
+    public func setCheatsEnabled(_ enabled: Bool) {
+        guard enabled != cheatsEnabled else { return }
+        cheatsEnabled = enabled
+        // The core has read these before, so it takes them again.
+        try? applyCheats(cheats)
+    }
+
+    public func firstUnreadableCode(in codes: [String]) -> Int? {
+        let index = Self.withCheats([codes]) { MGCheckCheat($0[0]) }
+        return index == codes.count ? nil : index
+    }
+
+    private func applyCheats(_ cheats: [[String]]) throws {
+        guard let instance else { return }
+        let applied = Self.withCheats(cheatsEnabled ? cheats : []) { MGSetCheats(instance, $0.baseAddress, $0.count) }
+        guard applied else { throw MGBAAdapterError.cheatCodeRefused }
+    }
+
+    private static func withCheats<Result>(
+        _ cheats: [[String]], _ body: (UnsafeBufferPointer<MGCheat>) -> Result
+    ) -> Result {
+        var lists: [UnsafeMutableBufferPointer<UnsafePointer<CChar>?>] = []
+        defer {
+            for list in lists {
+                list.forEach { free(UnsafeMutablePointer(mutating: $0)) }
+                list.deallocate()
+            }
+        }
+        let bridged = cheats.map { codes in
+            let list = UnsafeMutableBufferPointer<UnsafePointer<CChar>?>.allocate(capacity: codes.count)
+            _ = list.initialize(from: codes.map { strdup($0).map { UnsafePointer($0) } })
+            lists.append(list)
+            return MGCheat(codes: UnsafePointer(list.baseAddress), count: codes.count)
+        }
+        return bridged.withUnsafeBufferPointer(body)
+    }
+
+    /// A byte of the game's memory, for tests.
+    func readMemory(_ address: UInt32) -> UInt8? {
+        instance.map { MGReadMemory($0, address) }
     }
 
     private func loadedInstance() throws -> OpaquePointer {

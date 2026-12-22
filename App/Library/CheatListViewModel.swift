@@ -9,6 +9,7 @@ import Foundation
 final class CheatListViewModel: ObservableObject {
     @Published private(set) var cheats: [BuildCheat] = []
     @Published private(set) var cheatsEnabled = true
+    @Published private(set) var isGameBoyAdvance = false
     /// The add or edit sheet is open. `editingCheatID` is nil while adding.
     @Published var isEditing = false
     @Published private(set) var editingCheatID: UUID?
@@ -22,16 +23,16 @@ final class CheatListViewModel: ObservableObject {
     let buildID: UUID
     private let builds: any BuildRepository
     private let operations: BuildCheatOperations
-    private let isValid: (String) -> Bool
+    private let firstUnreadable: ([String]) -> Int?
     private let onChange: () throws -> Void
 
-    /// `isValid` is the core's check for one code.
+    /// `firstUnreadable` is the core's check for one cheat's codes.
     init(buildID: UUID, builds: any BuildRepository, operations: BuildCheatOperations,
-         isValid: @escaping (String) -> Bool, onChange: @escaping () throws -> Void = {}) {
+         firstUnreadable: @escaping ([String]) -> Int?, onChange: @escaping () throws -> Void = {}) {
         self.buildID = buildID
         self.builds = builds
         self.operations = operations
-        self.isValid = isValid
+        self.firstUnreadable = firstUnreadable
         self.onChange = onChange
     }
 
@@ -39,10 +40,17 @@ final class CheatListViewModel: ObservableObject {
         do {
             guard let build = try builds.fetchBuild(id: buildID) else { throw BuildOperationError.buildNotFound(buildID) }
             cheatsEnabled = build.cheatsEnabled
+            isGameBoyAdvance = build.system == .gameBoyAdvance
             cheats = try operations.cheats(buildID: buildID)
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    var codesFooter: String {
+        isGameBoyAdvance
+            ? "One code per line: GameShark or Action Replay (XXXXXXXX YYYYYYYY) or CodeBreaker (XXXXXXXX YYYY). They apply together. If the cheat needs a master code, put its lines first."
+            : "One code per line: Game Genie (ABC-DEF or ABC-DEF-GHI) or GameShark (01VVAAAA). They apply together."
     }
 
     func startAdding() {
@@ -66,10 +74,13 @@ final class CheatListViewModel: ObservableObject {
     func saveDraft() {
         do {
             if let editingCheatID {
-                try operations.edit(cheatID: editingCheatID, name: nameDraft, codes: codesDraft, isValid: isValid)
+                try operations.edit(cheatID: editingCheatID, name: nameDraft, codes: codesDraft, firstUnreadable: firstUnreadable)
             } else {
-                try operations.add(buildID: buildID, name: nameDraft, codes: codesDraft, isValid: isValid)
+                try operations.add(buildID: buildID, name: nameDraft, codes: codesDraft, firstUnreadable: firstUnreadable)
             }
+        } catch BuildCheatError.unreadableLine(let line) where isGameBoyAdvance {
+            draftError = "Line \(line) isn’t a complete GameShark, Action Replay or CodeBreaker code."
+            return
         } catch {
             draftError = error.localizedDescription
             return

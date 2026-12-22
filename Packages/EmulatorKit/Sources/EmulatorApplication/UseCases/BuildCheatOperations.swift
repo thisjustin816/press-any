@@ -20,17 +20,19 @@ public enum BuildCheatError: LocalizedError, Equatable {
 
 /// Codes as the player types them: one per line, blank lines skipped.
 public enum CheatCodeText {
-    /// Each code trimmed and uppercased. `isValid` is the core's check; the first line it refuses
-    /// stops the whole entry.
-    public static func codes(in text: String, isValid: (String) -> Bool) throws -> [String] {
+    /// Each code trimmed and uppercased. `firstUnreadable` is the core's check of the whole
+    /// cheat; the first line it refuses stops the entry.
+    public static func codes(in text: String, firstUnreadable: ([String]) -> Int?) throws -> [String] {
         var codes: [String] = []
+        var lineNumbers: [Int] = []
         for (index, line) in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             let code = line.trimmingCharacters(in: .whitespaces).uppercased()
             guard !code.isEmpty else { continue }
-            guard isValid(code) else { throw BuildCheatError.unreadableLine(index + 1) }
             codes.append(code)
+            lineNumbers.append(index + 1)
         }
         guard !codes.isEmpty else { throw BuildCheatError.noCodes }
+        if let index = firstUnreadable(codes) { throw BuildCheatError.unreadableLine(lineNumbers[index]) }
         return codes
     }
 
@@ -69,9 +71,9 @@ public struct BuildCheatOperations: Sendable {
     /// Adds the cheat, switched on, at the end of the Build's list. Nothing is saved unless the
     /// name is there and every line reads.
     @discardableResult
-    public func add(buildID: UUID, name: String, codes text: String, isValid: (String) -> Bool) throws -> BuildCheat {
+    public func add(buildID: UUID, name: String, codes text: String, firstUnreadable: ([String]) -> Int?) throws -> BuildCheat {
         let name = try Self.name(name)
-        let codes = try CheatCodeText.codes(in: text, isValid: isValid)
+        let codes = try CheatCodeText.codes(in: text, firstUnreadable: firstUnreadable)
         return try transactions.run { [builds, cheats, now, makeID] in
             guard try builds.fetchBuild(id: buildID) != nil else { throw BuildOperationError.buildNotFound(buildID) }
             let timestamp = now()
@@ -83,9 +85,9 @@ public struct BuildCheatOperations: Sendable {
     }
 
     @discardableResult
-    public func edit(cheatID: UUID, name: String, codes text: String, isValid: (String) -> Bool) throws -> BuildCheat {
+    public func edit(cheatID: UUID, name: String, codes text: String, firstUnreadable: ([String]) -> Int?) throws -> BuildCheat {
         let name = try Self.name(name)
-        let codes = try CheatCodeText.codes(in: text, isValid: isValid)
+        let codes = try CheatCodeText.codes(in: text, firstUnreadable: firstUnreadable)
         return try change(cheatID) { cheat in
             cheat.name = name
             cheat.codes = codes

@@ -468,12 +468,14 @@ behavior or Apple SDK compilation.
   it resumes where it was.
 - [ ] Open the game's Settings, from the library and while playing: there's no Model, Color
   Correction, Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout, and the game
-  menu has no Cheats or recording. App Settings has a Game Boy Advance page, and a display filter
+  menu has no recording. App Settings has a Game Boy Advance page, and a display filter
   chosen there applies to this game and not to a Game Boy game.
 - [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
   Advance game.
 - [ ] Share a UPS patch from Files for a GBA ROM in the library: Open Patch preselects the Game and
   its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
+- [ ] Add a cheat to your own GBA game from the game menu, with codes for its exact version: it
+  works from the next frame, stops when switched off, and a line in another format is named.
 - [ ] Turn Game Boy Advance Games off: the library's game still plays, and Import Files no longer
   offers `.gba` files.
 - [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused

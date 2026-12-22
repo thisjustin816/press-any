@@ -420,7 +420,7 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(slots.children.allActions.allSatisfy { $0.attributes.contains(.disabled) })
     }
 
-    func testAGameBoyAdvanceGameHasItsControlsAndNoCheats() throws {
+    func testAGameBoyAdvanceGameHasItsControlsAndMenu() throws {
         let gameplay = GameplayViewController(
             runtime: LifecycleRuntime(), autoResumePolicy: .always, saveStateSlots: .three, console: .gameBoyAdvance
         )
@@ -434,7 +434,7 @@ final class GameplayLifecycleTests: XCTestCase {
 
         let items = gameplay.prepareGameMenu()
         XCTAssertNotNil(items.first { $0.title == "States" })
-        XCTAssertNil(items.first { $0.title == "Cheats" })
+        XCTAssertNotNil(items.first { $0.title == "Cheats" })
     }
 
     func testGameMenuOffersRestartBesideCloseGame() throws {

@@ -714,8 +714,7 @@ struct RootView: View {
                 launchMessage: message,
                 firstFrameClock: nil,
                 settings: container.gameplaySettingsTarget(for: launch.context),
-                // The Game Boy Advance core takes no cheat codes.
-                cheatsBuildID: console == .gameBoyAdvance ? nil : launch.context.buildID,
+                cheatsBuildID: launch.context.buildID,
                 prints: GameplayPrints(
                     gameID: launch.context.gameID,
                     storageRoot: container.fileStore.rootURL,

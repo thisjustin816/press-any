@@ -4,16 +4,19 @@
 #include <mgba-util/audio-resampler.h>
 #include <mgba-util/memory.h>
 #include <mgba-util/vfs.h>
+#include <mgba/core/cheats.h>
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
 #include <mgba/core/serialize.h>
 #include <mgba/core/timing.h>
 #include <mgba/core/version.h>
 #include <mgba/gba/core.h>
+#include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/input.h>
 
 #include <pthread.h>
+#include <string.h>
 
 #define MG_WIDTH 240u
 #define MG_HEIGHT 160u
@@ -232,6 +235,124 @@ void MGReset(MGInstance *instance)
 {
     if (!instance || !instance->save) return;
     instance->core->reset(instance->core);
+}
+
+static size_t mg_hex_digits(const char *text)
+{
+    return strspn(text, "0123456789ABCDEFabcdef");
+}
+
+// The number of value digits in "XXXXXXXX YYYYYYYY", "XXXXXXXX YYYY" or "XXXXXXXX:YY", or zero for
+// anything else. mGBA's own reader takes some lines with text left over.
+static size_t mg_code_length(const char *code, bool *is_address)
+{
+    if (!code || mg_hex_digits(code) < 8) return 0;
+    code += 8;
+    *is_address = *code == ':';
+    if (*is_address) code++;
+    else code += strspn(code, " ");
+    size_t digits = mg_hex_digits(code);
+    if (code[digits]) return 0;
+    if (*is_address) return digits == 2 || digits == 4 || digits == 8 ? digits : 0;
+    return digits == 4 || digits == 8 ? digits : 0;
+}
+
+// Reads a cheat into a set of its own. NULL stores the index of the code that failed.
+static struct mCheatSet *mg_read_cheat(struct mCheatDevice *device, MGCheat cheat, size_t *failed)
+{
+    *failed = 0;
+    if (!cheat.codes || cheat.count == 0) return NULL;
+    struct mCheatSet *set = device->createSet(device, NULL);
+    struct GBACheatSet *gba_set = (struct GBACheatSet *)set;
+    size_t last_length = 0;
+    bool last_is_address = false;
+    for (size_t i = 0; i < cheat.count; i++) {
+        *failed = i;
+        bool is_address = false;
+        size_t length = mg_code_length(cheat.codes[i], &is_address);
+        if (length == 0) goto unreadable;
+        // The rest of a longer code comes in the same format. mGBA keeps a pointer into a list that
+        // another format's code could move.
+        bool is_partial = gba_set->incompletePatch || gba_set->incompleteCheat != COMPLETE;
+        if (is_partial && (is_address || last_is_address || length != last_length)) goto unreadable;
+        size_t known = mCheatListSize(&set->list);
+        if (!mCheatAddLine(set, cheat.codes[i], GBA_CHEAT_AUTODETECT)) goto unreadable;
+        // These wait for a button on the cheat device itself.
+        for (; known < mCheatListSize(&set->list); known++) {
+            if (mCheatListGetPointer(&set->list, known)->type == CHEAT_IF_BUTTON) goto unreadable;
+        }
+        last_length = length;
+        last_is_address = is_address;
+    }
+    if (gba_set->incompletePatch || gba_set->incompleteCheat != COMPLETE) goto unreadable;
+    // A condition with no end covers the rest of the cheat. mGBA would ignore the condition.
+    if (gba_set->currentBlock != COMPLETE) {
+        struct mCheat *block = mCheatListGetPointer(&set->list, gba_set->currentBlock);
+        uint32_t covered = (uint32_t)(mCheatListSize(&set->list) - gba_set->currentBlock - 1);
+        if (block->repeat) block->negativeRepeat = covered - block->repeat;
+        else block->repeat = covered;
+        gba_set->currentBlock = COMPLETE;
+    }
+    return set;
+
+unreadable:
+    mCheatSetDeinit(set);
+    return NULL;
+}
+
+size_t MGCheckCheat(MGCheat cheat)
+{
+    pthread_once(&mg_once, mg_set_up);
+    struct mCheatDevice *device = GBACheatDeviceCreate();
+    size_t failed = 0;
+    struct mCheatSet *set = mg_read_cheat(device, cheat, &failed);
+    if (set) mCheatSetDeinit(set);
+    mCheatDeviceDestroy(device);
+    return set ? cheat.count : failed;
+}
+
+// Two hooks at one address would each save the other's breakpoint as the game's instruction.
+static void mg_share_hook(struct mCheatDevice *device, struct GBACheatSet *set)
+{
+    if (!set->hook) return;
+    for (size_t i = 0; i < mCheatSetsSize(&device->cheats); i++) {
+        struct GBACheatSet *other = (struct GBACheatSet *)*mCheatSetsGetPointer(&device->cheats, i);
+        if (!other->hook || other->hook->address != set->hook->address) continue;
+        free(set->hook);
+        set->hook = other->hook;
+        set->hook->refs++;
+        return;
+    }
+}
+
+bool MGSetCheats(MGInstance *instance, const MGCheat *cheats, size_t count)
+{
+    if (!instance || !instance->save || (count && !cheats)) return false;
+    for (size_t i = 0; i < count; i++) {
+        if (cheats[i].count == 0 || MGCheckCheat(cheats[i]) != cheats[i].count) return false;
+    }
+    struct mCheatDevice *device = instance->core->cheatDevice(instance->core);
+    while (mCheatSetsSize(&device->cheats)) {
+        struct mCheatSet *set = *mCheatSetsGetPointer(&device->cheats, mCheatSetsSize(&device->cheats) - 1);
+        // Turning a cheat off is what puts the ROM bytes it changed back.
+        set->enabled = false;
+        mCheatRefresh(device, set);
+        mCheatRemoveSet(device, set);
+        mCheatSetDeinit(set);
+    }
+    for (size_t i = 0; i < count; i++) {
+        size_t failed;
+        struct mCheatSet *set = mg_read_cheat(device, cheats[i], &failed);
+        if (!set) continue;
+        mg_share_hook(device, (struct GBACheatSet *)set);
+        mCheatAddSet(device, set);
+    }
+    return true;
+}
+
+uint8_t MGReadMemory(MGInstance *instance, uint32_t address)
+{
+    return instance && instance->save ? (uint8_t)instance->core->rawRead8(instance->core, address, -1) : 0;
 }
 
 size_t MGMakeState(MGInstance *instance)

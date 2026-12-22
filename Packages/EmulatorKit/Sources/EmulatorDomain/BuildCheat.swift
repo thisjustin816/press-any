@@ -6,7 +6,7 @@ public struct BuildCheat: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let buildID: UUID
     public var name: String
-    /// Game Genie or GameShark codes, one per line as the player typed them.
+    /// Codes in a format the Build's system takes, one per line as the player typed them.
     public var codes: [String]
     public var isEnabled: Bool
     /// Its place in the Build's list, counted from 0.

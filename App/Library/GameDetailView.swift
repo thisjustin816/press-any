@@ -657,10 +657,7 @@ struct GameDetailView: View {
         }
         Section {
             Button("Build Info", systemImage: "info.circle") { buildDetails = build }
-            // The Game Boy Advance core takes no cheat codes.
-            if build.system != .gameBoyAdvance {
-                Button("Cheats", systemImage: "wand.and.stars") { cheatsBuild = build }
-            }
+            Button("Cheats", systemImage: "wand.and.stars") { cheatsBuild = build }
             Menu {
                 Button("Set as Preferred Build", systemImage: "star") { model.setPreferredBuild(build) }
                     .disabled(model.preferredBuild?.id == build.id)

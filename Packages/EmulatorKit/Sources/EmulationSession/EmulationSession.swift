@@ -495,7 +495,7 @@ public final class EmulationSession: @unchecked Sendable {
         let active = enabled ? try cheats.fetchCheats(buildID: buildID).filter(\.isEnabled).map(\.codes) : []
         try worker.perform { core in
             guard let core = core as? any CheatCapability else { return }
-            try core.setCheatCodes(active.filter { $0.allSatisfy(core.isValidCheatCode) }.flatMap { $0 })
+            try core.setCheats(active.filter { core.firstUnreadableCode(in: $0) == nil })
             core.setCheatsEnabled(enabled)
         }
     }

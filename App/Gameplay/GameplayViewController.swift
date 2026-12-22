@@ -422,7 +422,7 @@ final class GameplayViewController: UIViewController {
             elements.append(UIAction(title: "Cheats", image: UIImage(systemName: "wand.and.stars")) { [weak self] _ in
                 self?.onOpenCheats?()
             })
-        } else if onAddToLibrary != nil, console == .gameBoy {
+        } else if onAddToLibrary != nil {
             elements.append(UIAction(
                 title: "Cheats",
                 subtitle: "Add to Library to use cheats",

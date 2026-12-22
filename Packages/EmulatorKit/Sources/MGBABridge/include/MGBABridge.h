@@ -48,6 +48,21 @@ MGFrameView MGRunFrame(MGInstance *instance);
 size_t MGDrainAudio(MGInstance *instance, MGStereoSample *output, size_t max_frames);
 void MGReset(MGInstance *instance);
 
+/// One cheat's codes, one string each, which apply together and in order.
+typedef struct {
+    const char *const *codes;
+    size_t count;
+} MGCheat;
+
+/// The index of the first code that doesn't read, or the count when they all do. Takes GameShark,
+/// Action Replay, CodeBreaker and address:value codes. A cheat that ends partway through a longer
+/// code fails at its last one.
+size_t MGCheckCheat(MGCheat cheat);
+/// Replaces the cheats, from the next frame. False leaves them as they were.
+bool MGSetCheats(MGInstance *instance, const MGCheat *cheats, size_t count);
+/// A byte of the game's memory, for tests.
+uint8_t MGReadMemory(MGInstance *instance, uint32_t address);
+
 /// Makes a state, which holds the console and the save, and returns its size, or zero on failure.
 /// MGCopyState then reads it.
 size_t MGMakeState(MGInstance *instance);

@@ -587,14 +587,14 @@ final class AppContainer {
         return nil
     }
 
-    /// Checks a typed cheat code with the core that plays the Build, without applying it. With no
-    /// core that takes cheats, no code reads.
-    func cheatCodeChecker(buildID: UUID) -> (String) -> Bool {
-        guard let build = try? repositories.builds.fetchBuild(id: buildID) else { return { _ in false } }
+    /// Checks one cheat's codes with the core that plays the Build, without applying them, and
+    /// returns the index of the first it can't read. With no core that takes cheats, none reads.
+    func cheatCodeChecker(buildID: UUID) -> ([String]) -> Int? {
+        guard let build = try? repositories.builds.fetchBuild(id: buildID) else { return { _ in 0 } }
         let factory = build.corePin.flatMap { try? coreRegistry.factory(for: $0.descriptor) }
             ?? (try? coreRegistry.latestFactory(system: build.system))
-        guard let core = try? factory?.makeCore(), let cheats = core as? any CheatCapability else { return { _ in false } }
-        return { cheats.isValidCheatCode($0) }
+        guard let core = try? factory?.makeCore(), let cheats = core as? any CheatCapability else { return { _ in 0 } }
+        return { cheats.firstUnreadableCode(in: $0) }
     }
 
     func makeEmulationSession() -> EmulationSession {

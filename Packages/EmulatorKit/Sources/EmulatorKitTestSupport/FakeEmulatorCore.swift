@@ -190,6 +190,14 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         pendingAudio.removeAll(keepingCapacity: true)
     }
 
+    public func setCheats(_ cheats: [[String]]) throws {
+        try setCheatCodes(cheats.flatMap { $0 })
+    }
+
+    public func firstUnreadableCode(in codes: [String]) -> Int? {
+        codes.firstIndex { !isValidCheatCode($0) }
+    }
+
     public func setCheatCodes(_ codes: [String]) throws {
         guard codes.allSatisfy(isValidCheatCode) else { throw FakeEmulatorCoreError.cheatCodeRefused }
         cheatCodes = codes
