@@ -80,7 +80,7 @@ final class LinkedGameplayRuntime: GameplayRuntime {
     func setAudioFilter(_ filter: AudioFilter) throws { try session.setAudioFilter(filter) }
 
     func setDisplaySettings(
-        colorCorrection: ColorCorrection, dmgPalette: DMGPalette, advanceColors: AdvanceColors
+        colorCorrection: ColorCorrection, dmgPalette: ScreenPalette, advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         try session.setDisplaySettings(
             colorCorrection: colorCorrection, dmgPalette: dmgPalette, advanceColors: advanceColors

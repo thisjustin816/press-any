@@ -638,7 +638,7 @@ public final class EmulationSession: @unchecked Sendable {
     @discardableResult
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         let (worker, context, _) = try snapshotActive()

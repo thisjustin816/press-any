@@ -58,8 +58,11 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// `ColorCorrection`. Unset means the standard gameplay preset's value for the hardware, or
     /// `.balanced` where the preset leaves it alone.
     case colorCorrection = "colorCorrection"
-    /// `DMGPalette`, unset means `.dmgGreen`. Free to choose, and no gameplay preset changes it.
+    /// `ScreenPaletteChoice`, unset means the hardware's own. Free to choose, and no gameplay preset
+    /// changes it.
     case dmgPalette = "dmgPalette"
+    /// `[CustomPalette]`, App scope only; unset means none.
+    case customPalettes
     /// `FrameBlending`. Unset means the standard gameplay preset's value for the hardware.
     case frameBlending
     /// `FastForwardSpeed`, unset means `.x2`.
@@ -127,7 +130,7 @@ public enum SettingKey: String, Sendable, CaseIterable {
 
     public var isAppOnly: Bool {
         switch self {
-        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints: true
+        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes: true
         default: false
         }
     }
@@ -304,61 +307,50 @@ public enum DMGPalette: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// The combination in the Game Boy Color's boot ROM, or nil for a palette it doesn't hold.
+    public var bootNumber: Int? {
+        switch self {
+        case .dmgGreen, .pocket, .light, .grey: nil
+        case .cgbUp: 5
+        case .cgbUpA: 43
+        case .cgbUpB: 28
+        case .cgbDown: 8
+        case .cgbDownA: 3
+        case .cgbDownB: 49
+        case .cgbLeft: 48
+        case .cgbLeftA: 40
+        case .cgbLeftB: 7
+        case .cgbRight: 1
+        case .cgbRightA: 0
+        case .cgbRightB: 6
+        case .cgbOlive: 17
+        case .cgbZelda: 44
+        case .cgbMarioLand: 22
+        case .cgbMarioLand2: 37
+        case .cgbDonkeyKongLand: 39
+        case .cgbCamera: 9
+        }
+    }
+
+    /// Picked by holding buttons during the Game Boy Color's logo, rather than only by a game.
+    public var isPickedWithButtons: Bool {
+        switch self {
+        case .cgbOlive, .cgbZelda, .cgbMarioLand, .cgbMarioLand2, .cgbDonkeyKongLand, .cgbCamera: false
+        default: bootNumber != nil
+        }
+    }
+
     /// RGB888 swatches in Game Boy shade order (0-3), with background, OBJ0 and OBJ1 rows.
     /// Boot colors are uncorrected.
     public var previewColors: [[UInt32]] {
-        let brown: [UInt16] = [0x7fff, 0x32bf, 0x00d0, 0x0000]
-        let red: [UInt16] = [0x7fff, 0x421f, 0x1cf2, 0x0000]
-        let green: [UInt16] = [0x7fff, 0x1bef, 0x0200, 0x0000]
-        let blue: [UInt16] = [0x7fff, 0x7e8c, 0x7c00, 0x0000]
-        let colors: [[UInt16]]
-        switch self {
-        case .dmgGreen:
-            return Array(repeating: [0xc6de8c, 0x84a563, 0x396139, 0x081810], count: 3)
-        case .pocket:
-            return Array(repeating: [0xc2ce93, 0x818d66, 0x3a4c3a, 0x07100e], count: 3)
-        case .light:
-            return Array(repeating: [0x7fe2c3, 0x56b495, 0x357862, 0x0a1c15], count: 3)
-        case .grey:
-            return Array(repeating: [0xffffff, 0xaaaaaa, 0x555555, 0x000000], count: 3)
-        case .cgbUp: colors = [brown, brown, brown]
-        case .cgbUpA: colors = [red, green, blue]
-        case .cgbUpB: colors = [[0x639f, 0x4279, 0x15b0, 0x04cb], brown, brown]
-        case .cgbDown: colors = Array(repeating: [0x53ff, 0x4a5f, 0x7e52, 0x0000], count: 3)
-        case .cgbDownA: colors = Array(repeating: [0x7fff, 0x03ff, 0x001f, 0x0000], count: 3)
-        case .cgbDownB: colors = [[0x7fff, 0x03ff, 0x012f, 0x0000], blue, green]
-        case .cgbLeft: colors = [blue, red, green]
-        case .cgbLeftA: colors = [[0x7fff, 0x6e31, 0x454a, 0x0000], red, brown]
-        case .cgbLeftB: colors = Array(repeating: [0x7fff, 0x5294, 0x294a, 0x0000], count: 3)
-        case .cgbRight: colors = Array(repeating: [0x7fff, 0x03ea, 0x011f, 0x0000], count: 3)
-        case .cgbRightA: colors = [[0x7fff, 0x1bef, 0x6180, 0x0000], red, red]
-        case .cgbRightB: colors = Array(repeating: [0x0000, 0x4200, 0x037f, 0x7fff], count: 3)
-        case .cgbOlive:
-            colors = [[0x7fff, 0x42b5, 0x3dc8, 0x0000],
-                      [0x7fff, 0x01df, 0x0112, 0x0000],
-                      [0x7fff, 0x01df, 0x0112, 0x0000]]
-        case .cgbZelda:
-            colors = [red, [0x7fff, 0x03e0, 0x0206, 0x0120], blue]
-        case .cgbMarioLand:
-            colors = [[0x7ed6, 0x4bff, 0x2175, 0x0000],
-                      [0x0000, 0x7fff, 0x421f, 0x1cf2],
-                      [0x0000, 0x7fff, 0x421f, 0x1cf2]]
-        case .cgbMarioLand2:
-            colors = [[0x67ff, 0x77ac, 0x1a13, 0x2d6b], [0x7fff, 0x01df, 0x0112, 0x0000], blue]
-        case .cgbDonkeyKongLand:
-            colors = [[0x7fff, 0x6e31, 0x454a, 0x0000],
-                      [0x231f, 0x035f, 0x00f2, 0x0009],
-                      [0x7fff, 0x7eeb, 0x001f, 0x7c00]]
-        case .cgbCamera:
-            colors = Array(repeating: [0x7fff, 0x033f, 0x0193, 0x0000], count: 3)
+        if let palette = bootNumber.flatMap(BootPalette.init) { return palette.colors.map { $0.map(rgb888) } }
+        let shades: [UInt32] = switch self {
+        case .dmgGreen: [0xc6de8c, 0x84a563, 0x396139, 0x081810]
+        case .pocket: [0xc2ce93, 0x818d66, 0x3a4c3a, 0x07100e]
+        case .light: [0x7fe2c3, 0x56b495, 0x357862, 0x0a1c15]
+        default: [0xffffff, 0xaaaaaa, 0x555555, 0x000000]
         }
-        return colors.map { $0.map { color in
-            func channel(_ shift: UInt16) -> UInt32 {
-                let value = UInt32((color >> shift) & 31)
-                return (value << 3) | (value >> 2)
-            }
-            return channel(0) << 16 | channel(5) << 8 | channel(10)
-        } }
+        return Array(repeating: shades, count: 3)
     }
 }
 

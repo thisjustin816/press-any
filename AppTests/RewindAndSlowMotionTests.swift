@@ -312,7 +312,7 @@ private final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
     func setButtonBounce(_ enabled: Bool) throws {}
     func setAudioFilter(_ filter: AudioFilter) throws {}
     func setDisplaySettings(
-        colorCorrection: ColorCorrection, dmgPalette: DMGPalette, advanceColors: AdvanceColors
+        colorCorrection: ColorCorrection, dmgPalette: ScreenPalette, advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? { nil }
     func consumeRumbleAmplitude() throws -> Double { 0 }
     func setRewindLength(seconds: Int) throws { lock.withLock { lengthLog.append(seconds) } }

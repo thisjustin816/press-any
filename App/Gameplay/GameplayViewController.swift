@@ -67,7 +67,7 @@ final class GameplayViewController: UIViewController {
     private var lcdFilter: DisplayFilter
     private var colorCorrection: ColorCorrection
     private var advanceColors: AdvanceColors
-    private var dmgPalette: DMGPalette
+    private var dmgPalette: ScreenPalette
     /// The hardware the game shows, so Monochrome LCD draws its screen.
     private var hardware: HardwareModel
     private var buttonBounce: Bool
@@ -176,7 +176,7 @@ final class GameplayViewController: UIViewController {
         screenScaling: ScreenScaling = .integer,
         lcdFilter: DisplayFilter = .off,
         colorCorrection: ColorCorrection = .defaultValue,
-        dmgPalette: DMGPalette = .defaultValue,
+        dmgPalette: ScreenPalette = .defaultValue,
         hardware: HardwareModel = .gameBoy,
         advanceColors: AdvanceColors = .gameBoyAdvance,
         frameBlending: FrameBlending = .off,
@@ -1644,7 +1644,7 @@ final class GameplayViewController: UIViewController {
         screenScaling: ScreenScaling,
         lcdFilter: DisplayFilter,
         colorCorrection: ColorCorrection = .defaultValue,
-        dmgPalette: DMGPalette = .defaultValue,
+        dmgPalette: ScreenPalette = .defaultValue,
         hardware: HardwareModel = .gameBoy,
         advanceColors: AdvanceColors = .gameBoyAdvance,
         frameBlending: FrameBlending,

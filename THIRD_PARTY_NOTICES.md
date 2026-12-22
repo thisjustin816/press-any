@@ -27,9 +27,10 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
 - Usage: only `Core/` is compiled, behind Press Any's `SameBoyBridge`. The boot ROMs are built
   from the submodule's `BootROMs/` sources. Nothing from SameBoy's iOS frontend (`iOS/`), whose
   license needs the author's written permission for App Store distribution, is compiled,
-  bundled or adapted. The eighteen boot palette choices (twelve button combinations and six
-  game palettes) copy RGB555 values and combination mappings from `BootROMs/cgb_boot.asm`
-  into `SameBoyBridge/SameBoyBootPalettes.h`, which carries the Expat notice. Their background/OBJ0/OBJ1 use is checked against Pan Docs:
+  bundled or adapted. The Game Boy Color boot palettes copy the RGB555 values, the 51 numbered
+  combinations and which games they belong to from `BootROMs/cgb_boot.asm` into
+  `EmulatorDomain/BootPalette.swift`, which carries the Expat notice. Their background/OBJ0/OBJ1
+  use is checked against Pan Docs:
   https://gbdev.io/pandocs/Power_Up_Sequence.html#compatibility-palettes.
   Press Any's controller layouts and artwork are its own.
 - License: Expat (MIT-style); see the submodule's `LICENSE`.

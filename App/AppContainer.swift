@@ -819,15 +819,15 @@ final class AppContainer {
     }
 
     /// Free, and no preset changes it. Unset, it follows the hardware the game plays on.
-    func dmgPalette(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> DMGPalette {
-        launchSetting(DMGPalette.self, .dmgPalette, system: system, gameID: gameID, buildID: buildID)
-            ?? .defaultValue(for: gameplayHardware(system: system, gameID: gameID, buildID: buildID))
+    func dmgPalette(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> ScreenPalette {
+        launchSetting(ScreenPaletteChoice.self, .dmgPalette, system: system, gameID: gameID, buildID: buildID)?
+            .resolved(in: CustomPalettes(store: repositories.settings).all)
+            ?? .builtIn(.defaultValue(for: gameplayHardware(system: system, gameID: gameID, buildID: buildID)))
     }
 
-    func dmgPalette(for context: LaunchContext) -> DMGPalette {
-        if let stored = launchSetting(DMGPalette.self, .dmgPalette, for: context) { return stored }
+    func dmgPalette(for context: LaunchContext) -> ScreenPalette {
         guard let build = try? repositories.builds.fetchBuild(id: context.buildID) else { return .defaultValue }
-        return .defaultValue(for: gameplayHardware(system: build.system, gameID: build.gameID, buildID: build.id))
+        return dmgPalette(system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
     /// A Game's Builds, for suggesting a new one's name and roles. Unreadable means none.
@@ -1100,7 +1100,7 @@ struct GameplayDisplaySettings: Equatable {
     var screenScaling: ScreenScaling
     var lcdFilter: DisplayFilter
     var colorCorrection: ColorCorrection
-    var dmgPalette: DMGPalette
+    var dmgPalette: ScreenPalette
     /// The hardware the game plays on, resolved, as the palette and presets resolve it.
     var hardware: HardwareModel = .gameBoy
     var advanceColors: AdvanceColors = .gameBoyAdvance

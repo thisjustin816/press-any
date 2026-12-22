@@ -220,7 +220,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     @discardableResult
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         let worker = try activeWorker(requireRunning: false)

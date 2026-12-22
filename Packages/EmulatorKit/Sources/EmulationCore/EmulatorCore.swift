@@ -32,7 +32,7 @@ public protocol DisplaySettingsCapability: AnyObject {
     /// Before the first frame, there is no picture to refresh.
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
 }

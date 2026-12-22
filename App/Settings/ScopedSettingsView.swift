@@ -461,16 +461,35 @@ struct ScopedSettingsView: View {
     @ViewBuilder private var screenColors: some View {
         switch screenColorChoices {
         case .dmg(let palettes):
+            let custom = CustomPalettes(store: store)
+            let customPalettes = custom.all
             InheritableSettingRow(
                 title: "Screen Colors",
                 key: .dmgPalette,
-                defaultValue: paletteDefault,
-                options: palettes.map { ($0, $0.displayName) },
-                optionImage: { DMGPalettePreview.image(for: $0) },
-                optionTitle: { $0.colorName },
-                optionSubtitle: { "(\($0.originDescription))" },
+                defaultValue: ScreenPaletteChoice.builtIn(paletteDefault),
+                options: palettes.map { (.builtIn($0), $0.displayName) }
+                    + BootPalette.all.map { (.boot($0), $0.displayName) }
+                    + customPalettes.map { (.custom($0.id), $0.name) },
+                optionImage: { DMGPalettePreview.image(for: ($0.resolved(in: customPalettes) ?? .defaultValue).colors) },
+                optionTitle: { choice in
+                    if case .builtIn(let palette) = choice { palette.colorName } else { "" }
+                },
+                optionSubtitle: { choice in
+                    if case .builtIn(let palette) = choice { "(\(palette.originDescription))" } else { nil }
+                },
                 listSections: DMGPaletteGroup.allCases.map { group in
-                    SettingOptionSection(title: group.rawValue, values: palettes.filter { group.contains($0) })
+                    SettingOptionSection(
+                        title: group.rawValue,
+                        values: palettes.filter { group.contains($0) }.map(ScreenPaletteChoice.builtIn)
+                    )
+                },
+                extraSections: { selection, effective in
+                    AnyView(CustomPaletteSections(
+                        selection: selection,
+                        current: effective.resolved(in: customPalettes) ?? .builtIn(paletteDefault),
+                        palettes: custom,
+                        onChange: settingsChanged
+                    ))
                 },
                 explanation: DMGPalette.explanation,
                 normalizeValue: { $0.selectionValue },
@@ -588,6 +607,9 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     var optionTitle: ((Value) -> String)?
     var optionSubtitle: ((Value) -> String?)?
     var listSections: [SettingOptionSection<Value>]?
+    /// Sections after `listSections`, given the value chosen here, which they can set, and the value
+    /// in effect.
+    var extraSections: ((Binding<Value?>, Value) -> AnyView)?
     var explanation: String?
     var normalizeValue: (Value) -> Value = { $0 }
     /// Values that need Plus. Without it they're marked Plus, and choosing one opens the Plus screen.
@@ -701,6 +723,9 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     }
                 }
             }
+            if let extraSections {
+                extraSections(Binding(get: { chosenValue }, set: { choose($0.map(Choice.value) ?? .inherit) }), effectiveValue)
+            }
             if let errorMessage {
                 Section { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -753,6 +778,10 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
 
     private var inheritedValue: Value {
         normalizeValue(inherited.flatMap { try? $0.decode(Value.self) } ?? defaultValue)
+    }
+
+    private var chosenValue: Value? {
+        if case .value(let value) = choice { value } else { nil }
     }
 
     private var effectiveValue: Value {

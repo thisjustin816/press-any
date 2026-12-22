@@ -1543,12 +1543,25 @@ emulation is later work.
     The list groups Console Palettes, Button Palettes
     and Game Palettes. Color names appear above a smaller subtitle with the console, button
     combo or game in parentheses, such as Brown (Up)
-    and Black & White (Left + B). Black & White is the only grayscale choice; saved legacy
+    and Black & White (Left + B). Black & White is the only grayscale choice there; saved legacy
     grayscale selections resolve to it in the list. Each choice includes an aligned thumbnail showing
     four background swatches above the two sprite palettes, in Game Boy shade order (0-3).
     Thumbnails use uncorrected colors. No buttons need to be held. The palettes keep separate
     background, OBJ0 and OBJ1 colors, work with Skip Boot Logo on or off, and use the resolved
     color correction setting. Game Boy Color games keep their own colors and correction choices.
+    Below them, **By Number or Game** lists all 51 palettes the Game Boy Color's boot ROM holds for
+    Game Boy games, by their number there (0 to 50) and by the games it gives them to, and searches
+    both: 17 and Mole Mania find the same one. A number that is already a built-in palette selects
+    that one.
+    **Your Palettes** holds the player's own. New Palette starts from the colors in use and sets four
+    shades each for the background and the two sprite palettes over a small scene drawn with them, or
+    copies a built-in palette's; the pencil edits or deletes one. A custom palette shows exactly the
+    colors picked, whatever the Color Correction, and the lightest background color while the game
+    has the screen off. Palettes are kept once for the whole library and chosen by reference, so
+    editing one changes every game that uses it, and where a deleted one was chosen the setting
+    inherits again. A library backup carries them, and restoring keeps the palettes on both sides; a
+    Game package doesn't, so there the Game inherits. All of this is free, as every palette is, with
+    no limit on how many.
   - On a Game Boy Color, Advance or Player, and in a GBA game, colors are **Color Correction**, a
     preset setting under Customize: Balanced (SameBoy's Modern Balanced, and the default outside a
     preset), Modern Accurate, Soft, Boost Contrast, Reduce Contrast, Low Contrast, or Original, which shows

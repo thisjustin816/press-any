@@ -37,25 +37,13 @@ typedef enum {
     SB_DMG_PALETTE_DMG,
     SB_DMG_PALETTE_MGB,
     SB_DMG_PALETTE_GBL,
-    SB_DMG_PALETTE_CGB_UP,
-    SB_DMG_PALETTE_CGB_UP_A,
-    SB_DMG_PALETTE_CGB_UP_B,
-    SB_DMG_PALETTE_CGB_DOWN,
-    SB_DMG_PALETTE_CGB_DOWN_A,
-    SB_DMG_PALETTE_CGB_DOWN_B,
-    SB_DMG_PALETTE_CGB_LEFT,
-    SB_DMG_PALETTE_CGB_LEFT_A,
-    SB_DMG_PALETTE_CGB_LEFT_B,
-    SB_DMG_PALETTE_CGB_RIGHT,
-    SB_DMG_PALETTE_CGB_RIGHT_A,
-    SB_DMG_PALETTE_CGB_RIGHT_B,
-    SB_DMG_PALETTE_CGB_OLIVE,
-    SB_DMG_PALETTE_CGB_ZELDA,
-    SB_DMG_PALETTE_CGB_MARIO_LAND,
-    SB_DMG_PALETTE_CGB_MARIO_LAND_2,
-    SB_DMG_PALETTE_CGB_DONKEY_KONG_LAND,
-    SB_DMG_PALETTE_CGB_CAMERA,
+    // Set with SBSetBootPalette and SBSetCustomPalette.
+    SB_DMG_PALETTE_BOOT,
+    SB_DMG_PALETTE_CUSTOM,
 } SBDMGPalette;
+
+// Four background, four OBJ0 and four OBJ1 colors, each in Game Boy shade order (0-3).
+#define SB_PALETTE_COLORS 12
 
 typedef struct {
     bool up;
@@ -160,9 +148,14 @@ uint32_t SBSoftenColor(uint32_t argb);
 /// Every RGB555 color, red in the low bits, as a Game Boy Advance's screen shows it with the
 /// correction, 0xAARRGGBB. `table` holds SB_RGB555_COLORS. False if memory runs out.
 bool SBFillAdvanceColorTable(uint32_t *table, SBColorCorrection correction);
-/// Changes only DMG render colors, including separate BG/OBJ0/OBJ1 boot palettes.
+/// These three change only DMG render colors.
 /// CGB and Super Game Boy hardware ignore this setting. Emulated palette RAM and state bytes are unchanged.
 void SBSetDMGPalette(SBInstance *instance, SBDMGPalette palette);
+/// Shows a Game Boy Color boot ROM palette: RGB555 colors that go through color correction. The LCD
+/// is white while off.
+void SBSetBootPalette(SBInstance *instance, const uint16_t colors[SB_PALETTE_COLORS]);
+/// Shows RGB888 colors exactly as given. The LCD shows the lightest background color while off.
+void SBSetCustomPalette(SBInstance *instance, const uint32_t colors[SB_PALETTE_COLORS]);
 /// On a Game Boy Advance or Game Boy Player, colors the picture as a Game Boy Color's screen
 /// would, with the same color correction, instead of as the darker Game Boy Advance screen. The
 /// emulated hardware doesn't change. Other models ignore it.

@@ -24,7 +24,7 @@ protocol GameplayRuntime: AnyObject {
     func setAudioFilter(_ filter: AudioFilter) throws
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
     func consumeRumbleAmplitude() throws -> Double

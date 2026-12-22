@@ -123,7 +123,7 @@ private final class FakeRuntime: GameplayRuntime, @unchecked Sendable {
     func setAudioFilter(_ filter: AudioFilter) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? { nil }
     func consumeRumbleAmplitude() throws -> Double { 0 }

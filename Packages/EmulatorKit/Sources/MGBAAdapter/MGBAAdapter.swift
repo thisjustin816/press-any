@@ -168,7 +168,7 @@ public final class MGBAAdapter: EmulatorCore, RewindCapability, CheatCapability,
     /// A Game Boy's palette and a Game Boy Color's look don't apply to a Game Boy Advance game.
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         let changed = colorCorrection != self.colorCorrection

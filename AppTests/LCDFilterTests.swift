@@ -485,7 +485,7 @@ final class LCDFilterTests: XCTestCase {
                 let pixels = try render(
                     .monochromeLCD, fragment: fragment, device: device, library: library,
                     sourceWidth: width, sourceHeight: height, outputWidth: width * scale, outputHeight: height * scale,
-                    sourcePixels: source, monochrome: MonochromeScreen(hardware: hardware, palette: palette)
+                    sourcePixels: source, monochrome: MonochromeScreen(hardware: hardware, palette: .builtIn(palette))
                 )
                 for (shade, target) in targets.enumerated() {
                     // One whole pixel, edge to edge, averaged in linear light.
@@ -533,7 +533,7 @@ final class LCDFilterTests: XCTestCase {
             let pixels = try render(
                 .monochromeLCD, fragment: "gameplayTextureFragment", device: device, library: library,
                 sourceWidth: width, sourceHeight: height, outputWidth: width * scale, outputHeight: height * scale,
-                sourcePixels: source, monochrome: MonochromeScreen(hardware: hardware, palette: palette)
+                sourcePixels: source, monochrome: MonochromeScreen(hardware: hardware, palette: .builtIn(palette))
             )
             let attachment = XCTAttachment(image: try XCTUnwrap(image(from: pixels, width: width * scale, height: height * scale)))
             attachment.name = "device-display-monochromeLCD-accurate-\(hardware.rawValue)"
@@ -584,7 +584,7 @@ final class LCDFilterTests: XCTestCase {
         sourceWidth: Int = 1, sourceHeight: Int = 1,
         outputWidth: Int = 24, outputHeight: Int = 24,
         sourcePixels: [UInt8]? = nil, crt: CRTParameters? = nil,
-        monochrome: MonochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .dmgGreen)
+        monochrome: MonochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .builtIn(.dmgGreen))
     ) throws -> [UInt8] {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = try XCTUnwrap(library.makeFunction(name: "gameplayFullscreenVertex"))

@@ -641,6 +641,30 @@ import Testing
         #expect(names == ["Skip boot animation (Backup Game)", "Base and Patched", "Recipe for Patched"])
     }
 
+    @Test func mergingKeepsCustomPalettesFromBothSidesWithoutAsking() throws {
+        let fixture = try BackupFixture()
+        defer { fixture.remove() }
+        func setting(_ names: [String]) throws -> BackupSetting {
+            let palettes = names.compactMap { CustomPalette(name: $0, colors: DMGPalette.dmgGreen.previewColors) }
+            return BackupSetting(scopeType: "app", scopeID: "app", key: SettingKey.customPalettes.rawValue,
+                valueJSON: String(decoding: try JSONEncoder().encode(palettes), as: UTF8.self))
+        }
+        var archive = fixture.snapshot, library = fixture.snapshot
+        archive.settings.append(try setting(["From the backup"]))
+        library.settings.append(try setting(["Mine"]))
+        let url = try LibraryBackupService(repository: InMemoryLibraryBackupRepository(archive), assetStore: fixture.store)
+            .export(to: fixture.root, displayName: "Test", appVersion: "1", appBuild: "1")
+        let repository = InMemoryLibraryBackupRepository(library)
+        let service = LibraryBackupService(repository: repository, assetStore: fixture.store)
+        let prepared = try service.prepare(from: url)
+        let review = try service.review(prepared)
+        #expect(review.conflicts.isEmpty)
+        try service.restore(prepared, review: review, choices: [:])
+        let stored = try #require(try repository.readSnapshot { $0.settings }.first { $0.key == SettingKey.customPalettes.rawValue })
+        let names = try JSONDecoder().decode([CustomPalette].self, from: Data(stored.valueJSON.utf8)).map(\.name)
+        #expect(names == ["Mine", "From the backup"])
+    }
+
     @Test func gamePackagesAreNamedForTheirGameAndMayNotCarryOtherRecords() throws {
         let fixture = try BackupFixture()
         defer { fixture.remove() }

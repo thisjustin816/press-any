@@ -646,3 +646,9 @@ Record the phone, iOS version, commit and lighting.
   `device-display-monochromeLCD-accurate-dmg` and `-mgb` attachments of
   `testMonochromeLCDReferenceCaptures` show Accurate on a Game Boy and a Pocket in their own
   palettes.
+- [ ] In an open Game Boy game's Settings > Screen Colors, open **By Number or Game**, search 17 and
+  then Mole Mania: both choose Olive & Orange, and the game behind the sheet changes at once. Choose
+  Number 10: the row reads Number 10. Make a **New Palette**: it starts from those colors, the scene
+  follows each color picked, and saving selects it and recolors the game. Edit it with the pencil,
+  then delete it: the game returns to the inherited colors. VoiceOver names each color well by its
+  layer and shade.

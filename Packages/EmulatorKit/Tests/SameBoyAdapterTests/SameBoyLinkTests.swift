@@ -126,7 +126,7 @@ final class SameBoyLinkTests: XCTestCase {
                 guard changesPalette else { continue }
                 for console in [first, second] {
                     _ = try console.setDisplaySettings(
-                        colorCorrection: .off, dmgPalette: frame % 2 == 0 ? .pocket : .grey, advanceColors: .gameBoyAdvance
+                        colorCorrection: .off, dmgPalette: .builtIn(frame % 2 == 0 ? .pocket : .grey), advanceColors: .gameBoyAdvance
                     )
                 }
             }

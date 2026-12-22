@@ -505,7 +505,7 @@ private class BlockingSaveRuntime: GameplayRuntime, @unchecked Sendable {
     func setAudioFilter(_ filter: AudioFilter) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? { nil }
     func drainPrinterOutput() throws -> [PrinterOutput] { [] }

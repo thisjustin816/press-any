@@ -30,7 +30,7 @@ final class MonochromeScreenTests: XCTestCase {
         ]
         for (hardware, palette, model) in cases {
             XCTAssertEqual(DMGPalette.defaultValue(for: hardware), palette)
-            let screen = MonochromeScreen(hardware: hardware, palette: palette)
+            let screen = MonochromeScreen(hardware: hardware, palette: .builtIn(palette))
             let target = MonochromeScreen.colors(of: model)
             for (shade, color) in palette.previewColors[0].enumerated() {
                 XCTAssertEqual(
@@ -57,7 +57,7 @@ final class MonochromeScreenTests: XCTestCase {
     func testOtherPalettesKeepTheirColorsWithTheScreensBrightnessAndContrast() {
         for (hardware, model) in [(HardwareModel.gameBoy, MonochromeScreen.Model.gameBoy), (.gameBoyPocket, .pocket)] {
             let target = MonochromeScreen.colors(of: model).shades.map(MonochromeScreen.luminance)
-            let blackAndWhite = MonochromeScreen(hardware: hardware, palette: .cgbLeftB)
+            let blackAndWhite = MonochromeScreen(hardware: hardware, palette: .builtIn(.cgbLeftB))
             let white = blackAndWhite.toneMapped(Color(repeating: 1)), black = blackAndWhite.toneMapped(Color())
             XCTAssertEqual(white.x, white.y, "a gray palette stays gray")
             XCTAssertEqual(white.y, white.z)
@@ -66,13 +66,13 @@ final class MonochromeScreenTests: XCTestCase {
 
             // The other model's own palette is just another palette here.
             let other: DMGPalette = model == .gameBoy ? .pocket : .dmgGreen
-            let screen = MonochromeScreen(hardware: hardware, palette: other)
+            let screen = MonochromeScreen(hardware: hardware, palette: .builtIn(other))
             let lightest = screen.toneMapped(MonochromeScreen.linear(other.previewColors[0][0]))
             XCTAssertNotEqual(MonochromeScreen.rgb888(lightest), MonochromeScreen.rgb888(MonochromeScreen.colors(of: model).shades[0]))
             XCTAssertEqual(MonochromeScreen.luminance(lightest), target[0], accuracy: 0.03)
 
             // Teal stays teal.
-            let teal = MonochromeScreen(hardware: hardware, palette: .light)
+            let teal = MonochromeScreen(hardware: hardware, palette: .builtIn(.light))
             let lightTeal = teal.toneMapped(MonochromeScreen.linear(DMGPalette.light.previewColors[0][0]))
             XCTAssertGreaterThan(lightTeal.y, lightTeal.z)
             XCTAssertGreaterThan(lightTeal.z, lightTeal.x)
@@ -85,7 +85,7 @@ final class MonochromeScreenTests: XCTestCase {
     func testOtherHardwareGetsTheOriginalGameBoysResponse() {
         let target = MonochromeScreen.colors(of: .gameBoy).shades.map(MonochromeScreen.luminance)
         for hardware in [HardwareModel.gameBoyColor, .gameBoyAdvance, .superGameBoy, .superGameBoy2, .gameBoyPlayer] {
-            let screen = MonochromeScreen(hardware: hardware, palette: .dmgGreen)
+            let screen = MonochromeScreen(hardware: hardware, palette: .builtIn(.dmgGreen))
             XCTAssertEqual(MonochromeScreen.luminance(screen.toneMapped(Color(repeating: 1))), target[0], accuracy: 1e-9, "\(hardware)")
             XCTAssertEqual(MonochromeScreen.luminance(screen.toneMapped(Color())), target[3], accuracy: 1e-9)
             XCTAssertEqual(screen.gapStrength, MonochromeScreen.Model.gameBoy.gapStrength)
@@ -96,7 +96,7 @@ final class MonochromeScreenTests: XCTestCase {
     func testEveryCurvesInputsAscendInEveryChannel() {
         for hardware in HardwareModel.allCases {
             for palette in DMGPalette.allCases {
-                let curve = MonochromeScreen(hardware: hardware, palette: palette).curve
+                let curve = MonochromeScreen(hardware: hardware, palette: .builtIn(palette)).curve
                 XCTAssertEqual(curve.count, 5)
                 for index in 1..<curve.count {
                     for channel in 0..<3 {

@@ -50,7 +50,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     /// The hardware the loaded game runs on.
     public private(set) var runningModel: HardwareModel?
     public private(set) var colorCorrection: ColorCorrection = .defaultValue
-    public private(set) var dmgPalette: DMGPalette = .defaultValue
+    public private(set) var dmgPalette: ScreenPalette = .defaultValue
     public private(set) var advanceColors: AdvanceColors = .gameBoyAdvance
     public private(set) var cheatCodes: [String] = []
     public private(set) var cheatsEnabled = true
@@ -404,7 +404,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
 
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         self.colorCorrection = colorCorrection
@@ -423,34 +423,20 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     }
 
     private func applyDisplaySettings(to instance: OpaquePointer) {
-        let palette: SBDMGPalette = switch dmgPalette {
-        case .grey: SB_DMG_PALETTE_GREY
-        case .dmgGreen: SB_DMG_PALETTE_DMG
-        case .pocket: SB_DMG_PALETTE_MGB
-        case .light: SB_DMG_PALETTE_GBL
-        case .cgbUp: SB_DMG_PALETTE_CGB_UP
-        case .cgbUpA: SB_DMG_PALETTE_CGB_UP_A
-        case .cgbUpB: SB_DMG_PALETTE_CGB_UP_B
-        case .cgbDown: SB_DMG_PALETTE_CGB_DOWN
-        case .cgbDownA: SB_DMG_PALETTE_CGB_DOWN_A
-        case .cgbDownB: SB_DMG_PALETTE_CGB_DOWN_B
-        case .cgbLeft: SB_DMG_PALETTE_CGB_LEFT
-        case .cgbLeftA: SB_DMG_PALETTE_CGB_LEFT_A
-        case .cgbLeftB: SB_DMG_PALETTE_CGB_LEFT_B
-        case .cgbRight: SB_DMG_PALETTE_CGB_RIGHT
-        case .cgbRightA: SB_DMG_PALETTE_CGB_RIGHT_A
-        case .cgbRightB: SB_DMG_PALETTE_CGB_RIGHT_B
-        case .cgbOlive: SB_DMG_PALETTE_CGB_OLIVE
-        case .cgbZelda: SB_DMG_PALETTE_CGB_ZELDA
-        case .cgbMarioLand: SB_DMG_PALETTE_CGB_MARIO_LAND
-        case .cgbMarioLand2: SB_DMG_PALETTE_CGB_MARIO_LAND_2
-        case .cgbDonkeyKongLand: SB_DMG_PALETTE_CGB_DONKEY_KONG_LAND
-        case .cgbCamera: SB_DMG_PALETTE_CGB_CAMERA
-        }
         // The correction first, so Game Boy Color colors are worked out once, for the new one.
         SBSetColorCorrection(instance, colorCorrection.bridged)
         SBSetGBCColorsOnAGB(instance, advanceColors == .gameBoyColor)
-        SBSetDMGPalette(instance, palette)
+        if let boot = dmgPalette.bootPalette {
+            SBSetBootPalette(instance, boot.colors.flatMap { $0 })
+            return
+        }
+        switch dmgPalette {
+        case .builtIn(.dmgGreen): SBSetDMGPalette(instance, SB_DMG_PALETTE_DMG)
+        case .builtIn(.pocket): SBSetDMGPalette(instance, SB_DMG_PALETTE_MGB)
+        case .builtIn(.light): SBSetDMGPalette(instance, SB_DMG_PALETTE_GBL)
+        case .builtIn, .boot: SBSetDMGPalette(instance, SB_DMG_PALETTE_GREY)
+        case .custom(let palette): SBSetCustomPalette(instance, palette.colors.flatMap { $0 })
+        }
     }
 
     /// Each Game Boy code stands alone, so how they're grouped makes no difference.

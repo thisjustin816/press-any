@@ -29,9 +29,8 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
   save migration (#251), collections in the library (#231), and ROM and save export through the
   share sheet.
-- **Later 1.x:** minor features before v2.0: custom Game Boy palettes (#236) and Super Game Boy
-  borders (#195).
-- **v2.0:** Game Boy Advance games, local link cable play between two emulated systems (#222),
+- **Later 1.x:** minor features before v2.0.
+- **v2.0:** Game Boy Advance games, custom Game Boy palettes (#236), local link cable play between two emulated systems (#222),
   rewind (#221), slow motion (#234), infrared between linked Game Boy Color games (#223), and the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
@@ -438,7 +437,7 @@ released. Directional input leaves it paused.
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | done | Free built-in palettes for original Game Boy games, outside the Gameplay presets | v1.0 | Twelve button-combo palettes and six game palettes (Mole Mania, Link's Awakening, Super Mario Land, Super Mario Land 2, Donkey Kong Land and Game Boy Camera), alongside DMG/Pocket/Light; grouped palette list with color names, combo subtitles and BG/OBJ0/OBJ1 previews, one Black & White choice; display-only DMG rendering; Skip Boot Logo on/off; scoped Screen Colors lists, including in-game Settings |
-| missing | Custom Game Boy palettes and GBC game-palette selection | later 1.x | #236; Specify separate background/OBJ0/OBJ1 colors, enter a GBC boot-ROM palette combination number (such as 17), or select a recognized game (such as Mole Mania) to use its built-in colors; include color previews |
+| done | Custom Game Boy palettes and GBC game-palette selection | v2.0 | #236: Screen Colors adds By Number or Game (the boot ROM's 51 combinations, checked against the boot ROM's own choice, and the games it names) and Your Palettes (background, OBJ0 and OBJ1 shades over a preview scene), free, in every scope, in library backups |
 | done | Adaptive presentation on high-refresh displays | v1.0 | CADisplayLink on its own thread runs the frames owed at 59.73 Hz and presents the newest, up to 120 Hz on ProMotion; Low Power Mode or a serious or critical thermal state caps presentation at 60 Hz, applied live from the system's change notifications; the Low Power Mode device check passed |
 | partial | Curated display/shader set (LCD 1×, LCD 3×, Pixel Transparency, DMG/GBC LCD, sharp bilinear, CRT/scanlines); BuiltIn + CommunityDownload catalog with license/hash checks | v2.0 | v1.1 has twelve built-in filters behind the Nostalgic, Accurate and Clean presets: Off, Pixel Grid and RGB Subpixels (v1.0's own LCD 1× and 3×), a Monochrome LCD drawing BGB's measured Game Boy and Pocket screens, SameBoy's LCD with the GBA profile, Authentic GBC's subpixels, the backlit SP profile, Scanlines flat and at two curvatures, and CRT 240p and 480p (Press Any's own CRT modelled on CRT-Lottes); no GPL code; authors credited and licenses bundled; Pixel Transparency, sharp bilinear and the catalog missing; each shader that ships is credited by author in Acknowledgements and `THIRD_PARTY_NOTICES.md` |
 | partial | Shader components/params inherit independently; named user presets; live switching via Quick Actions | v2.0 | Display filter, frame blending, color correction and Button Bounce inherit App → System → Game → Build independently of scaling, are set together by a free preset, and change live from the game menu's Settings; named user presets and Quick Actions switching missing |

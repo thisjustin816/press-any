@@ -106,7 +106,7 @@ final class GameBoyAdvanceDisplayTests: XCTestCase {
     }
 
     private func show(_ correction: ColorCorrection, on core: MGBAAdapter) throws -> EmulatorVideoFrame? {
-        try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .grey, advanceColors: .gameBoyColor)
+        try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .builtIn(.grey), advanceColors: .gameBoyColor)
     }
 
     private func reading(_ core: MGBAAdapter) -> Int {

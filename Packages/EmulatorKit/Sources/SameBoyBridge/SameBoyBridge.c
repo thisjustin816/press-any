@@ -10,7 +10,6 @@
 #include "gb.h"
 #endif
 
-#include "SameBoyBootPalettes.h"
 #include "SBGameBoyPrinter.h"
 
 #include <ctype.h>
@@ -63,6 +62,9 @@ struct SBInstance {
     bool has_run; // Whether any emulation has run since the image was loaded or reset.
     bool previewing;
     SBDMGPalette dmg_palette;
+    // The background, OBJ0 and OBJ1 shades of the boot and custom palettes, light to dark.
+    uint16_t boot_palette[SB_PALETTE_COLORS];
+    uint32_t custom_palette[SB_PALETTE_COLORS];
     SBColorCorrection correction;
     bool gbc_colors_on_agb;
     // While remapping, the core renders uncorrected colors into `pixels` and each frame is colored
@@ -368,18 +370,29 @@ static void sb_apply_dmg_palette(SBInstance *instance)
     }
     GB_set_palette(gb, colors);
 
-    if (instance->dmg_palette < SB_DMG_PALETTE_CGB_UP) return;
-    // A Game Boy Color's boot palettes are Game Boy Color colors, so Soft softens them as it does
-    // on a Game Boy Color.
-    const uint32_t *soft = instance->correction == SB_COLOR_CORRECTION_SOFT
-        ? sb_color_table(instance, GB_MODEL_CGB_E) : NULL;
-    const uint8_t *combination = sb_boot_palette_combinations[instance->dmg_palette - SB_DMG_PALETTE_CGB_UP];
-    for (unsigned shade = 0; shade < 4; shade++) {
-        gb->background_palettes_rgb[shade] = sb_boot_color(gb, soft, sb_boot_palette_colors[combination[0]][shade]);
-        gb->object_palettes_rgb[shade] = sb_boot_color(gb, soft, sb_boot_palette_colors[combination[1]][shade]);
-        gb->object_palettes_rgb[4 + shade] = sb_boot_color(gb, soft, sb_boot_palette_colors[combination[2]][shade]);
+    uint32_t encoded[SB_PALETTE_COLORS], lcd_off;
+    if (instance->dmg_palette == SB_DMG_PALETTE_BOOT) {
+        // A Game Boy Color's boot palettes are Game Boy Color colors, so Soft softens them as it does
+        // on a Game Boy Color.
+        const uint32_t *soft = instance->correction == SB_COLOR_CORRECTION_SOFT
+            ? sb_color_table(instance, GB_MODEL_CGB_E) : NULL;
+        for (unsigned i = 0; i < SB_PALETTE_COLORS; i++) {
+            encoded[i] = sb_boot_color(gb, soft, instance->boot_palette[i]);
+        }
+        lcd_off = sb_boot_color(gb, soft, 0x7fff);
     }
-    gb->background_palettes_rgb[4] = sb_boot_color(gb, soft, 0x7fff);
+    else if (instance->dmg_palette == SB_DMG_PALETTE_CUSTOM) {
+        for (unsigned i = 0; i < SB_PALETTE_COLORS; i++) {
+            encoded[i] = 0xff000000u | instance->custom_palette[i];
+        }
+        lcd_off = encoded[0];
+    }
+    else {
+        return;
+    }
+    memcpy(gb->background_palettes_rgb, encoded, 4 * sizeof(encoded[0]));
+    memcpy(gb->object_palettes_rgb, encoded + 4, 8 * sizeof(encoded[0]));
+    gb->background_palettes_rgb[4] = lcd_off;
 }
 
 static uint32_t sb_encode_bgra(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -987,8 +1000,24 @@ void SBSetGBCColorsOnAGB(SBInstance *instance, bool enabled)
 void SBSetDMGPalette(SBInstance *instance, SBDMGPalette palette)
 {
     if (!instance || !instance->gb) return;
-    if (palette < SB_DMG_PALETTE_GREY || palette > SB_DMG_PALETTE_CGB_CAMERA) return;
+    if (palette < SB_DMG_PALETTE_GREY || palette > SB_DMG_PALETTE_GBL) return;
     instance->dmg_palette = palette;
+    sb_apply_dmg_palette(instance);
+}
+
+void SBSetBootPalette(SBInstance *instance, const uint16_t colors[SB_PALETTE_COLORS])
+{
+    if (!instance || !instance->gb || !colors) return;
+    memcpy(instance->boot_palette, colors, sizeof(instance->boot_palette));
+    instance->dmg_palette = SB_DMG_PALETTE_BOOT;
+    sb_apply_dmg_palette(instance);
+}
+
+void SBSetCustomPalette(SBInstance *instance, const uint32_t colors[SB_PALETTE_COLORS])
+{
+    if (!instance || !instance->gb || !colors) return;
+    memcpy(instance->custom_palette, colors, sizeof(instance->custom_palette));
+    instance->dmg_palette = SB_DMG_PALETTE_CUSTOM;
     sb_apply_dmg_palette(instance);
 }
 

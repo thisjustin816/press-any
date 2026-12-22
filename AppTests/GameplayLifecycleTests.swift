@@ -830,25 +830,25 @@ final class GameplayLifecycleTests: XCTestCase {
     func testDisplaySettingsReachTheOpenGameWhileItStaysPaused() {
         let (gameplay, runtime, _) = makeGameplay()
         XCTAssertEqual(runtime.displaySettings?.correction, .balanced)
-        XCTAssertEqual(runtime.displaySettings?.palette, .dmgGreen)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.dmgGreen))
         gameplay.setCoveredBySheet(true)
         let frames = runtime.frames
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .accurate, dmgPalette: .cgbUpA, frameBlending: .off
+            colorCorrection: .accurate, dmgPalette: .builtIn(.cgbUpA), frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.correction, .accurate)
-        XCTAssertEqual(runtime.displaySettings?.palette, .cgbUpA)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.cgbUpA))
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .off, dmgPalette: .cgbLeftB, frameBlending: .off
+            colorCorrection: .off, dmgPalette: .builtIn(.cgbLeftB), frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.correction, .off)
-        XCTAssertEqual(runtime.displaySettings?.palette, .cgbLeftB)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.cgbLeftB))
         XCTAssertEqual(runtime.displaySettings?.advance, .gameBoyAdvance)
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .off, dmgPalette: .cgbLeftB, advanceColors: .gameBoyColor, frameBlending: .off
+            colorCorrection: .off, dmgPalette: .builtIn(.cgbLeftB), advanceColors: .gameBoyColor, frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.advance, .gameBoyColor, "Game Boy Advance colors reach it too")
         XCTAssertFalse(gameplay.isRunningFrames)
@@ -1576,8 +1576,8 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     func setButtonBounce(_ enabled: Bool) throws { buttonBounce = enabled }
     private(set) var audioFilter = AudioFilter.accurate
     func setAudioFilter(_ filter: AudioFilter) throws { audioFilter = filter }
-    private var displayOptions: (correction: ColorCorrection, palette: DMGPalette, advance: AdvanceColors)?
-    var displaySettings: (correction: ColorCorrection, palette: DMGPalette, advance: AdvanceColors)? {
+    private var displayOptions: (correction: ColorCorrection, palette: ScreenPalette, advance: AdvanceColors)?
+    var displaySettings: (correction: ColorCorrection, palette: ScreenPalette, advance: AdvanceColors)? {
         lock.withLock { displayOptions }
     }
     struct NotRunning: Error {}
@@ -1606,7 +1606,7 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         lock.withLock {

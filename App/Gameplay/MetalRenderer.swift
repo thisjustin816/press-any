@@ -29,7 +29,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     var lcdFilter: DisplayFilter = .off
     var frameBlending: FrameBlending = .off
     /// The screen Monochrome LCD draws, for the hardware and palette the game shows.
-    var monochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .dmgGreen)
+    var monochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .defaultValue)
     /// Low Power Mode and serious thermal pressure drop CRT glow, the treatments' costliest part.
     var reducesWork: () -> Bool = { PresentationFrameRate.current() == .capped }
 
