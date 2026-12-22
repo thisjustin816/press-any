@@ -276,14 +276,26 @@ final class MenuScreenshots: XCTestCase {
     private func openCollections(ofGame title: String, in app: XCUIApplication) {
         let game = tile(title, in: app)
         scrollTo(game, in: app)
-        game.press(forDuration: 1.2)
-        tap(app.buttons["Collections"])
+        // A slow simulator can take a short press for a tap, which opens the Game: go back and hold longer.
+        let collections = app.buttons["Collections"]
+        for duration in [2.0, 3, 5] {
+            game.press(forDuration: duration)
+            if collections.waitForExistence(timeout: 5) { break }
+            if app.buttons["game.moreMenu"].exists {
+                app.navigationBars.buttons.firstMatch.tap()
+                _ = app.buttons["library.addMenu"].waitForExistence(timeout: 5)
+            }
+        }
+        tap(collections)
     }
 
     private func nameCollection(_ name: String, in app: XCUIApplication, step: String? = nil) throws {
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection name alert opens")
         guard field.exists else { return }
+        // A new simulator covers the keyboard with a tip about sliding to type.
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
         field.typeText(name)
         if let step { try self.step(step) }
         app.alerts.buttons["Create"].tap()
