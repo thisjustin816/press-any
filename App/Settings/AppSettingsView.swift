@@ -14,6 +14,8 @@ struct AppSettingsView: View {
     private let games: (any GameRepository)?
     private let gameplayHardware: GameplayHardware?
 
+    @AppStorage(GameBoyAdvancePlay.storageKey) private var playsGameBoyAdvance = false
+    @State private var showsExperiments = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.libraryStorageContext) private var libraryStorageContext
 
@@ -37,7 +39,7 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(GameSystem.allCases, id: \.self) { system in
+                    ForEach([GameSystem.gameBoy, .gameBoyColor], id: \.self) { system in
                         NavigationLink(system.displayName) {
                             ScopedSettingsView(
                                 title: "\(system.displayName) Settings",
@@ -102,12 +104,26 @@ struct AppSettingsView: View {
                     }
                 }
 
-                Section("About") {
+                Section {
                     NavigationLink("How \(AppBrand.displayName) Works") { WelcomeView() }
                     if let privacyURL = URL(string: "https://github.com/thisjustin816/press-any/blob/main/PRIVACY.md") {
                         Link("Privacy Policy", destination: privacyURL)
                     }
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                } header: {
+                    Text("About")
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: 2) { showsExperiments = true }
+                }
+
+                if showsExperiments || playsGameBoyAdvance {
+                    Section {
+                        Toggle("Game Boy Advance Games", isOn: $playsGameBoyAdvance)
+                    } header: {
+                        Text("Experiments")
+                    } footer: {
+                        Text("Plays .gba files in Quick Play. They can’t be added to the library.")
+                    }
                 }
             }
             .scrollOverflowCue()

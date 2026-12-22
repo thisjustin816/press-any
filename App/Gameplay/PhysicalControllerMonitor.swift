@@ -89,7 +89,8 @@ final class PhysicalControllerMonitor: ObservableObject {
 
     private func installHandlers(on controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
-        let mappedButtons = Set([pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY, pad.buttonMenu]
+        let mappedButtons = Set([pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY, pad.buttonMenu,
+                                 pad.leftShoulder, pad.rightShoulder]
             + [pad.buttonOptions].compactMap { $0 })
         let directionalButtons = Set(pad.allDpads.flatMap { [$0.up, $0.down, $0.left, $0.right] })
         for button in pad.allButtons.subtracting(mappedButtons).subtracting(directionalButtons) {
@@ -128,6 +129,8 @@ final class PhysicalControllerMonitor: ObservableObject {
             buttonY: pad.buttonY.isPressed,
             menu: pad.buttonMenu.isPressed,
             options: pad.buttonOptions?.isPressed == true,
+            leftShoulder: pad.leftShoulder.isPressed,
+            rightShoulder: pad.rightShoulder.isPressed,
             isPlayStation: pad is GCDualShockGamepad || pad is GCDualSenseGamepad
         ))
     }

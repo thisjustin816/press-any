@@ -19,6 +19,15 @@ struct LibraryView: View {
         var isImport: Bool {
             if case .importFiles = self { true } else { false }
         }
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .importFiles: UTType.importFileTypes
+            case .quickPlay(nil): UTType.quickPlayFileTypes
+            // Library saves are all Game Boy ones.
+            case .quickPlay: UTType.romFileTypes
+            }
+        }
     }
 
     @StateObject private var model: LibraryViewModel
@@ -216,7 +225,7 @@ struct LibraryView: View {
             .refreshable { model.reload() }
             .fileImporter(
                 isPresented: $showROMImporter,
-                allowedContentTypes: pendingFileAction.isImport ? UTType.importFileTypes : UTType.romFileTypes,
+                allowedContentTypes: pendingFileAction.contentTypes,
                 allowsMultipleSelection: pendingFileAction.isImport
             ) { result in
                 handleImportSelection(result)

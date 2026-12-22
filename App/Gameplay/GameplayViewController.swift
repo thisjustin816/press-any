@@ -56,6 +56,7 @@ final class GameplayViewController: UIViewController {
     /// Set once an emulation error has stopped the game for good.
     private var halted = false
     private var controlStyle: TouchControlStyle
+    private let console: TouchConsole
     private var orientation: ScreenOrientation
     private var lcdFilter: DisplayFilter
     private var colorCorrection: ColorCorrection
@@ -140,6 +141,7 @@ final class GameplayViewController: UIViewController {
         launchMessage: String? = nil,
         firstFrameClock: UInt64? = nil,
         controlStyle: TouchControlStyle = .gameBoy,
+        console: TouchConsole = .gameBoy,
         orientation: ScreenOrientation = .automatic,
         screenScaling: ScreenScaling = .integer,
         lcdFilter: DisplayFilter = .off,
@@ -169,6 +171,7 @@ final class GameplayViewController: UIViewController {
         self.nameNewStates = nameNewStates
         self.controllerMonitor = controllerMonitor
         self.controlStyle = controlStyle
+        self.console = console
         self.orientation = orientation
         self.lcdFilter = lcdFilter
         self.colorCorrection = colorCorrection
@@ -400,14 +403,17 @@ final class GameplayViewController: UIViewController {
         ])
     }
 
+    /// The library doesn't hold Game Boy Advance games, so their menu doesn't point there.
+    private var canAddToLibrary: Bool { console == .gameBoy }
+
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
         let states = runtime as? any SaveStateRuntime
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        if states != nil || saveStateSlots != .off {
+        if states != nil || (saveStateSlots != .off && canAddToLibrary) {
             elements.append(makeStatesMenu(states, saved: saved))
-        } else {
+        } else if canAddToLibrary {
             elements.append(UIAction(
                 title: "States",
                 subtitle: "Add to Library to save states",
@@ -553,7 +559,7 @@ final class GameplayViewController: UIViewController {
         return UIMenu(
             title: "Capture", subtitle: recordings?.recordedNanoseconds == nil ? nil : "Recording",
             image: UIImage(systemName: "camera"),
-            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share, artwork]
+            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share] + (canAddToLibrary ? [artwork] : [])
         )
     }
 
@@ -1089,12 +1095,13 @@ final class GameplayViewController: UIViewController {
 
     private func configureInput() {
         touchControls.style = effectiveControlStyle
+        touchControls.console = console
         touchControls.scaling = screenScaling
         touchControls.theme = controllerTheme
         touchControls.pictureOpensMenu = tapGameForMenu
         touchControls.onInputChanged = { [weak self] touchInput in
             guard let self else { return }
-            // A fresh press of A, B, START or SELECT on the exposed Resume overlay resumes, as a
+            // A fresh press of a button other than the D-pad on the exposed Resume overlay resumes, as a
             // controller's does, and never reaches the game as the press that resumed it.
             let resume = self.touchResumeInput.update(touchInput, canResume: self.canResumeFromButtons)
             self.input.setTouch(resume.input)

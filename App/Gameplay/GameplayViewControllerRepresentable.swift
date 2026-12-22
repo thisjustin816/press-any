@@ -42,6 +42,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             launchMessage: launchMessage,
             firstFrameClock: firstFrameClock,
             controlStyle: display.controlStyle,
+            console: display.console,
             orientation: display.orientation,
             screenScaling: display.screenScaling,
             lcdFilter: display.lcdFilter,

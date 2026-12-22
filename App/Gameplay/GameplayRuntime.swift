@@ -139,7 +139,9 @@ final class GameplayInputAccumulator: @unchecked Sendable {
                 a: touch.a || controller.a || scripted.a,
                 b: touch.b || controller.b || scripted.b,
                 start: touch.start || controller.start || scripted.start,
-                select: touch.select || controller.select || scripted.select
+                select: touch.select || controller.select || scripted.select,
+                l: touch.l || controller.l || scripted.l,
+                r: touch.r || controller.r || scripted.r
             )
         }
     }

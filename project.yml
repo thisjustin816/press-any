@@ -9,7 +9,7 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.4"
     GENERATE_INFOPLIST_FILE: YES
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "2.0.0"
 packages:
   EmulatorKit:
     path: Packages/EmulatorKit
@@ -84,6 +84,8 @@ targets:
         product: EmulationCore
       - package: EmulatorKit
         product: SameBoyAdapter
+      - package: EmulatorKit
+        product: MGBAAdapter
       - package: EmulatorKit
         product: EmulationSession
       - package: EmulatorKit

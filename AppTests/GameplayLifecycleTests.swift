@@ -420,6 +420,23 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(slots.children.allActions.allSatisfy { $0.attributes.contains(.disabled) })
     }
 
+    func testAGameBoyAdvanceGameHasItsControlsAndAMenuThatNeverOffersTheLibrary() throws {
+        let gameplay = GameplayViewController(
+            runtime: LifecycleRuntime(), autoResumePolicy: .always, saveStateSlots: .three, console: .gameBoyAdvance
+        )
+        let items = gameplay.prepareGameMenu()
+        XCTAssertNil(items.first { $0.title == "States" })
+        let subtitles = items.allActions.compactMap(\.subtitle) + items.allMenus.compactMap(\.subtitle)
+        XCTAssertFalse(subtitles.contains { $0.contains("Library") }, "\(subtitles)")
+
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        gameplay.view.layoutIfNeeded()
+        XCTAssertEqual(gameplay.gamePictureFrame.width / gameplay.gamePictureFrame.height, 1.5, accuracy: 0.001)
+        XCTAssertNotNil(gameplay.touchControlLayout.l)
+        gameplay.sendTouchInput(.init(l: true, r: true))
+        XCTAssertEqual(gameplay.heldInput, .init(l: true, r: true))
+    }
+
     func testGameMenuOffersRestartBesideCloseGame() throws {
         let (gameplay, _, _) = makeGameplay()
         let group = try XCTUnwrap(gameplay.prepareGameMenu().last as? UIMenu)

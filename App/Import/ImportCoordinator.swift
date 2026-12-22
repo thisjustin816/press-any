@@ -40,9 +40,16 @@ extension UTType {
     static let patchFileTypes = withResolvedTypes([.ipsPatch, .bpsPatch], extensions: ["ips", "bps"])
     /// Battery saves: `.sav`, and `.srm` as RetroArch names them.
     static let saveFileTypes = withResolvedTypes([.gameBoySave], extensions: ["sav", "srm"])
+    /// The app declares no type for these, so Files doesn't offer it for them.
+    private static let gameBoyAdvanceFileTypes = withResolvedTypes([], extensions: [GBAROMHeader.fileExtension])
+    /// What Quick Play accepts.
+    static var quickPlayFileTypes: [UTType] {
+        romFileTypes + (GameBoyAdvancePlay.isOn ? gameBoyAdvanceFileTypes : [])
+    }
     /// Everything Import Files accepts: ROMs, patches, saves, and zips holding them.
-    static let importFileTypes = romFileTypes + patchFileTypes + saveFileTypes
-        + withResolvedTypes([.zip], extensions: ["zip"])
+    static var importFileTypes: [UTType] {
+        quickPlayFileTypes + patchFileTypes + saveFileTypes + withResolvedTypes([.zip], extensions: ["zip"])
+    }
 
     private static func withResolvedTypes(_ own: [UTType], extensions: [String]) -> [UTType] {
         var types = own

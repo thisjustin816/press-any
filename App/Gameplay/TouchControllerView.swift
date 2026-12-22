@@ -13,6 +13,9 @@ final class TouchControllerView: UIView {
     var style: TouchControlStyle = .gameBoy {
         didSet { setNeedsLayout() }
     }
+    var console: TouchConsole = .gameBoy {
+        didSet { setNeedsLayout() }
+    }
     /// Adds the game picture to the layout's menu areas, which the gameplay screen covers with its
     /// menu buttons.
     var pictureOpensMenu = false {
@@ -63,6 +66,7 @@ final class TouchControllerView: UIView {
         super.layoutSubviews()
         resolver = TouchInputResolver(layout: .make(
             style,
+            console: console,
             width: Double(bounds.width),
             height: Double(bounds.height),
             safeTop: Double(safeAreaInsets.top),
@@ -95,6 +99,8 @@ final class TouchControllerView: UIView {
 
         switch style {
         case .gameBoy:
+            drawPill(layout.drawnRect(.l), label: "L", active: lastInput.l, palette: palette, in: context)
+            drawPill(layout.drawnRect(.r), label: "R", active: lastInput.r, palette: palette, in: context)
             if let dpad = layout.drawnRect(.dpad) { drawCrossDPad(dpad, input: lastInput, palette: palette, in: context) }
             drawButtonGroove(palette: palette, in: context)
             drawRoundButton(.a, label: "A", active: lastInput.a, palette: palette, in: context)
@@ -196,6 +202,7 @@ final class TouchControllerView: UIView {
             || (!previous.left && next.left) || (!previous.right && next.right)
             || (!previous.a && next.a) || (!previous.b && next.b)
             || (!previous.start && next.start) || (!previous.select && next.select)
+            || (!previous.l && next.l) || (!previous.r && next.r)
     }
 
     /// The controller's body, everywhere but the game picture, which shows through from below.
@@ -354,7 +361,7 @@ final class TouchControllerView: UIView {
         case .b: label = "B"; active = lastInput.b
         case .start: label = "START"; active = lastInput.start
         case .select: label = "SELECT"; active = lastInput.select
-        case .dpad: return
+        case .dpad, .l, .r: return
         }
         let face = cgRect(rect).offsetBy(dx: 0, dy: active ? Self.pressDepth : 0)
         let isFaceButton = control == .a || control == .b

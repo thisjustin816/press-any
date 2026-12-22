@@ -25,6 +25,31 @@ final class SharedFileTests: XCTestCase {
         }
     }
 
+    func testGameBoyAdvanceGamesAreAcceptedOnlyWithTheHiddenSwitchOnAndOnlyForQuickPlay() throws {
+        let saved = UserDefaults.standard.object(forKey: GameBoyAdvancePlay.storageKey)
+        defer { UserDefaults.standard.set(saved, forKey: GameBoyAdvancePlay.storageKey) }
+        try withInbox { inbox, root, _ in
+            let game = root.appendingPathComponent("Buttons.GBA")
+            try Data([1, 2, 3]).write(to: game)
+            let zip = root.appendingPathComponent("Buttons.zip")
+            try storedZip([("Buttons.gba", Data([1, 2, 3])), ("Buttons.sav", Data([4]))]).write(to: zip)
+
+            UserDefaults.standard.removeObject(forKey: GameBoyAdvancePlay.storageKey)
+            XCTAssertThrowsError(try inbox.receive(game))
+            XCTAssertEqual(try inbox.receiveAll(zip).map(\.originalFilename), ["Buttons.sav"])
+            XCTAssertEqual(UTType.quickPlayFileTypes, UTType.romFileTypes)
+
+            UserDefaults.standard.set(true, forKey: GameBoyAdvancePlay.storageKey)
+            let received = try inbox.receive(game)
+            XCTAssertEqual(received.kind, .rom)
+            XCTAssertTrue(received.isQuickPlayOnly)
+            let extracted = try XCTUnwrap(inbox.receiveAll(zip).first)
+            XCTAssertTrue(extracted.isQuickPlayOnly)
+            XCTAssertNotNil(extracted.companionSaveURL)
+            XCTAssertGreaterThan(UTType.quickPlayFileTypes.count, UTType.romFileTypes.count)
+        }
+    }
+
     func testTheCopyIOSLeavesInDocumentsInboxIsRemovedWhetherOrNotItIsAccepted() throws {
         let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
         let inboxFolder = documents.appendingPathComponent("Inbox", isDirectory: true)

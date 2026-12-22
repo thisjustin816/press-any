@@ -7,6 +7,7 @@ import Foundation
 import GameIdentity
 import GameplayInput
 import Importing
+import MGBAAdapter
 import Patching
 import PersistenceGRDB
 import QuickPlay
@@ -347,7 +348,7 @@ final class AppContainer {
             recordings: recordingCaptures,
             screenshots: screenshotCaptures
         )
-        coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory()])
+        coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory(), MGBACoreFactory()])
         let bootSaveProbe = ProbeBootSave(
             images: launchImageResolver,
             cores: ResolveCoreForBuild(builds: repositories.builds, registry: coreRegistry)
@@ -1031,6 +1032,8 @@ struct GameplaySettingsTarget {
 /// The settings an open game applies as they change.
 struct GameplayDisplaySettings: Equatable {
     var controlStyle: TouchControlStyle
+    /// The console whose picture and buttons the controller has.
+    var console: TouchConsole = .gameBoy
     var orientation: ScreenOrientation = .automatic
     var screenScaling: ScreenScaling
     var lcdFilter: DisplayFilter

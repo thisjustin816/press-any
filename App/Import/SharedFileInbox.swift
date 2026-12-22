@@ -24,6 +24,8 @@ struct SharedFile: Identifiable {
     /// Chosen with Import Files, so a ROM goes straight to Import Review instead of offering Quick
     /// Play first.
     var opensImportReview = false
+    /// The library doesn't hold Game Boy Advance games.
+    var isQuickPlayOnly: Bool { kind == .rom && GBAROMHeader.isNamedAsGame(url) }
 }
 
 enum SharedFileError: LocalizedError {
@@ -97,7 +99,7 @@ final class SharedFileInbox {
         let data = try Data(contentsOf: staged)
         let entries = try ZipArchiveReader.entries(
             in: data,
-            extensions: Set(Self.extensions.keys),
+            extensions: Set(Self.acceptedExtensions.keys),
             filenames: Self.variableMapFilenames
         ) { $0 == "i" ? ImportSizeLimit.variableMap.bytes : Self.kind(forExtension: $0)?.limit.bytes ?? 0 }
         let roms = Dictionary(grouping: entries.filter {
@@ -159,8 +161,13 @@ final class SharedFileInbox {
         "sav": (.save, .batterySave), "srm": (.save, .batterySave),
     ]
 
+    private static var acceptedExtensions: [String: (kind: SharedFile.Kind, limit: ImportSizeLimit)] {
+        guard GameBoyAdvancePlay.isOn else { return extensions }
+        return extensions.merging([GBAROMHeader.fileExtension: (.rom, .gameBoyAdvanceROM)]) { $1 }
+    }
+
     private static func kind(forExtension fileExtension: String) -> (kind: SharedFile.Kind, limit: ImportSizeLimit)? {
-        extensions[fileExtension.lowercased()]
+        acceptedExtensions[fileExtension.lowercased()]
     }
 
     /// Copies a regular file into its own receipt folder under `filename`.
