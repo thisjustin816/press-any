@@ -267,10 +267,14 @@ final class MenuScreenshots: XCTestCase {
         XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.alerts.buttons["Create"].isEnabled, "a blank name can't be created")
         app.alerts.textFields.firstMatch.typeText("homebrew")
-        try step("name-already-used", showing: app.alerts.staticTexts["You already have a collection named Homebrew."])
-        XCTAssertFalse(app.alerts.buttons["Create"].isEnabled, "a used name can't be created")
-        app.alerts.textFields.firstMatch.typeText(" 2")
-        XCTAssertTrue(app.alerts.buttons["Create"].isEnabled, "correcting the name turns Create on")
+        app.alerts.buttons["Create"].tap()
+        let taken = app.alerts.staticTexts["You already have a collection named Homebrew."]
+        try step("name-already-used", showing: taken)
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertEqual(field.value as? String, "homebrew", "the refused name stays")
+        app.alerts.buttons["Create"].tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(taken.waitForExistence(timeout: 5), "the same name is refused again")
         app.alerts.buttons["Cancel"].tap()
 
         for (index, name) in ["Homebrew", "In Progress"].enumerated() {
@@ -289,7 +293,6 @@ final class MenuScreenshots: XCTestCase {
     /// Saves the message a change shows, which leaves by itself after a few seconds.
     private func notice(in app: XCUIApplication, step name: String) throws {
         let message = app.staticTexts["library.notice"]
-        XCTAssertTrue(message.waitForExistence(timeout: 5), "a message confirms the change")
         steps += 1
         try expect(message, then: String(format: "collections-%02d-%@", steps, name))
         _ = message.waitForNonExistence(timeout: 10)

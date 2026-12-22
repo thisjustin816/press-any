@@ -1805,7 +1805,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   an import does, the library shows All Games, so the new Game isn't hidden.
 - Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
   Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
-  name is blank or already used, and the prompt says when another collection has the name.
+  name is blank. A name another collection has asks again and says so, with the text kept.
 - Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
   Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
   Collection while selecting, starts with those Games. Adding selected Games ends selecting.

@@ -61,7 +61,7 @@ private struct LibraryNoticeModifier: ViewModifier {
                 var announcement = AttributedString(shown.text)
                 announcement.accessibilitySpeechAnnouncementPriority = .high
                 AccessibilityNotification.Announcement(announcement).post()
-                try? await Task.sleep(for: .seconds(2.5))
+                try? await Task.sleep(for: .seconds(3.5))
                 if !Task.isCancelled { notice = nil }
             }
     }
