@@ -22,7 +22,7 @@ public enum SameBoyAdapterError: Error, Equatable {
 
 public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
     CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
-    LinkCableCapability {
+    LinkCableCapability, RemoteLinkCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -45,6 +45,7 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     private var hasFrame = false
     private weak var linkedConsole: SameBoyAdapter?
     private var isFirstLinkedConsole = false
+    private var remotePort: (any RemoteLinkPort)?
     public private(set) var hardwareModel: HardwareModel = .automatic
     /// The hardware the loaded game runs on.
     public private(set) var runningModel: HardwareModel?
@@ -310,6 +311,59 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         hasFrame = true
         other.hasFrame = true
         return LinkedVideoFrames(first: try videoFrame(frames[0]), second: try videoFrame(frames[1]))
+    }
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        let bridge = SBRemotePort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            started: { context, transfer in
+                let transfer = LinkTransfer(value: UInt32(transfer.value), mode: 0, time: transfer.time)
+                return UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.started(transfer) ?? .max)
+            },
+            next: { context, now, time in
+                guard let transfer = SameBoyAdapter.port(context)?.nextTransfer(now: now) else { return false }
+                time?.pointee = transfer.time
+                return true
+            },
+            arrived: { context, value in
+                UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.arrived(answer: UInt32(value)) ?? .max)
+            }
+        )
+        guard let instance, SBPlugRemoteCable(instance, bridge) else { throw SameBoyAdapterError.linkCableFailed }
+        remotePort = port
+    }
+
+    private static func port(_ context: UnsafeMutableRawPointer?) -> (any RemoteLinkPort)? {
+        context.flatMap { Unmanaged<SameBoyAdapter>.fromOpaque($0).takeUnretainedValue().remotePort }
+    }
+
+    public func disconnectRemoteCable() {
+        if let instance { SBUnplugRemoteCable(instance) }
+        remotePort = nil
+    }
+
+    public var linkTime: UInt64 { instance.map { SBRemoteTime($0) } ?? 0 }
+    public var linkCyclesPerFrame: UInt64 { 140_448 }
+    /// A Game Boy can't see what the other one has its port set to.
+    public var linkMode: Int32 { 0 }
+    public func setOtherLinkMode(_ mode: Int32) {}
+
+    private final class Snapshot: LinkSnapshot {
+        let copy: OpaquePointer
+        init(_ copy: OpaquePointer) { self.copy = copy }
+        deinit { SBFreeSnapshot(copy) }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        let old = old as? Snapshot
+        guard let copy = SBTakeSnapshot(instance, old?.copy) else { throw SameBoyAdapterError.stateSaveFailed }
+        return old ?? Snapshot(copy)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot, SBRestoreSnapshot(instance, snapshot.copy) else {
+            throw SameBoyAdapterError.stateLoadFailed
+        }
     }
 
     private func unlinkedInstance() throws -> OpaquePointer {

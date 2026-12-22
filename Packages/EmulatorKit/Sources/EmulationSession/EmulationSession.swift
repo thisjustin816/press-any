@@ -102,6 +102,9 @@ public final class EmulationSession: @unchecked Sendable {
         weak var partner: EmulationSession?
     }
 
+    /// The cable to a game on another device, while one is plugged in. It is used on the worker.
+    private var remoteCable: RemoteCable?
+
     public init(
         builds: any BuildRepository,
         profiles: any SaveProfileRepository,
@@ -440,7 +443,7 @@ public final class EmulationSession: @unchecked Sendable {
 
     // MARK: Link cable
 
-    public var isLinked: Bool { lock.withLock { link != nil } }
+    public var isLinked: Bool { lock.withLock { link != nil || remoteCable != nil } }
 
     /// Puts a link cable between this game and `other`, both open with their frame loops stopped.
     /// Until it comes out they run only through `stepLinkedFrame` on this session, and neither
@@ -465,6 +468,11 @@ public final class EmulationSession: @unchecked Sendable {
     /// Takes the cable out, called on either game, and both go on alone. Call it with the frame
     /// loop stopped.
     public func unplugCable() throws {
+        if let cable = lock.withLock({ remoteCable }) {
+            let (worker, _, _) = try snapshotActive()
+            defer { lock.withLock { remoteCable = nil } }
+            try worker.perform { _ in try cable.unplug() }
+        }
         guard let link = lock.withLock({ link }) else { return }
         try SessionWorker.perform(on: link.first, and: link.second) { core, _ in
             (core as? any LinkCableCapability)?.disconnectLinkCable()
@@ -486,6 +494,46 @@ public final class EmulationSession: @unchecked Sendable {
         ranFrame(frames.first, context: context)
         other.ranFrame(frames.second, context: otherContext)
         return frames
+    }
+
+    /// Puts a link cable between this game and one on another device, which does the same as the
+    /// other player, 0 or 1. Until it comes out this game runs only through `stepRemoteFrame`, and
+    /// makes and loads no state.
+    public func plugRemoteCable(player: Int) throws {
+        guard !isLinked else { throw EmulationSessionError.cannotLink }
+        let (worker, _, _) = try snapshotActive()
+        try saveAutoState()
+        let cable = try worker.perform { core in
+            guard let core = core as? any RemoteLinkCapability else { throw EmulationSessionError.cannotLink }
+            return try RemoteCable(core: core, player: player)
+        }
+        lock.withLock { remoteCable = cable }
+    }
+
+    public struct RemoteStep: Sendable {
+        /// Nil when this device let the other one catch up, and the last picture stays.
+        public let frame: EmulatorVideoFrame?
+        /// For the other device, which needs every one, in order.
+        public let packet: RemoteCablePacket
+    }
+
+    /// Takes in what the other device sent since the last frame and runs the next one.
+    public func stepRemoteFrame(input: EmulatorInputState, received: [RemoteCablePacket]) throws -> RemoteStep {
+        guard let cable = lock.withLock({ remoteCable }) else { throw EmulationSessionError.cannotLink }
+        let (worker, context, running) = try snapshotActive()
+        guard running else { throw EmulationSessionError.sessionNotRunning }
+        let (frame, packet) = try worker.perform { _ in
+            for packet in received { try cable.receive(packet) }
+            return try cable.runFrame(input: input)
+        }
+        if let frame { ranFrame(frame, context: context) }
+        return RemoteStep(frame: frame, packet: packet)
+    }
+
+    /// The game's save, which with another device on the cable is the last one both agree on.
+    private func currentSave(worker: SessionWorker) throws -> Data {
+        let cable = lock.withLock { remoteCable }
+        return try worker.perform { try cable?.settledSave() ?? $0.persistentSaveData() }
     }
 
     private func requireUnlinked() throws {
@@ -663,7 +711,7 @@ public final class EmulationSession: @unchecked Sendable {
         let (worker, context, _) = try snapshotActive()
         // The game is written whether or not it saved, since a cartridge clock keeps time in it.
         let changed = try batteryIsDirty(worker: worker)
-        let battery = try worker.perform { try $0.persistentSaveData() }
+        let battery = try currentSave(worker: worker)
         var profile = try persistentSaveService.replacePersistentSaveData(
             battery,
             profileID: context.saveProfileID,
@@ -728,9 +776,9 @@ public final class EmulationSession: @unchecked Sendable {
     /// only kept time isn't a save.
     private func batteryIsDirty(worker: SessionWorker) throws -> Bool {
         let written = lock.withLock { lastWrittenBattery }
+        let battery = try currentSave(worker: worker)
+        guard !battery.isEmpty else { return false }
         return try worker.perform { core in
-            let battery = try core.persistentSaveData()
-            guard !battery.isEmpty else { return false }
             return (core as? any PersistentSaveComparing)?.persistentSaveChanged(from: written, to: battery)
                 ?? (battery != written)
         }
@@ -824,9 +872,12 @@ public final class EmulationSession: @unchecked Sendable {
     /// cartridge keeps its battery-backed RAM through a reset, so the save stays. An Auto State
     /// taken first keeps the moment being left, so Load State can go back to it; when that state
     /// can't be written, the game isn't reset. A linked game keeps no such state, and the cable
-    /// stays in. A changed Model takes effect here. Stop the frame loop before calling this.
+    /// stays in, but one to another device has to come out first. A changed Model takes effect here.
+    /// Stop the frame loop before calling this.
     public func restart() throws {
         let (worker, context, _) = try snapshotActive()
+        // Frames before a restart can't be replayed after it.
+        guard lock.withLock({ remoteCable == nil }) else { throw EmulationSessionError.unavailableWhileLinked }
         let link = lock.withLock { self.link }
         if link == nil { try saveAutoState() }
         let build = try builds.fetchBuild(id: context.buildID)

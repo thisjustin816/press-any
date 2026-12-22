@@ -38,7 +38,8 @@ public struct FakeCoreFactory: EmulatorCoreFactory {
     }
 }
 
-public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability, LinkCableCapability {
+public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability, LinkCableCapability,
+    RemoteLinkCapability {
     public let descriptor: CoreDescriptor
     public let replacedDescriptors: Set<CoreDescriptor>
     public let supportedSystems: Set<GameSystem>
@@ -95,6 +96,39 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
     public func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
         guard let linkedCore else { throw FakeEmulatorCoreError.linkCableFailed }
         return LinkedVideoFrames(first: try runFrame(input: input), second: try linkedCore.runFrame(input: otherInput))
+    }
+
+    /// A cable to another device, over which this game sends nothing.
+    public private(set) var hasRemoteCable = false
+    public let linkCyclesPerFrame: UInt64 = 1000
+    public var linkTime: UInt64 { frameCounter * linkCyclesPerFrame }
+    public let linkMode: Int32 = 0
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        guard !hasRemoteCable, !isLinkCableConnected else { throw FakeEmulatorCoreError.linkCableFailed }
+        hasRemoteCable = true
+    }
+
+    public func disconnectRemoteCable() { hasRemoteCable = false }
+    public func setOtherLinkMode(_ mode: Int32) {}
+
+    private final class Snapshot: LinkSnapshot {
+        let frameCounter: UInt64
+        let battery: Data
+        init(frameCounter: UInt64, battery: Data) {
+            self.frameCounter = frameCounter
+            self.battery = battery
+        }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        Snapshot(frameCounter: frameCounter, battery: battery)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot else { throw FakeEmulatorCoreError.linkCableFailed }
+        frameCounter = snapshot.frameCounter
+        battery = snapshot.battery
     }
 
     public var hasCamera = false

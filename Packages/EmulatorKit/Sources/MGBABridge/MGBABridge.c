@@ -14,6 +14,7 @@
 #include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/input.h>
+#include <mgba/internal/gba/io.h>
 #include <mgba/internal/gba/sio/lockstep.h>
 
 #include <math.h>
@@ -56,6 +57,38 @@ struct MGCable {
     } plugs[MG_LINKED_CONSOLES];
 };
 
+// The cable to a console on another device.
+struct MGRemoteCable {
+    // First, so the driver's callbacks can recover the cable.
+    struct GBASIODriver driver;
+    MGRemotePort port;
+    int player;
+    struct mTimingEvent arrival, finish;
+    struct MGRemoteLine {
+        uint64_t time;
+        uint32_t clock;
+        enum GBASIOMode mode, other_mode;
+        MGRemoteTransfer arriving;
+        /// What each player sends in the transfer that is under way.
+        uint32_t values[MG_LINKED_CONSOLES];
+        bool is_busy;
+    } line;
+};
+
+#define MG_SERIAL_REGISTERS (GBA_REG(JOYSTAT) + 1 - GBA_REG(SIOMULTI0))
+
+struct MGSnapshot {
+    struct MGRemoteLine line;
+    /// mGBA's state leaves out what a register keeps while the port is in another mode.
+    uint16_t registers[MG_SERIAL_REGISTERS];
+    uint16_t siocnt, rcnt;
+    bool arrives, finishes;
+    int32_t until_arrival, until_finish;
+    size_t save_size, console_size;
+    uint8_t *console;
+    uint8_t save[GBA_SIZE_FLASH1M];
+};
+
 struct MGInstance {
     // First, so mGBA's stream callbacks can recover the instance.
     struct mAVStream stream;
@@ -82,6 +115,7 @@ struct MGInstance {
     uint32_t display_pixels[MG_WIDTH * MG_HEIGHT];
     uint32_t *color_table;
     struct MGCable *cable;
+    struct MGRemoteCable *remote;
     /// A loaded state holds no picture, so `pixels` is from before it until a frame runs.
     bool is_picture_old;
 };
@@ -211,6 +245,7 @@ void MGDestroy(MGInstance *instance)
 {
     if (!instance) return;
     MGUnplugCable(instance);
+    MGUnplugRemoteCable(instance);
     if (instance->state) instance->state->close(instance->state);
     mAudioResamplerDeinit(&instance->resampler);
     mAudioBufferDeinit(&instance->output);
@@ -332,9 +367,12 @@ static MGFrameView mg_frame(MGInstance *instance, uint32_t cycles)
     };
 }
 
+static void mg_schedule_arrival(struct MGRemoteCable *cable);
+
 MGFrameView MGRunFrame(MGInstance *instance)
 {
     if (!instance || !instance->save || instance->cable) return (MGFrameView){0};
+    if (instance->remote) mg_schedule_arrival(instance->remote);
     uint32_t cycles = mg_run_slice(instance->core, instance->core->runFrame);
     instance->is_picture_old = false;
     mg_color_picture(instance);
@@ -379,7 +417,7 @@ static void mg_set_mode(struct GBASIODriver *driver, enum GBASIOMode mode)
 bool MGPlugCable(MGInstance *first, MGInstance *second)
 {
     if (!first || !second || first == second || !first->save || !second->save) return false;
-    if (first->cable || second->cable) return false;
+    if (first->cable || second->cable || first->remote || second->remote) return false;
     // A picture that a state left old can't be drawn once the cable is in.
     MGFrameView picture;
     if (!MGRefreshFrame(first, &picture) || !MGRefreshFrame(second, &picture)) return false;
@@ -452,6 +490,300 @@ bool MGRunLinkedFrames(MGInstance *first, MGFrameView frames[MG_LINKED_CONSOLES]
     }
     for (int i = 0; i < MG_LINKED_CONSOLES; i++) frames[i] = mg_frame(plugs[i].instance, cycles[i]);
     return true;
+}
+
+// A frame can end with a transfer or an interrupt that leaves mGBA's cycle count just below zero. It
+// saves such a state and then refuses to load it. This moves the count's start and not the time.
+static void mg_settle_clock(MGInstance *instance)
+{
+    struct GBA *gba = instance->core->board;
+    int32_t cycles = gba->cpu->cycles;
+    if (cycles >= 0) return;
+    gba->timing.masterCycles += cycles;
+    gba->cpu->nextEvent -= cycles;
+    gba->cpu->cycles = 0;
+}
+
+static struct mTiming *mg_timing(struct MGRemoteCable *cable)
+{
+    return &cable->driver.p->p->timing;
+}
+
+static uint64_t mg_remote_now(struct MGRemoteCable *cable)
+{
+    uint32_t clock = (uint32_t)mTimingCurrentTime(mg_timing(cable));
+    cable->line.time += clock - cable->line.clock;
+    cable->line.clock = clock;
+    return cable->line.time;
+}
+
+static uint32_t mg_outgoing(struct GBASIO *sio)
+{
+    const uint16_t *io = sio->p->memory.io;
+    switch (sio->mode) {
+    case GBA_SIO_MULTI: return io[GBA_REG(SIOMLT_SEND)];
+    case GBA_SIO_NORMAL_8: return io[GBA_REG(SIODATA8)] & 0xff;
+    case GBA_SIO_NORMAL_32: return io[GBA_REG(SIODATA32_LO)] | (uint32_t)io[GBA_REG(SIODATA32_HI)] << 16;
+    default: return UINT32_MAX;
+    }
+}
+
+static void mg_schedule_finish(struct MGRemoteCable *cable, uint32_t mine, uint32_t others)
+{
+    struct GBASIO *sio = cable->driver.p;
+    cable->line.values[cable->player] = mine;
+    cable->line.values[!cable->player] = others;
+    cable->line.is_busy = true;
+    mTimingDeschedule(mg_timing(cable), &cable->finish);
+    mTimingSchedule(mg_timing(cable), &cable->finish, GBASIOTransferCycles(sio->mode, sio->siocnt, 1));
+}
+
+static void mg_schedule_arrival(struct MGRemoteCable *cable)
+{
+    struct mTiming *timing = mg_timing(cable);
+    mTimingDeschedule(timing, &cable->arrival);
+    uint64_t now = mg_remote_now(cable);
+    if (!cable->port.next(cable->port.context, now, &cable->line.arriving)) return;
+    int64_t wait = (int64_t)(cable->line.arriving.time - now);
+    mTimingSchedule(timing, &cable->arrival, wait < 1 ? 1 : wait > 0x10000000 ? 0x10000000 : (int32_t)wait);
+}
+
+static void mg_transfer_arrived(struct mTiming *timing, void *context, uint32_t late)
+{
+    (void)timing;
+    (void)late;
+    struct MGRemoteCable *cable = context;
+    struct GBASIO *sio = cable->driver.p;
+    MGRemoteTransfer transfer = cable->line.arriving;
+    bool takes_part = !cable->line.is_busy && (int)sio->mode == transfer.mode;
+    if (sio->mode != GBA_SIO_MULTI) {
+        takes_part = takes_part && GBASIONormalIsStart(sio->siocnt) && !GBASIONormalIsInternalSc(sio->siocnt);
+    }
+    uint32_t mine = takes_part ? mg_outgoing(sio) : UINT32_MAX;
+    uint32_t others = cable->port.arrived(cable->port.context, mine);
+    if (takes_part) {
+        if (sio->mode == GBA_SIO_MULTI) sio->siocnt = GBASIOMultiplayerFillBusy(sio->siocnt);
+        mg_schedule_finish(cable, mine, others);
+    }
+    mg_schedule_arrival(cable);
+}
+
+static void mg_transfer_finished(struct mTiming *timing, void *context, uint32_t late)
+{
+    (void)timing;
+    struct MGRemoteCable *cable = context;
+    struct GBASIO *sio = cable->driver.p;
+    const uint32_t *values = cable->line.values;
+    cable->line.is_busy = false;
+    if (sio->mode == GBA_SIO_MULTI) {
+        uint16_t data[MAX_GBAS] = {(uint16_t)values[0], (uint16_t)values[1], UINT16_MAX, UINT16_MAX};
+        GBASIOMultiplayerFinishTransfer(sio, data, late);
+    } else if (sio->mode == GBA_SIO_NORMAL_8) {
+        GBASIONormal8FinishTransfer(sio, (uint8_t)values[!cable->player], late);
+    } else if (sio->mode == GBA_SIO_NORMAL_32) {
+        GBASIONormal32FinishTransfer(sio, values[!cable->player], late);
+    }
+}
+
+static bool mg_remote_start(struct GBASIODriver *driver)
+{
+    struct MGRemoteCable *cable = (struct MGRemoteCable *)driver;
+    struct GBASIO *sio = driver->p;
+    // In the other modes the console that doesn't make the clock waits for the one that does.
+    bool drives_clock = sio->mode == GBA_SIO_MULTI ? cable->player == 0 : GBASIONormalIsInternalSc(sio->siocnt);
+    if (cable->line.is_busy || !drives_clock) return false;
+    MGRemoteTransfer transfer = {mg_outgoing(sio), sio->mode, mg_remote_now(cable)};
+    mg_schedule_finish(cable, transfer.value, cable->port.started(cable->port.context, transfer));
+    return false;
+}
+
+static void mg_show_ready(struct MGRemoteCable *cable)
+{
+    struct GBASIO *sio = cable->driver.p;
+    if (cable->line.mode != GBA_SIO_MULTI) return;
+    bool ready = cable->line.other_mode == GBA_SIO_MULTI;
+    sio->siocnt = GBASIOMultiplayerSetReady(sio->siocnt, ready);
+    sio->rcnt = GBASIORegisterRCNTSetSd(sio->rcnt, ready);
+}
+
+static void mg_remote_set_mode(struct GBASIODriver *driver, enum GBASIOMode mode)
+{
+    struct MGRemoteCable *cable = (struct MGRemoteCable *)driver;
+    if (cable->line.mode != mode && cable->line.is_busy) {
+        mTimingDeschedule(mg_timing(cable), &cable->finish);
+        cable->line.is_busy = false;
+    }
+    cable->line.mode = mode;
+    mg_show_ready(cable);
+}
+
+static bool mg_remote_handles_mode(struct GBASIODriver *driver, enum GBASIOMode mode)
+{
+    (void)driver;
+    (void)mode;
+    return true;
+}
+
+static int mg_remote_others(struct GBASIODriver *driver)
+{
+    (void)driver;
+    return 1;
+}
+
+static int mg_remote_player(struct GBASIODriver *driver)
+{
+    return ((struct MGRemoteCable *)driver)->player;
+}
+
+static uint16_t mg_remote_keep(struct GBASIODriver *driver, uint16_t value)
+{
+    (void)driver;
+    return value;
+}
+
+bool MGPlugRemoteCable(MGInstance *instance, int player, MGRemotePort port)
+{
+    MGFrameView picture;
+    if (!instance || instance->cable || instance->remote || player < 0 || player >= MG_LINKED_CONSOLES) return false;
+    if (!MGRefreshFrame(instance, &picture)) return false;
+    struct MGRemoteCable *cable = calloc(1, sizeof(*cable));
+    if (!cable) return false;
+    cable->player = player;
+    cable->port = port;
+    cable->driver = (struct GBASIODriver){
+        .setMode = mg_remote_set_mode,
+        .handlesMode = mg_remote_handles_mode,
+        .connectedDevices = mg_remote_others,
+        .deviceId = mg_remote_player,
+        .writeSIOCNT = mg_remote_keep,
+        .writeRCNT = mg_remote_keep,
+        .start = mg_remote_start,
+    };
+    cable->arrival = (struct mTimingEvent){
+        .context = cable, .callback = mg_transfer_arrived, .name = "Remote cable arrival", .priority = 0x80,
+    };
+    cable->finish = (struct mTimingEvent){
+        .context = cable, .callback = mg_transfer_finished, .name = "Remote cable finish", .priority = 0x80,
+    };
+    instance->core->setPeripheral(instance->core, mPERIPH_GBA_LINK_PORT, &cable->driver);
+    struct GBASIO *sio = cable->driver.p;
+    cable->line.clock = (uint32_t)mTimingCurrentTime(mg_timing(cable));
+    cable->line.mode = sio->mode;
+    cable->line.other_mode = (enum GBASIOMode)-1;
+    if (sio->mode == GBA_SIO_MULTI) {
+        sio->siocnt = GBASIOMultiplayerSetId(GBASIOMultiplayerSetSlave(sio->siocnt, player), player);
+    }
+    mg_show_ready(cable);
+    instance->remote = cable;
+    return true;
+}
+
+void MGUnplugRemoteCable(MGInstance *instance)
+{
+    if (!instance || !instance->remote) return;
+    struct MGRemoteCable *cable = instance->remote;
+    // The game sees its transfer end the way it does when a real cable comes out.
+    if (cable->line.is_busy) {
+        cable->line.values[!cable->player] = UINT32_MAX;
+        mTimingDeschedule(mg_timing(cable), &cable->finish);
+        mg_transfer_finished(mg_timing(cable), cable, 0);
+    }
+    cable->line.other_mode = (enum GBASIOMode)-1;
+    mg_show_ready(cable);
+    mTimingDeschedule(mg_timing(cable), &cable->arrival);
+    instance->core->setPeripheral(instance->core, mPERIPH_GBA_LINK_PORT, NULL);
+    instance->remote = NULL;
+    free(cable);
+}
+
+bool MGHasRemoteCable(MGInstance *instance)
+{
+    return instance && instance->remote;
+}
+
+int MGRemoteMode(MGInstance *instance)
+{
+    return MGHasRemoteCable(instance) ? (int)instance->remote->line.mode : -1;
+}
+
+void MGSetOtherRemoteMode(MGInstance *instance, int mode)
+{
+    if (!MGHasRemoteCable(instance)) return;
+    instance->remote->line.other_mode = (enum GBASIOMode)mode;
+    mg_show_ready(instance->remote);
+}
+
+uint64_t MGRemoteTime(MGInstance *instance)
+{
+    return MGHasRemoteCable(instance) ? mg_remote_now(instance->remote) : 0;
+}
+
+static int32_t mg_until(struct mTiming *timing, const struct mTimingEvent *event)
+{
+    return (int32_t)(event->when - (uint32_t)mTimingCurrentTime(timing));
+}
+
+MGSnapshot *MGTakeSnapshot(MGInstance *instance, MGSnapshot *snapshot)
+{
+    if (!MGHasRemoteCable(instance)) return NULL;
+    struct mCore *core = instance->core;
+    if (!snapshot) {
+        snapshot = calloc(1, sizeof(*snapshot));
+        if (!snapshot) return NULL;
+        snapshot->console_size = core->stateSize(core);
+        snapshot->console = malloc(snapshot->console_size);
+        if (!snapshot->console) {
+            free(snapshot);
+            return NULL;
+        }
+    }
+    struct MGRemoteCable *cable = instance->remote;
+    struct mTiming *timing = mg_timing(cable);
+    const struct GBASavedata *save = &((struct GBA *)core->board)->memory.savedata;
+    mg_remote_now(cable);
+    snapshot->line = cable->line;
+    snapshot->siocnt = cable->driver.p->siocnt;
+    snapshot->rcnt = cable->driver.p->rcnt;
+    memcpy(snapshot->registers, &cable->driver.p->p->memory.io[GBA_REG(SIOMULTI0)], sizeof(snapshot->registers));
+    snapshot->arrives = mTimingIsScheduled(timing, &cable->arrival);
+    snapshot->finishes = mTimingIsScheduled(timing, &cable->finish);
+    snapshot->until_arrival = mg_until(timing, &cable->arrival);
+    snapshot->until_finish = mg_until(timing, &cable->finish);
+    size_t size = save->data ? GBASavedataSize(save) : 0;
+    snapshot->save_size = size < sizeof(snapshot->save) ? size : sizeof(snapshot->save);
+    if (snapshot->save_size) memcpy(snapshot->save, save->data, snapshot->save_size);
+    mg_settle_clock(instance);
+    core->saveState(core, snapshot->console);
+    return snapshot;
+}
+
+bool MGRestoreSnapshot(MGInstance *instance, const MGSnapshot *snapshot)
+{
+    if (!MGHasRemoteCable(instance) || !snapshot) return false;
+    struct mCore *core = instance->core;
+    struct MGRemoteCable *cable = instance->remote;
+    // Loading writes the serial port's registers, which must not start a transfer.
+    cable->line.is_busy = true;
+    if (!core->loadState(core, snapshot->console)) return false;
+    struct GBASavedata *save = &((struct GBA *)core->board)->memory.savedata;
+    if (save->data && snapshot->save_size) memcpy(save->data, snapshot->save, snapshot->save_size);
+    struct mTiming *timing = mg_timing(cable);
+    mTimingDeschedule(timing, &cable->arrival);
+    mTimingDeschedule(timing, &cable->finish);
+    cable->line = snapshot->line;
+    cable->driver.p->siocnt = snapshot->siocnt;
+    cable->driver.p->rcnt = snapshot->rcnt;
+    memcpy(&cable->driver.p->p->memory.io[GBA_REG(SIOMULTI0)], snapshot->registers, sizeof(snapshot->registers));
+    if (snapshot->arrives) mTimingSchedule(timing, &cable->arrival, snapshot->until_arrival);
+    if (snapshot->finishes) mTimingSchedule(timing, &cable->finish, snapshot->until_finish);
+    return true;
+}
+
+void MGFreeSnapshot(MGSnapshot *snapshot)
+{
+    if (!snapshot) return;
+    free(snapshot->console);
+    free(snapshot);
 }
 
 bool MGSetColorTable(MGInstance *instance, const uint32_t *table)
@@ -685,6 +1017,7 @@ size_t MGMakeState(MGInstance *instance)
     if (instance->state) instance->state->close(instance->state);
     instance->state = VFileMemChunk(NULL, 0);
     if (!instance->state) return 0;
+    mg_settle_clock(instance);
     if (!mCoreSaveStateNamed(instance->core, instance->state, SAVESTATE_SAVEDATA)) return 0;
     ssize_t size = instance->state->size(instance->state);
     if (size == (ssize_t)instance->core->stateSize(instance->core)) {

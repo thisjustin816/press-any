@@ -121,6 +121,37 @@ bool SBHasCable(SBInstance *instance);
 /// Runs both consoles until the first finishes a frame. The second one's picture is its latest
 /// finished one.
 bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES]);
+
+/// The far end of a cable to a console on another device. Called while SBRunFrame runs. Times count
+/// SB_REMOTE_RATE a second since the cable went in, on every model.
+#define SB_REMOTE_RATE 8388608u
+typedef struct SBRemoteTransfer {
+    uint8_t value;
+    uint64_t time;
+} SBRemoteTransfer;
+typedef struct SBRemotePort {
+    void *context;
+    /// This console starts sending a byte. Returns the other console's.
+    uint8_t (*started)(void *context, SBRemoteTransfer transfer);
+    /// When the other console's next byte reaches this one, or false if none is known.
+    bool (*next)(void *context, uint64_t now, uint64_t *time);
+    /// That byte arrives and gets this console's. Returns the other's.
+    uint8_t (*arrived)(void *context, uint8_t value);
+} SBRemotePort;
+/// Connects a console to another device's, taking the place of its printer. It still runs through
+/// SBRunFrame.
+bool SBPlugRemoteCable(SBInstance *instance, SBRemotePort port);
+void SBUnplugRemoteCable(SBInstance *instance);
+bool SBHasRemoteCable(SBInstance *instance);
+uint64_t SBRemoteTime(SBInstance *instance);
+/// A copy of a console with a remote cable, quick enough to take on every frame. It includes the
+/// save and the cable, but no picture.
+typedef struct SBSnapshot SBSnapshot;
+/// Reuses `snapshot` unless it is NULL. NULL if memory runs out.
+SBSnapshot *SBTakeSnapshot(SBInstance *instance, SBSnapshot *snapshot);
+bool SBRestoreSnapshot(SBInstance *instance, const SBSnapshot *snapshot);
+void SBFreeSnapshot(SBSnapshot *snapshot);
+
 void SBSetColorCorrection(SBInstance *instance, SBColorCorrection mode);
 /// What Soft makes of a Modern Accurate color, both 0xAARRGGBB: in OKLab, chroma at 0.80 and
 /// lightness raised to the power 0.92, so black and white stay and the middle tones lift.

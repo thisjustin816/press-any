@@ -19,7 +19,7 @@ public enum MGBAAdapterError: Error, Equatable {
 }
 
 public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
-    TurnCapability, LightSensorCapability, LinkCableCapability {
+    TurnCapability, LightSensorCapability, LinkCableCapability, RemoteLinkCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
         identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
@@ -36,6 +36,7 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
     private var sunlight = Sunlight(level: 0)
     private var hasFrame = false
     private weak var linkedConsole: MGBAAdapter?
+    private var remotePort: (any RemoteLinkPort)?
 
     public init() {}
 
@@ -108,6 +109,60 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
         hasFrame = true
         other.hasFrame = true
         return LinkedVideoFrames(first: try videoFrame(frames[0]), second: try videoFrame(frames[1]))
+    }
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        let instance = try loadedInstance()
+        let bridge = MGRemotePort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            started: { context, transfer in
+                MGBAAdapter.port(context)?.started(LinkTransfer(transfer)) ?? .max
+            },
+            next: { context, now, next in
+                guard let transfer = MGBAAdapter.port(context)?.nextTransfer(now: now) else { return false }
+                next?.pointee = MGRemoteTransfer(value: transfer.value, mode: transfer.mode, time: transfer.time)
+                return true
+            },
+            arrived: { context, value in MGBAAdapter.port(context)?.arrived(answer: value) ?? .max }
+        )
+        guard MGPlugRemoteCable(instance, Int32(player), bridge) else { throw MGBAAdapterError.linkCableFailed }
+        remotePort = port
+    }
+
+    private static func port(_ context: UnsafeMutableRawPointer?) -> (any RemoteLinkPort)? {
+        context.flatMap { Unmanaged<MGBAAdapter>.fromOpaque($0).takeUnretainedValue().remotePort }
+    }
+
+    public func disconnectRemoteCable() {
+        if let instance { MGUnplugRemoteCable(instance) }
+        remotePort = nil
+    }
+
+    public var linkTime: UInt64 { instance.map { MGRemoteTime($0) } ?? 0 }
+    public var linkCyclesPerFrame: UInt64 { 280_896 }
+    public var linkMode: Int32 { instance.map { MGRemoteMode($0) } ?? -1 }
+
+    public func setOtherLinkMode(_ mode: Int32) {
+        if let instance { MGSetOtherRemoteMode(instance, mode) }
+    }
+
+    private final class Snapshot: LinkSnapshot {
+        let copy: OpaquePointer
+        init(_ copy: OpaquePointer) { self.copy = copy }
+        deinit { MGFreeSnapshot(copy) }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        let instance = try loadedInstance()
+        let old = old as? Snapshot
+        guard let copy = MGTakeSnapshot(instance, old?.copy) else { throw MGBAAdapterError.stateSaveFailed }
+        return old ?? Snapshot(copy)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot, MGRestoreSnapshot(try loadedInstance(), snapshot.copy) else {
+            throw MGBAAdapterError.stateLoadFailed
+        }
     }
 
     /// A Game Boy's palette and a Game Boy Color's look don't apply to a Game Boy Advance game.
@@ -266,6 +321,12 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
         }
         guard copied else { throw error }
         return data
+    }
+}
+
+extension LinkTransfer {
+    fileprivate init(_ transfer: MGRemoteTransfer) {
+        self.init(value: transfer.value, mode: transfer.mode, time: transfer.time)
     }
 }
 

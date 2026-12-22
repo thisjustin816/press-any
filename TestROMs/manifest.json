@@ -204,6 +204,29 @@
       ]
     },
     {
+      "filename": "gbdk450-trade.gbc",
+      "name": "GBDK 4.5.0 block trades",
+      "system": "GBC",
+      "sdk": "GBDK-2020",
+      "sdk_version": "4.5.0",
+      "mapper": "ROM ONLY",
+      "cartridge_type": "0x00",
+      "cgb_flag": "0x80",
+      "sgb_flag": "0x00",
+      "old_licensee": "0x33",
+      "new_licensee": "3030",
+      "sha256": "3f88231d67702320b971db413ae08c0dac8b2a759f260fcef064ed1e0911c49d",
+      "size": 32768,
+      "header_checksum_ok": true,
+      "hero": false,
+      "tags": [
+        "gbdk",
+        "gbc",
+        "dual-mode",
+        "link"
+      ]
+    },
+    {
       "filename": "rgbds-gbc.gbc",
       "name": "RGBDS GBC-only",
       "system": "GBC",

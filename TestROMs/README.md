@@ -42,6 +42,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gbdk450-gbc.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | GBC-only, header 0x143 = 0xC0 |
 | `gbdk450-dual.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), inverted gray on DMG, color on GBC, hero |
 | `gbdk450-link.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades the D-pad with a linked console |
+| `gbdk450-trade.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades blocks of data with a linked console |
 | `rgbds-gbc.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | GBC-only (`rgbfix -C`) |
 | `header-sgb-cgb.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | dual-mode (0x80) with the SGB flag and licensee 0x33 |
 | `gbstudio-gbc.gbc` | GBC | GB Studio 4.3.2 | MBC5+RUMBLE+RAM+BATTERY | color mode, hero |
@@ -128,6 +129,13 @@ until Start makes one of them drive it, and B and Start together use a Game Boy 
 Every byte holds the D-pad and a three-bit count of the bytes received so far. The report at 0xDE00
 has the bytes and the counts that were wrong as 16-bit numbers, then the last byte, whether this
 console drives the clock, whether it is the fast one, and a mix of every byte received.
+
+`gbdk450-trade.gbc` links the way a trading game does. A on either console starts, and that one drives
+the clock. In each round the consoles trade a 436-byte block at once in both directions, then their
+D-pads once a frame for 120 frames. What a block holds depends on everything received before it. The
+report at 0xDD00 has the rounds, the blocks and D-pads that came through wrong, a mix of every block
+received and the frames the latest block took as 16-bit numbers, then the last D-pad, whether this
+console drives the clock (1) or not (2), and the most frames one byte took.
 
 `gba-link.gba` runs on two to four linked consoles in the serial port's multiplayer mode. Player 1
 starts eight transfers a frame, and each console sends its held buttons and a five-bit count of the
