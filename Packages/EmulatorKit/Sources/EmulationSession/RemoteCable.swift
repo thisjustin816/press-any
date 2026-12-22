@@ -156,7 +156,12 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
         guard follows(packet) else { throw RemoteCableError.outOfStep }
         latest = packet
         changes.removeAll { $0.revision <= packet.heard }
+        // A replay takes each transfer at the moment it first came. One that has moved needs a new
+        // moment, or it comes in on the heels of the one before.
+        let moved = firstMoved(by: packet)
         arrivals.replace(from: packet.firstTransfer, with: packet.transfers)
+        arrivalTimes.removeAll(from: min(moved, arrivals.count))
+        if moved < position.others { rewind { $0.position.others <= moved } }
         answers.replace(from: packet.firstAnswer, with: packet.answers)
         agreedTo.others = min(agreedTo.others, packet.firstTransfer)
         agreedTo.own = min(agreedTo.own, packet.firstAnswer)
@@ -178,6 +183,17 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
             let time = expectedTime(of: position.others)
             if core.linkTime > time + core.linkCyclesPerFrame, frames.contains(where: { $0.time <= time }) { rewind { $0.time <= time } }
         }
+    }
+
+    /// The first transfer already timed here that its sender now starts at another moment.
+    private func firstMoved(by packet: RemoteCablePacket) -> Int {
+        let end = min(arrivals.count, arrivalTimes.count)
+        guard packet.firstTransfer < end else { return .max }
+        for (index, new) in zip(packet.firstTransfer..<end, packet.transfers) {
+            let times = (arrivals[index].transfer.time, new.transfer.time)
+            if max(times.0, times.1) - min(times.0, times.1) > core.linkCyclesPerFrame / 16 { return index }
+        }
+        return .max
     }
 
     /// The other device's game or its app can be a changed one, so nothing it sends is taken on trust.

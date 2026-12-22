@@ -114,6 +114,9 @@ struct SBSnapshot {
     uint8_t console[];
 };
 
+// A frame, in the core's 8 MHz ticks.
+#define SB_TICKS_PER_FRAME 140448
+
 // The cable between two consoles.
 struct SBCable {
     SBInstance *consoles[SB_LINKED_CONSOLES];
@@ -789,6 +792,9 @@ bool SBPlugCable(SBInstance *first, SBInstance *second)
     if (!cable) return false;
     cable->consoles[0] = first;
     cable->consoles[1] = second;
+    // Both have just finished a frame. Some games look for a partner once a frame, and two that look
+    // at the same instant never find each other, so the second one gets half a frame ahead.
+    cable->lead = SB_TICKS_PER_FRAME / 2 * (int64_t)GB_get_unmultiplied_clock_rate(second->gb);
     memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
     for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
         SBInstance *instance = cable->consoles[i];

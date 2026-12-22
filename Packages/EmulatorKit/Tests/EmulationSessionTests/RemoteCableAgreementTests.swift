@@ -49,6 +49,19 @@ final class RemoteCableAgreementTests: XCTestCase {
         }
     }
 
+    /// A game that sends a word at a time can miss one of two that come together.
+    func testSpacedTransfersDontArriveTogether() throws {
+        for seed in UInt64(0)..<20 {
+            let pair = try Pair(seed: seed, delay: 2 + Int(seed % 3), startsOneAtATime: true)
+            try pair.run(ticks: 500)
+            for cable in pair.cables { try cable.unplug() }
+            let times = pair.consoles[1 - Int(seed % 2)].state.times
+            XCTAssertGreaterThan(times.count, 60)
+            let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
+            XCTAssertGreaterThan(gaps.min() ?? 0, 400, "seed \(seed)")
+        }
+    }
+
     func testReadingTheSaveChangesNothing() throws {
         let logs = try [false, true].map { reads in
             let pair = try Pair(seed: 5, delay: 3)
@@ -146,6 +159,7 @@ final class RemoteCableAgreementTests: XCTestCase {
             var latestTransfer: UInt64 = 0
             /// Every word this console sent and got, by who started the transfer.
             var log: [[UInt32]] = []
+            var times: [UInt64] = []
         }
 
         final class Snapshot: LinkSnapshot {
@@ -157,16 +171,19 @@ final class RemoteCableAgreementTests: XCTestCase {
         private(set) var isPlugged = false
         private let player: Int
         private let drivesCable: Bool
+        private let startsOneAtATime: Bool
         private weak var port: (any RemoteLinkPort)?
 
-        init(player: Int, seed: UInt64) {
+        init(player: Int, seed: UInt64, startsOneAtATime: Bool) {
             self.player = player
+            self.startsOneAtATime = startsOneAtATime
             drivesCable = seed % 2 == player
             state = State(hash: seed &* 31 &+ UInt64(player))
         }
 
         private func trade(starter: Int, _ words: (own: UInt32, other: UInt32)) {
             state.log.append([UInt32(starter), player == 0 ? words.own : words.other, player == 0 ? words.other : words.own])
+            state.times.append(state.time)
             state.latestTransfer = state.time
             state.sum = (state.sum &* 31 &+ words.own &+ words.other) & 0xffff
             state.hash = (state.hash ^ UInt64(words.other)) &* 0x100_0000_01b3 ^ state.hash >> 29
@@ -174,11 +191,13 @@ final class RemoteCableAgreementTests: XCTestCase {
 
         func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
             let plan = state.hash
+            // Once every few frames, at a moment that depends on what was received.
+            let spaced = (plan ^ state.time) &* 0x5851_f42d_4c95_7f2d >> 50 % 20
             for slot in UInt64(0)..<20 {
                 state.time += 50
                 let word = UInt32(truncatingIfNeeded: (plan ^ slot) &* 0x5851_f42d_4c95_7f2d >> 40) & 0xff
                 let takes = port?.nextTransfer(now: state.time).map { $0.time <= state.time } ?? false
-                let starts = drivesCable && slot <= plan >> 20 % 5
+                let starts = drivesCable && (startsOneAtATime ? slot == spaced && slot < 10 : slot <= plan >> 20 % 5)
                 guard let port, takes || starts else { continue }
                 let isFirst = state.time - state.latestTransfer > 200
                 let own = isFirst ? state.sum : word
@@ -245,11 +264,11 @@ final class RemoteCableAgreementTests: XCTestCase {
         private let latest: Int
 
         /// Packets take `delay` frames, and now and then up to `latest` more.
-        init(seed: UInt64, delay: Int, latest: Int = 6) throws {
+        init(seed: UInt64, delay: Int, latest: Int = 6, startsOneAtATime: Bool = false) throws {
             random = SplitMix(state: seed)
             self.latest = latest
             self.delay = delay
-            consoles = (0..<2).map { Console(player: $0, seed: seed) }
+            consoles = (0..<2).map { Console(player: $0, seed: seed, startsOneAtATime: startsOneAtATime) }
             cables = try consoles.enumerated().map { try RemoteCable(core: $1, player: $0) }
         }
 
