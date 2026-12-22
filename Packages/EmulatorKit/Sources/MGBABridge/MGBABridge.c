@@ -550,6 +550,14 @@ size_t MGMakeState(MGInstance *instance)
     if (!instance->state) return 0;
     if (!mCoreSaveStateNamed(instance->core, instance->state, SAVESTATE_SAVEDATA)) return 0;
     ssize_t size = instance->state->size(instance->state);
+    if (size == (ssize_t)instance->core->stateSize(instance->core)) {
+        // mGBA ends the list of parts after the console's with an empty entry, but leaves the whole
+        // list out when a game has no save, and MGLoadState takes that for a truncated state.
+        static const uint8_t end[16];
+        if (instance->state->seek(instance->state, 0, SEEK_END) != size) return 0;
+        if (instance->state->write(instance->state, end, sizeof(end)) != sizeof(end)) return 0;
+        size += sizeof(end);
+    }
     return size > 0 ? (size_t)size : 0;
 }
 
