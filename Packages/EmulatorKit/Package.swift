@@ -14,10 +14,16 @@ let mGBASettings: [CSetting] = [
     // The stdio backend; the other one calls fstat, which needs a declared reason on iOS. The
     // bridge only opens files in memory.
     .define("ENABLE_VFS_FILE"),
+    // What the C library already has. mGBA declares its own copy of anything missing here, which
+    // doesn't compile where Apple's headers define the name as a macro.
     .define("HAVE_STRDUP"),
+    .define("HAVE_STRNDUP"),
     .define("HAVE_LOCALTIME_R"),
     .define("HAVE_LOCALE"),
+    .define("HAVE_STRLCPY", .when(platforms: [.iOS, .macOS])),
     .define("HAVE_XLOCALE", .when(platforms: [.iOS, .macOS])),
+    .define("HAVE_SNPRINTF_L", .when(platforms: [.iOS, .macOS])),
+    .define("HAVE_STRTOF_L", .when(platforms: [.iOS, .macOS])),
     .define("_GNU_SOURCE", .when(platforms: [.linux])),
 ]
 
