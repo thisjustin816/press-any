@@ -39,7 +39,9 @@ final class GameplayDriver: @unchecked Sendable {
     /// Set before starting the driver, only for cartridges with a camera.
     var cameraFrames: CameraFrameBuffer?
     /// Set before starting the driver, only for cartridges that sense tilt.
-    var tilt: GameplayTilt?
+    var tilt: GameplayMotion?
+    /// Set before starting the driver, only for cartridges that sense turning.
+    var turn: GameplayMotion?
     /// Set before starting the driver. Gets every frame with its buttons and sound.
     var recordings: GameplayRecordings?
     var onPrinterOutput: (@Sendable ([PrinterOutput]) -> Void)?
@@ -182,9 +184,10 @@ final class GameplayDriver: @unchecked Sendable {
         willRunFrame?()
         if let frame = cameraFrames?.current { try runtime.setCameraFrame(frame) }
         if let tilt {
-            let value = tilt.value
+            let value = tilt.tilt
             try runtime.setTilt(x: value.x, y: value.y)
         }
+        if let turn { try runtime.setTurnRate(turn.turnRate) }
         let buttons = input.current()
         // A failed state only costs the readouts a later export could take from this chunk.
         let state = recordings?.wantsState() == true ? try? runtime.serializedState() : nil

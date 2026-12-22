@@ -475,6 +475,12 @@ behavior or Apple SDK compilation.
   recording's picture is wide, and Play and Export Video show it sharp at full speed with the tone
   on the left, the right and both. Repeat with Start Recording from Earlier, and with a busy game
   of your own: the game keeps its speed and sound while recording.
+- [ ] Play `TestROMs/roms/gba-tilt.gba`: the square rolls toward whichever edge of the screen goes
+  down, in portrait and both landscape orientations, and Recenter Tilt puts it back in the middle.
+- [ ] Play `TestROMs/roms/gba-turn.gba`: turning the phone clockwise like a steering wheel moves the
+  square right and the other way moves it left, in every orientation, and it returns to the middle
+  when the phone is still. The game menu has no Recenter Tilt. Holding A rumbles the phone, B
+  rumbles it more softly, and with a controller that rumbles, the controller does instead.
 - [ ] Share a UPS patch from Files for a GBA ROM in the library: Open Patch preselects the Game and
   its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
 - [ ] Add a cheat to your own GBA game from the game menu, with codes for its exact version: it

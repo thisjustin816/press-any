@@ -38,6 +38,8 @@ protocol GameplayRuntime: AnyObject {
     func setCameraFrame(_ frame: CameraFrame?) throws
     var hasTiltSensor: Bool { get }
     func setTilt(x: Double, y: Double) throws
+    var hasTurnSensor: Bool { get }
+    func setTurnRate(_ radiansPerSecond: Double) throws
 
     func pause() throws
     func resume() throws
@@ -68,6 +70,8 @@ extension GameplayRuntime {
     func setCameraFrame(_ frame: CameraFrame?) throws {}
     var hasTiltSensor: Bool { false }
     func setTilt(x: Double, y: Double) throws {}
+    var hasTurnSensor: Bool { false }
+    func setTurnRate(_ radiansPerSecond: Double) throws {}
 
     /// Quick Play always runs on Automatic.
     func changedHardwareModel() -> HardwareModel? { nil }

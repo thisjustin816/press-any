@@ -493,6 +493,35 @@
         "sound",
         "battery"
       ]
+    },
+    {
+      "filename": "gba-tilt.gba",
+      "name": "GBA Tilt Sensor",
+      "system": "GBA",
+      "sdk": "LLVM",
+      "sdk_version": "18.1.3",
+      "save": "none",
+      "sha256": "8bbe0dd249379937c2d0b0184889d3b00bd2b6196a279ef73bab751a4db16b11",
+      "size": 2048,
+      "tags": [
+        "gba",
+        "tilt"
+      ]
+    },
+    {
+      "filename": "gba-turn.gba",
+      "name": "GBA Turn Sensor",
+      "system": "GBA",
+      "sdk": "LLVM",
+      "sdk_version": "18.1.3",
+      "save": "none",
+      "sha256": "4dabf058e69d8872551eebcf30ded13c2434c5e3362c8e946a7761961fe618c6",
+      "size": 2048,
+      "tags": [
+        "gba",
+        "turn",
+        "rumble"
+      ]
     }
   ],
   "patches": [

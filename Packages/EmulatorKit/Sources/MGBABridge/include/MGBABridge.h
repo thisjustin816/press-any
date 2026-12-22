@@ -46,6 +46,17 @@ void MGSetInput(MGInstance *instance, MGInputState input);
 MGFrameView MGRunFrame(MGInstance *instance);
 /// 48 kHz stereo, oldest first.
 size_t MGDrainAudio(MGInstance *instance, MGStereoSample *output, size_t max_frames);
+
+/// Whether the cartridge has the sensor, which mGBA goes by the game code for.
+bool MGHasTiltSensor(MGInstance *instance);
+bool MGHasTurnSensor(MGInstance *instance);
+/// Tilt in g: x grows as the screen's right edge goes down, and y as its bottom edge does.
+void MGSetTilt(MGInstance *instance, double x, double y);
+/// How fast the console turns clockwise in the screen's plane, in radians a second.
+void MGSetTurn(MGInstance *instance, double rate);
+/// The share of the last frame the cartridge's motor ran, from 0 to 1, once per frame.
+double MGConsumeRumble(MGInstance *instance);
+
 void MGReset(MGInstance *instance);
 
 /// One cheat's codes, one string each, which apply together and in order.

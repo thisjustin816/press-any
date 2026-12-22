@@ -14,7 +14,7 @@ public enum MGBAAdapterError: Error, Equatable {
     case cheatCodeRefused
 }
 
-public final class MGBAAdapter: EmulatorCore, CheatCapability {
+public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability, TiltCapability, TurnCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
         identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
@@ -86,6 +86,23 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability {
         var samples = [MGStereoSample](repeating: MGStereoSample(left: 0, right: 0), count: maxFrames)
         let count = samples.withUnsafeMutableBufferPointer { MGDrainAudio(instance, $0.baseAddress, $0.count) }
         return samples.prefix(count).map { StereoSample(left: $0.left, right: $0.right) }
+    }
+
+    public func consumeRumbleAmplitude() -> Double {
+        instance.map { MGConsumeRumble($0) } ?? 0
+    }
+
+    public var hasTiltSensor: Bool { instance.map { MGHasTiltSensor($0) } ?? false }
+
+    public func setTilt(x: Double, y: Double) {
+        // The bridge measures toward the opposite edges.
+        if let instance { MGSetTilt(instance, -x, -y) }
+    }
+
+    public var hasTurnSensor: Bool { instance.map { MGHasTurnSensor($0) } ?? false }
+
+    public func setTurnRate(_ radiansPerSecond: Double) {
+        if let instance { MGSetTurn(instance, radiansPerSecond) }
     }
 
     /// The gameplay driver applies the speed by pacing frames, so there is nothing to set here.

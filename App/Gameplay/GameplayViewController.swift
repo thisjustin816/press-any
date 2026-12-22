@@ -98,8 +98,8 @@ final class GameplayViewController: UIViewController {
     /// lock as usual. Tests replace it.
     var setsScreenAwake: (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
     private var keepsScreenAwake = false
-    /// The phone's motion, for cartridges that sense tilt.
-    private var tilt: GameplayTilt?
+    /// The phone's motion, for cartridges that sense tilt or turning.
+    private var motion: GameplayMotion?
 
     var onClose: (() -> Void)?
     /// Set for Quick Play: the menu then offers Add to Library, which closes the game and calls this.
@@ -233,9 +233,12 @@ final class GameplayViewController: UIViewController {
         if recordings?.continueLeftOpen(limitNanoseconds: plusOwnership.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
             beginRecordingIndicator()
         }
-        if runtime.hasTiltSensor {
-            tilt = GameplayTilt()
-            driver.tilt = tilt
+        let sensesTilt = runtime.hasTiltSensor, sensesTurn = runtime.hasTurnSensor
+        if sensesTilt || sensesTurn {
+            let motion = GameplayMotion()
+            self.motion = motion
+            if sensesTilt { driver.tilt = motion }
+            if sensesTurn { driver.turn = motion }
         }
         camera.onError = { [weak self] message in
             guard let self else { return }
@@ -430,9 +433,9 @@ final class GameplayViewController: UIViewController {
                 attributes: .disabled
             ) { _ in })
         }
-        if tilt != nil {
+        if let motion = driver.tilt {
             elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
-                self?.tilt?.recenter()
+                motion.recenter()
                 self?.showTransientMessage("Tilt recentered. Hold the phone the way you want to play.")
             })
         }
@@ -753,15 +756,15 @@ final class GameplayViewController: UIViewController {
 
     private func updateScreenAwake() {
         let awake = driver.isRunning && !stopped && !halted
-        // Tilt reads the motion sensor exactly while the game runs too.
-        tilt?.setActive(awake)
+        // These read the motion sensor exactly while the game runs too.
+        motion?.setActive(awake)
         guard awake != keepsScreenAwake else { return }
         keepsScreenAwake = awake
         setsScreenAwake(awake)
     }
 
     private func updateCameraCapture() {
-        tilt?.setOrientation(viewIfLoaded?.window?.windowScene?.interfaceOrientation ?? .portrait)
+        motion?.setOrientation(viewIfLoaded?.window?.windowScene?.interfaceOrientation ?? .portrait)
         let angle: Double
         switch viewIfLoaded?.window?.windowScene?.interfaceOrientation {
         case .landscapeLeft: angle = 0

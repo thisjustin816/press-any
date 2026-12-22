@@ -14,6 +14,9 @@ _start:
     .byte 0                     @ version
     .byte 0                     @ checksum
     .space 2
+    .ifdef GPIO
+    .space 32                   @ a cartridge's sensor registers appear in the first of these
+    .endif
 
 start:
     ldr sp, =0x03007f00

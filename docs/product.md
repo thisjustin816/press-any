@@ -1108,6 +1108,9 @@ belongs to the phone and isn't in Library Backups.
   header checksum is noted in Import Review and doesn't stop the import.
 - The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
   with L and R added. A controller's shoulder buttons are L and R.
+- Rumble, tilt and turning work in the games that shipped with them, which mGBA knows by game code
+  (see Motion cartridges, and Controllers, haptics and rumble). Rumble's strength is the share of
+  each frame the motor runs. A game with a light sensor reads darkness.
 
 ## Gameplay
 
@@ -1518,13 +1521,14 @@ emulation is later work.
 - v2.0: Fast Forward from layouts, controller buttons and gestures through Quick Actions, hold or
   toggle; frame advance and a frame counter.
 
-### Tilt cartridges
+### Motion cartridges
 
-A cartridge with a tilt sensor (MBC7), such as Kirby Tilt 'n' Tumble, reads the iPhone's tilt
-while the game runs, in library play and Quick Play. The way the phone is held when play starts is
+A cartridge with a tilt sensor, such as Kirby Tilt 'n' Tumble (MBC7) or the GBA's Yoshi
+Topsy-Turvy, reads the iPhone's tilt while the game runs, in library play and Quick Play. The way the phone is held when play starts is
 level, and turning the screen to another orientation makes the new position level. **Recenter
 Tilt** in the game menu, shown only for these cartridges, makes the current position level. Tilt
-beyond 2 g reads as 2 g. The motion sensor runs only while the game runs and needs no permission.
+beyond 2 g reads as 2 g. A GBA cartridge that senses turning, such as WarioWare: Twisted!, reads how
+fast the iPhone turns like a steering wheel, with nothing to recenter. The motion sensor runs only while the game runs and needs no permission.
 
 ### Controllers, haptics and rumble
 

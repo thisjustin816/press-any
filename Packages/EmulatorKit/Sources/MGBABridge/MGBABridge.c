@@ -15,7 +15,9 @@
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/input.h>
 
+#include <math.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <string.h>
 
 #define MG_WIDTH 240u
@@ -23,6 +25,13 @@
 #define MG_SAMPLE_RATE 48000u
 #define MG_AUDIO_CAPACITY 32768u
 #define MG_MAXIMUM_ROM_SIZE 0x02000000u
+
+// mGBA takes a sensor's value shifted left. A cartridge's 12-bit tilt reading moves about 224 a g
+// (https://problemkaputt.de/gbatek-gba-cart-tilt-sensor.htm).
+#define MG_TILT_PER_G (224.0 * (1 << 22))
+// The turn sensor's sensitivity isn't documented. This moves its reading 52 a radian a second, in
+// the range mGBA's own handheld versions use.
+#define MG_TURN_PER_RADIAN (52.0 * (1 << 21))
 
 // mGBA's build generates these. The core only links against them.
 const char *const binaryName = "mgba";
@@ -33,6 +42,14 @@ struct MGInstance {
     // First, so mGBA's stream callbacks can recover the instance.
     struct mAVStream stream;
     struct mCore *core;
+    struct {
+        struct mRotationSource source;
+        int32_t tilt_x, tilt_y, turn;
+    } motion;
+    struct {
+        struct mRumbleIntegrator integrator;
+        double level;
+    } rumble;
     /// Owned by the core. Holds the save, and after it a cartridge clock's registers.
     struct VFile *save;
     struct VFile *state;
@@ -74,6 +91,41 @@ static void mg_resample_audio(MGInstance *instance)
     mAudioResamplerProcess(&instance->resampler);
 }
 
+static int32_t mg_read_tilt_x(struct mRotationSource *source)
+{
+    return ((MGInstance *)((char *)source - offsetof(MGInstance, motion.source)))->motion.tilt_x;
+}
+
+static int32_t mg_read_tilt_y(struct mRotationSource *source)
+{
+    return ((MGInstance *)((char *)source - offsetof(MGInstance, motion.source)))->motion.tilt_y;
+}
+
+static int32_t mg_read_turn(struct mRotationSource *source)
+{
+    return ((MGInstance *)((char *)source - offsetof(MGInstance, motion.source)))->motion.turn;
+}
+
+static void mg_set_rumble(struct mRumbleIntegrator *integrator, float level)
+{
+    ((MGInstance *)((char *)integrator - offsetof(MGInstance, rumble.integrator)))->rumble.level = level;
+}
+
+static struct GBACartridgeHardware *mg_hardware(MGInstance *instance)
+{
+    return &((struct GBA *)instance->core->board)->memory.hw;
+}
+
+// The motor's switch is part of a state, but how long it has been on isn't.
+static void mg_restart_rumble(MGInstance *instance)
+{
+    struct GBA *gba = instance->core->board;
+    mRumbleIntegratorReset(&instance->rumble.integrator);
+    instance->rumble.integrator.state = (gba->memory.hw.devices & HW_RUMBLE) && (gba->memory.hw.pinState & 8);
+    instance->rumble.level = 0;
+    gba->lastRumble = mTimingCurrentTime(&gba->timing);
+}
+
 MGInstance *MGCreate(void)
 {
     pthread_once(&mg_once, mg_set_up);
@@ -103,6 +155,14 @@ MGInstance *MGCreate(void)
     mAudioResamplerSetDestination(&instance->resampler, &instance->output, MG_SAMPLE_RATE);
     instance->stream.audioRateChanged = mg_audio_rate_changed;
     core->setAVStream(core, &instance->stream);
+
+    instance->motion.source.readTiltX = mg_read_tilt_x;
+    instance->motion.source.readTiltY = mg_read_tilt_y;
+    instance->motion.source.readGyroZ = mg_read_turn;
+    core->setPeripheral(core, mPERIPH_ROTATION, &instance->motion.source);
+    mRumbleIntegratorInit(&instance->rumble.integrator);
+    instance->rumble.integrator.setRumble = mg_set_rumble;
+    core->setPeripheral(core, mPERIPH_RUMBLE, &instance->rumble.integrator.d);
     return instance;
 }
 
@@ -235,6 +295,43 @@ void MGReset(MGInstance *instance)
 {
     if (!instance || !instance->save) return;
     instance->core->reset(instance->core);
+    mg_restart_rumble(instance);
+}
+
+bool MGHasTiltSensor(MGInstance *instance)
+{
+    return instance && instance->save && (mg_hardware(instance)->devices & HW_TILT);
+}
+
+bool MGHasTurnSensor(MGInstance *instance)
+{
+    return instance && instance->save && (mg_hardware(instance)->devices & HW_GYRO);
+}
+
+static int32_t mg_sensor_value(double value)
+{
+    if (isnan(value)) return 0;
+    return (int32_t)fmax(INT32_MIN, fmin(INT32_MAX, value));
+}
+
+void MGSetTilt(MGInstance *instance, double x, double y)
+{
+    if (!instance) return;
+    instance->motion.tilt_x = mg_sensor_value(x * MG_TILT_PER_G);
+    instance->motion.tilt_y = mg_sensor_value(y * MG_TILT_PER_G);
+}
+
+void MGSetTurn(MGInstance *instance, double rate)
+{
+    if (instance) instance->motion.turn = mg_sensor_value(rate * MG_TURN_PER_RADIAN);
+}
+
+double MGConsumeRumble(MGInstance *instance)
+{
+    if (!instance) return 0;
+    double level = instance->rumble.level;
+    instance->rumble.level = 0;
+    return level;
 }
 
 static size_t mg_hex_digits(const char *text)
@@ -389,6 +486,7 @@ bool MGLoadState(MGInstance *instance, const uint8_t *data, size_t size)
     mStateExtdataDeinit(&extra);
     if (console) mappedMemoryFree(console, core->stateSize(core));
     if (loaded) loaded = mCoreLoadStateNamed(core, file, SAVESTATE_SAVEDATA);
+    if (loaded) mg_restart_rumble(instance);
     file->close(file);
     return loaded;
 }
