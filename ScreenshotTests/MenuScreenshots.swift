@@ -24,6 +24,9 @@ final class MenuScreenshots: XCTestCase {
         }
     }
 
+    /// The screenshots `step` has taken.
+    private var steps = 0
+
     func test1AddMenu() throws {
         let app = try launch("library")
         app.buttons["library.addMenu"].tap()
@@ -181,6 +184,124 @@ final class MenuScreenshots: XCTestCase {
         try XCTUnwrap(visibleSettings.first).tap()
         waitForOrientation(in: app, landscape: false)
         try expect(app.navigationBars["Game Settings"], then: "settings-over-game-portrait")
+    }
+
+    /// Walks through collections as a player would, saving each step in order: making one, the empty
+    /// collection, adding Games from the long-press menu, Game Details and Select, then renaming
+    /// and deleting. It keeps going past a step that fails, and leaves no collections behind.
+    func testCollections() throws {
+        continueAfterFailure = true
+        let app = try launch("library")
+        let bar = app.buttons["library.collectionMenu"]
+        XCTAssertTrue(app.buttons["library.addMenu"].waitForExistence(timeout: 10))
+        try step("library-without-collections")
+
+        app.buttons["library.addMenu"].tap()
+        try step("add-menu", showing: app.buttons["New Collection…"])
+        tap(app.buttons["New Collection…"])
+        try nameCollection("Homebrew", in: app, step: "new-collection")
+        try step("empty-collection", showing: bar)
+        tap(bar)
+        try step("collection-menu", showing: app.buttons["All Games"])
+        tap(app.buttons["All Games"])
+        try step("all-games-with-bar", showing: bar)
+
+        openCollections(ofGame: "GB Studio color", in: app)
+        try step("long-press-collections", showing: app.buttons["Homebrew"])
+        tap(app.buttons["Homebrew"])
+        try step("after-long-press-add")
+        openCollections(ofGame: "GB Studio color", in: app)
+        try step("long-press-collections-checked", showing: app.buttons["Homebrew"])
+        tap(app.buttons["New Collection…"])
+        try nameCollection("In Progress", in: app)
+        try step("after-new-from-long-press", showing: bar)
+
+        tap(tile("GB Studio DMG", in: app))
+        tap(app.buttons["game.moreMenu"])
+        try step("game-details-menu", showing: app.buttons["Collections"])
+        tap(app.buttons["Collections"])
+        try step("game-details-collections", showing: app.buttons["Homebrew"])
+        tap(app.buttons["Homebrew"])
+        try step("game-details-after-add")
+        tap(app.navigationBars.buttons.firstMatch)
+
+        tap(app.buttons["library.viewMenu"])
+        tap(app.buttons["Select"])
+        for game in ["GBDK 4.5.0 DMG", "RGBDS DMG"] { tap(tile(game, in: app)) }
+        let addSelection = app.buttons["library.addSelectionToCollection"]
+        try step("select", showing: addSelection)
+        tap(addSelection)
+        try step("select-add-menu", showing: app.buttons["Homebrew"])
+        tap(app.buttons["Homebrew"])
+        try step("after-select-add")
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+
+        tap(bar)
+        try step("switch-menu", showing: app.buttons["In Progress"])
+        tap(app.buttons["Homebrew"])
+        try step("homebrew-collection")
+        openCollections(ofGame: "GB Studio color", in: app)
+        try step("remove-from-collection", showing: app.buttons["Homebrew"])
+        tap(app.buttons["Homebrew"])
+        try step("after-remove")
+
+        tap(bar)
+        tap(app.buttons["Rename Collection…"])
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        try step("rename-collection")
+        app.alerts.buttons["Cancel"].tap()
+        tap(bar)
+        tap(app.buttons["New Collection…"])
+        try nameCollection("homebrew", in: app)
+        try step("name-already-used", showing: app.alerts.firstMatch)
+        if app.alerts.buttons["OK"].exists { app.alerts.buttons["OK"].tap() }
+
+        for (index, name) in ["Homebrew", "In Progress"].enumerated() {
+            tap(bar)
+            tap(app.buttons[name])
+            tap(bar)
+            tap(app.buttons["Delete Collection…"])
+            let confirm = app.alerts.buttons["Delete Collection"]
+            if index == 0 { try step("delete-collection", showing: confirm) }
+            tap(confirm)
+            if index == 0 { try step("after-delete") }
+        }
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the bar goes with the last collection")
+    }
+
+    private func tile(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    private func openCollections(ofGame title: String, in app: XCUIApplication) {
+        let game = tile(title, in: app)
+        scrollTo(game, in: app)
+        game.press(forDuration: 1.2)
+        tap(app.buttons["Collections"])
+    }
+
+    private func nameCollection(_ name: String, in app: XCUIApplication, step: String? = nil) throws {
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection name alert opens")
+        guard field.exists else { return }
+        field.typeText(name)
+        if let step { try self.step(step) }
+        app.alerts.buttons["Create"].tap()
+    }
+
+    /// Taps an element once it can be, or records that it never appeared.
+    private func tap(_ element: XCUIElement) {
+        let target = element.firstMatch
+        guard target.waitForExistence(timeout: 5) else { return XCTFail("\(element) is on screen") }
+        target.tap()
+    }
+
+    /// Lets the screen settle, then saves it, numbered in the order the walkthrough took it.
+    private func step(_ name: String, showing item: XCUIElement? = nil) throws {
+        if let item { _ = item.firstMatch.waitForExistence(timeout: 5) }
+        Thread.sleep(forTimeInterval: 1.5)
+        steps += 1
+        try expect(item?.firstMatch ?? XCUIApplication(), then: String(format: "collections-%02d-%@", steps, name))
     }
 
     /// In landscape the game menu is taller than the screen, and a row below its bottom edge isn't
