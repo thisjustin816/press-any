@@ -62,7 +62,7 @@ jobs:
       - name: Install SQLite headers
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Run the link tests as a release build
-        run: swift test -c release -Xswiftc -enable-testing --package-path Packages/EmulatorKit --filter GameBoyAdvanceLinkTests
+        run: swift test -c release -Xswiftc -enable-testing --package-path Packages/EmulatorKit --filter 'GameBoyAdvanceLinkTests|RemoteCable'
 
   # The gbtoolsid port must match the C tool at the pinned revision. The package tests run the
   # synthetic detector tests; this job adds the comparison, which needs the C tool built.

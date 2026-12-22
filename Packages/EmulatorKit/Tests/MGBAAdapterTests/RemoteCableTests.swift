@@ -176,7 +176,7 @@ final class RemoteCableTests: XCTestCase {
         core.setButtonBounce(false)
         do {
             try core.loadImage(TestROMFixtures.rom(rom), system: .gameBoyColor)
-        } catch SameBoyAdapterError.bootROMLoadFailed {
+        } catch SameBoyAdapterError.bootROMUnavailable {
             throw XCTSkip("Generate the boot ROMs first")
         }
         try core.skipBootAnimation()
