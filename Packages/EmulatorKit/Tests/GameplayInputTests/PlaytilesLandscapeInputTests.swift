@@ -38,7 +38,7 @@ final class PlaytilesLandscapeInputTests: XCTestCase {
             case .b: expected = .init(b: true)
             case .start: expected = .init(start: true)
             case .select: expected = .init(select: true)
-            case .dpad: XCTFail("the right D-pad sends buttons, not directions"); continue
+            case .dpad, .l, .r: XCTFail("the right D-pad sends A, B, START and SELECT"); continue
             }
             resolver.touchBegan(id: 1, point: button.area.center)
             XCTAssertEqual(resolver.input, expected)

@@ -1,7 +1,7 @@
 import EmulationCore
 import Foundation
 
-/// Resolves an arbitrary set of screen touches into Game Boy input.
+/// Resolves an arbitrary set of screen touches into the game's input.
 ///
 /// Touches are intentionally identified by an opaque integer supplied by the platform layer. A touch may
 /// slide between directions or between A/B without lifting; every update recomputes the combined state from
@@ -48,12 +48,16 @@ public final class TouchInputResolver {
             if layout.b.contains(point) { next.b = true }
             if layout.start.contains(point) { next.start = true }
             if layout.select.contains(point) { next.select = true }
+            if layout.l?.contains(point) == true { next.l = true }
+            if layout.r?.contains(point) == true { next.r = true }
             for button in layout.additionalButtons where button.area.contains(point) {
                 switch button.control {
                 case .a: next.a = true
                 case .b: next.b = true
                 case .start: next.start = true
                 case .select: next.select = true
+                case .l: next.l = true
+                case .r: next.r = true
                 case .dpad: break
                 }
             }

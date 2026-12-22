@@ -10,7 +10,7 @@ extension TouchControlLayout {
         let gap = 12.0
         var left = min(bounds.x, activityReach?.x ?? .infinity) + gap
         var right = max(bounds.x + bounds.width, activityReach.map { $0.x + $0.width } ?? -.infinity) - gap
-        let controls = [TouchControl.dpad, .a, .b, .start, .select].compactMap(drawnRect)
+        let controls = [TouchControl.dpad, .a, .b, .start, .select, .l, .r].compactMap(drawnRect)
         let obstacles = [screen] + [bezel].compactMap { $0 } + controls
             + additionalButtons.map(\.artwork) + Array(labelPlates.values)
         for obstacle in obstacles

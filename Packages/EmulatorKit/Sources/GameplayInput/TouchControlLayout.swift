@@ -70,6 +70,21 @@ public enum ControllerTheme: String, Codable, Sendable, CaseIterable {
     case dark
 }
 
+/// The console whose picture and buttons a layout is for.
+public enum TouchConsole: Sendable {
+    /// A Game Boy or Game Boy Color.
+    case gameBoy
+    /// A Game Boy Advance, with its wider picture and L and R.
+    case gameBoyAdvance
+
+    var picture: (width: Double, height: Double) {
+        switch self {
+        case .gameBoy: (160, 144)
+        case .gameBoyAdvance: (240, 160)
+        }
+    }
+}
+
 /// A drawn control, for looking up its artwork.
 public enum TouchControl: Hashable, Sendable {
     case dpad
@@ -77,6 +92,8 @@ public enum TouchControl: Hashable, Sendable {
     case b
     case start
     case select
+    case l
+    case r
 }
 
 /// Marks where a physical controller overlay sits on the screen. Drawn only; it takes no touches.
@@ -119,6 +136,9 @@ public struct TouchControlLayout: Equatable, Sendable {
     public let b: TouchRect
     public let start: TouchRect
     public let select: TouchRect
+    /// The Game Boy Advance's shoulder buttons. Nil on the other consoles' layouts.
+    public let l: TouchRect?
+    public let r: TouchRect?
     /// Where the game picture goes. Screen Scaling decides how the picture fills it.
     public let screen: TouchRect
     /// Where a tap opens the app's menu: the logo, and the game picture when that's turned on.
@@ -153,6 +173,8 @@ public struct TouchControlLayout: Equatable, Sendable {
         b: TouchRect,
         start: TouchRect,
         select: TouchRect,
+        l: TouchRect? = nil,
+        r: TouchRect? = nil,
         screen: TouchRect = .init(x: 0, y: 0, width: 0, height: 0),
         menuAreas: [TouchRect] = [],
         bezel: TouchRect? = nil,
@@ -174,6 +196,8 @@ public struct TouchControlLayout: Equatable, Sendable {
         self.b = b
         self.start = start
         self.select = select
+        self.l = l
+        self.r = r
         self.screen = screen
         self.menuAreas = menuAreas
         self.bezel = bezel
@@ -193,7 +217,7 @@ public struct TouchControlLayout: Equatable, Sendable {
     /// Whether a tap at `point` opens the menu: it's in a menu area and not on a control, which
     /// takes precedence where they overlap.
     public func opensMenu(at point: TouchPoint) -> Bool {
-        guard !([dpadHitArea, a, b, start, select] + additionalButtons.map(\.area))
+        guard !([dpadHitArea, a, b, start, select] + [l, r].compactMap { $0 } + additionalButtons.map(\.area))
             .contains(where: { $0.contains(point) }) else { return false }
         return menuAreas.contains { $0.contains(point) }
     }
@@ -207,6 +231,8 @@ public struct TouchControlLayout: Equatable, Sendable {
         case .b: return b
         case .start: return start
         case .select: return select
+        case .l: return l
+        case .r: return r
         }
     }
 }
@@ -217,9 +243,11 @@ extension TouchControlLayout {
     /// physical Playtiles in landscape use the full width to accommodate their bodies.
     /// `displayScale` lets the layouts size the picture to whole device pixels under
     /// `scaling`. `pictureOpensMenu` makes a tap on the game picture open the menu as well as one
-    /// on the logo.
+    /// on the logo. A Game Boy Advance always gets the Game Boy layout, since a Playtiles has no
+    /// L or R.
     public static func make(
         _ style: TouchControlStyle,
+        console: TouchConsole = .gameBoy,
         width: Double,
         height: Double,
         safeTop: Double = 0,
@@ -230,6 +258,7 @@ extension TouchControlLayout {
         scaling: ScreenScaling = .integer,
         pictureOpensMenu: Bool = false
     ) -> TouchControlLayout {
+        let style = console == .gameBoyAdvance ? .gameBoy : style
         if width > height {
             if style == .playtiles {
                 return playtilesLandscape(
@@ -238,7 +267,8 @@ extension TouchControlLayout {
                     displayScale: displayScale, scaling: scaling, pictureOpensMenu: pictureOpensMenu
                 )
             }
-            return gameBoyAdvance(
+            return gameBoyLandscape(
+                console: console,
                 width: width, height: height,
                 safeTop: safeTop, safeBottom: safeBottom, safeLeft: safeLeft, safeRight: safeRight,
                 displayScale: displayScale, scaling: scaling, pictureOpensMenu: pictureOpensMenu
@@ -247,6 +277,7 @@ extension TouchControlLayout {
         return switch style {
         case .gameBoy:
             gameBoy(
+                console: console,
                 width: width,
                 height: height,
                 safeTop: safeTop,
@@ -317,7 +348,18 @@ extension TouchControlLayout {
     /// per inch), so the controls come out at the Game Boy's own size.
     static let pointsPerMillimeter = 6.1
 
-    static func gameBoyAdvance(
+    /// L and R, drawn as pills in the free space above the D-pad and above A.
+    enum Shoulder {
+        static let size = (width: 72.0, height: 30.0)
+        /// Between the button and whatever is above or below it.
+        static let gap = 8.0
+        /// How far a touch may land from the button's edge.
+        static let reach = 7.0
+        static var row: Double { size.height + 2 * gap }
+    }
+
+    static func gameBoyLandscape(
+        console: TouchConsole,
         width: Double, height: Double,
         safeTop: Double, safeBottom: Double, safeLeft: Double, safeRight: Double,
         displayScale: Double, scaling: ScreenScaling, pictureOpensMenu: Bool
@@ -336,7 +378,8 @@ extension TouchControlLayout {
         let pictureBottom = bottom - 4 - bezelPadding
         let frame = TouchRect(x: (width - pictureWidth) / 2, y: pictureTop,
                               width: pictureWidth, height: max(1, pictureBottom - pictureTop))
-        let screen = scaling.picture(sourceWidth: 160, sourceHeight: 144, in: frame, pixelsPerPoint: displayScale)
+        let source = console.picture
+        let screen = scaling.picture(sourceWidth: source.width, sourceHeight: source.height, in: frame, pixelsPerPoint: displayScale)
         let bezel = TouchRect(x: screen.x - bezelPadding, y: screen.y - bezelPadding,
                               width: screen.width + 2 * bezelPadding, height: screen.height + 2 * bezelPadding)
         let leftEdge = safeLeft + margin
@@ -393,6 +436,21 @@ extension TouchControlLayout {
             return TouchRect(x: left, y: button.y - 22, width: right - left, height: 44)
         }
         let dpadRect = square(dpad, dpadSize)
+        var artwork: [TouchControl: TouchRect] = [
+            .dpad: dpadRect, .a: square(a, buttonSize), .b: square(b, buttonSize),
+            .start: square(start, smallButton), .select: square(select, smallButton),
+        ]
+        var l: TouchRect?, r: TouchRect?
+        if console == .gameBoyAdvance {
+            // At the outer edges, where the index fingers of two hands reach over the top.
+            let size = Shoulder.size, y = safeTop + Shoulder.gap
+            let left = TouchRect(x: leftEdge, y: y, width: size.width, height: size.height)
+            let right = TouchRect(x: rightEnd - size.width, y: y, width: size.width, height: size.height)
+            artwork[.l] = left
+            artwork[.r] = right
+            l = clipped(left.grown(by: Shoulder.reach), left: safeLeft, right: leftEnd)
+            r = clipped(right.grown(by: Shoulder.reach), left: rightEdge, right: width - safeRight)
+        }
 
         return TouchControlLayout(
             dpad: dpadRect,
@@ -401,13 +459,12 @@ extension TouchControlLayout {
             b: clipped(square(b, buttonReach), left: rightEdge - margin, right: width - safeRight),
             start: clipped(reach(start), left: leftEdge, right: leftEnd),
             select: clipped(reach(select), left: leftEdge, right: leftEnd),
+            l: l,
+            r: r,
             screen: screen,
             menuAreas: menuAreas(logo: logo, screen: screen, pictureOpensMenu: pictureOpensMenu),
             bezel: bezel,
-            artwork: [
-                .dpad: dpadRect, .a: square(a, buttonSize), .b: square(b, buttonSize),
-                .start: square(start, smallButton), .select: square(select, smallButton),
-            ],
+            artwork: artwork,
             logo: logo,
             labelPlates: [.start: plate(start), .select: plate(select)],
             labelPlateTilt: advance.plateTilt,
@@ -421,8 +478,10 @@ extension TouchControlLayout {
     /// pulled in as needed so nothing leaves the screen, and START and SELECT center under the
     /// logo. The game picture sits at the top, as wide as the edge margins allow, or at a whole
     /// number of device pixels per Game Boy pixel under integer scaling. The controls are centered
-    /// between its bezel and the logo, and touch areas reach past them without overlapping.
+    /// between its bezel and the logo, and touch areas reach past them without overlapping. For a
+    /// Game Boy Advance, L and R sit at the edges just below the picture.
     static func gameBoy(
+        console: TouchConsole,
         width: Double,
         height: Double,
         safeTop: Double,
@@ -438,7 +497,8 @@ extension TouchControlLayout {
         // The picture fits inside the edge margins, which limit only its width: the height given is
         // more than it can use. The bezel takes up to 12 points of what's left on each side.
         let available = TouchRect(x: edgeMargin, y: 0, width: max(width - 2 * edgeMargin, 1), height: width)
-        let fitted = scaling.picture(sourceWidth: 160, sourceHeight: 144, in: available, pixelsPerPoint: displayScale)
+        let source = console.picture
+        let fitted = scaling.picture(sourceWidth: source.width, sourceHeight: source.height, in: available, pixelsPerPoint: displayScale)
         let pictureWidth = fitted.width
         let pictureHeight = fitted.height
         let bezelPadding = min(12, (width - pictureWidth) / 2)
@@ -478,11 +538,12 @@ extension TouchControlLayout {
         // SELECT well below. The block runs from the D-pad's top to the lettering under the pills.
         let aY = (panel.a.y - panel.dpad.y) * mm
         let lettering = 26.0
-        let space = logo.y - (bezel.y + bezel.height)
+        let controlsTop = bezel.y + bezel.height + (console == .gameBoyAdvance ? Shoulder.row : 0)
+        let space = logo.y - controlsTop
         var pillsY = (panel.select.y - panel.dpad.y) * mm
         let blockHeight = dpadSize / 2 + pillsY + lettering
         if space < blockHeight { pillsY = max(100, pillsY - (blockHeight - space)) }
-        let dpadY = bezel.y + bezel.height + max(0, (space - (dpadSize / 2 + pillsY + lettering)) / 2) + dpadSize / 2
+        let dpadY = controlsTop + max(0, (space - (dpadSize / 2 + pillsY + lettering)) / 2) + dpadSize / 2
 
         let dpad = TouchPoint(x: dpadX, y: dpadY)
         let a = TouchPoint(x: aX, y: dpadY + aY)
@@ -504,6 +565,24 @@ extension TouchControlLayout {
         let buttonReach = min(buttonSize + 20, (aToB.x * aToB.x + aToB.y * aToB.y).squareRoot() - 2)
         let pillReach = (length: min(pill.length + 24, pillSpacing - 4), width: 44.0)
         let dpadRect = square(dpad, dpadSize)
+        var artwork: [TouchControl: TouchRect] = [
+            .dpad: dpadRect,
+            .a: square(a, buttonSize),
+            .b: square(b, buttonSize),
+            // Unrotated; drawn turned by `selectStartTilt` about the center.
+            .select: centered(select, pill.length, pill.width),
+            .start: centered(start, pill.length, pill.width),
+        ]
+        var l: TouchRect?, r: TouchRect?
+        if console == .gameBoyAdvance {
+            let size = Shoulder.size, y = bezel.y + bezel.height + Shoulder.gap
+            let left = TouchRect(x: edgeMargin, y: y, width: size.width, height: size.height)
+            let right = TouchRect(x: width - edgeMargin - size.width, y: y, width: size.width, height: size.height)
+            artwork[.l] = left
+            artwork[.r] = right
+            l = onScreen(left.grown(by: Shoulder.reach))
+            r = onScreen(right.grown(by: Shoulder.reach))
+        }
 
         return TouchControlLayout(
             dpad: dpadRect,
@@ -512,18 +591,13 @@ extension TouchControlLayout {
             b: onScreen(square(b, buttonReach)),
             start: onScreen(centered(start, pillReach.length, pillReach.width)),
             select: onScreen(centered(select, pillReach.length, pillReach.width)),
+            l: l,
+            r: r,
             screen: screen,
             menuAreas: menuAreas(logo: logo, screen: screen, pictureOpensMenu: pictureOpensMenu),
             bezel: bezel,
             selectStartTilt: panel.pillTilt,
-            artwork: [
-                .dpad: dpadRect,
-                .a: square(a, buttonSize),
-                .b: square(b, buttonSize),
-                // Unrotated; drawn turned by `selectStartTilt` about the center.
-                .select: centered(select, pill.length, pill.width),
-                .start: centered(start, pill.length, pill.width),
-            ],
+            artwork: artwork,
             logo: logo
         )
     }

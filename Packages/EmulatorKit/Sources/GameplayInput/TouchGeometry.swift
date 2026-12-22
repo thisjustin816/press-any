@@ -27,6 +27,10 @@ public struct TouchRect: Equatable, Sendable {
         TouchPoint(x: x + width / 2, y: y + height / 2)
     }
 
+    func grown(by margin: Double) -> TouchRect {
+        TouchRect(x: x - margin, y: y - margin, width: width + 2 * margin, height: height + 2 * margin)
+    }
+
     public func contains(_ point: TouchPoint) -> Bool {
         point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
     }

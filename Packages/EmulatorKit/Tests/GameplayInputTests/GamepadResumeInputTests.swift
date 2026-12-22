@@ -5,6 +5,7 @@ import XCTest
 final class GamepadResumeInputTests: XCTestCase {
     func testEveryGameBoyButtonResumesAndStaysConsumedUntilReleased() {
         for press in [EmulatorInputState(a: true), .init(b: true), .init(start: true), .init(select: true),
+                      .init(l: true), .init(r: true),
                       .init(a: true, b: true, start: true, select: true)] {
             var resume = GamepadResumeInput()
             let result = resume.update(press, canResume: true)
