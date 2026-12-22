@@ -1,6 +1,7 @@
 12ce1800cac747c5ffaecfff4baf081978a0a1ae529a83f288825917c327550b  patches/gbdk450-rev-v1.0-to-v1.1.bps
 9c5607dbff237fc7de7474e3c53aa28eb39a94957a04c84064ba3a93cf55a572  patches/gbdk450-rev-v1.0-to-v1.1.ips
 5e2e52bac8a80104fbee22de24f5c46f07286454d912063c462ce94743a01e5a  roms/gba-buttons.gba
+b50c98c017f6764356dc8e42abca7b47bbb4bb7c8afb5cd5234bab092c6c7b78  roms/gba-clock.gba
 1efd7bc577b56c1f4e855fbca9107e1ba982ae6592673f99c25509310c763cb2  roms/gba-light.gba
 070130e82ee186023bfb87c6769087353d99edcbae16dcd2593af6f0e4cc1a36  roms/gba-tilt.gba
 5087dfe4e4667eb53368a0b5f53dd40b2f889d9a6e4ced2a5b3f4abec316b9b6  roms/gba-turn.gba

@@ -52,6 +52,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gba-tilt.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | tilt readings, and a square that rolls toward the low edge |
 | `gba-turn.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | turn reading, and a motor that A and B run |
 | `gba-light.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | light reading, and a square that moves right in more light |
+| `gba-clock.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | 128 KB flash save | the date and time, and counts of boots and A presses |
 
 `patches/gbdk450-rev-v1.0-to-v1.1.ips` and `.bps` turn v1.0 into v1.1. The bad-checksum ROM is
 rejected by PyBoy ("Cartridge header checksum mismatch") and runs once the byte is corrected.
@@ -115,6 +116,11 @@ games. The readings are on screen and at 0x02000000 as 16-bit tilt x, tilt y, tu
 `gba-turn.gba` A runs the motor all the time and B for half of each frame. The files the GBA ROMs
 share are in `src/gba-common/`.
 
+`gba-clock.gba` checks what edited copies of Pokémon Emerald need, a 128 KB flash save and a cartridge
+clock. Emulators turn both on for an unknown image with that game's `pokemon emerald version` text at
+0x108, which is all it holds of the game. The first byte of the save counts boots, and the first of its
+second 64 KB counts A presses. The clock's seven BCD bytes are at 0x02000000.
+
 The six `automatic-model` ROMs come from one program in `src/sgb-automatic/`, assembled with each
 one's text and given its header flags by `rgbfix` (`-c` Game Boy Color, `-s` Super Game Boy, `-l` old
 licensee, `-k` new licensee). Each shows its name and flags above four shade bars. Every one sends a
@@ -139,7 +145,7 @@ was not listened to.
 
 `gba-buttons.gba` was run headless on mGBA. The mGBA package tests check its picture, both sides'
 sound, its save and a state. They check the readings in `gba-tilt.gba`, `gba-turn.gba` and
-`gba-light.gba`, and the motor, too.
+`gba-light.gba`, the motor, and the save and clock in `gba-clock.gba`, too.
 
 Text is small on the GBDK, RGBDS, hUGEDriver and ZGB ROMs (8x8 tile fonts at 20 columns). The GB Studio
 ROMs use scaled background art and have the largest text.

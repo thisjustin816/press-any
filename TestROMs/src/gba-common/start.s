@@ -17,6 +17,11 @@ _start:
     .ifdef GPIO
     .space 32                   @ a cartridge's sensor registers appear in the first of these
     .endif
+    .ifdef EMERALD_HACK
+    .org 0x108
+    .asciz "pokemon emerald version"    @ where emulators look for an edited Pokémon Emerald
+    .balign 4
+    .endif
 
 start:
     ldr sp, =0x03007f00

@@ -1112,6 +1112,8 @@ belongs to the phone and isn't in Library Backups.
   header checksum is noted in Import Review and doesn't stop the import.
 - The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
   with L and R added. A controller's shoulder buttons are L and R.
+- The cartridge clock is the iPhone's own time. mGBA picks a game's kind of save and clock by its game
+  code, and gives an edited Pokémon Ruby, FireRed or Emerald the 128 KB save and the clock.
 - Rumble, tilt and turning work in the games that shipped with them, which mGBA knows by game code
   (see Motion cartridges, and Controllers, haptics and rumble). Rumble's strength is the share of
   each frame the motor runs.

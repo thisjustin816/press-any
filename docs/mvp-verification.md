@@ -478,6 +478,11 @@ behavior or Apple SDK compilation.
   right and lowers the reading to 50, Dark moves it left and raises it to 233, and the choice is still
   there after closing and reopening the game. `gba-buttons.gba` has no Sunlight. With your own Boktai
   game, the sun gauge follows the level.
+- [ ] Play `TestROMs/roms/gba-clock.gba`: it shows the phone's date and time. Press A a few times,
+  close the game and open it again: Boots goes up by one and the A count is kept. Background the app
+  for a minute and return: the time is right.
+- [ ] Patch your own copy of Pokémon Emerald and play it: it doesn't report a dry battery or a save
+  error, an in-game save survives closing the game, and an exported save opens in another emulator.
 - [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
   Advance game.
 - [ ] Start Recording in `gba-buttons.gba`, hold L, R and A in turn, then stop. In Captures the

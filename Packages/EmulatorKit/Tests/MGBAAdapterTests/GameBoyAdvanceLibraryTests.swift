@@ -281,6 +281,26 @@ final class GameBoyAdvanceLibraryTests: XCTestCase {
         XCTAssertEqual(restoredImage, image)
     }
 
+    /// `gba-clock.gba` counts boots in the first half of its save and A presses in the second.
+    func testA128KBSaveWithAClockIsKeptAndExported() throws {
+        let launch = try context(of: importGame(TestROMFixtures.rom("gba-clock.gba")))
+        for _ in 0..<2 {
+            let session = makeSession()
+            try session.start(context: launch)
+            try step(session, Self.bootFrames)
+            _ = try session.stepFrame(input: .init(a: true))
+            try step(session, 60)
+            try session.stop()
+        }
+        let exporter = ExportLibraryFiles(
+            games: repositories.games, builds: repositories.builds, profiles: repositories.saveProfiles,
+            maps: repositories.variableMaps, assets: repositories.assets, assetStore: store, images: resolver
+        )
+        let save = try Data(contentsOf: exporter.exportSave(profileID: launch.saveProfileID, to: root))
+        XCTAssertEqual(save.count, 0x2_0010, "the save and the clock's 16 bytes")
+        XCTAssertEqual([save[0], save[0x1_0000]], [2, 2])
+    }
+
     // MARK: - The library
 
     private var cores: CoreRegistry { CoreRegistry(factories: [SameBoyCoreFactory(), MGBACoreFactory()]) }
