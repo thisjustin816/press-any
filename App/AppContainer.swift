@@ -38,6 +38,7 @@ final class AppContainer {
     /// Prints kept in each Game's Captures.
     let printCaptures: PrintCaptures
     let recordingCaptures: RecordingCaptures
+    let shareRecording: ShareRecording
     let screenshotCaptures: ScreenshotCaptures
     let importBatterySave: ImportBatterySave
     let replaceBatterySave: ReplaceBatterySave
@@ -202,6 +203,9 @@ final class AppContainer {
             assets: repositories.assets,
             assetStore: fileStore,
             transactions: repositories.transactions
+        )
+        shareRecording = ShareRecording(
+            recordings: recordingCaptures, builds: repositories.builds, games: repositories.games
         )
         let keptPrints = printCaptures
         screenshotCaptures = ScreenshotCaptures(

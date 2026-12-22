@@ -349,4 +349,71 @@ final class GameplayRecordingTests: XCTestCase {
         try file.close()
         assertFrames(try readAll(Data(contentsOf: url)), Array(frames.prefix(30)))
     }
+
+    // MARK: Sharing
+
+    private let details = SharedRecordingDetails(
+        title: "Jack’s Game", system: .gameBoyColor, imageSHA256: String(repeating: "a", count: 64),
+        core: nil, recordedAt: Date(timeIntervalSince1970: 1_700_000_000)
+    )
+
+    func testASharedRecordingHoldsTheWholeRecordingAndWhichGameItWas() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recording = try record((0..<130).map { frame($0, state: $0 == 0 ? Data("state".utf8) : nil) })
+        let source = folder.appendingPathComponent("a.recording")
+        let shared = folder.appendingPathComponent("a.parec")
+        try recording.write(to: source)
+        try SharedRecording.write(details, recordingAt: source, to: shared)
+
+        let opened = try SharedRecording(data: Data(contentsOf: shared, options: .mappedIfSafe))
+        XCTAssertEqual(opened.details, details)
+        XCTAssertEqual(Data(opened.recording), recording)
+        // The recording is a slice of the file, and reads the same as the file it came from.
+        assertFrames(try readAll(opened.recording), try readAll(recording))
+    }
+
+    func testAFileThatIsNoSharedRecordingIsRefused() throws {
+        let recording = try record([frame(0, state: Data("state".utf8))])
+        let whole = try SharedRecording.header(details) + recording
+        XCTAssertNoThrow(try SharedRecording(data: whole))
+        var newer = whole
+        newer[4] = 9
+        XCTAssertThrowsError(try SharedRecording(data: newer)) {
+            XCTAssertEqual($0 as? GameplayRecordingError, .unsupportedVersion(9))
+        }
+        var hugeDetails = whole
+        hugeDetails.replaceSubrange(6..<10, with: [0xFF, 0xFF, 0xFF, 0x7F])
+        let header = try SharedRecording.header(details)
+        let noFrames = try header + record([])
+        for refused in [Data(), Data("PASR".utf8), recording, header, noFrames, hugeDetails, whole.prefix(40)] {
+            XCTAssertThrowsError(try SharedRecording(data: Data(refused))) {
+                XCTAssertEqual($0 as? GameplayRecordingError, .notARecording)
+            }
+        }
+    }
+
+    func testPlayingOnStartsAtTheLastStateBeforeTheTime() throws {
+        // A frame of another size starts a chunk without a state.
+        let frames = [
+            frame(0, state: Data("first".utf8)), frame(1),
+            frame(2, state: Data("second".utf8)), frame(3),
+            frame(4, width: 256, height: 224), frame(5, width: 256, height: 224),
+        ]
+        let reader = try GameplayRecordingReader(data: record(frames))
+        XCTAssertEqual(reader.chunks.count, 3)
+        for (time, start, state) in [(0, 0, "first"), (1, 0, "first"), (2, 2, "second"), (5, 2, "second"), (99, 2, "second")] {
+            let point = try XCTUnwrap(reader.resumePoint(at: UInt64(time) * frameNanoseconds), "\(time)")
+            XCTAssertEqual(point.nanoseconds, UInt64(start) * frameNanoseconds, "\(time)")
+            XCTAssertEqual(point.state, Data(state.utf8), "\(time)")
+            XCTAssertEqual(point.video, frames[start].video, "\(time)")
+        }
+        // Before the first state, the first one is the closest there is.
+        let late = try GameplayRecordingReader(data: record([
+            frame(0, width: 256, height: 224), frame(1, state: Data("only".utf8)),
+        ]))
+        XCTAssertEqual(late.resumePoint(at: 0)?.nanoseconds, frameNanoseconds)
+        XCTAssertNil(try GameplayRecordingReader(data: record([frame(0)])).resumePoint(at: 0))
+    }
 }

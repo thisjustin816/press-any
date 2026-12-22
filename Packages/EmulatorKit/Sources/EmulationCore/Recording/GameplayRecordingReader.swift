@@ -76,7 +76,10 @@ public struct GameplayRecordingReader: Sendable {
 
     /// The recording's first frame, for a thumbnail. Nil when it has none.
     public func firstFrame() throws -> RecordedFrame? {
-        guard let chunk = chunks.first else { return nil }
+        try chunks.first.flatMap { try firstFrame(of: $0) }
+    }
+
+    func firstFrame(of chunk: Chunk) throws -> RecordedFrame? {
         var first: RecordedFrame?
         try decode(chunk) { first = $0; return false }
         return first

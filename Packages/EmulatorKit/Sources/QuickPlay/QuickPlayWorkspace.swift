@@ -34,10 +34,13 @@ public struct QuickPlayWorkspace: Sendable {
         self.makeID = makeID
     }
 
+    /// `initialState` is a state of the same ROM for the session to start from, such as one a
+    /// recording kept. It holds the save the game had then.
     public func start(
         romURL: URL,
         copiedSaveProfileID: UUID? = nil,
-        initialBattery: Data? = nil
+        initialBattery: Data? = nil,
+        initialState: Data? = nil
     ) throws -> QuickPlaySession {
         let isGameBoyAdvance = GBAROMHeader.isNamedAsGame(romURL)
         try (isGameBoyAdvance ? ImportSizeLimit.gameBoyAdvanceROM : .rom).check(fileAt: romURL)
@@ -70,6 +73,9 @@ public struct QuickPlayWorkspace: Sendable {
                 try copyPersistentSave(profileID: copiedSaveProfileID, to: session.persistentSaveURL)
             } else if let initialBattery {
                 try assetStore.writeDataAtomically(initialBattery, to: session.persistentSaveURL)
+            }
+            if let initialState {
+                try assetStore.writeDataAtomically(initialState, to: session.autoStateURL)
             }
 
             try persist(session)

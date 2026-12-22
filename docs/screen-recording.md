@@ -21,7 +21,8 @@ Every emulated frame, in order, with:
 Time is emulated time throughout. A pause adds nothing, and frames run at fast-forward or in slow
 motion keep their normal length, so an export plays at the game's own speed.
 
-The Build, Save Profile and Game a recording came from are kept with its Capture, not in the file.
+The Build, Save Profile and Game a recording came from are kept with its Capture, not in the file. A
+shared recording adds what identifies the game (see Shared recordings).
 
 ## File layout
 
@@ -58,6 +59,33 @@ more than its frames, colors and a 16 MB state could fill or more than zlib coul
 compressed bytes. It grows the inflated payload only as zlib fills it, so a header that lies
 costs no more memory than its payload really holds. Frames are at most 256 pixels a side and
 carry at most 16,384 samples.
+
+## Shared recordings
+
+A `.parec` file is a recording with which game it was in front, so another library can watch it or
+play on from it.
+
+| Part | Contents |
+|---|---|
+| Header | `PASR`, a `UInt16` version (1), a `UInt32` length up to 64 KB, then that many bytes of JSON |
+| Recording | The whole recording, from its own `PARC` header to its last chunk |
+
+| JSON field | Contents |
+|---|---|
+| `title` | The Game's title in the sender's library |
+| `system` | `gb`, `gbc` or `gba` |
+| `imageSHA256` | The hash of the ROM that was running, patches included |
+| `core` | The `identifier` and `version` of the core the Build was pinned to; left out when it had none |
+| `recordedAt` | When it was recorded, in seconds since the start of 2001 |
+
+Nothing else is needed to play on, because each state already holds the cartridge's save, the hardware
+the game ran on and, for Game Boy games, the clock. A Game Boy Advance game's clock is the
+phone's own time. The ROM is never in the file, but the save is, so whatever the player typed into the
+game goes with it.
+
+Playing on starts from a state, so a point falls on the first frame of a chunk that has one. Running the
+recorded buttons from there gives the recorded frames on both cores with the test ROMs
+(`testASharedRecordingPlaysOnFromTheMiddleOnEachCore`).
 
 ## Recent gameplay
 

@@ -31,6 +31,11 @@ struct SharedFileView: View {
                 SharedPatchView(file: file, container: container, onFinished: onFinished)
             } else if file.kind == .save {
                 SharedSaveView(file: file, container: container, onFinished: onFinished)
+            } else if file.kind == .recording {
+                SharedRecordingView(
+                    file: file, container: container, closesGame: quickPlayClosesGame,
+                    onFinished: onFinished, onPlay: onQuickPlay
+                )
             } else if let review {
                 ImportReviewView(model: review, onImported: { result in
                     NotificationCenter.default.post(name: .libraryDidChange, object: nil)

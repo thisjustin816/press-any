@@ -69,6 +69,29 @@ import Testing
         #expect(try library.prints().captures(gameID: library.rom.game.id).count == 1)
     }
 
+    @Test func aSharedRecordingNamesTheGameAndFindsItsBuild() throws {
+        let library = try RestoreLibrary()
+        defer { library.remove() }
+        let recordings = library.recordings()
+        let share = ShareRecording(recordings: recordings, builds: library.repos.builds, games: library.repos.games)
+        let source = try Self.recordingFile(in: library.root, frames: 30)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let capture = try #require(try recordings.save(recordingAt: source, id: UUID(), gameID: library.rom.game.id,
+            buildID: library.rom.build.id, saveProfileID: nil, recordedAt: date))
+        let file = library.root.appendingPathComponent("shared.parec")
+        try share.write(capture, to: file)
+
+        let shared = try SharedRecording(data: Data(contentsOf: file))
+        #expect(shared.details.title == library.rom.game.primaryTitle && shared.details.system == library.rom.build.system)
+        #expect(shared.details.imageSHA256 == library.rom.build.imageSHA256 && shared.details.recordedAt == date)
+        #expect(try Data(shared.recording) == Data(contentsOf: source))
+        #expect(try share.build(for: shared.details)?.id == library.rom.build.id)
+
+        let buildless = try #require(try recordings.save(recordingAt: source, id: UUID(), gameID: library.rom.game.id,
+            buildID: nil, saveProfileID: nil))
+        #expect(throws: ShareRecordingError.buildNotFound) { try share.write(buildless, to: file) }
+    }
+
     @Test func aFileWithNoFramesOrThatIsNoRecordingIsNotKept() throws {
         let library = try RestoreLibrary()
         defer { library.remove() }

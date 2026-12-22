@@ -43,6 +43,9 @@ public struct ImportSizeLimit: Equatable, Sendable {
     /// A Library Backup or Game package, read from a mapped file one entry at a time. 2 GiB keeps
     /// every zip offset and size in 32 bits, so the format never needs Zip64.
     public static let backupArchive = ImportSizeLimit(bytes: 2 * 1_073_741_824)
+    /// Over two hours of the largest recordings, which take about 15 MB a minute. Read from a mapped
+    /// file one chunk at a time.
+    public static let sharedRecording = ImportSizeLimit(bytes: 2 * 1_073_741_824)
 
     /// Throws when the file, after following symbolic links, is larger than the limit.
     public func check(fileAt url: URL) throws {

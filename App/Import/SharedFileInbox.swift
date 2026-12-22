@@ -1,4 +1,5 @@
 import AssetStorage
+import EmulationCore
 import EmulatorApplication
 import Foundation
 import Importing
@@ -9,6 +10,7 @@ struct SharedFile: Identifiable {
         case patch
         case save
         case backup
+        case recording
     }
 
     let id: UUID
@@ -33,7 +35,7 @@ enum SharedFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedFile: "Choose a Game Boy ROM (.gb, .gbc or .gba), a patch (.ips, .bps or .ups), a save (.sav or .srm), a library backup, or a zip holding game files."
+        case .unsupportedFile: "Choose a Game Boy ROM (.gb, .gbc or .gba), a patch (.ips, .bps or .ups), a save (.sav or .srm), a shared recording (.parec), a library backup, or a zip holding game files."
         case .notAFile: "Only regular files can be opened. Folders and links aren’t supported."
         case .emptyArchive: "This zip has no Game Boy ROM, patch or save in it."
         }
@@ -97,7 +99,8 @@ final class SharedFileInbox {
         let data = try Data(contentsOf: staged)
         let entries = try ZipArchiveReader.entries(
             in: data,
-            extensions: Set(Self.acceptedExtensions.keys),
+            // A recording is shared on its own, and is far larger than a zip of game files may hold.
+            extensions: Set(Self.acceptedExtensions.filter { $0.value.kind != .recording }.keys),
             filenames: Self.variableMapFilenames
         ) { $0 == "i" ? ImportSizeLimit.variableMap.bytes : Self.kind(forExtension: $0)?.limit.bytes ?? 0 }
         let roms = Dictionary(grouping: entries.filter {
@@ -157,6 +160,7 @@ final class SharedFileInbox {
         "gb": (.rom, .rom), "gbc": (.rom, .rom),
         "ips": (.patch, .patch), "bps": (.patch, .patch), "ups": (.patch, .patch),
         "sav": (.save, .batterySave), "srm": (.save, .batterySave),
+        SharedRecording.fileExtension: (.recording, .sharedRecording),
     ]
 
     private static var acceptedExtensions: [String: (kind: SharedFile.Kind, limit: ImportSizeLimit)] {

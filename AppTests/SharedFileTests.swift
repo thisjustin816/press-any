@@ -1,4 +1,6 @@
+import EmulationCore
 import EmulatorApplication
+import EmulatorDomain
 import Foundation
 import Importing
 import UniformTypeIdentifiers
@@ -38,6 +40,60 @@ final class SharedFileTests: XCTestCase {
             XCTAssertNotNil(extracted.companionSaveURL)
             XCTAssertTrue(UTType.quickPlayFileTypes.contains(.gameBoyAdvanceROM))
         }
+    }
+
+    func testASharedRecordingOpensAndNamesItsGame() throws {
+        try withInbox { inbox, root, _ in
+            let details = SharedRecordingDetails(
+                title: "Example", system: .gameBoy, imageSHA256: String(repeating: "a", count: 64), core: nil,
+                recordedAt: Date(timeIntervalSince1970: 1_700_000_000)
+            )
+            let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
+            var recording = try recorder.start(includingRecent: false)
+            for index in 0..<4 {
+                recording.append(try recorder.append(RecordedFrame(
+                    video: EmulatorVideoFrame(
+                        width: 160, height: 144, bgra8888: Data(repeating: 0xFF, count: 160 * 144 * 4),
+                        emulatedNanoseconds: 16_742_706
+                    ),
+                    input: .init(), samples: [], state: index == 0 ? Data("state".utf8) : nil
+                )))
+            }
+            recording.append(try recorder.stop())
+            let source = root.appendingPathComponent("game.recording")
+            try recording.write(to: source)
+            let shared = root.appendingPathComponent("Example.PAREC")
+            try SharedRecording.write(details, recordingAt: source, to: shared)
+
+            let received = try inbox.receive(shared)
+            XCTAssertEqual(received.kind, .recording)
+            let opened = try OpenedRecording.open(received)
+            XCTAssertEqual(opened.details, details)
+            XCTAssertEqual(opened.reader.frameCount, 4)
+            XCTAssertNotNil(opened.thumbnail)
+            XCTAssertEqual(try Data(contentsOf: opened.source.url), recording)
+            XCTAssertEqual(opened.reader.resumePoint(at: 0)?.state, Data("state".utf8))
+            inbox.discard(received)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: opened.source.url.path))
+
+            // One inside a zip is left there: it's shared on its own.
+            let zip = root.appendingPathComponent("Example.zip")
+            try storedZip([("Example.parec", Data(contentsOf: shared)), ("game.gb", Data([1]))]).write(to: zip)
+            XCTAssertEqual(try inbox.receiveAll(zip).map(\.kind), [.rom])
+        }
+    }
+
+    func testAppOwnsTheTypeItsSharedRecordingsHave() throws {
+        let declarations = try XCTUnwrap(Bundle.main.infoDictionary?["UTExportedTypeDeclarations"] as? [[String: Any]])
+        let documents = try XCTUnwrap(Bundle.main.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]])
+        let identifier = UTType.sharedRecording.identifier
+        let declaration = try XCTUnwrap(declarations.first { $0["UTTypeIdentifier"] as? String == identifier })
+        let tags = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any])
+        XCTAssertEqual(tags["public.filename-extension"] as? [String], [SharedRecording.fileExtension])
+        let document = try XCTUnwrap(documents.first { ($0["LSItemContentTypes"] as? [String])?.contains(identifier) == true })
+        XCTAssertEqual(document["LSHandlerRank"] as? String, "Owner")
+        XCTAssertEqual(UTType(filenameExtension: SharedRecording.fileExtension), .sharedRecording)
+        XCTAssertTrue(UTType.importFileTypes.contains(.sharedRecording))
     }
 
     func testTheCopyIOSLeavesInDocumentsInboxIsRemovedWhetherOrNotItIsAccepted() throws {

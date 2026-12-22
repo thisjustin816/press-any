@@ -94,7 +94,7 @@ In the v1.1 development build, Plus includes:
   that save still plays, copies, backs up and exports, and Start a New Save is free. A migration
   that has started finishes without Plus, and a migrated save stays when Plus is lost.
 - **Longer recordings**: screen recordings past a minute (see Screen recording). Without Plus a
-  recording stops and is kept at 1:00; recording, playing and exporting are free.
+  recording stops and is kept at 1:00; recording, playing, exporting and sharing are free.
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
@@ -437,7 +437,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Sources and safety
 
 - Import Files in the library's + menu, and Share Sheet / Open In, for `.gb`, `.gbc`, `.ips`,
-  `.bps`, `.sav`, `.srm` and `.zip`. Import Files picks one or more files and handles each as if
+  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files and handles each as if
   it had been shared, except that a ROM goes straight to Import Review instead of offering Quick
   Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
@@ -2214,10 +2214,23 @@ storage the system can reclaim: past that, the movies used longest ago are remov
 deleting a recording removes its movie. Leaving the app while the movie is being made pauses it, because iOS stops video
 encoding in the background, and it starts again from the beginning on return. A failure says to
 free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
-which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
+which adds it to Photos, Save to Files and the other share actions. **Share for Press Any** sends the
+recording itself as one `.parec` file, named as the video is. The screen says that the game's save goes
+with it, including any name the player entered, and that the game doesn't. A recording whose Build was
+deleted can't be shared this way, since nothing says which ROM it needs. **Delete** moves the recording
 to Recently Deleted. Recordings never count toward the print limit and are never cleaned up: a
 recording stays, taking about 9 MB a minute, or up to about 15 MB for a Game Boy Advance game, until
 the player deletes it, so they have no Pin.
+
+Opening a `.parec` file from the share sheet, Files or Import Files shows the game's title, the length
+and the date it was recorded. Play makes and plays the movie, with no ROM needed. **Play On** needs a
+Build in the library whose ROM is exactly the one that was running; without one it names the game to
+import. A slider picks a point, showing the frame there, and Play from 0:34 starts a Quick Play session
+from the state kept at or just before it, at most about two seconds earlier. The session has the save the
+recording was made with and runs on the same hardware, the player's own saves stay as they are, and Add
+to Library keeps it as any Quick Play session. A state the core can't load says so instead of starting
+the game over. The file isn't kept: closing the screen removes its copy and its movie. Sharing and
+opening are free, and a zip holding one leaves it out.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected

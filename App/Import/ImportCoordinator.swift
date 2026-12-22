@@ -35,6 +35,8 @@ extension UTType {
     static let bpsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.bps", conformingTo: .data)
     static let upsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.ups", conformingTo: .data)
 
+    static let sharedRecording = UTType(exportedAs: "com.thisjustin816.emulator.recording", conformingTo: .data)
+
     /// What the file picker accepts. Another installed app can export its own type for an
     /// extension, and Files then labels the file with that type instead, so the type the system
     /// resolves for each extension is accepted too.
@@ -47,9 +49,10 @@ extension UTType {
     static var quickPlayFileTypes: [UTType] {
         romFileTypes + (GameBoyAdvancePlay.isOn ? gameBoyAdvanceFileTypes : [])
     }
-    /// Everything Import Files accepts: ROMs, patches, saves, and zips holding them.
+    /// Everything Import Files accepts: ROMs, patches, saves, zips holding them, and shared
+    /// recordings.
     static var importFileTypes: [UTType] {
-        quickPlayFileTypes + patchFileTypes + saveFileTypes + withResolvedTypes([.zip], extensions: ["zip"])
+        quickPlayFileTypes + patchFileTypes + saveFileTypes + withResolvedTypes([.zip], extensions: ["zip"]) + [.sharedRecording]
     }
 
     private static func withResolvedTypes(_ own: [UTType], extensions: [String]) -> [UTType] {

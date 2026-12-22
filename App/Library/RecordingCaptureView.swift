@@ -1,4 +1,6 @@
 import AVKit
+import EmulationCore
+import EmulatorApplication
 import EmulatorDomain
 import SwiftUI
 import UIKit
@@ -10,6 +12,12 @@ final class RecordingExportModel: ObservableObject {
     struct SharedVideo: Identifiable {
         let id = UUID()
         let file: ExportedFile
+    }
+
+    /// A recording's file, and the ID its movie is kept under.
+    struct Source: Sendable {
+        let id: UUID
+        let url: URL
     }
 
     enum Purpose { case play, share }
@@ -26,7 +34,7 @@ final class RecordingExportModel: ObservableObject {
     private var shareName: String?
     private var task: Task<Void, Never>?
     /// The movie being made, so it can be started again after the app returns from the background.
-    private var making: (recording: CapturedRecording, purpose: Purpose)?
+    private var making: (recording: Source, purpose: Purpose)?
     /// Set while the app is in the background, which stops video encoding.
     private var isSuspended = false
 
@@ -34,13 +42,14 @@ final class RecordingExportModel: ObservableObject {
         self.cache = cache
     }
 
-    func play(_ recording: CapturedRecording) { prepare(recording, for: .play) }
+    func play(_ recording: CapturedRecording) { play(recording.source) }
+    func play(_ recording: Source) { prepare(recording, for: .play) }
     func share(_ recording: CapturedRecording, gameName: String?) {
         shareName = CaptureFilename.name(game: gameName, kind: .recording, takenAt: recording.capture.createdAt, fileExtension: "mp4")
-        prepare(recording, for: .share)
+        prepare(recording.source, for: .share)
     }
 
-    private func prepare(_ recording: CapturedRecording, for purpose: Purpose) {
+    private func prepare(_ recording: Source, for purpose: Purpose) {
         if movie == nil, let kept = cache.movie(for: recording.id) { movie = ExportedFile(keeping: kept) }
         if let movie { return use(movie, for: purpose) }
         guard task == nil else { return }
@@ -125,17 +134,21 @@ final class RecordingExportModel: ObservableObject {
 /// Play, Export Video and Delete. Playing makes the same movie Export Video shares.
 struct RecordingCaptureView: View {
     let recording: CapturedRecording
-    /// Names the shared video.
+    /// Names the shared files.
     let gameName: String?
+    let share: ShareRecording
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var export = RecordingExportModel()
     @State private var confirmsDelete = false
+    @State private var sharedRecording: RecordingExportModel.SharedVideo?
+    @State private var preparesRecording = false
+    @State private var sharingError: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                picture
+                RecordingPicture(export: export, thumbnail: recording.thumbnail) { export.play(recording) }
                     .frame(maxWidth: .infinity, maxHeight: 360)
                     .background(Color.black)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -157,8 +170,15 @@ struct RecordingCaptureView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    Button { shareRecording() } label: {
+                        Label("Share for \(AppBrand.displayName)", systemImage: "gamecontroller")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(preparesRecording)
                 }
-                Text("Play shows the video Export Video shares: an MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.")
+                Text("Play shows the video Export Video shares: an MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.\n\nShare for \(AppBrand.displayName) sends a file anyone can watch in \(AppBrand.displayName), and play on from if they have the same game. The game’s save goes with it, including any name you entered. The game itself doesn’t.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -183,6 +203,52 @@ struct RecordingCaptureView: View {
                 Text("It moves to Recently Deleted.")
             }
             .sheet(item: $export.shared) { video in ExportedFileSheet(file: video.file, discardsWhenFinished: false) }
+            .sheet(item: $sharedRecording) { shared in ExportedFileSheet(file: shared.file) }
+            .alert("Couldn’t Share Recording", isPresented: Binding(
+                get: { sharingError != nil }, set: { if !$0 { sharingError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(sharingError ?? "")
+            }
+            .makesRecordingMovies(export)
+        }
+    }
+
+    /// Copying the recording takes a moment for a long one, so it's done off the main thread.
+    private func shareRecording() {
+        preparesRecording = true
+        let capture = recording.capture
+        let share = share
+        let filename = CaptureFilename.name(
+            game: gameName, kind: .recording, takenAt: capture.createdAt, fileExtension: SharedRecording.fileExtension
+        )
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try ExportedFile(filename: filename) { try share.write(capture, to: $0) } }
+            }.value
+            preparesRecording = false
+            switch result {
+            case .success(let file): sharedRecording = .init(file: file)
+            case .failure(let error): sharingError = error.localizedDescription
+            }
+        }
+    }
+}
+
+extension View {
+    /// Reports a movie that can't be made, and stops making one when the screen closes or the app
+    /// leaves it, carrying on when the app returns.
+    func makesRecordingMovies(_ export: RecordingExportModel) -> some View {
+        modifier(MakesRecordingMovies(export: export))
+    }
+}
+
+private struct MakesRecordingMovies: ViewModifier {
+    @ObservedObject var export: RecordingExportModel
+
+    func body(content: Content) -> some View {
+        content
             .alert("Couldn’t Export Video", isPresented: Binding(
                 get: { export.errorMessage != nil }, set: { if !$0 { export.errorMessage = nil } }
             )) {
@@ -197,17 +263,22 @@ struct RecordingCaptureView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                 export.resume()
             }
-        }
     }
+}
 
-    /// The movie once it has been made, and until then the first frame with a Play button.
-    @ViewBuilder private var picture: some View {
+/// A recording's movie once it has been made, and until then its first frame with a Play button.
+struct RecordingPicture: View {
+    @ObservedObject var export: RecordingExportModel
+    let thumbnail: UIImage?
+    let onPlay: () -> Void
+
+    var body: some View {
         if let player = export.player {
             VideoPlayer(player: player)
-                .aspectRatio(recording.thumbnail.map { $0.size.width / $0.size.height } ?? CGFloat(10) / 9, contentMode: .fit)
+                .aspectRatio(thumbnail.map { $0.size.width / $0.size.height } ?? CGFloat(10) / 9, contentMode: .fit)
         } else {
             ZStack {
-                if let image = recording.thumbnail {
+                if let image = thumbnail {
                     Image(uiImage: image)
                         .interpolation(.none)
                         .resizable()
@@ -218,7 +289,7 @@ struct RecordingCaptureView: View {
                         .accessibilityHidden(true)
                 }
                 if export.progress == nil {
-                    Button { export.play(recording) } label: {
+                    Button(action: onPlay) {
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 56))
                             .symbolRenderingMode(.palette)

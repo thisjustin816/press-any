@@ -878,9 +878,18 @@ struct RootView: View {
             let temporary = try container.quickPlayWorkspace.start(
                 romURL: url,
                 copiedSaveProfileID: request.copiedSaveProfileID,
-                initialBattery: request.initialBattery
+                initialBattery: request.initialBattery,
+                initialState: request.initialState
             )
-            try present(temporary, container: container, firstFrameClock: startedAt)
+            do {
+                try present(
+                    temporary, container: container, firstFrameClock: startedAt, needsState: request.initialState != nil
+                )
+            } catch let error as RecordingStateError {
+                // Nothing was played, so there is no session worth keeping.
+                try? container.quickPlayWorkspace.discard(sessionID: temporary.id)
+                throw error
+            }
         } catch {
             errorMessage = "Couldn’t start Quick Play: \(error.localizedDescription)"
         }
@@ -895,7 +904,10 @@ struct RootView: View {
         }
     }
 
-    private func present(_ session: QuickPlaySession, container: AppContainer, firstFrameClock: UInt64?) throws {
+    /// `needsState` refuses to start the game over when the state it was to start from can't load.
+    private func present(
+        _ session: QuickPlaySession, container: AppContainer, firstFrameClock: UInt64?, needsState: Bool = false
+    ) throws {
         let runtime = QuickPlayRuntimeSession(
             session: session,
             coreRegistry: container.coreRegistry,
@@ -905,6 +917,10 @@ struct RootView: View {
             superGameBoyBorders: container.hardware.superGameBoyBorders(system: session.system)
         )
         try runtime.start()
+        if needsState, runtime.autoStateRejected {
+            try runtime.stop(createAutoState: false, discardUnsaved: true)
+            throw RecordingStateError()
+        }
         let target = container.gameplaySettingsTarget(system: session.system, hardware: runtime.runningHardwareModel)
         let display = container.gameplayDisplay(for: target)
         // The bounce and filter passed in were for the hardware most games of the system play on.
@@ -1049,6 +1065,15 @@ struct QuickPlayRequest {
     let url: URL
     let copiedSaveProfileID: UUID?
     var initialBattery: Data? = nil
+    /// Where a shared recording is played on from.
+    var initialState: Data? = nil
+}
+
+/// A state taken from a shared recording that the core in this version can't load.
+struct RecordingStateError: LocalizedError {
+    var errorDescription: String? {
+        "This recording was made with a version of \(AppBrand.displayName) whose states this one can’t load. It can still be watched."
+    }
 }
 
 private extension ControllerTheme {
