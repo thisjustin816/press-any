@@ -32,7 +32,7 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
   on it, and their states load. SameBoy's `iOS/` directory needs its author's written permission to ship
   on the App Store, so none of its code, artwork or layouts are used.
 - mGBA for GBA, at the commit `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
-  GBA games play in Quick Play behind a hidden switch (see Game Boy Advance games). Other
+  GBA games play behind a hidden switch (see Game Boy Advance games). Other
   systems aren't planned, but the library, storage, input and core abstractions
   mustn't rule them out.
 - Light and Dark appearance. Pink actions, navy brand lettering and warm gray controller and
@@ -447,13 +447,13 @@ changes the library; review shows what will happen; commit is all or nothing.
   empty, not for an empty collection, or a search or Favorites Only with no match. The in-app browse and download
   described under v2.0 is separate, and takes on Guideline 4.7's index, filtering and age rules.
 - Every picked or shared file is untrusted. Its size is checked before it's read, against a limit
-  for its kind: 8 MB for a ROM (the most a header can declare), 16 MB for a patch, 4 MB for a
-  battery save (TPP1 cartridges can declare 2 MB of RAM), 20 MB for artwork and 4 MB for a
-  variable map.
+  for its kind: 8 MB for a GB or GBC ROM (the most a header can declare), 32 MB for a GBA ROM
+  (the most its cartridge can hold), 64 MB for a patch, 4 MB for a battery save (TPP1 cartridges
+  can declare 2 MB of RAM), 20 MB for artwork and 4 MB for a variable map.
 - Staging copies only regular files, never links or folders, under a fixed name. The sender's file
   is never changed. The staging folder is emptied at launch.
-- An IPS patch's trailing size can only truncate the result. A patch result over 8 MB fails when
-  the Build is made.
+- An IPS patch's trailing size can only truncate the result. A patch result over 8 MB,
+  or 32 MB for a GBA game, fails when the Build is made.
 - Artwork is decoded when it's set and stored as a PNG no larger than 1024 pixels on its long
   edge; a file that isn't a readable image is refused.
 - The SameBoy bridge refuses images over 8 MB and checks the memory SameBoy will allocate first,
@@ -1089,14 +1089,23 @@ Holding the About heading in Settings for two seconds shows an Experiments secti
 Advance Games switch is off by default. The section stays while the switch is on. The switch
 belongs to the phone and isn't in Library Backups.
 
-- With the switch on, Quick Play and shared files, zips included, take `.gba` files up to 32 MB.
-  With it off, they're treated as any file Press Any doesn't open. A file whose header lacks the
-  fixed byte every cartridge has is refused.
+- With the switch on, Quick Play, the library's importer and shared files, zips included, take
+  `.gba` files up to 32 MB. With it off, they're treated as any file Press Any doesn't open, but
+  GBA games already in the library still play. A file whose header lacks the fixed byte every
+  cartridge has is refused.
 - The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
-- It never joins the library: closing offers Keep for Later, without Add to Library, and the game
-  menu has no Settings, States, cheats or recording. Its battery save and Auto State stay in the
-  session, so Keep Playing carries on from both. Using an existing save, patches and the link cable
-  are for GB and GBC games.
+- In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
+  exports and backups like any other. A Quick Play session joins it through Add to Library with its
+  save and where it left off. Cheats, gameplay recording, variable maps, SDK and toolchain
+  detection and the link cable are for GB and GBC games.
+- A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
+  Import Review and Merge offer only Games of the same kind.
+- Its settings leave out what only a Game Boy has: Model, color correction, Screen Colors, Game Boy
+  Advance Colors, Button Bounce, the audio filter, Skip Boot Logo, the camera and Controller
+  Layout. While the switch is on, App Settings has a Game Boy Advance page beside the other
+  systems. The Model chosen for all games doesn't apply to it.
+- Technical Info shows the header's title, game code, maker code, revision and checksum. A wrong
+  header checksum is noted in Import Review and doesn't stop the import.
 - The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
   with L and R added. A controller's shoulder buttons are L and R.
 

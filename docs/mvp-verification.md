@@ -460,7 +460,20 @@ behavior or Apple SDK compilation.
 - [ ] Press every on-screen button in portrait and both landscape orientations. Each lights its
   label; L plays a tone on the left, R on the right and A on both, without crackling.
 - [ ] Press A a few times to raise the counter, close with Keep for Later, quit the app and choose
-  Keep Playing: the counter and picture carry on. Neither the menu nor closing offers Add to Library.
+  Keep Playing: the counter and picture carry on. Close again with Add to Library: the library's
+  copy opens on the same counter and picture.
+- [ ] Import `gba-buttons.gba` from Import Files. Import Review offers no Game Boy game to add it to,
+  and Technical Info shows its header. Play it: save a state, raise the counter, load the state and
+  the counter is back. Restart keeps the counter and adds one boot. Quit the app and open it again:
+  it resumes where it was.
+- [ ] Open the game's Settings, from the library and while playing: there's no Model, Color
+  Correction, Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout, and the game
+  menu has no Cheats or recording. App Settings has a Game Boy Advance page, and a display filter
+  chosen there applies to this game and not to a Game Boy game.
+- [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
+  Advance game.
+- [ ] Turn Game Boy Advance Games off: the library's game still plays, and Import Files no longer
+  offers `.gba` files.
 - [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused
   game without reaching it.
 - [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
