@@ -127,6 +127,39 @@ final class MGBAAdapterTests: XCTestCase {
         XCTAssertEqual(try run(other, frames: 5).bgra8888, next.bgra8888)
     }
 
+    func testARecordingReplaysFromAnyChunksStateWithItsButtons() throws {
+        let core = try makeCore()
+        while !core.drainAudio(maxFrames: 4_096).isEmpty {}
+        let inputs: [EmulatorInputState] = [.init(l: true), .init(), .init(r: true), .init(a: true), .init(up: true, l: true, r: true)]
+        let recorder = GameplayRecorder(
+            header: GameplayRecordingHeader(sampleRate: 48_000), buttons: .gameBoyAdvance, recentNanoseconds: 0
+        )
+        var file = try recorder.start(includingRecent: false)
+        var played: [EmulatorInputState] = []
+        for n in 0..<90 {
+            let input = inputs[n / 7 % inputs.count]
+            let state = n % 30 == 0 ? try core.serializeState() : nil
+            let video = try core.runFrame(input: input)
+            let samples = core.drainAudio(maxFrames: 4_096)
+            file.append(try recorder.append(RecordedFrame(video: video, input: input, samples: samples, state: state)))
+            played.append(input)
+        }
+        file.append(try recorder.stop())
+
+        let reader = try GameplayRecordingReader(data: file)
+        XCTAssertEqual(reader.chunks.map(\.frameCount), [30, 30, 30])
+        XCTAssertEqual(try reader.chunks.flatMap { try reader.frames(in: $0) }.map(\.input), played)
+        for chunk in reader.chunks {
+            XCTAssertEqual(chunk.width, 240)
+            XCTAssertEqual(chunk.height, 160)
+            let frames = try reader.frames(in: chunk)
+            let replay = try makeCore()
+            try replay.deserializeState(XCTUnwrap(frames.first?.state))
+            let matches = try frames.map { try replay.runFrame(input: $0.input).bgra8888 == $0.video.bgra8888 }
+            XCTAssertFalse(matches.contains(false), "chunk \(chunk.index)")
+        }
+    }
+
     func testADamagedStateIsRefusedAndLeavesTheGameRunning() throws {
         let core = try makeCore()
         let state = try core.serializeState()

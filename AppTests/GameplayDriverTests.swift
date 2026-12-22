@@ -51,7 +51,7 @@ final class GameplayDriverTests: XCTestCase {
         let runtime = RecordingTestRuntime()
         let refreshes = ManualRefreshes()
         let input = GameplayInputAccumulator()
-        input.setTouch(EmulatorInputState(a: true))
+        input.setTouch(EmulatorInputState(a: true, l: true, r: true))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let recordings = GameplayRecordings(
@@ -61,7 +61,8 @@ final class GameplayDriverTests: XCTestCase {
                 discard: { _ in },
                 keptMessage: "Kept"
             ),
-            sampleRate: 48_000
+            sampleRate: 48_000,
+            buttons: .gameBoyAdvance
         )
         let driver = GameplayDriver(runtime: runtime, input: input, makeRefreshes: { refreshes.attach($0) })
         driver.recordings = recordings
@@ -87,7 +88,7 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertEqual(numbers, Array(numbers[0]..<(numbers[0] + frames.count)), "no frame is left out once recording begins")
         XCTAssertEqual(first.state, RecordingTestRuntime.state(afterFrames: numbers[0] - 1), "the state is from before the first frame ran")
         XCTAssertTrue(frames.dropFirst().allSatisfy { $0.state == nil })
-        XCTAssertTrue(frames.allSatisfy { $0.input == EmulatorInputState(a: true) })
+        XCTAssertTrue(frames.allSatisfy { $0.input == EmulatorInputState(a: true, l: true, r: true) })
         XCTAssertTrue(frames.allSatisfy { $0.samples == [StereoSample(left: 1, right: -1)] })
     }
 

@@ -31,6 +31,23 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05, "the game's own speed")
     }
 
+    func testAGameBoyAdvanceMovieKeepsItsWiderPicture() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recordingURL = folder.appendingPathComponent("game.recording")
+        try recording(frames: 60, width: 240, height: 160, buttons: .gameBoyAdvance).write(to: recordingURL)
+        let movieURL = folder.appendingPathComponent("game.mp4")
+
+        try write(RecordingVideoExport(), recordingAt: recordingURL, to: movieURL)
+
+        let asset = AVURLAsset(url: movieURL)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let size = try await XCTUnwrap(videoTracks.first).load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 960, height: 640))
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertEqual(seconds, Double(frameNanoseconds) * 60 / 1_000_000_000, accuracy: 0.05)
+    }
+
     func testSilentStretchesKeepTheSoundTrackAsLongAsThePicture() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -317,22 +334,25 @@ final class RecordingVideoExportTests: XCTestCase {
         return try XCTUnwrap((player.currentItem?.asset as? AVURLAsset)?.url)
     }
 
-    /// A bar moving across a 160×144 screen, with a tone of 800 samples a frame except on the
+    /// A bar moving across a screen, a Game Boy's unless told otherwise, with a tone of 800 samples a frame except on the
     /// `silent` frames, which carry no samples.
-    private func recording(frames count: Int, silent: Range<Int> = 0..<0, samplesPerFrame: Int = 800) throws -> Data {
-        let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
+    private func recording(
+        frames count: Int, silent: Range<Int> = 0..<0, samplesPerFrame: Int = 800,
+        width: Int = 160, height: Int = 144, buttons: GameplayRecordingButtons = .gameBoy
+    ) throws -> Data {
+        let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), buttons: buttons, recentNanoseconds: 0)
         var file = try recorder.start(includingRecent: false)
         for n in 0..<count {
-            var bgra = Data(count: 160 * 144 * 4)
+            var bgra = Data(count: width * height * 4)
             bgra.withUnsafeMutableBytes { out in
-                for pixel in 0..<(160 * 144) {
-                    let lit = (pixel % 160) / 8 == n % 20
+                for pixel in 0..<(width * height) {
+                    let lit = (pixel % width) / 8 == n % 20
                     out.storeBytes(of: lit ? UInt32(0xFF00_0000) : 0xFFFF_FFFF, toByteOffset: pixel * 4, as: UInt32.self)
                 }
             }
             let samples: [StereoSample] = silent.contains(n) ? [] : (0..<samplesPerFrame).map { StereoSample(left: $0 % 100 < 50 ? 4_000 : -4_000, right: 0) }
             file.append(try recorder.append(RecordedFrame(
-                video: EmulatorVideoFrame(width: 160, height: 144, bgra8888: bgra, emulatedNanoseconds: frameNanoseconds),
+                video: EmulatorVideoFrame(width: width, height: height, bgra8888: bgra, emulatedNanoseconds: frameNanoseconds),
                 input: EmulatorInputState(), samples: samples
             )))
         }

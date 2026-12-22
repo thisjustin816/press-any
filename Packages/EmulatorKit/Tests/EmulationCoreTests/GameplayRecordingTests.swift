@@ -63,6 +63,30 @@ final class GameplayRecordingTests: XCTestCase {
         assertFrames(try readAll(file), frames)
     }
 
+    func testAGameBoyAdvanceRecordingKeepsLAndR() throws {
+        let inputs: [EmulatorInputState] = [.init(l: true), .init(r: true), .init(right: true, select: true, l: true, r: true), .init()]
+        let frames = inputs.enumerated().map { n, input in
+            let picture = frame(n, width: 240, height: 160, state: n == 0 ? Data([1]) : nil)
+            return RecordedFrame(video: picture.video, input: input, samples: picture.samples, state: picture.state)
+        }
+        let recorder = GameplayRecorder(header: header, buttons: .gameBoyAdvance, recentNanoseconds: 0)
+        var file = try recorder.start(includingRecent: false)
+        for frame in frames { file.append(try recorder.append(frame)) }
+        file.append(try recorder.stop())
+
+        XCTAssertEqual(file[4], 2, "a version older apps refuse instead of misreading")
+        XCTAssertEqual(try GameplayRecordingReader(data: file).buttons, .gameBoyAdvance)
+        let read = try readAll(file)
+        XCTAssertEqual(read.map(\.input), inputs)
+        assertFrames(read, frames)
+    }
+
+    func testAGameBoyRecordingStaysInTheFirstVersion() throws {
+        let file = try record([frame(0)])
+        XCTAssertEqual(file[4], 1)
+        XCTAssertEqual(try GameplayRecordingReader(data: file).buttons, .gameBoy)
+    }
+
     func testTheFirstFrameReadsAloneAndACallersErrorComesBackUnchanged() throws {
         let frames = (0..<30).map { frame($0, state: $0 == 0 ? Data("state".utf8) : nil) }
         let reader = try GameplayRecordingReader(data: record(frames))
@@ -159,6 +183,10 @@ final class GameplayRecordingTests: XCTestCase {
         let other = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 32_768), recentNanoseconds: 0)
         XCTAssertThrowsError(try other.resume(fileAt: url)) { XCTAssertEqual($0 as? GameplayRecordingError, .differentHeader) }
         XCTAssertFalse(other.isRecording)
+        let advance = GameplayRecorder(header: header, buttons: .gameBoyAdvance, recentNanoseconds: 0)
+        XCTAssertThrowsError(try advance.resume(fileAt: url), "its chunks would hold other buttons") {
+            XCTAssertEqual($0 as? GameplayRecordingError, .differentHeader)
+        }
         XCTAssertEqual(try Data(contentsOf: url), original, "the file is left as it was")
     }
 

@@ -65,11 +65,15 @@ final class GameplayRecordings: @unchecked Sendable {
     /// The recording to carry on when the game opens. Main thread only.
     private var leftOpen: RecordingLeftOpen?
 
-    init(destination: Destination, sampleRate: Int, continuing leftOpen: RecordingLeftOpen? = nil) {
+    init(
+        destination: Destination, sampleRate: Int, buttons: GameplayRecordingButtons = .gameBoy,
+        continuing leftOpen: RecordingLeftOpen? = nil
+    ) {
         self.destination = destination
         self.leftOpen = leftOpen
         recorder = GameplayRecorder(
-            header: GameplayRecordingHeader(sampleRate: sampleRate), recentNanoseconds: Self.recentNanoseconds
+            header: GameplayRecordingHeader(sampleRate: sampleRate), buttons: buttons,
+            recentNanoseconds: Self.recentNanoseconds
         )
     }
 
@@ -315,7 +319,8 @@ extension GameplayRecordings {
     /// copied in when it stops; one the app never finished is kept at the next launch, or carried on
     /// as `continuing` by the session it was left open in.
     static func library(
-        captures: RecordingCaptures, context: LaunchContext, continuing leftOpen: RecordingLeftOpen? = nil
+        captures: RecordingCaptures, context: LaunchContext, buttons: GameplayRecordingButtons,
+        continuing leftOpen: RecordingLeftOpen? = nil
     ) -> GameplayRecordings {
         GameplayRecordings(
             destination: Destination(
@@ -331,6 +336,7 @@ extension GameplayRecordings {
                 keptMessage: "Recording saved to this Game’s Captures."
             ),
             sampleRate: AudioOutputEngine.sampleRate,
+            buttons: buttons,
             continuing: leftOpen
         )
     }
@@ -349,7 +355,8 @@ extension GameplayRecordings {
                 discard: { url in try? files.removeIfExists(url) },
                 keptMessage: "Recording kept. Add the game to your library to keep it in its Captures."
             ),
-            sampleRate: AudioOutputEngine.sampleRate
+            sampleRate: AudioOutputEngine.sampleRate,
+            buttons: session.system == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy
         )
     }
 }

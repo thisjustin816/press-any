@@ -1096,8 +1096,8 @@ belongs to the phone and isn't in Library Backups.
 - The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
   exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
-  save and where it left off. Gameplay recording, variable maps, SDK and toolchain
-  detection and the link cable are for GB and GBC games.
+  save and where it left off. Gameplay recording works as in other games, and its video is 960×640.
+  Variable maps, SDK and toolchain detection and the link cable are for GB and GBC games.
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
 - Its settings leave out what only a Game Boy has: Model, color correction, Screen Colors, Game Boy
@@ -2025,7 +2025,8 @@ encoding in the background, and it starts again from the beginning on return. A 
 free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
 which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
 to Recently Deleted. Recordings never count toward the print limit and are never cleaned up: a
-recording stays, taking about 9 MB a minute, until the player deletes it, so they have no Pin.
+recording stays, taking about 9 MB a minute, or up to about 15 MB for a Game Boy Advance game, until
+the player deletes it, so they have no Pin.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected

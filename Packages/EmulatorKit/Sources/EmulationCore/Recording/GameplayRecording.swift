@@ -29,12 +29,20 @@ public struct GameplayRecordingHeader: Codable, Equatable, Sendable {
     }
 }
 
+/// The buttons a recording keeps with each frame. A Game Boy's eight fill one byte; the Game Boy
+/// Advance adds L and R, which take a second.
+public enum GameplayRecordingButtons: Sendable {
+    case gameBoy
+    case gameBoyAdvance
+}
+
 public enum GameplayRecordingError: Error, Equatable {
     case notARecording
     case unsupportedVersion(Int)
     case damagedChunk(index: Int)
     case invalidFrame
-    /// The file's header isn't the recorder's, so its chunks can't carry on with this recorder's.
+    /// The file's header or buttons aren't the recorder's, so its chunks can't carry on with this
+    /// recorder's.
     case differentHeader
 }
 
@@ -44,11 +52,10 @@ public enum GameplayRecordingError: Error, Equatable {
 enum GameplayRecordingFormat {
     static let fileMagic = Data("PARC".utf8)
     static let chunkMagic = Data("RCHK".utf8)
-    static let version: UInt16 = 1
     /// magic, compressed length, raw length, frame count, duration, width, height.
     static let chunkHeaderLength = 4 + 4 + 4 + 4 + 8 + 4 + 4
-    /// Frames larger than a Super Game Boy's bordered screen aren't a Game Boy's, so a reader
-    /// treats them as damage.
+    /// Frames larger than a Super Game Boy's bordered screen, the largest picture a system here
+    /// has, are treated as damage.
     static let maximumDimension = 256
     /// A frame's indices are 16-bit, so a chunk holds at most this many colors.
     static let maximumColors = 1 << 16
@@ -64,13 +71,30 @@ enum GameplayRecordingFormat {
     /// fill, and no more than zlib could make of its compressed bytes. A header claiming more is
     /// refused.
     static func maximumRawLength(payloadLength: Int, frameCount: Int, pixels: Int) -> Int {
-        let perFrame = 8 + 1 + 4 + maximumSamplesPerFrame * 4 + 4 + pixels * 2
+        let perFrame = 8 + 2 + 4 + maximumSamplesPerFrame * 4 + 4 + pixels * 2
         let shape = 4 + maximumStateBytes + maximumColors * 4 + frameCount * perFrame
         return min(shape, payloadLength * maximumInflateRatio + 64)
     }
 
-    static func inputBits(_ input: EmulatorInputState) -> UInt8 {
-        var bits: UInt8 = 0
+    /// The version that says which buttons a file's frames hold. They're the only difference
+    /// between versions.
+    static func version(for buttons: GameplayRecordingButtons) -> UInt16 {
+        switch buttons {
+        case .gameBoy: 1
+        case .gameBoyAdvance: 2
+        }
+    }
+
+    static func buttons(forVersion version: UInt16) -> GameplayRecordingButtons? {
+        switch version {
+        case 1: .gameBoy
+        case 2: .gameBoyAdvance
+        default: nil
+        }
+    }
+
+    static func inputBits(_ input: EmulatorInputState) -> UInt16 {
+        var bits: UInt16 = 0
         if input.up { bits |= 1 << 0 }
         if input.down { bits |= 1 << 1 }
         if input.left { bits |= 1 << 2 }
@@ -79,24 +103,27 @@ enum GameplayRecordingFormat {
         if input.b { bits |= 1 << 5 }
         if input.start { bits |= 1 << 6 }
         if input.select { bits |= 1 << 7 }
+        if input.l { bits |= 1 << 8 }
+        if input.r { bits |= 1 << 9 }
         return bits
     }
 
-    static func input(_ bits: UInt8) -> EmulatorInputState {
+    static func input(_ bits: UInt16) -> EmulatorInputState {
         EmulatorInputState(
             up: bits & (1 << 0) != 0, down: bits & (1 << 1) != 0,
             left: bits & (1 << 2) != 0, right: bits & (1 << 3) != 0,
             a: bits & (1 << 4) != 0, b: bits & (1 << 5) != 0,
-            start: bits & (1 << 6) != 0, select: bits & (1 << 7) != 0
+            start: bits & (1 << 6) != 0, select: bits & (1 << 7) != 0,
+            l: bits & (1 << 8) != 0, r: bits & (1 << 9) != 0
         )
     }
 
-    static func header(_ header: GameplayRecordingHeader) throws -> Data {
+    static func header(_ header: GameplayRecordingHeader, buttons: GameplayRecordingButtons) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let json = try encoder.encode(header)
         var data = fileMagic
-        data.appendLittleEndian(version)
+        data.appendLittleEndian(version(for: buttons))
         data.appendLittleEndian(UInt32(json.count))
         data.append(json)
         return data

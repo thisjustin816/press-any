@@ -467,11 +467,14 @@ behavior or Apple SDK compilation.
   the counter is back. Restart keeps the counter and adds one boot. Quit the app and open it again:
   it resumes where it was.
 - [ ] Open the game's Settings, from the library and while playing: there's no Model, Color
-  Correction, Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout, and the game
-  menu has no recording. App Settings has a Game Boy Advance page, and a display filter
+  Correction, Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout. App Settings has a Game Boy Advance page, and a display filter
   chosen there applies to this game and not to a Game Boy game.
 - [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
   Advance game.
+- [ ] Start Recording in `gba-buttons.gba`, hold L, R and A in turn, then stop. In Captures the
+  recording's picture is wide, and Play and Export Video show it sharp at full speed with the tone
+  on the left, the right and both. Repeat with Start Recording from Earlier, and with a busy game
+  of your own: the game keeps its speed and sound while recording.
 - [ ] Share a UPS patch from Files for a GBA ROM in the library: Open Patch preselects the Game and
   its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
 - [ ] Add a cheat to your own GBA game from the game menu, with codes for its exact version: it

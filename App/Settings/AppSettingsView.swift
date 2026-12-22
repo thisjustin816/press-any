@@ -122,7 +122,7 @@ struct AppSettingsView: View {
                     } header: {
                         Text("Experiments")
                     } footer: {
-                        Text("Opens .gba files in Quick Play and the library. They have no gameplay recording.")
+                        Text("Opens .gba files in Quick Play and the library.")
                     }
                 }
             }

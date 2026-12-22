@@ -12,7 +12,7 @@ nothing the file doesn't keep: the camera, tilt, the real-time clock, a link cab
 Every emulated frame, in order, with:
 
 - the picture the core produced, at its own size (160×144 from SameBoy, which draws no Super Game
-  Boy border), after the core's color correction;
+  Boy border, and 240×160 from mGBA), after the core's color correction;
 - how long the frame lasted in emulated time;
 - the buttons it ran with;
 - the stereo audio it produced, at the header's sample rate;
@@ -29,7 +29,7 @@ All integers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header | `PARC`, a `UInt16` version (1), a `UInt32` length, then that many bytes of JSON: `sampleRate` |
+| Header | `PARC`, a `UInt16` version (1 or 2), a `UInt32` length, then that many bytes of JSON: `sampleRate` |
 | Chunk, repeated | `RCHK`, `UInt32` compressed length, `UInt32` raw length, `UInt32` frame count, `UInt64` duration in nanoseconds, `UInt32` width, `UInt32` height, then the zlib-compressed payload |
 
 A chunk's payload is a `UInt32` state length and that many state bytes (zero for none), then each
@@ -38,10 +38,13 @@ frame:
 | Field | Type |
 |---|---|
 | Duration in nanoseconds | `UInt64` |
-| Buttons: up, down, left, right, A, B, Start, Select from the lowest bit | `UInt8` |
+| Buttons: up, down, left, right, A, B, Start, Select from the lowest bit, then in version 2 L and R | `UInt8` in version 1, `UInt16` in version 2 |
 | Sample count, then each sample's left and right | `UInt32`, then `Int16` pairs |
 | New color count, then each new color as BGRA | `UInt32`, then `UInt32` each |
 | Each pixel's color index, XORed with the same pixel's index in the frame before | `UInt16` each |
+
+A Game Boy or Game Boy Color recording is version 1, and a Game Boy Advance one version 2. The
+buttons are the only difference between them.
 
 A chunk's colors are numbered in the order they first appear, so its indices stay 16-bit. The
 first frame of a chunk is XORed with zeros. Each chunk decodes on its own, so a recording cut short
@@ -91,3 +94,8 @@ Measured on 60 seconds of Jack & Milo Christmas Connection with a release build 
 Encoding took 2.7 ms a frame and decoding 1.2 ms a frame on that machine. Audio is nearly all of the
 size; storing each sample as a change from the one before saved nothing, because SameBoy's high-pass
 filter keeps the level moving.
+
+Game Boy Advance recordings were measured on 30 seconds each, also with a release build on Linux and
+states of about 430 KB: the project's own button-test ROM took about 52,000 bytes per second, and a scrolling
+picture of random colors with that ROM's sound, more detailed than most games, about 257,000, or
+15 MB a minute. Encoding took 2.5 and 3.8 ms a frame, and taking a state 0.5 ms.

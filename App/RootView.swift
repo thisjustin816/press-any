@@ -723,9 +723,10 @@ struct RootView: View {
                     },
                     discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
                 ),
-                // The recording format has no L or R.
-                recordings: console == .gameBoyAdvance ? nil : .library(
-                    captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
+                recordings: .library(
+                    captures: container.recordingCaptures, context: launch.context,
+                    buttons: console == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy,
+                    continuing: started.continuedRecording
                 ),
                 screenshots: .library(captures: container.screenshotCaptures, context: launch.context),
                 gameName: (try? container.repositories.games.fetchGame(id: launch.context.gameID))?.primaryTitle,
@@ -818,8 +819,7 @@ struct RootView: View {
                 save: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] slip in try prints.save(slip) },
                 discard: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] id in try prints.discard(id: id) }
             ),
-            // The recording format has no L or R.
-            recordings: session.system == .gameBoyAdvance ? nil : .quickPlay(session: session, files: container.fileStore),
+            recordings: .quickPlay(session: session, files: container.fileStore),
             screenshots: .quickPlay(session: session, files: container.fileStore),
             gameName: (session.originalFilename as NSString).deletingPathExtension,
             display: display

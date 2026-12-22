@@ -8,6 +8,7 @@ import Foundation
 final class RecordingChunkEncoder {
     let width: Int
     let height: Int
+    private let buttons: GameplayRecordingButtons
     private(set) var frameCount = 0
     private(set) var durationNanoseconds: UInt64 = 0
     private var stream: Deflater
@@ -15,13 +16,14 @@ final class RecordingChunkEncoder {
     private var indexByColor: [UInt32: UInt16] = [:]
     private var previousIndices: [UInt16]
 
-    init(width: Int, height: Int, state: Data?) throws {
+    init(width: Int, height: Int, buttons: GameplayRecordingButtons, state: Data?) throws {
         guard (1...GameplayRecordingFormat.maximumDimension).contains(width),
               (1...GameplayRecordingFormat.maximumDimension).contains(height),
               (state?.count ?? 0) <= GameplayRecordingFormat.maximumStateBytes
         else { throw GameplayRecordingError.invalidFrame }
         self.width = width
         self.height = height
+        self.buttons = buttons
         previousIndices = Array(repeating: 0, count: width * height)
         stream = try Deflater()
         var section = Data()
@@ -68,7 +70,11 @@ final class RecordingChunkEncoder {
 
         var record = Data(capacity: 32 + frame.samples.count * 4 + newColors.count * 4 + indices.count * 2)
         record.appendLittleEndian(video.emulatedNanoseconds)
-        record.append(GameplayRecordingFormat.inputBits(frame.input))
+        let bits = GameplayRecordingFormat.inputBits(frame.input)
+        switch buttons {
+        case .gameBoy: record.append(UInt8(truncatingIfNeeded: bits))
+        case .gameBoyAdvance: record.appendLittleEndian(bits)
+        }
         record.appendLittleEndian(UInt32(frame.samples.count))
         for sample in frame.samples {
             record.appendLittleEndian(sample.left)
@@ -118,7 +124,8 @@ enum RecordingChunkDecoder {
     /// Hands each frame to `body` until it returns false. An error `body` throws comes out as it
     /// is; anything wrong with the chunk comes out as `damagedChunk`.
     static func forEachFrame(
-        payload: Data, rawLength: Int, frameCount: Int, width: Int, height: Int, chunkIndex: Int,
+        payload: Data, rawLength: Int, frameCount: Int, width: Int, height: Int,
+        buttons: GameplayRecordingButtons, chunkIndex: Int,
         _ body: (RecordedFrame) throws -> Bool
     ) throws {
         let raw: Data
@@ -135,7 +142,10 @@ enum RecordingChunkDecoder {
             var indices = [UInt16](repeating: 0, count: pixels)
             for _ in 0..<frameCount {
                 let duration = try reader.read(UInt64.self)
-                let input = GameplayRecordingFormat.input(try reader.read(UInt8.self))
+                let bits = switch buttons {
+                case .gameBoy: UInt16(try reader.read(UInt8.self))
+                case .gameBoyAdvance: try reader.read(UInt16.self)
+                }
                 let sampleCount = Int(try reader.read(UInt32.self))
                 guard sampleCount <= GameplayRecordingFormat.maximumSamplesPerFrame else {
                     throw GameplayRecordingError.invalidFrame
@@ -161,7 +171,7 @@ enum RecordingChunkDecoder {
                 }
                 let frame = RecordedFrame(
                     video: EmulatorVideoFrame(width: width, height: height, bgra8888: bgra, emulatedNanoseconds: duration),
-                    input: input, samples: samples, state: state
+                    input: GameplayRecordingFormat.input(bits), samples: samples, state: state
                 )
                 state = nil
                 let more: Bool
