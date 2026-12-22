@@ -135,13 +135,18 @@ struct ControlsSettingsPage: View {
 /// preset and its settings live in each system's settings.
 struct DisplaySettingsPage: View {
     private let storage: AppSettingsStorage
+    @ObservedObject private var plus: PlusStore
 
+    @State private var showsPlus = false
     @State private var orientation: ScreenOrientation
     @State private var screenScaling: ScreenScaling
+    @State private var superGameBoyBorders: Bool
     @State private var errorMessage: String?
 
-    init(storage: AppSettingsStorage) {
+    init(storage: AppSettingsStorage, plus: PlusStore) {
         self.storage = storage
+        _plus = ObservedObject(wrappedValue: plus)
+        _superGameBoyBorders = State(initialValue: storage.value(Bool.self, .superGameBoyBorders) ?? false)
         _orientation = State(initialValue: storage.value(ScreenOrientation.self, .orientation) ?? .automatic)
         _screenScaling = State(initialValue: storage.value(ScreenScaling.self, .screenScaling) ?? .integer)
     }
@@ -169,6 +174,12 @@ struct DisplaySettingsPage: View {
                 Text("Integer keeps every pixel the same size. Fill makes the game as large as its frame, with pixel edges smoothed. " + Self.effectsFooter)
             }
 
+            Section {
+                bordersControl
+            } footer: {
+                Text(ScopedSettingsView.bordersExplanation)
+            }
+
             if let errorMessage {
                 Section { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -176,8 +187,24 @@ struct DisplaySettingsPage: View {
         .scrollOverflowCue()
         .navigationTitle("Display")
         .navigationBarTitleDisplayMode(.inline)
+        .plusSheet(isPresented: $showsPlus, store: plus)
+        .onChange(of: superGameBoyBorders) { _, newValue in save(newValue, .superGameBoyBorders) }
         .onChange(of: orientation) { _, newValue in save(newValue, .orientation) }
         .onChange(of: screenScaling) { _, newValue in save(newValue, .screenScaling) }
+    }
+
+    /// Without Plus the toggle shows off, and turning it on opens the Plus screen. The stored choice
+    /// is left alone for when Plus returns.
+    private var bordersControl: some View {
+        Toggle(isOn: Binding(get: { plus.isUnlocked && superGameBoyBorders }, set: { choice in
+            plus.gate.choose(choice, needsPlus: true, openPlus: { showsPlus = true }, apply: { superGameBoyBorders = $0 })
+        })) {
+            HStack(spacing: 6) {
+                Text("Super Game Boy Borders")
+                if !plus.isUnlocked { PlusBadge() }
+            }
+        }
+        .accessibilityLabel("Super Game Boy Borders")
     }
 
     private func save(_ value: some Encodable, _ key: SettingKey) {

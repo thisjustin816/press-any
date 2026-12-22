@@ -310,6 +310,7 @@ private final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
     func serializedState() throws -> Data { Data() }
     func setSpeed(_ speed: EmulationSpeed) throws { lock.withLock { speedLog.append(speed) } }
     func setButtonBounce(_ enabled: Bool) throws {}
+    func setSuperGameBoyBorder(_ enabled: Bool) throws {}
     func setAudioFilter(_ filter: AudioFilter) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection, dmgPalette: ScreenPalette, advanceColors: AdvanceColors

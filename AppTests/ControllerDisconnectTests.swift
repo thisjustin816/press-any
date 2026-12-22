@@ -120,6 +120,7 @@ private final class FakeRuntime: GameplayRuntime, @unchecked Sendable {
     func serializedState() throws -> Data { Data() }
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setButtonBounce(_ enabled: Bool) throws {}
+    func setSuperGameBoyBorder(_ enabled: Bool) throws {}
     func setAudioFilter(_ filter: AudioFilter) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,

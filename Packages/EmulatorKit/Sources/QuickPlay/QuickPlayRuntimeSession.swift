@@ -28,7 +28,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     /// Quick Play has no Game or Build, so this comes from the App and System settings.
     private let buttonBounce: Bool
     private let audioFilter: AudioFilter
-    /// The Super Game Boy borders setting for the system, which Automatic reads.
+    /// The Super Game Boy borders setting for the system, which Automatic reads and the core draws by.
     private let superGameBoyBorders: Bool
     private let files: any AssetStore
     private let lock = NSLock()
@@ -110,6 +110,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
             try worker.perform { core in
                 (core as? any ButtonBounceCapability)?.setButtonBounce(self.buttonBounce)
                 (core as? any AudioFilterCapability)?.setAudioFilter(self.audioFilter)
+                (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(self.superGameBoyBorders)
                 if let hardware = core as? any HardwareModelCapability {
                     try hardware.setHardwareModel(state.flatMap(hardware.hardwareModel(ofState:)) ?? automatic)
                 }
@@ -214,6 +215,14 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         guard let worker = try? activeWorker(requireRunning: false) else { return }
         try worker.perform { core in
             (core as? any ButtonBounceCapability)?.setButtonBounce(enabled)
+        }
+    }
+
+    /// Turns the Super Game Boy border on or off on the running game, which stays on its hardware.
+    public func setSuperGameBoyBorder(_ enabled: Bool) throws {
+        guard let worker = try? activeWorker(requireRunning: false) else { return }
+        try worker.perform { core in
+            (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(enabled)
         }
     }
 

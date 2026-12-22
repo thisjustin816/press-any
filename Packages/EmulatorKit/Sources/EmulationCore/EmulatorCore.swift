@@ -66,6 +66,14 @@ public protocol AudioFilterCapability: AnyObject {
     func setAudioFilter(_ filter: AudioFilter)
 }
 
+/// A core that can draw the border a Super Game Boy puts around the picture.
+public protocol SuperGameBoyBorderCapability: AnyObject {
+    /// Whether frames come with their border (`EmulatorVideoFrame.bordered`), on the models that
+    /// play on a television. Takes effect on the next frame and lasts through image loads, resets,
+    /// state loads and model changes. A game that has no border, or hasn't sent one, plays without.
+    func setSuperGameBoyBorder(_ enabled: Bool)
+}
+
 public protocol HardwareModelCapability: AnyObject {
     /// The model the next image loads on, and with an image loaded, the model it switches to: the
     /// game starts again from its boot on the new hardware, keeping its battery save, cheats and

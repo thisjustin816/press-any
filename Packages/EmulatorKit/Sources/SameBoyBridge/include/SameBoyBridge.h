@@ -60,6 +60,9 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     const uint32_t *pixels;
+    /// The same picture inside its Super Game Boy border, SB_BORDERED_WIDTH by SB_BORDERED_HEIGHT,
+    /// or NULL when no border shows.
+    const uint32_t *bordered_pixels;
     uint64_t emulated_nanoseconds;
 } SBFrameView;
 
@@ -82,10 +85,26 @@ typedef struct {
     uint16_t sp, pc;
 } SBRegisters;
 
-/// Super Game Boy models color the picture as the game asks but draw no border, so every model
-/// renders 160x144.
+/// Every model renders 160x144. SBSetBorderShown adds the picture with a border.
 SBInstance *SBCreate(SBModel model);
 void SBDestroy(SBInstance *instance);
+
+/// The picture a Super Game Boy sends a television, with the game's in the middle.
+#define SB_BORDERED_WIDTH 256u
+#define SB_BORDERED_HEIGHT 224u
+/// The size of a border a game sent, as the core keeps it.
+#define SB_BORDER_BYTES 10368u
+
+/// Whether frames also come with their border. A Super Game Boy draws its own until the game sends
+/// one; other hardware shows one only once SBSetCapturedBorder supplies it. Loading an image keeps
+/// this but drops the captured border.
+void SBSetBorderShown(SBInstance *instance, bool shown);
+/// The border for hardware games don't send one to. Ignored on a Super Game Boy.
+void SBSetCapturedBorder(SBInstance *instance, const uint8_t border[SB_BORDER_BYTES]);
+/// Runs a game on a Super Game Boy 2 of its own, with its boot ROM, until it sends a border or
+/// max_frames pass. Uses no instance, so any thread can call it. Returns false when none came.
+bool SBCaptureBorder(const uint8_t *rom, size_t rom_size, const uint8_t *boot_rom, size_t boot_rom_size,
+                     unsigned max_frames, uint8_t border[SB_BORDER_BYTES]);
 
 bool SBLoadBootROM(SBInstance *instance, const uint8_t *bytes, size_t size);
 bool SBLoadROM(SBInstance *instance, const uint8_t *bytes, size_t size);

@@ -123,8 +123,8 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// is the hardware its newest save state was made on when it first started, which Automatic
     /// keeps so those states load.
     case automaticHardware
-    /// Bool, unset means false. Super Game Boy borders, which nothing shows or changes yet. With
-    /// them on, Automatic plays a Game Boy Color game that also supports the Super Game Boy on a
+    /// Bool, unset means false. Draws the border a game sends a Super Game Boy around the picture on
+    /// a Super Game Boy, Super Game Boy 2 or Game Boy Player, and needs Plus. With it on, Automatic plays a Game Boy Color game that also supports the Super Game Boy on a
     /// Game Boy Player instead of a Game Boy Color.
     case superGameBoyBorders
 

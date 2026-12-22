@@ -61,7 +61,7 @@ struct AppSettingsView: View {
                 // The same order as a system's, Game's or Build's settings.
                 Section {
                     NavigationLink {
-                        DisplaySettingsPage(storage: storage)
+                        DisplaySettingsPage(storage: storage, plus: plus)
                     } label: {
                         Label("Display", systemImage: "display")
                     }

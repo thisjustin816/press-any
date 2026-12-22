@@ -131,6 +131,7 @@ public final class EmulationSession: @unchecked Sendable {
         keepsAutoStateHistory: @escaping @Sendable () -> Bool = { true },
         writesTimedStates: @escaping @Sendable () -> Bool = { false },
         choosesHardwareModel: @escaping @Sendable () -> Bool = { true },
+        drawsSuperGameBoyBorders: @escaping @Sendable () -> Bool = { true },
         batteryCheckInterval: TimeInterval = 5,
         now: @escaping @Sendable () -> Date = Date.init,
         playtime: PlaytimeClock = PlaytimeClock()
@@ -149,7 +150,7 @@ public final class EmulationSession: @unchecked Sendable {
             settings: settings,
             automatic: AutomaticHardware(
                 builds: builds, profiles: profiles, states: states, assets: assets, assetStore: assetStore,
-                coreRegistry: coreRegistry, settings: settings?.store
+                coreRegistry: coreRegistry, settings: settings?.store, drawsBorders: drawsSuperGameBoyBorders
             ),
             choosesModel: choosesHardwareModel
         )
@@ -239,12 +240,14 @@ public final class EmulationSession: @unchecked Sendable {
             // states; a launch that can't record it still plays on the same choice.
             let model = (try? hardware.recordForStart(build, image: rom)) ?? hardware.hardware(for: build, image: rom)
             let presetValues = buttonAndAudio(build, hardware: model)
+            let borders = hardware.superGameBoyBorders(system: build.system, gameID: build.gameID, buildID: build.id)
 
             func bootedWorker(skipBoot: Bool) throws -> SessionWorker {
                 let newWorker = SessionWorker(core: try coreResolver.execute(buildID: build.id))
                 try newWorker.perform { core in
                     (core as? any ButtonBounceCapability)?.setButtonBounce(presetValues.buttonBounce)
                     (core as? any AudioFilterCapability)?.setAudioFilter(presetValues.audioFilter)
+                    (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(borders)
                     try (core as? any HardwareModelCapability)?.setHardwareModel(model)
                     try core.loadImage(rom, system: build.system)
                 }
@@ -632,6 +635,15 @@ public final class EmulationSession: @unchecked Sendable {
         guard let (worker, _, _) = try? snapshotActive() else { return }
         try worker.perform { core in
             (core as? any AudioFilterCapability)?.setAudioFilter(filter)
+        }
+    }
+
+    /// Turns the Super Game Boy border on or off on the open game. With no game open there is
+    /// nothing to change: the next start reads the setting.
+    public func setSuperGameBoyBorder(_ enabled: Bool) throws {
+        guard let (worker, _, _) = try? snapshotActive() else { return }
+        try worker.perform { core in
+            (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(enabled)
         }
     }
 

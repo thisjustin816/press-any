@@ -6,8 +6,8 @@
 
 // Runs TestROMs/roms/sgb-packets.gb on SameBoy's Super Game Boy 2 with the border drawn, as the
 // 256x224 picture a television shows, and checks the palette (PAL01) and border (CHR_TRN, PCT_TRN)
-// the ROM sends. The app draws no border yet, so this runs SameBoy directly rather than through
-// the bridge. SGB2_BOOT_ROM and SGB_FIXTURE name the files; without the generated boot ROM the
+// the ROM sends. This runs SameBoy directly; the package's SuperGameBoyBorderTests cover the
+// bridge. SGB2_BOOT_ROM and SGB_FIXTURE name the files; without the generated boot ROM the
 // test is skipped. With SGB_BORDER_PPM set, the picture is also written there.
 
 enum { WIDTH = 256, HEIGHT = 224, LEFT = 48, TOP = 40 };

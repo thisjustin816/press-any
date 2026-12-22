@@ -137,6 +137,10 @@ final class PlusOwnership: @unchecked Sendable {
     /// StoreKit hasn't answered yet refuses its resume point, so an unanswered question keeps it.
     var appliesHardwareModel: Bool { lock.withLock { owned || !resolved } }
 
+    /// Whether a stored Super Game Boy Borders setting applies. It can decide the hardware a game
+    /// starts on, so it follows the same rule.
+    var drawsSuperGameBoyBorders: Bool { appliesHardwareModel }
+
     /// Whether an open game keeps history to rewind. An owner's game keeps it from the start, so an
     /// unanswered question keeps it.
     var keepsRewindHistory: Bool { lock.withLock { owned || !resolved } }

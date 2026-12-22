@@ -78,6 +78,7 @@ final class LinkedGameplayRuntime: GameplayRuntime {
     func serializedState() throws -> Data { throw EmulationSessionError.unavailableWhileLinked }
     func setButtonBounce(_ enabled: Bool) throws { try session.setButtonBounce(enabled) }
     func setAudioFilter(_ filter: AudioFilter) throws { try session.setAudioFilter(filter) }
+    func setSuperGameBoyBorder(_ enabled: Bool) throws { try session.setSuperGameBoyBorder(enabled) }
 
     func setDisplaySettings(
         colorCorrection: ColorCorrection, dmgPalette: ScreenPalette, advanceColors: AdvanceColors

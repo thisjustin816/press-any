@@ -810,6 +810,19 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(runtime.restarts, 0)
     }
 
+    func testSuperGameBoyBordersReachTheOpenGameWithoutRestarting() {
+        let (gameplay, runtime, _) = makeGameplay()
+        gameplay.setCoveredBySheet(true)
+        for borders in [true, false] {
+            gameplay.applyDisplaySettings(
+                controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
+                frameBlending: .off, superGameBoyBorders: borders
+            )
+            XCTAssertEqual(runtime.superGameBoyBorder, borders)
+        }
+        XCTAssertEqual(runtime.restarts, 0)
+    }
+
     func testPresetButtonBounceChangesReachTheOpenGameWithoutRestarting() {
         let (gameplay, runtime, _) = makeGameplay()
         gameplay.setCoveredBySheet(true)
@@ -1574,6 +1587,8 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     private var frameCount = 0
     private(set) var buttonBounce = true
     func setButtonBounce(_ enabled: Bool) throws { buttonBounce = enabled }
+    private(set) var superGameBoyBorder = false
+    func setSuperGameBoyBorder(_ enabled: Bool) throws { superGameBoyBorder = enabled }
     private(set) var audioFilter = AudioFilter.accurate
     func setAudioFilter(_ filter: AudioFilter) throws { audioFilter = filter }
     private var displayOptions: (correction: ColorCorrection, palette: ScreenPalette, advance: AdvanceColors)?

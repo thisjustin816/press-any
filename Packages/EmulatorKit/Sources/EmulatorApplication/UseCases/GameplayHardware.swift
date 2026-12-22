@@ -17,8 +17,10 @@ public struct AutomaticHardware: Sendable {
     private let assetStore: any AssetStore
     private let coreRegistry: CoreRegistry
     private let settings: (any SettingsStore)?
+    private let drawsBorders: @Sendable () -> Bool
 
     /// Without `settings` nothing is recorded, every start decides again, and borders are off.
+    /// `drawsBorders` says whether a stored Super Game Boy borders setting applies.
     public init(
         builds: any BuildRepository,
         profiles: any SaveProfileRepository,
@@ -26,7 +28,8 @@ public struct AutomaticHardware: Sendable {
         assets: any ManagedAssetRepository,
         assetStore: any AssetStore,
         coreRegistry: CoreRegistry,
-        settings: (any SettingsStore)?
+        settings: (any SettingsStore)?,
+        drawsBorders: @escaping @Sendable () -> Bool = { true }
     ) {
         self.builds = builds
         self.profiles = profiles
@@ -35,6 +38,7 @@ public struct AutomaticHardware: Sendable {
         self.assetStore = assetStore
         self.coreRegistry = coreRegistry
         self.settings = settings
+        self.drawsBorders = drawsBorders
     }
 
     /// What Automatic runs `build` on: the hardware its states keep, or the rule. Before the first
@@ -82,12 +86,16 @@ public struct AutomaticHardware: Sendable {
         return try? JSONDecoder().decode(HardwareModel.self, from: Data(json.utf8))
     }
 
-    /// Whether Super Game Boy borders are on for `build`. Unset or unreadable means off.
+    /// Whether Super Game Boy borders are on for `build`.
     public func superGameBoyBorders(for build: Build) -> Bool {
-        guard let settings else { return false }
+        superGameBoyBorders(system: build.system, gameID: build.gameID, buildID: build.id)
+    }
+
+    /// Whether Super Game Boy borders are on at a scope. Unset, unreadable or not applying means off.
+    public func superGameBoyBorders(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> Bool {
+        guard let settings, drawsBorders() else { return false }
         let borders = try? SettingsResolver(store: settings).decode(
-            Bool.self, key: SettingKey.superGameBoyBorders.rawValue,
-            system: build.system, gameID: build.gameID, buildID: build.id
+            Bool.self, key: SettingKey.superGameBoyBorders.rawValue, system: system, gameID: gameID, buildID: buildID
         )
         return borders ?? false
     }
@@ -167,6 +175,11 @@ public struct GameplayHardware: Sendable {
         return model ?? .automatic
     }
 
+    /// Whether Super Game Boy borders are on at a scope.
+    public func superGameBoyBorders(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> Bool {
+        automatic.superGameBoyBorders(system: system, gameID: gameID, buildID: buildID)
+    }
+
     /// What `build` plays on, never Automatic. `image` is the Build's image when it's at hand.
     public func hardware(for build: Build, image: Data? = nil) -> HardwareModel {
         presetHardware(for: build, image: image).model
@@ -223,9 +236,7 @@ public struct GameplayHardware: Sendable {
         }
         let model = model(system: system, gameID: gameID)
         guard model == .automatic else { return [PresetHardware(model)] }
-        let borders = try? settings?.decode(
-            Bool.self, key: SettingKey.superGameBoyBorders.rawValue, system: system, gameID: gameID
-        )
-        return HardwareModel.automaticChoices(for: system, superGameBoyBorders: borders ?? false).map(PresetHardware.init(automatic:))
+        let borders = superGameBoyBorders(system: system, gameID: gameID)
+        return HardwareModel.automaticChoices(for: system, superGameBoyBorders: borders).map(PresetHardware.init(automatic:))
     }
 }

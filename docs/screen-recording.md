@@ -11,8 +11,8 @@ nothing the file doesn't keep: the camera, tilt, turning, sunlight, the real-tim
 
 Every emulated frame, in order, with:
 
-- the picture the core produced, at its own size (160×144 from SameBoy, which draws no Super Game
-  Boy border, and 240×160 from mGBA), after the core's color correction;
+- the picture the core produced, at its own size (160×144 from SameBoy, without any
+  Super Game Boy border, and 240×160 from mGBA), after the core's color correction;
 - how long the frame lasted in emulated time;
 - the buttons it ran with;
 - the stereo audio it produced, at the header's sample rate;

@@ -773,6 +773,7 @@ struct RootView: View {
                 frameBlending: values.frameBlending,
                 buttonBounce: values.buttonBounce,
                 audioFilter: values.audioFilter,
+                superGameBoyBorders: container.superGameBoyBorders(for: context),
                 fastForwardSpeed: container.fastForwardSpeed(for: context),
                 fastForwardAudio: container.fastForwardAudio(for: context),
                 slowMotionAudio: container.slowMotionAudio(for: context),
@@ -901,7 +902,7 @@ struct RootView: View {
             assetStore: container.fileStore,
             buttonBounce: container.quickPlayButtonBounce(system: session.system),
             audioFilter: container.quickPlayAudioFilter(system: session.system),
-            superGameBoyBorders: container.superGameBoyBorders(system: session.system)
+            superGameBoyBorders: container.hardware.superGameBoyBorders(system: session.system)
         )
         try runtime.start()
         let target = container.gameplaySettingsTarget(system: session.system, hardware: runtime.runningHardwareModel)

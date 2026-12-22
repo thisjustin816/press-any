@@ -22,6 +22,8 @@ protocol GameplayRuntime: AnyObject {
     func setButtonBounce(_ enabled: Bool) throws
     /// Applies a changed audio filter to the open game without restarting it.
     func setAudioFilter(_ filter: AudioFilter) throws
+    /// Turns the Super Game Boy border on or off on the open game without restarting it.
+    func setSuperGameBoyBorder(_ enabled: Bool) throws
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
         dmgPalette: ScreenPalette,

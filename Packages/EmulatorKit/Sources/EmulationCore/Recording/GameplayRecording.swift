@@ -11,7 +11,7 @@ public struct RecordedFrame: Equatable, Sendable {
     public let state: Data?
 
     public init(video: EmulatorVideoFrame, input: EmulatorInputState, samples: [StereoSample], state: Data? = nil) {
-        self.video = video
+        self.video = video.withoutBorder
         self.input = input
         self.samples = samples
         self.state = state

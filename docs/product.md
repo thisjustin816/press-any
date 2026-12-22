@@ -47,8 +47,8 @@ v1 is a good core experience: the library model with search, sorting and favorit
 states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, Bluetooth controllers,
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
-progress into another build, and collections the player names and fills. Later 1.x releases add
-custom Game Boy palettes and Super Game Boy borders. v2.0 adds rewind and slow motion. The larger roadmap
+progress into another build, and collections the player names and fills. v2.0 adds custom Game Boy
+palettes, Super Game Boy borders, rewind and slow motion. The larger roadmap
 tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
@@ -1532,6 +1532,19 @@ emulation is later work.
   back to Fill when not even one whole multiple fits. Fill draws as large as the frame allows at
   10:9, sampling each pixel flat and blending only across its edges. On the Game Boy layout the
   frame itself follows the setting.
+- **Super Game Boy Borders** (App, System, Game or Build; Off by default; On needs Plus; outside the
+  presets) draws the border a game sends a Super Game Boy around the picture. A television shows it,
+  so it appears on the Super Game Boy, Super Game Boy 2 and Game Boy Player, and Automatic picks one
+  of those for a game with Super Game Boy support (see Model). The bordered picture is 256×224 and
+  takes the 160×144 picture's place in its frame, so the layouts and controls don't move and the game
+  is smaller; Screen Scaling and the display filter apply to the whole of it, as a television would.
+  On a Super Game Boy the border is live: its own until the game sends one, then the game's, with the
+  fade between them and any later border. A game sends no border to a Game Boy Player, so a hidden
+  Super Game Boy 2 plays the first ten seconds of it in the background each time it starts, and the
+  border it was sent then shows for the whole game. A game that sends none in that time, as one that
+  waits for a button does, plays without a border. The setting changes the open game at once. Share
+  Screenshot includes the border; artwork, state thumbnails, recordings and exported videos show the
+  160×144 picture. Without Plus borders are off whatever is stored.
 - **Screen Colors** (System, Game or Build; free) is a different setting for each kind of hardware, and
   only the one for the hardware the game runs on shows: in Game Boy or Game Boy Color settings,
   and in the Settings of a Game, a Build or the open game. Under Automatic that's the hardware
@@ -1736,8 +1749,8 @@ explicit overrides, the UI shows where an inherited value comes from, and Reset 
 clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
 the narrow playthrough overrides above. Sound is app-wide.
 
-Inheritable today: controller layout, Orientation, Screen Scaling, Screen Colors (lists from System
-down), the Gameplay preset's settings (Display Filter, Frame Blending, Color Correction, Game Boy
+Inheritable today: controller layout, Orientation, Screen Scaling, Super Game Boy Borders, Screen Colors (lists from
+System down), the Gameplay preset's settings (Display Filter, Frame Blending, Color Correction, Game Boy
 Advance Colors and Button Bounce, from System down in Settings), Model, Fast Forward Speed and
 Audio, Slow Motion Audio, Rewind Length, Resume Games, Timed States and Skip Boot Logo.
 App-wide: Controller Theme, Sound, Tap Game for Menu, Hold Game to Rewind, Touch Haptics, Hide Touch Controls with a
@@ -1748,7 +1761,7 @@ Game's or Build's settings use:
 
 - **Gameplay**: Game Boy and Game Boy Color, each a page with that system's settings, starting
   with its Gameplay preset.
-- **Display**: Orientation and Screen Scaling.
+- **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
 - **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
   to Rewind (needs Plus) under Touch; Hide Touch Controls under With a Controller.
 - **Playing**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio and Rewind's Length, which
@@ -1768,7 +1781,7 @@ The settings for a system, a Game, a Build or the open game are one form: a page
 for a system, and otherwise a sheet short enough to sit at half height over a paused game. They're
 grouped under Gameplay (Preset, Model, Screen Colors where the hardware shows a palette, and
 Customize: Color Correction and Game Boy Advance Colors on the models that have them, Display
-Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling), Controls (Controller
+Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling, and Super Game Boy Borders outside Game Boy Advance settings), Controls (Controller
 Layout), Fast Forward (Speed, Audio), Slow Motion (Audio), Rewind (Length) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
 comes from, such as "From Game Boy settings", or that it's set here.
 
@@ -1800,8 +1813,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   1. A game made for the Game Boy Color (CGB flag 0x143 with bit 7 set, 0x80 or 0xC0): **Game Boy
      Color**. With Super Game Boy borders on, one that also supports the Super Game Boy (as in
      rule 2) plays on a **Game Boy Player**, with its television look. Borders are a setting
-     (`superGameBoyBorders`) that inherits like the others, is off by default, and has no control
-     yet, so every player gets Game Boy Color; showing it and drawing the border come later.
+     (`superGameBoyBorders`) that inherits like the others and is off by default (see Picture).
   2. A game that supports the Super Game Boy (SGB flag 0x146 = 0x03 with old licensee 0x14B =
      0x33): **Super Game Boy 2**, which runs at the Game Boy's own speed and pitch, where the
      original Super Game Boy runs about 2.4% fast. The licensee check matches the hardware, which
@@ -1866,9 +1878,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   still runs on a Game Boy Advance and can tell. Original colors look the same on both. Game Boy
   Color settings on Automatic list it too, since Automatic plays the listed games on a
   Game Boy Advance, whose Nostalgic uses As on a Game Boy Advance (see Picture).
-- The Super Game Boy border isn't drawn yet: it makes the picture 256×224, which the layouts,
-  screenshots and thumbnails don't fit. Custom border editing comes after the border. A Super Game
-  Boy game on Automatic plays on a Super Game Boy 2 in the colors it sends, without its border.
+- A Super Game Boy game on Automatic plays on a Super Game Boy 2 in the colors it sends, and inside
+  its border with Super Game Boy Borders on.
 - Quick Play always uses Automatic, and its preset settings follow the hardware Automatic picks,
   a listed release's image included. Resuming its autosave keeps the hardware the autosave was
   made on.

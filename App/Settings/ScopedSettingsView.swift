@@ -10,6 +10,7 @@ import SwiftUI
 struct ScopedSettingsView: View {
     static let audioFilterExplanation = "Accurate passes the sound through the filter on a Game Boy's own output, which removes the steady level some games leave on a silent sound channel. Off plays the sound as the chip makes it, and in those games it can click."
     static let buttonBounceExplanation = "Button Bounce makes a button chatter briefly after each press and release, as the hardware's contacts do. Turn it off if a game counts one tap twice."
+    static let bordersExplanation = "Super Game Boy Borders draws the border some games send a Super Game Boy, which makes the picture smaller. It shows on a Super Game Boy, Super Game Boy 2 or Game Boy Player, and Automatic picks one of those for games with Super Game Boy features."
     let title: String
     let scope: SettingsScope
     let system: GameSystem
@@ -308,8 +309,21 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
+            if !isGameBoyAdvance {
+                InheritableSettingRow(
+                    title: "Super Game Boy Borders",
+                    key: .superGameBoyBorders,
+                    defaultValue: false,
+                    options: [(true, "On"), (false, "Off")],
+                    needsPlus: { $0 },
+                    reloadToken: settingsRevision,
+                    context: context
+                )
+            }
         } header: {
             Text("Display")
+        } footer: {
+            if !isGameBoyAdvance { Text(Self.bordersExplanation) }
         }
     }
 

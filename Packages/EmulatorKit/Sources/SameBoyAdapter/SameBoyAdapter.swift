@@ -22,7 +22,7 @@ public enum SameBoyAdapterError: Error, Equatable {
 
 public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
     CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
-    LinkCableCapability, RemoteLinkCapability {
+    LinkCableCapability, RemoteLinkCapability, SuperGameBoyBorderCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -71,6 +71,40 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         audioFilter = filter
         if let instance { SBSetHighpassFilter(instance, Self.highpassFilter(filter)) }
     }
+
+    public private(set) var superGameBoyBorder = false
+    /// The border the loaded game sends a Super Game Boy, for a Game Boy Player.
+    private var borderCapture: SuperGameBoyBorderCapture?
+    /// The instance is a Game Boy Player that hasn't been given its game's border.
+    private var awaitsBorder = false
+
+    public func setSuperGameBoyBorder(_ enabled: Bool) {
+        superGameBoyBorder = enabled
+        if let instance, let runningModel { applyBorder(to: instance, model: runningModel) }
+    }
+
+    /// Shows the border on the television models. A game sends one only to a Super Game Boy, so for
+    /// a Game Boy Player a hidden one runs it in the background, and the border shows once it's found.
+    private func applyBorder(to instance: OpaquePointer, model: HardwareModel) {
+        let shows = superGameBoyBorder && [.superGameBoy, .superGameBoy2, .gameBoyPlayer].contains(model)
+        SBSetBorderShown(instance, shows)
+        awaitsBorder = shows && model == .gameBoyPlayer
+        guard awaitsBorder else { return }
+        if borderCapture == nil, let loadedImage, CartridgeHints(image: loadedImage)?.supportsSuperGameBoy == true,
+           let bootROM = try? Self.loadBootROM(for: .superGameBoy2) {
+            borderCapture = SuperGameBoyBorderCapture(image: loadedImage, bootROM: bootROM)
+        }
+        takeCapturedBorder()
+    }
+
+    private func takeCapturedBorder() {
+        guard awaitsBorder, let instance, let border = borderCapture?.foundBorder else { return }
+        border.withUnsafeBytes { SBSetCapturedBorder(instance, $0.bindMemory(to: UInt8.self).baseAddress) }
+        awaitsBorder = false
+    }
+
+    /// Waits until the hidden Super Game Boy has finished, for tests.
+    func waitForBorderCapture() { borderCapture?.wait() }
 
     private static func highpassFilter(_ filter: AudioFilter) -> SBHighpassFilter {
         switch filter {
@@ -169,8 +203,10 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         instance = created
         hasFrame = false
         loadedSystem = system
+        if rom != loadedImage { borderCapture = nil }
         loadedImage = rom
         runningModel = model
+        applyBorder(to: created, model: model)
     }
 
     public func setHardwareModel(_ model: HardwareModel) throws {
@@ -192,6 +228,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         hasFrame = false
         hardwareModel = model
         runningModel = resolved
+        applyBorder(to: created, model: resolved)
         if let cable {
             // The cable went with the old hardware.
             try isFirstLinkedConsole ? connectLinkCable(to: cable) : cable.connectLinkCable(to: self)
@@ -279,6 +316,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
 
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
         let instance = try unlinkedInstance()
+        takeCapturedBorder()
         SBSetInput(instance, SBInputState(input))
         hasFrame = true
         return try videoFrame(SBRunFrame(instance))
@@ -304,6 +342,8 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         guard let instance, isLinkCableConnected, let other = linkedConsole, let otherInstance = other.instance else {
             throw SameBoyAdapterError.linkCableFailed
         }
+        takeCapturedBorder()
+        other.takeCapturedBorder()
         SBSetInput(instance, SBInputState(input))
         SBSetInput(otherInstance, SBInputState(otherInput))
         var frames = [SBFrameView](repeating: SBFrameView(), count: Int(SB_LINKED_CONSOLES))
@@ -379,7 +419,14 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
             width: Int(frame.width),
             height: Int(frame.height),
             bgra8888: Data(bytes: pixels, count: byteCount),
-            emulatedNanoseconds: frame.emulated_nanoseconds
+            emulatedNanoseconds: frame.emulated_nanoseconds,
+            bordered: frame.bordered_pixels.map { pixels in
+                let width = Int(SB_BORDERED_WIDTH), height = Int(SB_BORDERED_HEIGHT)
+                return EmulatorVideoFrame.BorderedPicture(
+                    width: width, height: height,
+                    bgra8888: Data(bytes: pixels, count: width * height * MemoryLayout<UInt32>.size)
+                )
+            }
         )
     }
 

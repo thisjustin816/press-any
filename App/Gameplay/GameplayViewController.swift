@@ -71,6 +71,7 @@ final class GameplayViewController: UIViewController {
     /// The hardware the game shows, so Monochrome LCD draws its screen.
     private var hardware: HardwareModel
     private var buttonBounce: Bool
+    private var superGameBoyBorders: Bool
     private var audioFilter: AudioFilter
     private var frameBlending: FrameBlending
     private var fastForwardSpeed: FastForwardSpeed
@@ -182,6 +183,7 @@ final class GameplayViewController: UIViewController {
         frameBlending: FrameBlending = .off,
         buttonBounce: Bool = true,
         audioFilter: AudioFilter = .accurate,
+        superGameBoyBorders: Bool = false,
         fastForwardSpeed: FastForwardSpeed = .x2,
         fastForwardAudio: FastForwardAudio = .muted,
         slowMotionAudio: SlowMotionAudio = .muted,
@@ -214,6 +216,7 @@ final class GameplayViewController: UIViewController {
         self.frameBlending = frameBlending
         self.buttonBounce = buttonBounce
         self.audioFilter = audioFilter
+        self.superGameBoyBorders = superGameBoyBorders
         self.fastForwardSpeed = fastForwardSpeed
         self.fastForwardAudio = fastForwardAudio
         self.slowMotionAudio = slowMotionAudio
@@ -1107,16 +1110,17 @@ final class GameplayViewController: UIViewController {
         camera.setRunning(driver.isRunning && !stopped && !halted, rotationAngle: angle)
     }
 
-    private func currentFramePNG() throws -> Data {
+    /// The game's own picture, or with `withBorder`, the Super Game Boy border around it too.
+    private func currentFramePNG(withBorder: Bool = false) throws -> Data {
         pauseGameplay()
         guard let frame = runtime.currentFrame else { throw PNGFrameEncoder.EncodingError.unreadableFrame }
-        return try PNGFrameEncoder().encode(frame)
+        return try PNGFrameEncoder().encode(withBorder ? frame.asShown : frame)
     }
 
     func shareScreenshot() {
         guard presentedViewController == nil else { return }
         do {
-            let png = try currentFramePNG()
+            let png = try currentFramePNG(withBorder: true)
             let screenshot = try ExportedFile(
                 png: png,
                 filename: CaptureFilename.name(game: gameName, kind: .screenshot, takenAt: Date(), fileExtension: "png")
@@ -1650,6 +1654,7 @@ final class GameplayViewController: UIViewController {
         frameBlending: FrameBlending,
         buttonBounce: Bool = true,
         audioFilter: AudioFilter = .accurate,
+        superGameBoyBorders: Bool = false,
         fastForwardSpeed: FastForwardSpeed = .x2,
         fastForwardAudio: FastForwardAudio = .muted,
         slowMotionAudio: SlowMotionAudio = .muted,
@@ -1669,6 +1674,16 @@ final class GameplayViewController: UIViewController {
                 self.audioFilter = audioFilter
             } catch {
                 showTransientMessage("Could not update the audio filter: \(error.localizedDescription)")
+            }
+        }
+        if superGameBoyBorders != self.superGameBoyBorders {
+            do {
+                try runtime.setSuperGameBoyBorder(superGameBoyBorders)
+                self.superGameBoyBorders = superGameBoyBorders
+                // The paused game shows the change behind the settings.
+                applyCoreDisplaySettings()
+            } catch {
+                showTransientMessage("Could not update the border: \(error.localizedDescription)")
             }
         }
         if dmgPalette != self.dmgPalette || hardware != self.hardware {

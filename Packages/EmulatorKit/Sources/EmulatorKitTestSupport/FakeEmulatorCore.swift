@@ -38,7 +38,7 @@ public struct FakeCoreFactory: EmulatorCoreFactory {
     }
 }
 
-public final class FakeEmulatorCore: EmulatorCore, RewindCapability, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability, LinkCableCapability,
+public final class FakeEmulatorCore: EmulatorCore, RewindCapability, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, SuperGameBoyBorderCapability, PersistentSaveComparing, CameraCapability, PrinterCapability, LinkCableCapability,
     RemoteLinkCapability {
     public let descriptor: CoreDescriptor
     public let replacedDescriptors: Set<CoreDescriptor>
@@ -295,6 +295,10 @@ public final class FakeEmulatorCore: EmulatorCore, RewindCapability, BootSkippin
     public private(set) var audioFilter = AudioFilter.accurate
 
     public func setAudioFilter(_ filter: AudioFilter) { audioFilter = filter }
+
+    public private(set) var superGameBoyBorder = false
+
+    public func setSuperGameBoyBorder(_ enabled: Bool) { superGameBoyBorder = enabled }
 
     public func setHardwareModel(_ model: HardwareModel) throws {
         hardwareModelRequests.append(model)

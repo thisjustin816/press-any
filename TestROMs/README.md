@@ -159,7 +159,7 @@ teal and navy; other hardware ignores the packets, and the Super Game Boy itself
 the header has the SGB flag and licensee 0x33. The border is a purple and gold checker with a light
 frame around the picture. `Scripts/tests/sameboy_sgb_border.c` runs `sgb-packets.gb` on SameBoy's
 Super Game Boy 2 with the border drawn and checks both, and the SameBoy package tests check the
-palette in the 160x144 picture. The package's header tests check which model the app's Automatic
+palette and, on a Super Game Boy 2 and a Game Boy Player, the border. The package's header tests check which model the app's Automatic
 picks for every ROM here.
 
 ## What was checked

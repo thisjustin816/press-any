@@ -1169,7 +1169,7 @@ extension EmulationSessionTests {
         XCTAssertEqual(harness.gameplayHardware(settings: InMemorySettingsStore()).hardware(for: build), .gameBoyPocket)
     }
 
-    /// The Super Game Boy borders setting is hidden and off; with it on, Automatic plays a Game Boy
+    /// The Super Game Boy borders setting is off until a player turns it on; with it on, Automatic plays a Game Boy
     /// Color game that supports the Super Game Boy on a Game Boy Player. A Build that keeps its
     /// states' hardware stays where it is either way.
     func testSuperGameBoyBordersMoveColorGamesThatSupportTheSuperGameBoyToTheGameBoyPlayer() throws {
@@ -1182,6 +1182,7 @@ extension EmulationSessionTests {
 
         try session.start(context: harness.contextA)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyColor, "borders are off by default")
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false)
         try session.stop(createAutoState: false)
         XCTAssertEqual(hardware.hardware(system: .gameBoyColor), [.gameBoyColor, .gameBoyAdvance])
 
@@ -1190,7 +1191,19 @@ extension EmulationSessionTests {
         XCTAssertEqual(hardware.hardware(for: buildA), .gameBoyPlayer, "a Build that follows the header moves")
         try session.start(context: harness.contextA)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyPlayer)
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, true)
+        try session.setSuperGameBoyBorder(false)
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false, "the open game changes in place")
         try session.stop(createAutoState: false)
+
+        let withoutPlus = harness.makeSession(
+            settings: SettingsResolver(store: settings), drawsSuperGameBoyBorders: { false }
+        )
+        try withoutPlus.start(context: harness.contextA)
+        XCTAssertEqual(withoutPlus.runningHardwareModel, .gameBoyColor, "a stored setting waits for Plus")
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false)
+        try withoutPlus.stop(createAutoState: false)
+
         try session.start(context: harness.contextB)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyColor, "a color game without Super Game Boy support stays")
         try session.stop(createAutoState: false)
@@ -2279,6 +2292,7 @@ struct SessionHarness {
         cheats: (any BuildCheatRepository)? = nil,
         writesTimedStates: @escaping @Sendable () -> Bool = { false },
         choosesHardwareModel: @escaping @Sendable () -> Bool = { true },
+        drawsSuperGameBoyBorders: @escaping @Sendable () -> Bool = { true },
         clock: (@Sendable () -> Date)? = nil,
         now: Date = Date(timeIntervalSince1970: 1_700_000_000),
         playtime: PlaytimeClock = PlaytimeClock()
@@ -2297,6 +2311,7 @@ struct SessionHarness {
             cheats: cheats,
             writesTimedStates: writesTimedStates,
             choosesHardwareModel: choosesHardwareModel,
+            drawsSuperGameBoyBorders: drawsSuperGameBoyBorders,
             now: clock ?? { now },
             playtime: playtime
         )

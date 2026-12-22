@@ -619,7 +619,8 @@ final class AppContainer {
             cheats: repositories.cheats,
             keepsAutoStateHistory: { ownership.keepsHistory },
             writesTimedStates: { ownership.isOwned },
-            choosesHardwareModel: { ownership.appliesHardwareModel }
+            choosesHardwareModel: { ownership.appliesHardwareModel },
+            drawsSuperGameBoyBorders: { ownership.drawsSuperGameBoyBorders }
         )
     }
 
@@ -768,7 +769,8 @@ final class AppContainer {
                 assets: repositories.assets,
                 assetStore: fileStore,
                 coreRegistry: coreRegistry,
-                settings: settingsResolver.store
+                settings: settingsResolver.store,
+                drawsBorders: { ownership.drawsSuperGameBoyBorders }
             ),
             choosesModel: { ownership.appliesHardwareModel }
         )
@@ -779,6 +781,12 @@ final class AppContainer {
     func gameplayHardware(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> HardwareModel {
         hardware.hardware(system: system, gameID: gameID, buildID: buildID).first
             ?? HardwareModel.automaticFallback(for: system)
+    }
+
+    /// Whether the Build a library launch plays shows its Super Game Boy border.
+    func superGameBoyBorders(for context: LaunchContext) -> Bool {
+        guard let build = try? repositories.builds.fetchBuild(id: context.buildID) else { return false }
+        return hardware.superGameBoyBorders(system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
     func gameplayHardware(for context: LaunchContext) -> HardwareModel {
@@ -941,6 +949,9 @@ final class AppContainer {
             frameBlending: values.frameBlending,
             buttonBounce: values.buttonBounce,
             audioFilter: values.audioFilter,
+            superGameBoyBorders: hardware.superGameBoyBorders(
+                system: target.system, gameID: target.gameID, buildID: target.buildID
+            ),
             fastForwardSpeed: fastForwardSpeed(system: target.system, gameID: target.gameID, buildID: target.buildID),
             fastForwardAudio: fastForwardAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
             slowMotionAudio: slowMotionAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
@@ -1024,12 +1035,6 @@ final class AppContainer {
         return launchSetting(type, key, system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
-    /// Super Game Boy borders for Quick Play, from App and System settings. Nothing sets them yet,
-    /// so unset means off.
-    func superGameBoyBorders(system: GameSystem) -> Bool {
-        launchSetting(Bool.self, .superGameBoyBorders, system: system, gameID: nil, buildID: nil) ?? false
-    }
-
     func quickPlayButtonBounce(system: GameSystem) -> Bool {
         gameplayDisplay(for: gameplaySettingsTarget(system: system)).buttonBounce
     }
@@ -1107,6 +1112,7 @@ struct GameplayDisplaySettings: Equatable {
     var frameBlending: FrameBlending
     var buttonBounce: Bool = true
     var audioFilter: AudioFilter = .accurate
+    var superGameBoyBorders = false
     var fastForwardSpeed: FastForwardSpeed
     var fastForwardAudio: FastForwardAudio
     var slowMotionAudio: SlowMotionAudio = .muted

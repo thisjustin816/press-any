@@ -20,6 +20,7 @@ enum PlusRoadmap {
         Item(title: "Print Backgrounds", detail: "Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer prints. Transparent, Light and Dark are free."),
         Item(title: "Print History", detail: "Keep 25, 50 or 100 prints for each Game. Without Plus, the latest 10 are kept."),
         Item(title: "Longer Recordings", detail: "Record gameplay for as long as you play. Without Plus, a recording stops and is kept at one minute."),
+        Item(title: "Super Game Boy Borders", detail: "The border a Super Game Boy game draws around the picture."),
         Item(title: "GB Studio Save Migration", detail: "Carry a GB Studio game’s progress into a new version of it. Your original save is never changed."),
     ]
 
@@ -31,7 +32,6 @@ enum PlusRoadmap {
         Item(title: "Artwork and Documents", detail: "Multiple artwork images, regional covers, and manuals and guides that open over a paused game."),
         Item(title: "Frame Advance", detail: "Move a game on one frame at a time, with a frame counter."),
         Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and skins."),
-        Item(title: "Super Game Boy Borders", detail: "The border a Super Game Boy game draws around the picture."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
         Item(title: "Layout Editor and Skins", detail: "Move and resize the screen and controls, and import Delta and Manic skins."),
         Item(title: "Gameplay Notes", detail: "Timestamped notes kept with each Build."),

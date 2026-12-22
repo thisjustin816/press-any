@@ -78,8 +78,7 @@ final class SameBoyHardwareModelTests: XCTestCase {
     }
 
     /// The Super Game Boy fixture, on Automatic, runs on a Super Game Boy 2 and colors the picture
-    /// with the palette it sends. Its border isn't drawn: Scripts/tests/sameboy_sgb_border.c checks
-    /// that on SameBoy directly.
+    /// with the palette it sends. SuperGameBoyBorderTests check its border.
     func testTheSuperGameBoyFixtureColorsThePictureWithThePaletteItSends() throws {
         try SameBoyAdapterTests.requireGeneratedBootROMs()
         let core = SameBoyAdapter()

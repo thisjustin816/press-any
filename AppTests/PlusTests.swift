@@ -201,6 +201,8 @@ final class PlusTests: XCTestCase {
         XCTAssertTrue(PlusOwnership(false, resolved: false).appliesHardwareModel, "an owner's game starts on its Model before StoreKit answers")
         XCTAssertFalse(PlusOwnership(false).appliesHardwareModel)
         XCTAssertTrue(PlusOwnership(true).appliesHardwareModel)
+        XCTAssertFalse(PlusOwnership(false).drawsSuperGameBoyBorders)
+        XCTAssertTrue(PlusOwnership(true).drawsSuperGameBoyBorders)
         XCTAssertFalse(PlusStore.fixed(ownsPlus: false).ownership.keepsHistory)
     }
 

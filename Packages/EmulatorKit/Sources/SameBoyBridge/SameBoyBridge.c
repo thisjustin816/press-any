@@ -20,6 +20,8 @@
 
 #define SB_WIDTH 160u
 #define SB_HEIGHT 144u
+#define SB_PICTURE_LEFT ((SB_BORDERED_WIDTH - SB_WIDTH) / 2u)
+#define SB_PICTURE_TOP ((SB_BORDERED_HEIGHT - SB_HEIGHT) / 2u)
 #define SB_AUDIO_CAPACITY 32768u
 #define SB_SAMPLE_RATE 48000u
 // Reading FF50 returns bit 0 set once the boot ROM has unmapped itself.
@@ -54,6 +56,13 @@ typedef struct {
 struct SBInstance {
     GB_gameboy_t *gb;
     uint32_t *pixels;
+    // While the border is drawn, the core renders the whole television picture here and each frame's
+    // middle is copied into `pixels`.
+    uint32_t *bordered_pixels;
+    // The television picture with its middle recolored, while colors are remapped.
+    uint32_t *bordered_display_pixels;
+    bool wants_border, draws_border, has_captured_border;
+    GB_sgb_border_t captured_border;
     SBStereoSample audio[SB_AUDIO_CAPACITY];
     _Atomic size_t audio_read;
     _Atomic size_t audio_write;
@@ -129,6 +138,8 @@ struct SBCable {
     int64_t lead;
     // The second console's latest finished picture. It runs on into the next one.
     uint32_t picture[SB_WIDTH * SB_HEIGHT];
+    uint32_t bordered_picture[SB_BORDERED_WIDTH * SB_BORDERED_HEIGHT];
+    bool has_bordered_picture;
 };
 
 // A finished copy, its pixels already through the print's palette: 0 white to 3 black.
@@ -612,7 +623,7 @@ SBInstance *SBCreate(SBModel model)
     atomic_init(&instance->rumble_bits, 0);
 
     // The pixel buffer holds 160x144. SameBoy's default draws a Super Game Boy's 256x224 border
-    // around the picture, which wouldn't fit.
+    // around the picture, which wouldn't fit; sb_update_border switches buffers with the mode.
     GB_set_border_mode(instance->gb, GB_BORDER_NEVER);
     if (GB_get_screen_width(instance->gb) != SB_WIDTH || GB_get_screen_height(instance->gb) != SB_HEIGHT) {
         GB_free(instance->gb);
@@ -655,8 +666,107 @@ void SBDestroy(SBInstance *instance)
     }
     free(instance->pixels);
     free(instance->display_pixels);
+    free(instance->bordered_pixels);
+    free(instance->bordered_display_pixels);
     free(instance->color_table);
     free(instance);
+}
+
+static void sb_copy_middle(uint32_t *bordered, uint32_t *picture, bool into_bordered)
+{
+    for (unsigned y = 0; y < SB_HEIGHT; y++) {
+        uint32_t *middle = bordered + (SB_PICTURE_TOP + y) * SB_BORDERED_WIDTH + SB_PICTURE_LEFT;
+        uint32_t *line = picture + y * SB_WIDTH;
+        if (into_bordered) memcpy(middle, line, SB_WIDTH * sizeof(uint32_t));
+        else memcpy(line, middle, SB_WIDTH * sizeof(uint32_t));
+    }
+}
+
+// A Super Game Boy always has a border, its own until the game sends one. Other hardware has only
+// the one captured for it, so without it the core keeps drawing the picture alone rather than
+// SameBoy's own artwork.
+static void sb_update_border(SBInstance *instance)
+{
+    GB_gameboy_t *gb = instance->gb;
+    bool draws = instance->wants_border && (GB_is_sgb(gb) || instance->has_captured_border);
+    if (draws && !instance->bordered_pixels) {
+        instance->bordered_pixels = calloc(SB_BORDERED_WIDTH * SB_BORDERED_HEIGHT, sizeof(uint32_t));
+        if (!instance->bordered_pixels) draws = false;
+    }
+    if (instance->has_captured_border) {
+        memcpy(&gb->borrowed_border, &instance->captured_border, sizeof(gb->borrowed_border));
+        gb->has_sgb_border = true;
+        gb->tried_loading_sgb_border = true;
+    }
+    if (draws == instance->draws_border) return;
+    // The core doesn't redraw while the LCD is off, so the picture moves over.
+    if (draws) sb_copy_middle(instance->bordered_pixels, instance->pixels, true);
+    else sb_copy_middle(instance->bordered_pixels, instance->pixels, false);
+    instance->draws_border = draws;
+    GB_set_border_mode(gb, draws ? GB_BORDER_ALWAYS : GB_BORDER_NEVER);
+    GB_set_pixels_output(gb, draws ? instance->bordered_pixels : instance->pixels);
+}
+
+void SBSetBorderShown(SBInstance *instance, bool shown)
+{
+    if (!instance || !instance->gb) return;
+    instance->wants_border = shown;
+    sb_update_border(instance);
+}
+
+void SBSetCapturedBorder(SBInstance *instance, const uint8_t border[SB_BORDER_BYTES])
+{
+    if (!instance || !instance->gb || !border || GB_is_sgb(instance->gb)) return;
+    memcpy(&instance->captured_border, border, sizeof(instance->captured_border));
+    instance->has_captured_border = true;
+    sb_update_border(instance);
+}
+
+_Static_assert(sizeof(GB_sgb_border_t) == SB_BORDER_BYTES, "SB_BORDER_BYTES is the size of the core's border");
+
+static uint32_t sb_encode_nothing(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
+{
+    (void)gb, (void)r, (void)g, (void)b;
+    return 0;
+}
+
+bool SBCaptureBorder(const uint8_t *rom, size_t rom_size, const uint8_t *boot_rom, size_t boot_rom_size,
+                     unsigned max_frames, uint8_t border[SB_BORDER_BYTES])
+{
+    if (!rom || rom_size < 0x150 || rom_size > SB_MAX_ROM_SIZE || !boot_rom || !boot_rom_size || !border) return false;
+    GB_gameboy_t *allocation = GB_alloc();
+    if (!allocation) return false;
+    GB_gameboy_t *gb = GB_init(allocation, GB_MODEL_SGB2);
+    uint32_t *pixels = gb ? calloc(SB_WIDTH * SB_HEIGHT, sizeof(uint32_t)) : NULL;
+    if (!pixels) {
+        if (gb) GB_free(gb);
+        GB_dealloc(allocation);
+        return false;
+    }
+    GB_set_border_mode(gb, GB_BORDER_NEVER);
+    GB_set_rgb_encode_callback(gb, sb_encode_nothing);
+    GB_set_pixels_output(gb, pixels);
+    GB_set_turbo_mode(gb, true, true);
+    GB_set_turbo_cap(gb, 0);
+    GB_load_boot_rom_from_buffer(gb, boot_rom, boot_rom_size);
+    GB_load_rom_from_buffer(gb, rom, rom_size);
+
+    bool found = false;
+    for (unsigned frame = 0; frame < max_frames && !found; frame++) {
+        GB_run_frame(gb);
+        // Counts down from the moment the game has sent a whole border.
+        found = gb->sgb->border_animation != 0;
+    }
+    if (found) {
+        GB_sgb_border_t sent = gb->sgb->pending_border;
+        // The border's color 0 shows the game's.
+        sent.palette[0] = gb->sgb->effective_palettes[0];
+        memcpy(border, &sent, sizeof(sent));
+    }
+    GB_free(gb);
+    GB_dealloc(gb);
+    free(pixels);
+    return found;
 }
 
 bool SBLoadBootROM(SBInstance *instance, const uint8_t *bytes, size_t size)
@@ -684,6 +794,9 @@ bool SBLoadROM(SBInstance *instance, const uint8_t *bytes, size_t size)
     SBSetPrinterConnected(instance, instance->printer_connected);
     sb_apply_dmg_palette(instance);
     instance->has_run = false;
+    // Loading an image drops the border the core had for the last one.
+    instance->has_captured_border = false;
+    sb_update_border(instance);
     return true;
 }
 
@@ -730,6 +843,7 @@ void SBSetInput(SBInstance *instance, SBInputState input)
 // The latest picture as it is shown.
 static const uint32_t *sb_shown_pixels(SBInstance *instance)
 {
+    if (instance->draws_border) sb_copy_middle(instance->bordered_pixels, instance->pixels, false);
     if (!instance->remaps_colors) return instance->pixels;
     // Uncorrected channels are a 5-bit value repeated into 8 bits, so the top 5 bits are the
     // value. The core's buffer is left as drawn, since it isn't redrawn while the LCD is off.
@@ -741,9 +855,24 @@ static const uint32_t *sb_shown_pixels(SBInstance *instance)
     return instance->display_pixels;
 }
 
-static SBFrameView sb_frame(SBInstance *instance, const uint32_t *pixels, uint64_t ticks)
+// The latest picture with its border, or NULL while there is none. Call sb_shown_pixels first.
+static const uint32_t *sb_shown_bordered_pixels(SBInstance *instance)
+{
+    if (!instance->draws_border || !instance->remaps_colors) {
+        return instance->draws_border ? instance->bordered_pixels : NULL;
+    }
+    size_t size = SB_BORDERED_WIDTH * SB_BORDERED_HEIGHT * sizeof(uint32_t);
+    if (!instance->bordered_display_pixels) instance->bordered_display_pixels = malloc(size);
+    if (!instance->bordered_display_pixels) return NULL;
+    memcpy(instance->bordered_display_pixels, instance->bordered_pixels, size);
+    sb_copy_middle(instance->bordered_display_pixels, instance->display_pixels, true);
+    return instance->bordered_display_pixels;
+}
+
+static SBFrameView sb_frame(SBInstance *instance, const uint32_t *pixels, const uint32_t *bordered, uint64_t ticks)
 {
     return (SBFrameView){
+        .bordered_pixels = bordered,
         .width = SB_WIDTH,
         .height = SB_HEIGHT,
         .pixels = pixels,
@@ -772,7 +901,18 @@ SBFrameView SBRunFrame(SBInstance *instance)
     if (instance->printer_connected) {
         sbp_advance(&instance->printer, sb_printer_time(instance, instance->ticks));
     }
-    return sb_frame(instance, sb_shown_pixels(instance), ticks);
+    const uint32_t *pixels = sb_shown_pixels(instance);
+    return sb_frame(instance, pixels, sb_shown_bordered_pixels(instance), ticks);
+}
+
+// Keeps the second console's finished picture, before it draws over it.
+static void sb_keep_picture(struct SBCable *cable)
+{
+    SBInstance *second = cable->consoles[1];
+    memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
+    const uint32_t *bordered = sb_shown_bordered_pixels(second);
+    cable->has_bordered_picture = bordered != NULL;
+    if (bordered) memcpy(cable->bordered_picture, bordered, sizeof(cable->bordered_picture));
 }
 
 static void sb_cable_bit_start(GB_gameboy_t *gb, bool bit)
@@ -828,7 +968,7 @@ bool SBPlugCable(SBInstance *first, SBInstance *second)
     // Both have just finished a frame. Some games look for a partner once a frame, and two that look
     // at the same instant never find each other, so the second one gets half a frame ahead.
     cable->lead = SB_TICKS_PER_FRAME / 2 * (int64_t)GB_get_unmultiplied_clock_rate(second->gb);
-    memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
+    sb_keep_picture(cable);
     for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
         SBInstance *instance = cable->consoles[i];
         bool printer_connected = instance->printer_connected;
@@ -883,11 +1023,12 @@ bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES]
         cable->lead -= ran * first_rate;
         if (second->vblank) {
             second->vblank = false;
-            memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
+            sb_keep_picture(cable);
         }
     }
-    frames[0] = sb_frame(first, sb_shown_pixels(first), ticks[0]);
-    frames[1] = sb_frame(second, cable->picture, ticks[1]);
+    const uint32_t *pixels = sb_shown_pixels(first);
+    frames[0] = sb_frame(first, pixels, sb_shown_bordered_pixels(first), ticks[0]);
+    frames[1] = sb_frame(second, cable->picture, cable->has_bordered_picture ? cable->bordered_picture : NULL, ticks[1]);
     return true;
 }
 
