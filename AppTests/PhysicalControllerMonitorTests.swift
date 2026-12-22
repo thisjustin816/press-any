@@ -99,17 +99,20 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         monitor.onAuxiliaryButtonPressed = { presses += 1 }
         monitor.onInputChanged = { input = $0 }
         monitor.selectPlayerOne(controller)
-        let buttons = [pad.leftTrigger, pad.rightTrigger]
-        for button in buttons {
+        // The left trigger reports letting go too, since holding it rewinds.
+        var leftTrigger: [Bool] = []
+        monitor.onLeftTriggerChanged = { leftTrigger.append($0) }
+        for button in [pad.leftTrigger, pad.rightTrigger] {
             let handler = try XCTUnwrap(button.pressedChangedHandler)
             handler(button, 1, true)
             handler(button, 0, false)
         }
         let deadline = Date().addingTimeInterval(2)
-        while presses < buttons.count, Date() < deadline {
+        while presses < 1 || leftTrigger.count < 2, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
-        XCTAssertEqual(presses, buttons.count)
+        XCTAssertEqual(presses, 1)
+        XCTAssertEqual(leftTrigger, [true, false])
         XCTAssertEqual(input, .init())
         for button in [pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right,
                        pad.leftThumbstick.up, pad.leftThumbstick.down,
@@ -125,7 +128,7 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         var presses = 0
         monitor.onAuxiliaryButtonPressed = { presses += 1 }
         monitor.selectPlayerOne(controller)
-        try XCTUnwrap(pad.leftTrigger.pressedChangedHandler)(pad.leftTrigger, 1, true)
+        try XCTUnwrap(pad.rightTrigger.pressedChangedHandler)(pad.rightTrigger, 1, true)
         NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: controller)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(presses, 0)

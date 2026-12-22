@@ -65,6 +65,8 @@ struct ScopedSettingsView: View {
             displaySection
             controlsSection
             fastForwardSection
+            slowMotionSection
+            rewindSection
             playingSection
             if !isGameBoyAdvance, hasCamera || gameID == nil { cameraSection }
         }
@@ -353,6 +355,35 @@ struct ScopedSettingsView: View {
         }
     }
 
+    private var slowMotionSection: some View {
+        Section("Slow Motion") {
+            InheritableSettingRow(
+                title: "Audio",
+                key: .slowMotionAudio,
+                defaultValue: SlowMotionAudio.muted,
+                options: SlowMotionAudio.allCases.map { ($0, $0.displayName) },
+                needsPlus: \.needsPlus,
+                reloadToken: settingsRevision,
+                context: context
+            )
+        }
+    }
+
+    private var rewindSection: some View {
+        Section("Rewind") {
+            InheritableSettingRow(
+                title: "Length",
+                key: .rewindLength,
+                defaultValue: RewindLength.defaultValue,
+                options: RewindLength.allCases.map { ($0, $0.displayName) },
+                needsPlus: \.needsPlus,
+                valueWithoutPlus: .off,
+                reloadToken: settingsRevision,
+                context: context
+            )
+        }
+    }
+
     private var playingSection: some View {
         Section {
             InheritableSettingRow(
@@ -561,6 +592,8 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     var normalizeValue: (Value) -> Value = { $0 }
     /// Values that need Plus. Without it they're marked Plus, and choosing one opens the Plus screen.
     var needsPlus: (Value) -> Bool = { _ in false }
+    /// What plays without Plus in place of a value that needs it, when that isn't the default.
+    var valueWithoutPlus: Value?
     var isAvailable: @MainActor (Value) -> Bool = { _ in true }
     var reloadToken = 0
     let context: InheritableSettingContext
@@ -736,7 +769,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         case .inherit: inheritNote
         case .value: "Set here"
         }
-        return context.plus.isLocked(needsPlus(effectiveValue)) ? "\(source). \(label(for: defaultValue)) without Plus" : source
+        return context.plus.isLocked(needsPlus(effectiveValue)) ? "\(source). \(label(for: valueWithoutPlus ?? defaultValue)) without Plus" : source
     }
 
     /// A preset setting changed by hand needs Plus; without it, choosing anything opens the Plus

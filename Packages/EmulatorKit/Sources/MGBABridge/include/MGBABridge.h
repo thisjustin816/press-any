@@ -14,6 +14,7 @@ typedef struct MGInstance MGInstance;
 
 #define MG_RGB555_COLORS 32768
 #define MG_SUNLIGHT_LEVELS 10
+#define MG_LINKED_CONSOLES 2
 
 typedef struct {
     bool up, down, left, right, a, b, l, r, start, select;
@@ -46,7 +47,55 @@ size_t MGSaveSize(MGInstance *instance);
 bool MGCopySave(MGInstance *instance, uint8_t *output, size_t size);
 
 void MGSetInput(MGInstance *instance, MGInputState input);
+/// Runs an unlinked console. A linked one gives an empty frame.
 MGFrameView MGRunFrame(MGInstance *instance);
+
+/// Puts a link cable between two consoles with games loaded, the first as player 1. Until it is
+/// unplugged, both belong to one thread, run only through MGRunLinkedFrames, and make and load no
+/// states, since one console's state would leave the two out of step.
+bool MGPlugCable(MGInstance *first, MGInstance *second);
+/// Frees both consoles, called on either. Destroying a console unplugs it too.
+void MGUnplugCable(MGInstance *instance);
+bool MGHasCable(MGInstance *instance);
+/// Runs both consoles until player 1 finishes a frame. The second console's picture is its latest
+/// finished one. False if the consoles only wait for each other.
+bool MGRunLinkedFrames(MGInstance *first, MGFrameView frames[MG_LINKED_CONSOLES]);
+
+/// The far end of a cable to a console on another device. Called while MGRunFrame runs. Times are
+/// cycles since the cable went in. A value is what a console sends in one transfer, all ones when it
+/// takes no part.
+typedef struct MGRemoteTransfer {
+    uint32_t value;
+    /// mGBA's number for the serial port mode.
+    int32_t mode;
+    uint64_t time;
+} MGRemoteTransfer;
+typedef struct MGRemotePort {
+    void *context;
+    /// This console starts a transfer. Returns the other console's side of it.
+    uint32_t (*started)(void *context, MGRemoteTransfer transfer);
+    /// The mode of the other console's next transfer and when it reaches this one, or false if none
+    /// is known.
+    bool (*next)(void *context, uint64_t now, MGRemoteTransfer *transfer);
+    /// The transfer `next` gave arrives and gets this console's side. Returns the other's.
+    uint32_t (*arrived)(void *context, uint32_t value);
+} MGRemotePort;
+/// Connects a console to another device's as player 0 or 1. It still runs through MGRunFrame.
+bool MGPlugRemoteCable(MGInstance *instance, int player, MGRemotePort port);
+void MGUnplugRemoteCable(MGInstance *instance);
+bool MGHasRemoteCable(MGInstance *instance);
+/// The console's serial port mode, and what it takes the other console's to be.
+int MGRemoteMode(MGInstance *instance);
+void MGSetOtherRemoteMode(MGInstance *instance, int mode);
+uint64_t MGRemoteTime(MGInstance *instance);
+/// A copy of a console with a remote cable, quick enough to take on every frame. It includes the
+/// save and the cable, but no picture.
+typedef struct MGSnapshot MGSnapshot;
+/// Reuses `snapshot` unless it is NULL. NULL if memory runs out.
+MGSnapshot *MGTakeSnapshot(MGInstance *instance, MGSnapshot *snapshot);
+bool MGRestoreSnapshot(MGInstance *instance, const MGSnapshot *snapshot);
+void MGFreeSnapshot(MGSnapshot *snapshot);
+
 /// Colors every picture from now on through a copy of the table, which has MG_RGB555_COLORS entries
 /// of 0xAARRGGBB, red in the index's low bits. NULL shows the game's own colors. False if memory
 /// runs out.

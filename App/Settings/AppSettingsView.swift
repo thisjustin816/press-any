@@ -66,7 +66,7 @@ struct AppSettingsView: View {
                         Label("Display", systemImage: "display")
                     }
                     NavigationLink {
-                        ControlsSettingsPage(storage: storage)
+                        ControlsSettingsPage(storage: storage, plus: plus)
                     } label: {
                         Label("Controls", systemImage: "gamecontroller")
                     }

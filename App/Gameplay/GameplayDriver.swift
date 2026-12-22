@@ -20,6 +20,7 @@ final class GameplayDriver: @unchecked Sendable {
 
     private var running = false
     private var requestedSpeed: EmulationSpeed = .normal
+    private var rewindRequested = false
     private let makeRefreshes: @Sendable (@escaping DisplayRefreshHandler) -> any DisplayRefreshSource
     private var refreshes: (any DisplayRefreshSource)?
     /// Refresh time not yet handed to the driver queue. Refreshes that arrive while the queue is
@@ -28,6 +29,11 @@ final class GameplayDriver: @unchecked Sendable {
     private var pendingRefresh: (elapsed: UInt64, interval: UInt64)?
     /// Read and written only on the driver queue.
     private var scheduler = FrameScheduler()
+    /// Set while the game rewinds. Read and written only on the driver queue.
+    private var rewindPace: RewindPace?
+    /// Rewinding couldn't start, so the game stands still until the player lets go. Read and written
+    /// only on the driver queue.
+    private var rewindRefused = false
     private var emulatedNanosecondsSinceSavePoll: UInt64 = 0
     /// Read and written only on the save queue.
     private var lastSaveFailed = false
@@ -52,6 +58,15 @@ final class GameplayDriver: @unchecked Sendable {
     var onFrame: FrameHandler?
     var onAudio: AudioHandler?
     var onRumble: RumbleHandler?
+    /// The game is about to rewind, so sound already on its way should stop.
+    var onRewindStarted: (@Sendable () -> Void)?
+    /// Called for each refresh that rewinds, with where the game is now.
+    var onRewind: (@Sendable (RewindProgress) -> Void)?
+    /// Rewinding ended somewhere before where it started, and the game goes on from there.
+    var onRewound: (@Sendable () -> Void)?
+    /// Rewinding couldn't start, or couldn't keep the game's newer save and so went back to where
+    /// it started. Play can go on.
+    var onRewindError: ErrorHandler?
     var onError: ErrorHandler?
     /// A periodic game save failed after the last one succeeded. Play continues, and the next
     /// check tries again.
@@ -112,16 +127,18 @@ final class GameplayDriver: @unchecked Sendable {
     }
 
     /// Returns once the loop has exited, so the caller can pause or stop the runtime without a
-    /// frame still in flight. A frame stepped after the pause would fail and end the game.
+    /// frame still in flight. A frame stepped after the pause would fail and end the game. A rewind
+    /// under way ends here.
     /// Never call this from the driver's own queue.
     func stop() {
         let refreshes = stateLock.withLock { () -> (any DisplayRefreshSource)? in
             running = false
+            rewindRequested = false
             defer { self.refreshes = nil }
             return self.refreshes
         }
         refreshes?.cancel()
-        queue.sync {}
+        queue.sync { finishRewinding() }
         saveQueue.sync {}
     }
 
@@ -134,6 +151,13 @@ final class GameplayDriver: @unchecked Sendable {
         }
     }
 
+    /// Goes back through the game while true, starting at the next refresh, and plays on from there
+    /// once false. Set before starting the driver, it rewinds a paused game without playing a frame,
+    /// until `stop()`.
+    func setRewinding(_ rewinding: Bool) {
+        stateLock.withLock { rewindRequested = rewinding }
+    }
+
     /// Clear capture after any frame already in flight has supplied its sensor image.
     /// Call off the driver queue, after invalidating the capture's frame buffer.
     func clearCameraFrame() throws {
@@ -143,8 +167,10 @@ final class GameplayDriver: @unchecked Sendable {
     /// Runs the frames due since the last display refresh, then shows the newest, so every frame is
     /// presented on a refresh.
     private func refresh(elapsed: UInt64, interval: UInt64) {
-        guard stateLock.withLock({ running }) else { return }
-        let speed = stateLock.withLock { requestedSpeed }
+        let (isRunning, speed, rewinds) = stateLock.withLock { (running, requestedSpeed, rewindRequested) }
+        guard isRunning else { return }
+        guard !rewinds else { return rewind(refreshLasting: elapsed) }
+        finishRewinding()
         var latest: EmulatorVideoFrame?
         do {
             switch speed {
@@ -178,6 +204,40 @@ final class GameplayDriver: @unchecked Sendable {
             onError?(error)
         }
         if let latest { onFrame?(latest) }
+    }
+
+    private func rewind(refreshLasting elapsed: UInt64) {
+        guard !rewindRefused else { return }
+        do {
+            if rewindPace == nil {
+                try runtime.beginRewind()
+                rewindPace = RewindPace()
+                onRewindStarted?()
+            }
+            let distance = rewindPace?.advance(by: elapsed) ?? 0
+            let progress = try runtime.rewind(by: distance)
+            if progress.rewoundNanoseconds > 0 { rewindPace?.hasGoneBack = true }
+            onRewind?(progress)
+        } catch {
+            rewindRefused = true
+            onRewindError?(error)
+        }
+    }
+
+    /// Ends a rewind under way, and does nothing otherwise. The game goes on without the sound and
+    /// rumble left from before, and a recording takes a state, since the game jumped.
+    private func finishRewinding() {
+        rewindRefused = false
+        guard let pace = rewindPace else { return }
+        rewindPace = nil
+        scheduler = FrameScheduler()
+        do { try runtime.endRewind() }
+        catch { onRewindError?(error) }
+        _ = try? runtime.drainAudio(maxFrames: 1 << 16)
+        _ = try? runtime.consumeRumbleAmplitude()
+        guard pace.hasGoneBack else { return }
+        recordings?.requestState()
+        onRewound?()
     }
 
     private func runFrame() throws -> EmulatorVideoFrame {
@@ -293,6 +353,27 @@ struct FrameScheduler {
         }
         frameNanoseconds = duration
         owedNanoseconds -= min(owedNanoseconds, duration)
+    }
+}
+
+/// How fast a held rewind goes: twice the game's speed for the first seconds, to land on a moment,
+/// then faster, to reach one further back.
+struct RewindPace {
+    static let speed: UInt64 = 2
+    static let laterSpeed: UInt64 = 8
+    static let laterAfter: UInt64 = 3_000_000_000
+    /// After a stall, a refresh counts as no more than this.
+    static let maximumLag: UInt64 = 100_000_000
+
+    private var held: UInt64 = 0
+    /// Whether the game has gone back at all since rewinding started.
+    var hasGoneBack = false
+
+    /// The game time to go back for a refresh lasting `elapsed`.
+    mutating func advance(by elapsed: UInt64) -> UInt64 {
+        let elapsed = min(elapsed, Self.maximumLag)
+        defer { held += elapsed }
+        return elapsed * (held < Self.laterAfter ? Self.speed : Self.laterSpeed)
     }
 }
 

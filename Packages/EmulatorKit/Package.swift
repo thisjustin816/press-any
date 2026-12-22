@@ -122,7 +122,7 @@ let package = Package(
                 "gba/cheats/gameshark.c", "gba/cheats/parv3.c", "gba/renderers/cache-set.c",
                 "gba/renderers/common.c", "gba/renderers/gl.c", "gba/renderers/software-bg.c",
                 "gba/renderers/software-mode0.c", "gba/renderers/software-obj.c",
-                "gba/renderers/video-software.c", "gba/sio/gbp.c",
+                "gba/renderers/video-software.c", "gba/sio/gbp.c", "gba/sio/lockstep.c",
                 "third-party/inih/ini.c",
                 "util/audio-buffer.c", "util/audio-resampler.c", "util/circle-buffer.c",
                 "util/configuration.c", "util/crc32.c", "util/formatting.c", "util/geometry.c", "util/hash.c",

@@ -75,6 +75,8 @@ final class AppContainer {
 
     private(set) var activeSession: EmulationSession?
     private var activeContext: LaunchContext?
+    /// The open game and the one it is linked to, from when they are linked until either closes.
+    private var linkedGames: LinkedGames?
     /// The recording the reopened session was making when iOS ended the app, held out of launch
     /// recovery until the next game starts and settles whether it carries on.
     private var recordingLeftOpen: RecordingLeftOpen?
@@ -597,7 +599,8 @@ final class AppContainer {
         return { cheats.firstUnreadableCode(in: $0) }
     }
 
-    func makeEmulationSession() -> EmulationSession {
+    /// Without `recordsLaunch` the game isn't the one that reopens or recovers with the app.
+    func makeEmulationSession(recordsLaunch: Bool = true) -> EmulationSession {
         let ownership = plus.ownership
         return EmulationSession(
             builds: repositories.builds,
@@ -608,7 +611,7 @@ final class AppContainer {
             imageResolver: launchImageResolver,
             coreRegistry: coreRegistry,
             settings: settingsResolver,
-            launchHistory: launchHistory,
+            launchHistory: recordsLaunch ? launchHistory : nil,
             transactions: repositories.transactions,
             thumbnails: PNGFrameEncoder(),
             deletion: libraryDeletion,
@@ -645,6 +648,33 @@ final class AppContainer {
         activeSession = launch.session
         activeContext = launch.context
         return (restore, settleRecordingLeftOpen(started: launch.context, restore: restore))
+    }
+
+    /// Where a game to link to would resume from, and the policy that decides it. Nil when it
+    /// starts from its save.
+    func linkedAutoState(for context: LaunchContext) -> (state: SaveState, policy: AutoResumePolicy)? {
+        let session = makeEmulationSession(recordsLaunch: false)
+        let policy = session.autoResumePolicy(for: context)
+        guard policy != .never, let state = (try? session.resumableAutoState(for: context)) ?? nil,
+              session.hardwareFamilyNeeded(for: state) == nil else { return nil }
+        return (state, policy)
+    }
+
+    /// Opens a second game and plugs the link cable into the open one, whose frame loop is
+    /// stopped. On failure the open game is left as it was.
+    func linkGame(_ context: LaunchContext, resume: Bool) throws -> LinkedGames {
+        guard let activeSession else { throw EmulationSessionError.noActiveSession }
+        _ = try? pinGBStudioBuildToSave.execute(context)
+        let session = makeEmulationSession(recordsLaunch: false)
+        _ = try session.start(context: context, resumeFrom: resume ? linkedAutoState(for: context)?.state : nil)
+        do {
+            let games = try LinkedGames(first: activeSession, second: session)
+            linkedGames = games
+            return games
+        } catch {
+            try? session.stop(createAutoState: false, discardUnsaved: true)
+            throw error
+        }
     }
 
     /// The recording left open carries on in the game it was made in when that game resumed from an
@@ -821,6 +851,22 @@ final class AppContainer {
         launchSetting(FastForwardAudio.self, .fastForwardAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
     }
 
+    func slowMotionAudio(for context: LaunchContext) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, for: context) ?? .muted
+    }
+
+    func slowMotionAudio(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
+    }
+
+    func rewindLength(for context: LaunchContext) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, for: context) ?? .defaultValue
+    }
+
+    func rewindLength(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, system: system, gameID: gameID, buildID: buildID) ?? .defaultValue
+    }
+
     /// The scope an open game's settings sheet edits: the Game for a library game, the system for
     /// Quick Play, which has no Game yet. Display settings still resolve through the Build.
     func gameplaySettingsTarget(for context: LaunchContext) -> GameplaySettingsTarget? {
@@ -897,6 +943,8 @@ final class AppContainer {
             audioFilter: values.audioFilter,
             fastForwardSpeed: fastForwardSpeed(system: target.system, gameID: target.gameID, buildID: target.buildID),
             fastForwardAudio: fastForwardAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            slowMotionAudio: slowMotionAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            rewindLength: rewindLength(system: target.system, gameID: target.gameID, buildID: target.buildID),
             camera: gameBoyCamera(system: target.system, gameID: target.gameID, buildID: target.buildID)
         )
     }
@@ -931,6 +979,11 @@ final class AppContainer {
     /// App-wide. Unset or unreadable means off: only the logo opens the menu.
     func tapGameForMenu() -> Bool {
         appSetting(Bool.self, .tapGameForMenu) ?? false
+    }
+
+    /// App-wide. Unset or unreadable means off: the Rewind button and a controller rewind.
+    func holdGameToRewind() -> Bool {
+        appSetting(Bool.self, .holdGameToRewind) ?? false
     }
 
     /// App-wide. Unset or unreadable means on: a controller hides the touch controls until a touch.
@@ -995,6 +1048,9 @@ final class AppContainer {
     func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationSummary? {
         guard let activeSession else { return nil }
         let context = activeContext
+        // Closing the gameplay screen or unplugging has already closed the second game.
+        try? linkedGames?.second.stop(createAutoState: createAutoState)
+        linkedGames = nil
         try? activeSession.stop(createAutoState: createAutoState)
         self.activeSession = nil
         activeContext = nil
@@ -1053,6 +1109,8 @@ struct GameplayDisplaySettings: Equatable {
     var audioFilter: AudioFilter = .accurate
     var fastForwardSpeed: FastForwardSpeed
     var fastForwardAudio: FastForwardAudio
+    var slowMotionAudio: SlowMotionAudio = .muted
+    var rewindLength: RewindLength = .defaultValue
     /// Only camera cartridges read it.
     var camera: GameBoyCamera = .defaultValue
 }

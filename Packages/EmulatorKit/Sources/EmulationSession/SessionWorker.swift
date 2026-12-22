@@ -25,4 +25,18 @@ public final class SessionWorker: @unchecked Sendable {
             try operation(box.core)
         }
     }
+
+    /// Runs `operation` with both cores to itself. Linked consoles touch each other's state, so
+    /// whatever plugs, runs, resets or unplugs them comes through here. Every caller passes the two
+    /// workers in the same order, or two callers could each hold one and wait for the other.
+    static func perform<T>(
+        on first: SessionWorker, and second: SessionWorker,
+        _ operation: (any EmulatorCore, any EmulatorCore) throws -> T
+    ) throws -> T {
+        try first.queue.sync {
+            try second.queue.sync {
+                try operation(first.box.core, second.box.core)
+            }
+        }
+    }
 }

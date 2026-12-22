@@ -9,6 +9,7 @@ public enum FakeEmulatorCoreError: Error {
     case romNotLoaded
     case stateLoadFailedPartway
     case cheatCodeRefused
+    case linkCableFailed
 }
 
 public struct FakeCoreFactory: EmulatorCoreFactory {
@@ -37,7 +38,8 @@ public struct FakeCoreFactory: EmulatorCoreFactory {
     }
 }
 
-public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability {
+public final class FakeEmulatorCore: EmulatorCore, RewindCapability, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability, LinkCableCapability,
+    RemoteLinkCapability {
     public let descriptor: CoreDescriptor
     public let replacedDescriptors: Set<CoreDescriptor>
     public let supportedSystems: Set<GameSystem>
@@ -73,6 +75,62 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         defer { printerOutput.removeAll() }
         return printerOutput
     }
+    public private(set) weak var linkedCore: FakeEmulatorCore?
+    /// The buttons of the last frame run.
+    public private(set) var lastInput = EmulatorInputState()
+    public var isLinkCableConnected: Bool { linkedCore != nil }
+
+    public func connectLinkCable(to other: any EmulatorCore) throws {
+        guard let other = other as? FakeEmulatorCore, other !== self, !isLinkCableConnected, !other.isLinkCableConnected else {
+            throw FakeEmulatorCoreError.linkCableFailed
+        }
+        linkedCore = other
+        other.linkedCore = self
+    }
+
+    public func disconnectLinkCable() {
+        linkedCore?.linkedCore = nil
+        linkedCore = nil
+    }
+
+    public func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
+        guard let linkedCore else { throw FakeEmulatorCoreError.linkCableFailed }
+        return LinkedVideoFrames(first: try runFrame(input: input), second: try linkedCore.runFrame(input: otherInput))
+    }
+
+    /// A cable to another device, over which this game sends nothing.
+    public private(set) var hasRemoteCable = false
+    public let linkCyclesPerFrame: UInt64 = 1000
+    public var linkTime: UInt64 { frameCounter * linkCyclesPerFrame }
+    public let linkMode: Int32 = 0
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        guard !hasRemoteCable, !isLinkCableConnected else { throw FakeEmulatorCoreError.linkCableFailed }
+        hasRemoteCable = true
+    }
+
+    public func disconnectRemoteCable() { hasRemoteCable = false }
+    public func setOtherLinkMode(_ mode: Int32) {}
+
+    private final class Snapshot: LinkSnapshot {
+        let frameCounter: UInt64
+        let battery: Data
+        init(frameCounter: UInt64, battery: Data) {
+            self.frameCounter = frameCounter
+            self.battery = battery
+        }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        Snapshot(frameCounter: frameCounter, battery: battery)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot else { throw FakeEmulatorCoreError.linkCableFailed }
+        frameCounter = snapshot.frameCounter
+        battery = snapshot.battery
+    }
+
     public var hasCamera = false
     public private(set) var cameraFrame: CameraFrame?
 
@@ -121,8 +179,20 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
         guard loadedSystem != nil else { throw FakeEmulatorCoreError.romNotLoaded }
         frameCounter &+= 1
+        lastInput = input
         if let write = batteryWrittenAtFrame, frameCounter == write.frame { battery = write.data }
 
+        let sampleValue = Int16(truncatingIfNeeded: frameCounter)
+        pendingAudio.append(StereoSample(left: sampleValue, right: -sampleValue))
+        return picture(input: input, lasting: 16_742_706)
+    }
+
+    public func pictureOfLoadedState() throws -> EmulatorVideoFrame {
+        picture(input: .init(), lasting: 0)
+    }
+
+    /// The first pixel's blue is the frame count.
+    private func picture(input: EmulatorInputState, lasting nanoseconds: UInt64) -> EmulatorVideoFrame {
         let width = 160
         let height = 144
         var pixels = Data(repeating: 0, count: width * height * 4)
@@ -131,14 +201,11 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         pixels[2] = input.b ? 0xff : 0
         pixels[3] = 0xff
 
-        let sampleValue = Int16(truncatingIfNeeded: frameCounter)
-        pendingAudio.append(StereoSample(left: sampleValue, right: -sampleValue))
-
         return EmulatorVideoFrame(
             width: width,
             height: height,
             bgra8888: pixels,
-            emulatedNanoseconds: 16_742_706
+            emulatedNanoseconds: nanoseconds
         )
     }
 

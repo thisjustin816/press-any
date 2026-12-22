@@ -55,7 +55,11 @@ Creating the certificate requires the appropriate developer-account permissions.
 
 ## 3. Create the provisioning profile
 
-In Apple Developer, open **Profiles → +**. Under Distribution, choose **App Store
+In Apple Developer, open **Identifiers**, choose the Press Any App ID and turn on **Group
+Activities**, which `Config/PressAny.entitlements` asks for. Changing a capability invalidates the
+App ID's profiles, so an existing one has to be regenerated and its secret replaced.
+
+Then open **Profiles → +**. Under Distribution, choose **App Store
 Connect** (some versions label it **App Store**), choose the Press Any App ID, and
 select the Apple Distribution certificate from step 2. Name the profile
 `Press Any App Store`, generate it, and download the `.mobileprovision` file.

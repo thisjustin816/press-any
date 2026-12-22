@@ -236,9 +236,13 @@ public struct TouchControlLayout: Equatable, Sendable {
     /// Whether a tap at `point` opens the menu: it's in a menu area and not on a control, which
     /// takes precedence where they overlap.
     public func opensMenu(at point: TouchPoint) -> Bool {
-        guard !([dpadHitArea, a, b, start, select] + [l, r].compactMap { $0 } + additionalButtons.map(\.area))
-            .contains(where: { $0.contains(point) }) else { return false }
-        return menuAreas.contains { $0.contains(point) }
+        !isOnControl(point) && menuAreas.contains { $0.contains(point) }
+    }
+
+    /// Whether `point` is on the D-pad or a button.
+    public func isOnControl(_ point: TouchPoint) -> Bool {
+        ([dpadHitArea, a, b, start, select] + [l, r].compactMap { $0 } + additionalButtons.map(\.area))
+            .contains { $0.contains(point) }
     }
 
     /// Where `control` is drawn.

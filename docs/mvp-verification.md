@@ -191,6 +191,16 @@ Verify with a user-supplied legal ROM:
 - [ ] Open a Game with captures and, as the first thing after the app launches, tap the thumbnails and then Show All: Captures opens and stays open each time.
 - [x] Start a print and cancel it in the game partway: the Prints sheet shows the paper fed before the stop. Discard it: the sheet asks first, the print leaves the sheet and the Game's Captures and shows in Recently Deleted, and the next print starts a new slip. Discard in Quick Play removes it from the session.
 - [ ] Note a Build's Playtime in Build Details, then play one timed minute with Fast Forward on at 4× and close the game: Playtime grows by about a minute, not four.
+- [ ] With Plus, play a minute of a GB, a GBC and a GBA game. Pause and hold Rewind beside Resume: the game goes back smoothly and silently, faster after three seconds, and the badge counts back and shows what's left. Letting go leaves the game paused, and Resume plays on from there with sound.
+- [ ] With a controller, hold the left trigger while a game runs, then while it's paused: each rewinds, and letting go plays on or stays paused. With Rewind Length off, the trigger resumes a paused game.
+- [ ] Hold Game to Rewind is off at first and holding the picture does nothing. Turn it on: holding the picture rewinds in portrait and landscape while the other thumb plays, and a short tap does nothing. With Tap Game for Menu also on, the picture opens the menu.
+- [ ] Set Rewind Length to 5 Minutes and play six minutes of a GBA game: frames stay smooth, the phone doesn't get noticeably warmer than with it off, and the badge offers about 5 minutes.
+- [ ] Save inside a game, rewind to before the save and play on: Game Details keeps the newer save under Kept Copies as "before rewinding", and closing and reopening the game continues from the rewound play.
+- [ ] Rewind a little, leave the app for a few seconds and come back: the game can still be rewound to before leaving.
+- [ ] Rewind during a screen recording and after printing: the recording plays with a cut where the rewind was, and no print comes out twice.
+- [ ] With VoiceOver, the paused screen's Rewind button is found beside Resume, and a double tap goes back about two seconds.
+- [ ] With Plus, Slow Motion in the game menu runs a game at 0.25×, 0.5× and 0.75×, and choosing the same speed again returns it to normal. Turning Fast Forward on ends it. Without Plus each speed opens the Plus screen, and buying there starts the speed chosen.
+- [ ] Slow Motion Audio Muted is silent, and the sound returns at normal speed with no burst of old sound. Slowed plays without crackling at all three speeds, lower in pitch.
 - [x] Fast Forward Audio Muted is silent while Fast Forward runs, and the sound returns at normal speed with no burst of old sound. Accelerated plays the sound sped up with the game at 2× and 4×, and stays muted at 8× and Unlimited.
 - [x] On both layouts, in Classic and Dark, the D-pad, A, B, SELECT and START look raised like the menu button, lit along their top edges. A, B, SELECT and START sink when pressed; the Game Boy D-pad tips instead, its held arm shading toward the end with no hard edge, diagonals included. On Playtiles the alignment guide also looks raised, lit along its top edge with a shadow below. Pausing from the menu shows Resume centered on the game picture on both layouts, clear of the guide and controls.
 - [x] A game without artwork shows its placeholder cartridge filling most of the library tile and sitting cleanly in the list row's thumbnail, in both themes, with the name pressed into its plaque.
@@ -511,6 +521,57 @@ behavior or Apple SDK compilation.
 - [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused
   game without reaching it.
 - [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
+
+### Link cable between two iPhones
+
+Both iPhones need the same build. Use copies of your saves.
+
+- [ ] With `gbdk450-link.gbc` open on both, choose Link Cable > Nearby iPhone… on one and hold the
+  tops together. iOS offers Link Cable, the other person accepts, and both capsules read Linked.
+  Repeat with the other iPhone in the library: it asks for a game and links once one opens. Repeat
+  with two people who aren't in each other's contacts, and with internet off on both.
+- [ ] After linking by bump, the SharePlay indicator goes away on both iPhones.
+- [ ] Open the sheet on both instead. iOS asks once for local network access, each lists the other's
+  code, and choosing it asks the other person. Don't Link says so on the first iPhone. Refusing local
+  network access explains where to turn it on.
+- [ ] Repeat on one Wi-Fi network, on none with Wi-Fi on, and with a Bluetooth controller and
+  headphones connected.
+- [ ] Press START in `gbdk450-link.gbc` on both: the transfer count rises and errors stay at 0. Do
+  the same with `gba-link.gba`, and let `gbdk450-trade.gbc` run for 10 minutes on both.
+- [ ] Trade and then finish a battle between two Pokémon Emerald saves. The games keep their speed
+  and sound, and both saves show the trade when each game is opened on its own. Repeat with a Game Boy
+  generation.
+- [ ] Play 10 minutes linked with a Game Boy Advance game on the minimum QA device: no dropped
+  frames or crackling, and no more heat than playing alone.
+- [ ] Open the game menu on one iPhone for a minute: the other reads Waiting… and carries on when
+  that game resumes. Do the same with the first iPhone locked.
+- [ ] Unplug on one iPhone: the other says so and plays on. Turn Wi-Fi off on one, then walk out of
+  range: both say the link was lost and play on.
+- [ ] Unplug in the middle of a trade: each save opens and holds either its own Pokémon or the
+  other's, the same as after pulling a real cable.
+
+### Link cable on one iPhone
+
+- [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable > Another Game on This iPhone…
+  in the game menu. The open Save
+  Profile can't be picked; New Save Profile links the game to itself and the capsule reads Game 1.
+  Press START: the transfer count rises and errors stay at 0. Hold a D-pad direction and tap Switch:
+  Game 2 shows what Game 1 sent. Repeat with `gba-link.gba`.
+- [ ] Tap Switch many times in a row, in portrait and both landscape orientations, on both layouts
+  and with a controller. The new game appears without a long black screen or a pop in the sound, and
+  its buttons work at once. Neither the capsule nor its button covers the picture or a control.
+- [ ] Switch and Unplug from the game menu, both with the menu's closing animation, don't crash.
+- [ ] Play 10 minutes linked with `gba-link.gba` on the minimum QA device: full speed, no crackling,
+  and no more heat than one Game Boy Advance game by touch. Fast Forward speeds both games up.
+- [ ] While linked, States says to unplug, Capture has no recording, and there's no Game Boy Printer.
+- [ ] With two of your own Pokémon games of one generation, each on a copy of its save, trade and
+  battle, using Switch for each side. Save both in the game, Unplug, and open each on its own: both
+  saves show the trade. Do the same with a Game Boy Advance pair.
+- [ ] While linked, background the app for a minute and return: both games carry on. Background it,
+  end it from the app switcher and open it: the first game opens alone with its latest in-game save.
+- [ ] Close Game while linked, then open each game: each resumes where it was, with its own save.
+- [ ] Turn the iPhone's free space down until saves fail, then Unplug: the message says the games
+  are still linked, and play can go on.
 
 
 ### Printer backgrounds
