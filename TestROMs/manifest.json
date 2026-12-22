@@ -501,7 +501,7 @@
       "sdk": "LLVM",
       "sdk_version": "18.1.3",
       "save": "none",
-      "sha256": "8bbe0dd249379937c2d0b0184889d3b00bd2b6196a279ef73bab751a4db16b11",
+      "sha256": "070130e82ee186023bfb87c6769087353d99edcbae16dcd2593af6f0e4cc1a36",
       "size": 2048,
       "tags": [
         "gba",
@@ -515,12 +515,26 @@
       "sdk": "LLVM",
       "sdk_version": "18.1.3",
       "save": "none",
-      "sha256": "4dabf058e69d8872551eebcf30ded13c2434c5e3362c8e946a7761961fe618c6",
+      "sha256": "5087dfe4e4667eb53368a0b5f53dd40b2f889d9a6e4ced2a5b3f4abec316b9b6",
       "size": 2048,
       "tags": [
         "gba",
         "turn",
         "rumble"
+      ]
+    },
+    {
+      "filename": "gba-light.gba",
+      "name": "GBA Light Sensor",
+      "system": "GBA",
+      "sdk": "LLVM",
+      "sdk_version": "18.1.3",
+      "save": "none",
+      "sha256": "1efd7bc577b56c1f4e855fbca9107e1ba982ae6592673f99c25509310c763cb2",
+      "size": 2048,
+      "tags": [
+        "gba",
+        "light"
       ]
     }
   ],

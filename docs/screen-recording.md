@@ -5,7 +5,7 @@ the way exporting a print applies a background to the printer's own rows. Later 
 the pixel-grid shaders or a button overlay to a recording made today, because the frames and
 buttons are already in the file. Memory readouts can come from running the game again from a
 chunk's state with the recorded buttons, which matches the original only for a game that reads
-nothing the file doesn't keep: the camera, tilt, turning, the real-time clock, a link cable or cheats.
+nothing the file doesn't keep: the camera, tilt, turning, sunlight, the real-time clock, a link cable or cheats.
 
 ## What a recording holds
 

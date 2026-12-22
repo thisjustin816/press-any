@@ -224,7 +224,7 @@ struct ScopedSettingsView: View {
 
     /// Color Correction shows when any game here plays on a model that corrects colors.
     @ViewBuilder private var customGameplayRows: some View {
-        if !isGameBoyAdvance, resolvedHardware.contains(where: ScreenColorChoices.correctsColors) {
+        if resolvedHardware.contains(where: ScreenColorChoices.correctsColors) {
             let corrections = ColorCorrection.allCases
             InheritableSettingRow(
                 title: "Color Correction",

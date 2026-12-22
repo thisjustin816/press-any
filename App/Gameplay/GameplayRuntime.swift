@@ -40,6 +40,8 @@ protocol GameplayRuntime: AnyObject {
     func setTilt(x: Double, y: Double) throws
     var hasTurnSensor: Bool { get }
     func setTurnRate(_ radiansPerSecond: Double) throws
+    var hasLightSensor: Bool { get }
+    func setSunlight(_ sunlight: Sunlight) throws
 
     func pause() throws
     func resume() throws
@@ -72,6 +74,8 @@ extension GameplayRuntime {
     func setTilt(x: Double, y: Double) throws {}
     var hasTurnSensor: Bool { false }
     func setTurnRate(_ radiansPerSecond: Double) throws {}
+    var hasLightSensor: Bool { false }
+    func setSunlight(_ sunlight: Sunlight) throws {}
 
     /// Quick Play always runs on Automatic.
     func changedHardwareModel() -> HardwareModel? { nil }

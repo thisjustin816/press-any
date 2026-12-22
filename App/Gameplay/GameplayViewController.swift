@@ -240,6 +240,7 @@ final class GameplayViewController: UIViewController {
             if sensesTilt { driver.tilt = motion }
             if sensesTurn { driver.turn = motion }
         }
+        if runtime.hasLightSensor { setSunlight(Self.rememberedSunlight()) }
         camera.onError = { [weak self] message in
             guard let self else { return }
             try? self.driver.clearCameraFrame()
@@ -439,6 +440,7 @@ final class GameplayViewController: UIViewController {
                 self?.showTransientMessage("Tilt recentered. Hold the phone the way you want to play.")
             })
         }
+        if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
         elements.append(makeCaptureMenu())
         if runtime.hasCamera { elements.append(makeCameraMenu()) }
         if runtime.supportsPrinter { elements.append(makePrinterMenu()) }
@@ -721,6 +723,39 @@ final class GameplayViewController: UIViewController {
     }
 
     /// Shows the camera in use, which stays chosen while access is off.
+    private func makeSunlightMenu() -> UIMenu {
+        let current = Self.rememberedSunlight()
+        let choices = Sunlight.allCases.reversed().map { sunlight in
+            UIAction(title: sunlight.displayName, state: sunlight == current ? .on : .off) { [weak self] _ in
+                self?.chooseSunlight(sunlight)
+            }
+        }
+        return UIMenu(
+            title: "Sunlight", subtitle: current.displayName,
+            image: UIImage(systemName: "sun.max"), options: .singleSelection, children: choices
+        )
+    }
+
+    static let sunlightKey = "sunlightLevel"
+
+    /// The last level chosen, in whichever game.
+    private static func rememberedSunlight() -> Sunlight {
+        (UserDefaults.standard.object(forKey: sunlightKey) as? Int).map(Sunlight.init(level:)) ?? .defaultValue
+    }
+
+    func chooseSunlight(_ sunlight: Sunlight) {
+        UserDefaults.standard.set(sunlight.level, forKey: Self.sunlightKey)
+        setSunlight(sunlight)
+    }
+
+    private func setSunlight(_ sunlight: Sunlight) {
+        do {
+            try runtime.setSunlight(sunlight)
+        } catch {
+            showTransientMessage("Couldn’t set the sunlight: \(error.localizedDescription)")
+        }
+    }
+
     private func makeCameraMenu() -> UIMenu {
         let choices = GameBoyCamera.allCases.map { choice in
             UIAction(title: choice.menuTitle, state: cameraChoice == choice ? .on : .off) { [weak self] _ in

@@ -271,6 +271,16 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         try worker.perform { ($0 as? any TurnCapability)?.setTurnRate(radiansPerSecond) }
     }
 
+    public var hasLightSensor: Bool {
+        guard let worker = try? activeWorker(requireRunning: false) else { return false }
+        return (try? worker.perform { ($0 as? any LightSensorCapability)?.hasLightSensor ?? false }) ?? false
+    }
+
+    public func setSunlight(_ sunlight: Sunlight) throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { ($0 as? any LightSensorCapability)?.setSunlight(sunlight) }
+    }
+
     public var hasCamera: Bool {
         guard let worker = try? activeWorker(requireRunning: false) else { return false }
         return (try? worker.perform { ($0 as? any CameraCapability)?.hasCamera ?? false }) ?? false

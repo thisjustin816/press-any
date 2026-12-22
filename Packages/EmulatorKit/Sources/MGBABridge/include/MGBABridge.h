@@ -12,6 +12,9 @@ extern "C" {
 /// One Game Boy Advance on mGBA. An instance belongs to one thread at a time.
 typedef struct MGInstance MGInstance;
 
+#define MG_RGB555_COLORS 32768
+#define MG_SUNLIGHT_LEVELS 10
+
 typedef struct {
     bool up, down, left, right, a, b, l, r, start, select;
 } MGInputState;
@@ -44,16 +47,26 @@ bool MGCopySave(MGInstance *instance, uint8_t *output, size_t size);
 
 void MGSetInput(MGInstance *instance, MGInputState input);
 MGFrameView MGRunFrame(MGInstance *instance);
+/// Colors every picture from now on through a copy of the table, which has MG_RGB555_COLORS entries
+/// of 0xAARRGGBB, red in the index's low bits. NULL shows the game's own colors. False if memory
+/// runs out.
+bool MGSetColorTable(MGInstance *instance, const uint32_t *table);
+/// The current picture in the current colors. After a state loads, that is the loaded game's, drawn
+/// on a frame that is then undone, without sound or rumble.
+bool MGRefreshFrame(MGInstance *instance, MGFrameView *frame);
 /// 48 kHz stereo, oldest first.
 size_t MGDrainAudio(MGInstance *instance, MGStereoSample *output, size_t max_frames);
 
 /// Whether the cartridge has the sensor, which mGBA goes by the game code for.
 bool MGHasTiltSensor(MGInstance *instance);
 bool MGHasTurnSensor(MGInstance *instance);
+bool MGHasLightSensor(MGInstance *instance);
 /// Tilt in g: x grows as the screen's right edge goes down, and y as its bottom edge does.
 void MGSetTilt(MGInstance *instance, double x, double y);
 /// How fast the console turns clockwise in the screen's plane, in radians a second.
 void MGSetTurn(MGInstance *instance, double rate);
+/// The sunlight the sensor sees, from 0 for darkness to MG_SUNLIGHT_LEVELS for the strongest sun.
+void MGSetSunlight(MGInstance *instance, unsigned level);
 /// The share of the last frame the cartridge's motor ran, from 0 to 1, once per frame.
 double MGConsumeRumble(MGInstance *instance);
 

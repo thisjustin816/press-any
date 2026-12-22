@@ -35,7 +35,6 @@
 // Enough for the longest Blargg report, which the harness drains every frame.
 #define SB_SERIAL_CAPACITY 4096u
 // Every RGB555 color.
-#define SB_RGB555_COLORS 32768u
 #define SB_CAMERA_PIXELS (128u * 112u)
 
 typedef struct {
@@ -402,8 +401,35 @@ uint32_t SBSoftenColor(uint32_t argb)
         | (uint32_t)sb_linear_to_srgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 
-// Every RGB555 color as `model`'s screen shows it with the instance's correction, worked out on a
-// Game Boy that exists only for this. NULL if memory runs out.
+// Every RGB555 color as `model`'s screen shows it, worked out on a Game Boy that exists only for this.
+static bool sb_fill_color_table(uint32_t *table, SBColorCorrection correction, GB_model_t model)
+{
+    GB_gameboy_t *allocation = GB_alloc();
+    if (!allocation) return false;
+    GB_gameboy_t *helper = GB_init(allocation, model);
+    if (!helper) {
+        GB_dealloc(allocation);
+        return false;
+    }
+    GB_set_rgb_encode_callback(helper, sb_encode_bgra);
+    GB_set_color_correction_mode(helper, sb_correction_mode(correction));
+    bool soft = correction == SB_COLOR_CORRECTION_SOFT;
+    for (uint32_t color = 0; color < SB_RGB555_COLORS; color++) {
+        uint32_t converted = GB_convert_rgb15(helper, (uint16_t)color, false);
+        table[color] = soft ? SBSoftenColor(converted) : converted;
+    }
+    GB_free(helper);
+    GB_dealloc(helper);
+    return true;
+}
+
+bool SBFillAdvanceColorTable(uint32_t *table, SBColorCorrection correction)
+{
+    return table && sb_fill_color_table(table, correction, GB_MODEL_AGB_A);
+}
+
+// The table for the instance's correction, kept until that or the model changes. NULL if memory
+// runs out.
 static const uint32_t *sb_color_table(SBInstance *instance, GB_model_t model)
 {
     if (instance->color_table && instance->color_table_correction == instance->correction &&
@@ -414,22 +440,7 @@ static const uint32_t *sb_color_table(SBInstance *instance, GB_model_t model)
         instance->color_table = malloc(SB_RGB555_COLORS * sizeof(uint32_t));
         if (!instance->color_table) return NULL;
     }
-    GB_gameboy_t *allocation = GB_alloc();
-    if (!allocation) return NULL;
-    GB_gameboy_t *helper = GB_init(allocation, model);
-    if (!helper) {
-        GB_dealloc(allocation);
-        return NULL;
-    }
-    GB_set_rgb_encode_callback(helper, sb_encode_bgra);
-    GB_set_color_correction_mode(helper, sb_correction_mode(instance->correction));
-    bool soft = instance->correction == SB_COLOR_CORRECTION_SOFT;
-    for (uint32_t color = 0; color < SB_RGB555_COLORS; color++) {
-        uint32_t converted = GB_convert_rgb15(helper, (uint16_t)color, false);
-        instance->color_table[color] = soft ? SBSoftenColor(converted) : converted;
-    }
-    GB_free(helper);
-    GB_dealloc(helper);
+    if (!sb_fill_color_table(instance->color_table, instance->correction, model)) return NULL;
     instance->color_table_correction = instance->correction;
     instance->color_table_model = model;
     return instance->color_table;

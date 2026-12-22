@@ -141,7 +141,7 @@ let package = Package(
             publicHeadersPath: "include",
             cSettings: mGBASettings + [.headerSearchPath("../../Dependencies/mGBA/include")]
         ),
-        .target(name: "MGBAAdapter", dependencies: ["EmulatorDomain", "EmulationCore", "MGBABridge"]),
+        .target(name: "MGBAAdapter", dependencies: ["EmulatorDomain", "EmulationCore", "MGBABridge", "SameBoyAdapter"]),
         .target(
             name: "PersistenceGRDB",
             dependencies: [

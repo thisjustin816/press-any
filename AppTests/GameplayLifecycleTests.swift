@@ -30,6 +30,41 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(front.prepareGameMenu().allMenus.first { $0.title == "Game Boy Camera" }?.subtitle, "Front Camera")
     }
 
+    func testSunlightIsInTheMenuOfGamesThatSenseItAndKeepsTheLastLevel() throws {
+        let key = GameplayViewController.sunlightKey, stored = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(stored, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        func open(_ runtime: LifecycleRuntime) -> GameplayViewController {
+            let gameplay = GameplayViewController(runtime: runtime, autoResumePolicy: .always)
+            gameplay.loadViewIfNeeded()
+            return gameplay
+        }
+        func menu(_ gameplay: GameplayViewController) -> UIMenu? {
+            gameplay.prepareGameMenu().allMenus.first { $0.title == "Sunlight" }
+        }
+        let without = LifecycleRuntime()
+        XCTAssertNil(menu(open(without)))
+        XCTAssertNil(without.sunlight)
+
+        let runtime = LifecycleRuntime()
+        runtime.lightSensorAvailable = true
+        let gameplay = open(runtime)
+        XCTAssertEqual(runtime.sunlight, .defaultValue)
+        let sunlight = try XCTUnwrap(menu(gameplay))
+        XCTAssertEqual(sunlight.subtitle, "50%")
+        XCTAssertEqual(sunlight.children.count, 11)
+        XCTAssertEqual(sunlight.children.first?.title, "Full Sun")
+        XCTAssertEqual(sunlight.children.last?.title, "Dark")
+        gameplay.chooseSunlight(Sunlight(level: 10))
+        XCTAssertEqual(runtime.sunlight, Sunlight(level: 10))
+        XCTAssertEqual(menu(gameplay)?.subtitle, "Full Sun")
+
+        let next = LifecycleRuntime()
+        next.lightSensorAvailable = true
+        _ = open(next)
+        XCTAssertEqual(next.sunlight, Sunlight(level: 10))
+    }
+
     func testACameraCartridgeAsksForItsCameraWhenItOpens() async throws {
         let cases: [(GameBoyCamera, Bool, GameplayCameraPosition?)] = [
             (.rear, true, .rear), (.front, true, .front), (.off, true, nil), (.rear, false, nil),
@@ -1527,6 +1562,10 @@ private final class LaunchCameraSource: GameplayCameraSource {
 private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var cameraAvailable = false
     var hasCamera: Bool { cameraAvailable }
+    var lightSensorAvailable = false
+    var hasLightSensor: Bool { lightSensorAvailable }
+    private(set) var sunlight: Sunlight?
+    func setSunlight(_ sunlight: Sunlight) throws { self.sunlight = sunlight }
     private let lock = NSLock()
     private var paused = false
     private var backgroundCount = 0

@@ -2,6 +2,7 @@ import EmulationCore
 import EmulatorDomain
 import Foundation
 import MGBABridge
+import SameBoyAdapter
 
 public enum MGBAAdapterError: Error, Equatable {
     case unsupportedSystem(GameSystem)
@@ -12,9 +13,11 @@ public enum MGBAAdapterError: Error, Equatable {
     case stateSaveFailed
     case stateLoadFailed
     case cheatCodeRefused
+    case displaySettingsFailed
 }
 
-public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability, TiltCapability, TurnCapability {
+public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
+    TurnCapability, LightSensorCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
         identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
@@ -27,6 +30,9 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability,
     private var instance: OpaquePointer?
     private var cheats: [[String]] = []
     private var cheatsEnabled = true
+    private var colorCorrection = ColorCorrection.off
+    private var sunlight = Sunlight(level: 0)
+    private var hasFrame = false
 
     public init() {}
 
@@ -46,6 +52,9 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability,
         }
         if let instance { MGDestroy(instance) }
         instance = created
+        hasFrame = false
+        try applyColorCorrection(to: created)
+        MGSetSunlight(created, UInt32(sunlight.level))
         try applyCheats(cheats)
     }
 
@@ -57,6 +66,7 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability,
             MGLoadSave(instance, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
         guard loaded else { throw MGBAAdapterError.batterySaveFailed }
+        hasFrame = false
     }
 
     public func persistentSaveData() throws -> Data {
@@ -70,7 +80,35 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability,
             up: input.up, down: input.down, left: input.left, right: input.right,
             a: input.a, b: input.b, l: input.l, r: input.r, start: input.start, select: input.select
         ))
-        let frame = MGRunFrame(instance)
+        let frame = try videoFrame(MGRunFrame(instance))
+        hasFrame = true
+        return frame
+    }
+
+    /// A Game Boy's palette and a Game Boy Color's look don't apply to a Game Boy Advance game.
+    public func setDisplaySettings(
+        colorCorrection: ColorCorrection,
+        dmgPalette: DMGPalette,
+        advanceColors: AdvanceColors
+    ) throws -> EmulatorVideoFrame? {
+        let changed = colorCorrection != self.colorCorrection
+        self.colorCorrection = colorCorrection
+        guard let instance else { return nil }
+        if changed { try applyColorCorrection(to: instance) }
+        guard hasFrame else { return nil }
+        var frame = MGFrameView()
+        guard MGRefreshFrame(instance, &frame) else { throw MGBAAdapterError.displaySettingsFailed }
+        return try videoFrame(frame)
+    }
+
+    private func applyColorCorrection(to instance: OpaquePointer) throws {
+        let table = AdvanceColorTable.colors(for: colorCorrection)
+        guard table != nil || colorCorrection == .off, MGSetColorTable(instance, table) else {
+            throw MGBAAdapterError.displaySettingsFailed
+        }
+    }
+
+    private func videoFrame(_ frame: MGFrameView) throws -> EmulatorVideoFrame {
         guard let pixels = frame.pixels else { throw MGBAAdapterError.romNotLoaded }
         let byteCount = Int(frame.width) * Int(frame.height) * MemoryLayout<UInt32>.size
         return EmulatorVideoFrame(
@@ -105,11 +143,19 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, RumbleCapability,
         if let instance { MGSetTurn(instance, radiansPerSecond) }
     }
 
+    public var hasLightSensor: Bool { instance.map { MGHasLightSensor($0) } ?? false }
+
+    public func setSunlight(_ sunlight: Sunlight) {
+        self.sunlight = sunlight
+        if let instance { MGSetSunlight(instance, UInt32(sunlight.level)) }
+    }
+
     /// The gameplay driver applies the speed by pacing frames, so there is nothing to set here.
     public func setSpeed(_ speed: EmulationSpeed) {}
 
     public func reset() throws {
         MGReset(try loadedInstance())
+        hasFrame = false
     }
 
     public func serializeState() throws -> Data {

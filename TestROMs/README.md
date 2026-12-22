@@ -51,6 +51,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gba-buttons.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | SRAM save | ten button indicators, a tone on each side, a sampled tone and a save counter |
 | `gba-tilt.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | tilt readings, and a square that rolls toward the low edge |
 | `gba-turn.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | turn reading, and a motor that A and B run |
+| `gba-light.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | none | light reading, and a square that moves right in more light |
 
 `patches/gbdk450-rev-v1.0-to-v1.1.ips` and `.bps` turn v1.0 into v1.1. The bad-checksum ROM is
 rejected by PyBoy ("Cartridge header checksum mismatch") and runs once the byte is corrected.
@@ -106,10 +107,11 @@ two kinds of sound apart. Its counter is saved as `PA` and a 16-bit little-endia
 start of SRAM, and goes up by one at each boot and each A press. The header leaves out Nintendo's
 logo, so a real console's boot program refuses it.
 
-`gba-tilt.gba` and `gba-turn.gba` are one program in `src/gba-sensors/`. Emulators pick a
+`gba-tilt.gba`, `gba-turn.gba` and `gba-light.gba` are one program in `src/gba-sensors/`. Emulators pick a
 cartridge's extra hardware by its game code, so the first has the code of a game with a tilt sensor
-(`KYGE`) and the second that of a game with a turn sensor and a motor (`RZWE`). They hold nothing
-else of those games. The readings are on screen and at 0x02000000 as 16-bit tilt x, tilt y and turn. In
+(`KYGE`), the second that of a game with a turn sensor and a motor (`RZWE`) and the third that of a
+game with a light sensor (`U3IE`), whose reading falls in more light. They hold nothing else of those
+games. The readings are on screen and at 0x02000000 as 16-bit tilt x, tilt y, turn and light. In
 `gba-turn.gba` A runs the motor all the time and B for half of each frame. The files the GBA ROMs
 share are in `src/gba-common/`.
 
@@ -136,8 +138,8 @@ third-party patcher (Flips, beat) was available to cross-check. Nothing was run 
 was not listened to.
 
 `gba-buttons.gba` was run headless on mGBA. The mGBA package tests check its picture, both sides'
-sound, its save and a state. They check the readings and the motor in `gba-tilt.gba` and
-`gba-turn.gba` too.
+sound, its save and a state. They check the readings in `gba-tilt.gba`, `gba-turn.gba` and
+`gba-light.gba`, and the motor, too.
 
 Text is small on the GBDK, RGBDS, hUGEDriver and ZGB ROMs (8x8 tile fonts at 20 columns). The GB Studio
 ROMs use scaled background art and have the largest text.

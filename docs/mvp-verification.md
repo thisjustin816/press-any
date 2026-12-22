@@ -466,9 +466,18 @@ behavior or Apple SDK compilation.
   and Technical Info shows its header. Play it: save a state, raise the counter, load the state and
   the counter is back. Restart keeps the counter and adds one boot. Quit the app and open it again:
   it resumes where it was.
-- [ ] Open the game's Settings, from the library and while playing: there's no Model, Color
-  Correction, Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout. App Settings has a Game Boy Advance page, and a display filter
+- [ ] Open the game's Settings, from the library and while playing: there's no Model,
+  Button Bounce, audio filter, Skip Boot Logo, camera or Controller Layout. App Settings has a Game Boy Advance page, and a display filter
   chosen there applies to this game and not to a Game Boy game.
+- [ ] Pause `gba-buttons.gba` and open Settings: Nostalgic, Accurate and Clean each look different.
+  With Plus, each choice under Customize > Color Correction changes the paused picture at once, Clean
+  with Original shows plain colors, and a screenshot matches the game. Without Plus the row opens the
+  Plus screen.
+- [ ] Load a state from the menu while paused: the picture changes to the loaded one before Resume.
+- [ ] Play `TestROMs/roms/gba-light.gba`: the game menu has Sunlight, at 50%. Full Sun moves the square
+  right and lowers the reading to 50, Dark moves it left and raises it to 233, and the choice is still
+  there after closing and reopening the game. `gba-buttons.gba` has no Sunlight. With your own Boktai
+  game, the sun gauge follows the level.
 - [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
   Advance game.
 - [ ] Start Recording in `gba-buttons.gba`, hold L, R and A in turn, then stop. In Captures the

@@ -184,7 +184,8 @@ public enum ColorCorrection: String, Codable, Sendable, CaseIterable {
     case balanced = "balanced"
     case accurate = "accurate"
     /// Modern Accurate with gentler color and slightly lighter middle tones, as a bright modern
-    /// backlit screen shows the game. Only Game Boy Color colors change.
+    /// backlit screen shows the game. Only Game Boy Color and Game Boy Advance colors
+    /// change.
     case soft = "soft"
     case boostContrast = "boostContrast"
     case reduceContrast = "reduceContrast"
@@ -192,7 +193,7 @@ public enum ColorCorrection: String, Codable, Sendable, CaseIterable {
     case off = "off"
 
     public static let defaultValue: Self = .balanced
-    public static let explanation = "Adjusts Game Boy Color colors for a modern screen. Original shows them as the game stores them."
+    public static let explanation = "Adjusts Game Boy Color and Game Boy Advance colors for a modern screen. Original shows them as the game stores them."
 
     public var displayName: String {
         switch self {

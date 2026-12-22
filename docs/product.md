@@ -1100,17 +1100,24 @@ belongs to the phone and isn't in Library Backups.
   Variable maps, SDK and toolchain detection and the link cable are for GB and GBC games.
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
-- Its settings leave out what only a Game Boy has: Model, color correction, Screen Colors, Game Boy
-  Advance Colors, Button Bounce, the audio filter, Skip Boot Logo, the camera and Controller
-  Layout. While the switch is on, App Settings has a Game Boy Advance page beside the other
+- Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
+  Bounce, the audio filter, Skip Boot Logo, the camera and Controller Layout. While the switch is on, App Settings has a Game Boy Advance page beside the other
   systems. The Model chosen for all games doesn't apply to it.
+- The presets set its screen, Frame Blending and Color Correction as they do for a Game Boy Color
+  game with Game Boy Advance features (see Picture), because GBA games brighten their colors for the
+  same dark screen: Nostalgic is the Backlit GBA SP LCD with Modern Accurate, Accurate the Game Boy
+  Advance LCD with Original, and Clean the game's own colors. Color Correction under Customize offers
+  the same choices as for that game.
 - Technical Info shows the header's title, game code, maker code, revision and checksum. A wrong
   header checksum is noted in Import Review and doesn't stop the import.
 - The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
   with L and R added. A controller's shoulder buttons are L and R.
 - Rumble, tilt and turning work in the games that shipped with them, which mGBA knows by game code
   (see Motion cartridges, and Controllers, haptics and rumble). Rumble's strength is the share of
-  each frame the motor runs. A game with a light sensor reads darkness.
+  each frame the motor runs.
+- **Sunlight** in the game menu, shown only for a game with a light sensor, such as Boktai, sets how
+  much sun it senses: Dark, steps of 10%, or Full Sun. It starts at 50% and keeps the last choice for
+  the next game, on this phone. The iPhone's own sensors aren't used.
 
 ## Gameplay
 
@@ -1445,9 +1452,9 @@ emulation is later work.
     Thumbnails use uncorrected colors. No buttons need to be held. The palettes keep separate
     background, OBJ0 and OBJ1 colors, work with Skip Boot Logo on or off, and use the resolved
     color correction setting. Game Boy Color games keep their own colors and correction choices.
-  - On a Game Boy Color, Advance or Player, colors are **Color Correction**, a preset setting
-    under Customize: Balanced (SameBoy's Modern Balanced, and the default outside a preset),
-    Modern Accurate, Soft, Boost Contrast, Reduce Contrast, Low Contrast, or Original, which shows
+  - On a Game Boy Color, Advance or Player, and in a GBA game, colors are **Color Correction**, a
+    preset setting under Customize: Balanced (SameBoy's Modern Balanced, and the default outside a
+    preset), Modern Accurate, Soft, Boost Contrast, Reduce Contrast, Low Contrast, or Original, which shows
     the colors as the game stores them. Soft, described in the list as "Modern Accurate made
     softer, like a bright modern backlit screen", takes a fifth of Modern Accurate's color away
     and lifts the middle tones a little, keeping black and white (see

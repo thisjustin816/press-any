@@ -1,6 +1,6 @@
-// Shows what a cartridge's motion sensors read and runs its motor. An emulator picks a cartridge's
-// extra hardware by its game code, so one source makes two images: KYGE has a tilt sensor, and RZWE
-// a turn sensor and a motor. A runs the motor and B runs it for part of each frame.
+// Shows what a cartridge's sensors read and runs its motor. An emulator picks a cartridge's extra
+// hardware by its game code, so one source makes three images: KYGE has a tilt sensor, RZWE a turn
+// sensor and a motor, and U3IE a light sensor. A runs the motor and B runs it for part of each frame.
 #include "../gba-common/screen.h"
 
 #define WAITCNT REG16(0x04000204)
@@ -53,6 +53,21 @@ static void read_turn(void)
     READINGS[2] = value & 0xfff;
 }
 
+// Bit 1 takes a reading. Each pulse of bit 0 then counts up, and bit 3 rises once the count reaches
+// it, so more light takes fewer.
+static void read_light(void)
+{
+    GPIO_DATA = 2;
+    GPIO_DATA = 0;
+    u32 count = 0;
+    while (count < 0xff && !(GPIO_DATA & 8)) {
+        GPIO_DATA = 1;
+        GPIO_DATA = 0;
+        count++;
+    }
+    READINGS[3] = count;
+}
+
 static int clamp(int value, int low, int high)
 {
     return value < low ? low : value > high ? high : value;
@@ -60,20 +75,20 @@ static int clamp(int value, int low, int high)
 
 int main(void)
 {
-    int tilts = GAME_CODE == 'K';
+    int tilts = GAME_CODE == 'K', sees = GAME_CODE == 'U';
     DISPCNT = 0x0403; // Bitmap mode 3
     // The tilt sensor needs the slowest save timing and the cartridge clock. The rest speeds up ROM.
     WAITCNT = 0x4b17;
     fill(0, 0, WIDTH, HEIGHT, NAVY);
-    text(56, 7, 3, tilts ? "TILT SENSOR" : "TURN SENSOR", WHITE);
+    text(sees ? 48 : 56, 7, 3, tilts ? "TILT SENSOR" : sees ? "LIGHT SENSOR" : "TURN SENSOR", WHITE);
     READINGS[0] = READINGS[1] = TILT_CENTER;
     READINGS[2] = TURN_CENTER;
     if (tilts) {
         start_tilt();
     } else {
         GPIO_CONTROL = 1;
-        GPIO_DIRECTION = 11;
-        text(8, 142, 2, "A RUMBLE  B HALF RUMBLE", WHITE);
+        GPIO_DIRECTION = sees ? 7 : 11;
+        if (!sees) text(8, 142, 2, "A RUMBLE  B HALF RUMBLE", WHITE);
     }
 
     int x = 112, y = 82;
@@ -81,7 +96,7 @@ int main(void)
         while (VCOUNT == HEIGHT) {}
         while (VCOUNT != HEIGHT) {}
         u16 held = ~KEYINPUT & 0x3ff;
-        if (!tilts) GPIO_DATA = held & (A | B) ? MOTOR : 0;
+        if (!tilts && !sees) GPIO_DATA = held & (A | B) ? MOTOR : 0;
         fill(x, y, 16, 16, NAVY);
         if (tilts) {
             read_tilt();
@@ -91,6 +106,11 @@ int main(void)
             y = clamp(82 - (READINGS[1] - TILT_CENTER) / 4, 42, HEIGHT - 16);
             draw_number(60, 24, READINGS[0]);
             draw_number(132, 24, READINGS[1]);
+        } else if (sees) {
+            read_light();
+            // The reading falls in more light, and the square moves right.
+            x = clamp(224 - READINGS[3], 0, WIDTH - 16);
+            draw_number(96, 24, READINGS[3]);
         } else {
             read_turn();
             // The reading rises as the console turns clockwise.
@@ -98,7 +118,7 @@ int main(void)
             draw_number(96, 24, READINGS[2]);
         }
         fill(x, y, 16, 16, RED);
-        if (!tilts && (held & (A | B)) == B) {
+        if (!tilts && !sees && (held & (A | B)) == B) {
             while (VCOUNT != 46) {} // Half a frame after the motor started
             GPIO_DATA = 0;
         }

@@ -33,6 +33,9 @@
 // the range mGBA's own handheld versions use.
 #define MG_TURN_PER_RADIAN (52.0 * (1 << 21))
 
+// What a light sensor reads in the dark, by the calibration mGBA's levels start from.
+#define MG_DARK_READING 0xe9
+
 // mGBA's build generates these. The core only links against them.
 const char *const binaryName = "mgba";
 const char *const projectName = "mGBA";
@@ -47,6 +50,10 @@ struct MGInstance {
         int32_t tilt_x, tilt_y, turn;
     } motion;
     struct {
+        struct GBALuminanceSource source;
+        uint8_t reading;
+    } light;
+    struct {
         struct mRumbleIntegrator integrator;
         double level;
     } rumble;
@@ -58,6 +65,9 @@ struct MGInstance {
     uint64_t nanosecond_remainder;
     mColor pixels[MG_WIDTH * MG_HEIGHT];
     uint32_t display_pixels[MG_WIDTH * MG_HEIGHT];
+    uint32_t *color_table;
+    /// A loaded state holds no picture, so `pixels` is from before it until a frame runs.
+    bool is_picture_old;
 };
 
 static void mg_discard_log(struct mLogger *logger, int category, enum mLogLevel level, const char *format, va_list args)
@@ -104,6 +114,17 @@ static int32_t mg_read_tilt_y(struct mRotationSource *source)
 static int32_t mg_read_turn(struct mRotationSource *source)
 {
     return ((MGInstance *)((char *)source - offsetof(MGInstance, motion.source)))->motion.turn;
+}
+
+// Each reading uses the light at that moment, so there is nothing to take ahead of it.
+static void mg_sample_light(struct GBALuminanceSource *source)
+{
+    (void)source;
+}
+
+static uint8_t mg_read_light(struct GBALuminanceSource *source)
+{
+    return ((MGInstance *)((char *)source - offsetof(MGInstance, light.source)))->light.reading;
 }
 
 static void mg_set_rumble(struct mRumbleIntegrator *integrator, float level)
@@ -160,6 +181,10 @@ MGInstance *MGCreate(void)
     instance->motion.source.readTiltY = mg_read_tilt_y;
     instance->motion.source.readGyroZ = mg_read_turn;
     core->setPeripheral(core, mPERIPH_ROTATION, &instance->motion.source);
+    instance->light.source.sample = mg_sample_light;
+    instance->light.source.readLuminance = mg_read_light;
+    core->setPeripheral(core, mPERIPH_GBA_LUMINANCE, &instance->light.source);
+    MGSetSunlight(instance, 0);
     mRumbleIntegratorInit(&instance->rumble.integrator);
     instance->rumble.integrator.setRumble = mg_set_rumble;
     core->setPeripheral(core, mPERIPH_RUMBLE, &instance->rumble.integrator.d);
@@ -175,6 +200,7 @@ void MGDestroy(MGInstance *instance)
     mCoreConfigDeinit(&instance->core->config);
     // Closes the image and the save too.
     instance->core->deinit(instance->core);
+    free(instance->color_table);
     free(instance);
 }
 
@@ -255,22 +281,31 @@ void MGSetInput(MGInstance *instance, MGInputState input)
     instance->core->setKeys(instance->core, keys);
 }
 
+// The core draws red in the low byte and leaves the high one unused. It widens each channel from the
+// console's five bits.
+static void mg_color_picture(MGInstance *instance)
+{
+    const uint32_t *table = instance->color_table;
+    for (size_t i = 0; i < MG_WIDTH * MG_HEIGHT; i++) {
+        uint32_t pixel = instance->pixels[i];
+        instance->display_pixels[i] = table
+            ? table[(pixel >> 3 & 0x1fu) | (pixel >> 6 & 0x3e0u) | (pixel >> 9 & 0x7c00u)]
+            : 0xff000000u | ((pixel & 0xffu) << 16) | (pixel & 0xff00u) | ((pixel >> 16) & 0xffu);
+    }
+}
+
 MGFrameView MGRunFrame(MGInstance *instance)
 {
     if (!instance || !instance->save) return (MGFrameView){0};
     struct mCore *core = instance->core;
     int32_t start = mTimingCurrentTime(core->timing);
     core->runFrame(core);
+    instance->is_picture_old = false;
     // The clock wraps, and a minimal core keeps no wider one.
     uint32_t cycles = (uint32_t)mTimingCurrentTime(core->timing) - (uint32_t)start;
     mg_resample_audio(instance);
 
-    // The core draws red in the low byte and leaves the high one unused.
-    for (size_t i = 0; i < MG_WIDTH * MG_HEIGHT; i++) {
-        uint32_t pixel = instance->pixels[i];
-        instance->display_pixels[i] =
-            0xff000000u | ((pixel & 0xffu) << 16) | (pixel & 0xff00u) | ((pixel >> 16) & 0xffu);
-    }
+    mg_color_picture(instance);
 
     uint64_t scaled = cycles * 1000000000ull + instance->nanosecond_remainder;
     instance->nanosecond_remainder = scaled % GBA_ARM7TDMI_FREQUENCY;
@@ -280,6 +315,48 @@ MGFrameView MGRunFrame(MGInstance *instance)
         .pixels = instance->display_pixels,
         .emulated_nanoseconds = scaled / GBA_ARM7TDMI_FREQUENCY,
     };
+}
+
+bool MGSetColorTable(MGInstance *instance, const uint32_t *table)
+{
+    if (!instance) return false;
+    if (!table) {
+        free(instance->color_table);
+        instance->color_table = NULL;
+        return true;
+    }
+    size_t size = MG_RGB555_COLORS * sizeof(*table);
+    if (!instance->color_table) instance->color_table = malloc(size);
+    if (!instance->color_table) return false;
+    memcpy(instance->color_table, table, size);
+    return true;
+}
+
+// Runs a frame for its picture and undoes the rest of it.
+static bool mg_draw_loaded_state(MGInstance *instance)
+{
+    size_t size = MGMakeState(instance);
+    uint8_t *state = size ? malloc(size) : NULL;
+    if (!state || !MGCopyState(instance, state, size)) {
+        free(state);
+        return false;
+    }
+    instance->core->runFrame(instance->core);
+    bool restored = MGLoadState(instance, state, size);
+    free(state);
+    // Loading makes a few samples of its own, so this comes after it.
+    mAudioBufferClear(instance->core->getAudioBuffer(instance->core));
+    instance->is_picture_old = false;
+    return restored;
+}
+
+bool MGRefreshFrame(MGInstance *instance, MGFrameView *frame)
+{
+    if (!instance || !instance->save || !frame) return false;
+    if (instance->is_picture_old && !mg_draw_loaded_state(instance)) return false;
+    mg_color_picture(instance);
+    *frame = (MGFrameView){.width = MG_WIDTH, .height = MG_HEIGHT, .pixels = instance->display_pixels};
+    return true;
 }
 
 size_t MGDrainAudio(MGInstance *instance, MGStereoSample *output, size_t max_frames)
@@ -308,6 +385,11 @@ bool MGHasTurnSensor(MGInstance *instance)
     return instance && instance->save && (mg_hardware(instance)->devices & HW_GYRO);
 }
 
+bool MGHasLightSensor(MGInstance *instance)
+{
+    return instance && instance->save && (mg_hardware(instance)->devices & HW_LIGHT_SENSOR);
+}
+
 static int32_t mg_sensor_value(double value)
 {
     if (isnan(value)) return 0;
@@ -324,6 +406,14 @@ void MGSetTilt(MGInstance *instance, double x, double y)
 void MGSetTurn(MGInstance *instance, double rate)
 {
     if (instance) instance->motion.turn = mg_sensor_value(rate * MG_TURN_PER_RADIAN);
+}
+
+void MGSetSunlight(MGInstance *instance, unsigned level)
+{
+    if (!instance) return;
+    if (level > MG_SUNLIGHT_LEVELS) level = MG_SUNLIGHT_LEVELS;
+    // A cartridge reads lower in more light.
+    instance->light.reading = (uint8_t)(MG_DARK_READING - (level ? GBA_LUX_LEVELS[level - 1] : 0));
 }
 
 double MGConsumeRumble(MGInstance *instance)
@@ -486,7 +576,10 @@ bool MGLoadState(MGInstance *instance, const uint8_t *data, size_t size)
     mStateExtdataDeinit(&extra);
     if (console) mappedMemoryFree(console, core->stateSize(core));
     if (loaded) loaded = mCoreLoadStateNamed(core, file, SAVESTATE_SAVEDATA);
-    if (loaded) mg_restart_rumble(instance);
+    if (loaded) {
+        mg_restart_rumble(instance);
+        instance->is_picture_old = true;
+    }
     file->close(file);
     return loaded;
 }

@@ -114,6 +114,10 @@ void SBSetColorCorrection(SBInstance *instance, SBColorCorrection mode);
 /// What Soft makes of a Modern Accurate color, both 0xAARRGGBB: in OKLab, chroma at 0.80 and
 /// lightness raised to the power 0.92, so black and white stay and the middle tones lift.
 uint32_t SBSoftenColor(uint32_t argb);
+#define SB_RGB555_COLORS 32768
+/// Every RGB555 color, red in the low bits, as a Game Boy Advance's screen shows it with the
+/// correction, 0xAARRGGBB. `table` holds SB_RGB555_COLORS. False if memory runs out.
+bool SBFillAdvanceColorTable(uint32_t *table, SBColorCorrection correction);
 /// Changes only DMG render colors, including separate BG/OBJ0/OBJ1 boot palettes.
 /// CGB and Super Game Boy hardware ignore this setting. Emulated palette RAM and state bytes are unchanged.
 void SBSetDMGPalette(SBInstance *instance, SBDMGPalette palette);

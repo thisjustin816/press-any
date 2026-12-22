@@ -545,6 +545,16 @@ public final class EmulationSession: @unchecked Sendable {
         try worker.perform { ($0 as? any TurnCapability)?.setTurnRate(radiansPerSecond) }
     }
 
+    public var hasLightSensor: Bool {
+        guard let (worker, _, _) = try? snapshotActive() else { return false }
+        return (try? worker.perform { ($0 as? any LightSensorCapability)?.hasLightSensor ?? false }) ?? false
+    }
+
+    public func setSunlight(_ sunlight: Sunlight) throws {
+        let (worker, _, _) = try snapshotActive()
+        try worker.perform { ($0 as? any LightSensorCapability)?.setSunlight(sunlight) }
+    }
+
     public var hasCamera: Bool {
         guard let (worker, _, _) = try? snapshotActive() else { return false }
         return (try? worker.perform { ($0 as? any CameraCapability)?.hasCamera ?? false }) ?? false

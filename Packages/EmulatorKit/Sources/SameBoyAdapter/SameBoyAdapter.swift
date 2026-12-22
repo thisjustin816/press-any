@@ -330,15 +330,6 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     }
 
     private func applyDisplaySettings(to instance: OpaquePointer) {
-        let correction: SBColorCorrection = switch colorCorrection {
-        case .off: SB_COLOR_CORRECTION_OFF
-        case .accurate: SB_COLOR_CORRECTION_ACCURATE
-        case .soft: SB_COLOR_CORRECTION_SOFT
-        case .balanced: SB_COLOR_CORRECTION_BALANCED
-        case .boostContrast: SB_COLOR_CORRECTION_BOOST_CONTRAST
-        case .reduceContrast: SB_COLOR_CORRECTION_REDUCE_CONTRAST
-        case .lowContrast: SB_COLOR_CORRECTION_LOW_CONTRAST
-        }
         let palette: SBDMGPalette = switch dmgPalette {
         case .grey: SB_DMG_PALETTE_GREY
         case .dmgGreen: SB_DMG_PALETTE_DMG
@@ -364,7 +355,7 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         case .cgbCamera: SB_DMG_PALETTE_CGB_CAMERA
         }
         // The correction first, so Game Boy Color colors are worked out once, for the new one.
-        SBSetColorCorrection(instance, correction)
+        SBSetColorCorrection(instance, colorCorrection.bridged)
         SBSetGBCColorsOnAGB(instance, advanceColors == .gameBoyColor)
         SBSetDMGPalette(instance, palette)
     }

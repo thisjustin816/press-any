@@ -23,6 +23,7 @@ final class ColorDisplaySettingsTests: XCTestCase {
         XCTAssertEqual(container.colorCorrection(for: context), .balanced)
         XCTAssertEqual(container.dmgPalette(for: context), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
         XCTAssertEqual(container.colorCorrection(system: .gameBoyColor), .soft, "Nostalgic on a Game Boy Color")
+        XCTAssertEqual(container.colorCorrection(system: .gameBoyAdvance), .accurate, "Nostalgic for Game Boy Advance games")
         XCTAssertEqual(container.dmgPalette(system: .gameBoy), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
         let store = container.repositories.settings
         let correctionKey = SettingKey.colorCorrection.rawValue
@@ -42,6 +43,7 @@ final class ColorDisplaySettingsTests: XCTestCase {
         XCTAssertEqual(container.colorCorrection(system: .gameBoy), .accurate)
         XCTAssertEqual(container.dmgPalette(system: .gameBoy), .cgbDownB)
         XCTAssertEqual(container.colorCorrection(system: .gameBoyColor), .off)
+        XCTAssertEqual(container.colorCorrection(system: .gameBoyAdvance), .off)
         XCTAssertEqual(container.dmgPalette(system: .gameBoyColor), .cgbUpA)
         let reopened = try AppContainer(rootURL: root)
         XCTAssertEqual(reopened.colorCorrection(for: context), .lowContrast)
