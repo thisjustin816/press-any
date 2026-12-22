@@ -141,7 +141,7 @@ struct AcknowledgementsView: View {
         ),
         Component(
             name: "No-Intro",
-            use: "Recognizing known Game Boy and Game Boy Color releases",
+            use: "Recognizing known Game Boy, Game Boy Color and Game Boy Advance releases",
             license: .freeData(credit: AcknowledgementsView.noIntroCredit)
         ),
         Component(

@@ -163,7 +163,7 @@ let package = Package(
         .testTarget(name: "SameBoyAdapterTests", dependencies: ["SameBoyAdapter", "EmulatorKitTestSupport"]),
         .testTarget(name: "MGBAAdapterTests", dependencies: [
             "MGBAAdapter", "SameBoyAdapter", "EmulationSession", "Importing", "Patching", "PersistenceGRDB", "QuickPlay",
-            "AssetStorage", "EmulatorKitTestSupport",
+            "AssetStorage", "GameIdentity", "EmulatorKitTestSupport",
         ]),
         .testTarget(name: "GameIdentityTests", dependencies: ["GameIdentity", "EmulatorDomain", "EmulatorKitTestSupport", "AssetStorage"]),
         .testTarget(name: "ToolchainDetectionTests", dependencies: ["ToolchainDetection", "EmulatorDomain", "EmulatorKitTestSupport"]),

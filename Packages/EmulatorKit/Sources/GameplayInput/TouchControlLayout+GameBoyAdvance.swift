@@ -23,17 +23,14 @@ extension TouchControlLayout {
     }
 
     /// The lower half of a Game Boy Advance SP (AGS-001), in millimeters, measured from a
-    /// photograph flattened against its 82 mm width and round buttons.
+    /// photograph flattened against its 82 mm width and round buttons. Its D-pad (19.3 mm) and A and
+    /// B (8.2 mm) are drawn at the Game Boy's size instead, so both portrait layouts feel the same.
     enum GameBoyAdvanceSPPanel {
         static let width = 82.0
         static let dpadX = 20.0
-        static let dpadSize = 19.3
         static let aX = 67.8
-        static let faceButtonSize = 8.2
         static let aAboveDPad = 2.3
         static let aToB = (x: 12.9, y: 4.0)
-        /// The pill-shaped hollow A and B sit in.
-        static let grooveWidth = 14.5
         /// START and SELECT are round, side by side at the bottom, each in a round hollow with its
         /// name above.
         static let smallButtonSize = 5.2
@@ -143,9 +140,11 @@ extension TouchControlLayout {
         )
     }
 
-    /// An open Game Boy Advance SP: the picture on top, the hinge below it with L and R at its ends,
-    /// the D-pad left, A and B right, and SELECT and START side by side at the bottom. The controls
-    /// are the hardware's size, at its proportions of the width.
+    /// An open Game Boy Advance SP: the picture in its lid, the hinge below it with L and R at its
+    /// ends, the D-pad left, A and B right, and SELECT and START side by side at the bottom. The
+    /// D-pad and A and B are the Game Boy layout's size, and at its height wherever the picture
+    /// leaves room, so thumbs rest in the same place in either kind of game. The lid takes the space
+    /// the shorter picture leaves.
     static func gameBoyAdvanceSP(
         width: Double, height: Double,
         safeTop: Double, safeBottom: Double,
@@ -153,40 +152,55 @@ extension TouchControlLayout {
     ) -> TouchControlLayout {
         let panel = GameBoyAdvanceSPPanel.self
         let mm = pointsPerMillimeter
-        let dpadSize = panel.dpadSize * mm
-        let faceSize = panel.faceButtonSize * mm
+        let dpadSize = GameBoyPanel.dpadSize * mm
+        let faceSize = GameBoyPanel.buttonSize * mm
         let smallSize = panel.smallButtonSize * mm
         let hollow = panel.smallHollowSize * mm
-        let (screen, bezel) = portraitPicture(
+        let gameBoy = gameBoy(
+            width: width, height: height, safeTop: safeTop, safeBottom: safeBottom,
+            displayScale: displayScale, scaling: scaling, pictureOpensMenu: false
+        )
+        let picture = portraitPicture(
             .gameBoyAdvance, width: width, safeTop: safeTop, displayScale: displayScale, scaling: scaling
         )
         let logo = logo(width: width, height: height, safeBottom: safeBottom)
+        let shoulderSize = (width: 84.0, height: 36.0)
+
+        // The D-pad's round hollow is the tallest thing under the hinge.
+        let dpadHollow = dpadSize * 0.62
+        let hingeToDPad = shoulderSize.height + gap + dpadHollow
+        let dpadY = max(gameBoy.dpad.center.y, picture.bezel.y + picture.bezel.height + gap + hingeToDPad)
+        let shoulderY = dpadY - hingeToDPad
+
+        // The bezel is deeper than the Game Boy's above and below the picture, and most of all below
+        // it, as the hardware's is. What the lid still has to spare goes evenly around it.
+        let spare = shoulderY - gap - picture.bezel.y - picture.bezel.height
+        let above = min(12, spare * 0.15), below = min(28, spare * 0.35)
+        let shift = above + (((spare - above - below) / 2) * displayScale).rounded(.down) / displayScale
+        let screen = TouchRect(x: picture.screen.x, y: picture.screen.y + shift, width: picture.screen.width, height: picture.screen.height)
+        let bezel = TouchRect(x: picture.bezel.x, y: picture.bezel.y + shift - above, width: picture.bezel.width,
+                              height: picture.bezel.height + above + below)
         let menuAreas = menuAreas(logo: logo, screen: screen, pictureOpensMenu: pictureOpensMenu)
 
         // L and R come in from the screen's sides, as the hardware's stand out from its back corners.
-        let shoulderSize = (width: 84.0, height: 36.0)
-        let shoulderY = bezel.y + bezel.height + gap
         let l = TouchRect(x: 0, y: shoulderY, width: shoulderSize.width, height: shoulderSize.height)
         let r = TouchRect(x: width - shoulderSize.width, y: shoulderY, width: shoulderSize.width, height: shoulderSize.height)
         let hinge = TouchRect(x: shoulderSize.width + gap, y: shoulderY + 5,
                               width: width - 2 * (shoulderSize.width + gap), height: shoulderSize.height - 10)
 
-        // The block runs from the D-pad's round hollow to the bottom of START's, and closes up on a
-        // short screen by moving SELECT and START toward the D-pad.
-        let dpadHollow = dpadSize * 0.65
-        let controlsTop = shoulderY + shoulderSize.height + gap
-        let space = menuAreas[0].y - controlsTop
-        let overflow = max(0, dpadHollow + panel.selectBelowDPad * mm + hollow / 2 - space)
-        let smallBelow = max(130, panel.selectBelowDPad * mm - overflow)
-        let dpadY = controlsTop + dpadHollow + max(0, (space - dpadHollow - smallBelow - hollow / 2) / 2)
+        // SELECT and START are the hardware's distance below the D-pad, or as far as the logo allows.
+        let smallBelow = min(panel.selectBelowDPad * mm, menuAreas[0].y - 4 - hollow / 2 - dpadY)
 
         let dpad = TouchPoint(x: max(width * panel.dpadX / panel.width, edgeMargin + dpadHollow), y: dpadY)
-        let a = TouchPoint(x: min(width * panel.aX / panel.width, width - edgeMargin - panel.grooveWidth * mm / 2),
+        let a = TouchPoint(x: min(width * panel.aX / panel.width, width - edgeMargin - faceSize / 2 - 8),
                            y: dpadY - panel.aAboveDPad * mm)
         let b = TouchPoint(x: a.x - panel.aToB.x * mm, y: a.y + panel.aToB.y * mm)
         let select = TouchPoint(x: width / 2 - panel.selectToStart * mm / 2, y: dpadY + smallBelow)
         let start = TouchPoint(x: width / 2 + panel.selectToStart * mm / 2, y: dpadY + smallBelow)
-        let faceReach = faceSize + 20
+        let faceReach = panel.aToB.x * mm - 1
+        // Centered on the screen, or beside the D-pad on a narrow one.
+        let speakerSize = 54.0
+        let speaker = TouchPoint(x: max(width / 2, dpad.x + dpadSize / 2 + (gap + speakerSize) / 2), y: dpadY + smallBelow * 0.49)
 
         func shoulderReach(_ button: TouchRect) -> TouchRect {
             TouchRect(x: button.x == 0 ? 0 : button.x - gap, y: button.y - gap + 1,
@@ -215,7 +229,7 @@ extension TouchControlLayout {
             logo: logo,
             hinge: hinge,
             // A short screen has no room for it between the D-pad and SELECT.
-            speaker: smallBelow > 200 ? centered(TouchPoint(x: width / 2, y: dpadY + smallBelow * 0.49), 54, 54) : nil
+            speaker: smallBelow > 170 ? centered(speaker, speakerSize, speakerSize) : nil
         )
     }
 

@@ -103,8 +103,8 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 - [GRDB.swift](https://github.com/groue/GRDB.swift) through Swift Package Manager.
 - [gbtoolsid](https://github.com/bbbbbr/gbtoolsid), ported to Swift. Its tests run against the
   original in CI.
-- No-Intro's [DAT-o-MATIC](https://datomatic.no-intro.org) Game Boy and Game Boy Color DB
-  exports, reduced to `KnownDumps.json` by `Scripts/generate-known-dumps.py`. No ROMs ship.
+- No-Intro's [DAT-o-MATIC](https://datomatic.no-intro.org) Game Boy, Game Boy Color and
+  Game Boy Advance data, reduced to `KnownDumps.json` by `Scripts/generate-known-dumps.py`. No ROMs ship.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records the pinned versions and their licenses.
 

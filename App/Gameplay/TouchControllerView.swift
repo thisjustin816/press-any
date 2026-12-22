@@ -278,11 +278,11 @@ final class TouchControllerView: UIView {
         if let dpad = layout.drawnRect(.dpad) {
             if isSP {
                 let rect = cgRect(dpad)
-                drawHollow(UIBezierPath(ovalIn: rect.insetBy(dx: -rect.width * 0.15, dy: -rect.width * 0.15)), palette: palette, in: context)
+                drawHollow(UIBezierPath(ovalIn: rect.insetBy(dx: -rect.width * 0.12, dy: -rect.width * 0.12)), palette: palette, in: context)
             }
             drawCrossDPad(dpad, face: palette.pill, input: lastInput, palette: palette, in: context)
         }
-        if isSP { drawButtonGroove(margin: 19, palette: palette, in: context) }
+        if isSP { drawButtonGroove(margin: 16, palette: palette, in: context) }
         drawFaceButton(.a, label: "A", active: lastInput.a, palette: palette, in: context)
         drawFaceButton(.b, label: "B", active: lastInput.b, palette: palette, in: context)
         if let speaker = layout.speaker { drawSpeaker(cgRect(speaker), palette: palette, in: context) }
