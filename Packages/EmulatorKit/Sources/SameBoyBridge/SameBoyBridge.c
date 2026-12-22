@@ -797,6 +797,26 @@ static bool sb_cable_bit_end(GB_gameboy_t *gb)
     return bit;
 }
 
+// Linked consoles face each other, so each one's infrared light falls on the other's sensor. The
+// core models the sensor: how long it takes to wake and how it tires of steady light.
+static void sb_infrared_changed(GB_gameboy_t *gb, bool is_lit)
+{
+    SBInstance *instance = GB_get_user_data(gb);
+    if (instance->previewing || !instance->cable) return;
+    struct SBCable *cable = instance->cable;
+    GB_set_infrared_input(cable->consoles[instance == cable->consoles[0]]->gb, is_lit);
+}
+
+// The core reports no change when a reset puts the light out.
+static void sb_sync_infrared(struct SBCable *cable)
+{
+    for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
+        GB_gameboy_t *gb = cable->consoles[i]->gb;
+        bool is_lit = (gb->io_registers[GB_IO_RP] & 1) || gb->cart_ir;
+        GB_set_infrared_input(cable->consoles[!i]->gb, is_lit);
+    }
+}
+
 bool SBPlugCable(SBInstance *first, SBInstance *second)
 {
     if (!first || !second || first == second || !first->gb || !second->gb) return false;
@@ -817,6 +837,7 @@ bool SBPlugCable(SBInstance *first, SBInstance *second)
         instance->cable = cable;
         GB_set_serial_transfer_bit_start_callback(instance->gb, sb_cable_bit_start);
         GB_set_serial_transfer_bit_end_callback(instance->gb, sb_cable_bit_end);
+        GB_set_infrared_callback(instance->gb, sb_infrared_changed);
     }
     return true;
 }
@@ -827,6 +848,8 @@ void SBUnplugCable(SBInstance *instance)
     struct SBCable *cable = instance->cable;
     for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
         cable->consoles[i]->cable = NULL;
+        GB_set_infrared_callback(cable->consoles[i]->gb, NULL);
+        GB_set_infrared_input(cable->consoles[i]->gb, false);
         SBSetPrinterConnected(cable->consoles[i], cable->consoles[i]->printer_connected);
     }
     free(cable);
@@ -847,6 +870,7 @@ bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES]
     uint64_t ticks[SB_LINKED_CONSOLES] = {0};
     first->has_run = second->has_run = true;
     first->vblank = second->vblank = false;
+    sb_sync_infrared(cable);
     while (!first->vblank) {
         if (cable->lead <= 0) {
             unsigned ran = sb_run(first);

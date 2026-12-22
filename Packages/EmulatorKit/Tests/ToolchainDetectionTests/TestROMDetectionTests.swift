@@ -28,6 +28,7 @@ final class TestROMDetectionTests: XCTestCase {
         "gbdk450-link.gbc": ["toolchain:GBDK:2020.4.3.0+"],
         "gbdk450-trade.gbc": ["toolchain:GBDK:2020.4.3.0+"],
         "rgbds-gbc.gbc": [],
+        "ir-link.gbc": [],
         "gbstudio-gbc.gbc": gbStudio,
         "mbc5-battery.gb": ["toolchain:GBDK:2020.4.3.0+"],
         "gbdk450-rev-v1.0.gb": ["toolchain:GBDK:2020.4.3.0+"],

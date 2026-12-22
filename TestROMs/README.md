@@ -43,6 +43,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gbdk450-dual.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), inverted gray on DMG, color on GBC, hero |
 | `gbdk450-link.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades the D-pad with a linked console |
 | `gbdk450-trade.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades blocks of data with a linked console |
+| `ir-link.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | GBC-only, trades blocks of data with another console by infrared |
 | `rgbds-gbc.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | GBC-only (`rgbfix -C`) |
 | `header-sgb-cgb.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | dual-mode (0x80) with the SGB flag and licensee 0x33 |
 | `gbstudio-gbc.gbc` | GBC | GB Studio 4.3.2 | MBC5+RUMBLE+RAM+BATTERY | color mode, hero |
@@ -136,6 +137,12 @@ D-pads once a frame for 120 frames. What a block holds depends on everything rec
 report at 0xDD00 has the rounds, the blocks and D-pads that came through wrong, a mix of every block
 received and the frames the latest block took as 16-bit numbers, then the last D-pad, whether this
 console drives the clock (1) or not (2), and the most frames one byte took.
+
+`ir-link.gbc` talks through the Game Boy Color's infrared port. A sends a 16-byte block, a long flash
+and then a short flash per bit with a short gap for 0 and a long one for 1, and the other console
+answers with a block of its own. The screen is blue at first, green after a good block and red after a
+broken one or no answer. The report at 0xDE00 has the good and the bad blocks as 16-bit numbers, the
+D-pad held on the other console, whether the sensor sees light, and a mix of every byte received.
 
 `gba-link.gba` runs on two to four linked consoles in the serial port's multiplayer mode. Player 1
 starts eight transfers a frame, and each console sends its held buttons and a five-bit count of the

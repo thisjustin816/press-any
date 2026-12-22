@@ -652,3 +652,6 @@ Record the phone, iOS version, commit and lighting.
   follows each color picked, and saving selects it and recolors the game. Edit it with the pencil,
   then delete it: the game returns to the inherited colors. VoiceOver names each color well by its
   layer and shade.
+- [ ] Link two copies of `ir-link.gbc` on one iPhone and press A: both screens turn green, seen with
+  Switch. Unplug and press A again: red. With two games that have Mystery Gift, start it in one,
+  Switch, start it in the other, and both receive a gift.

@@ -24,7 +24,7 @@ mkdir -p "$ROOT/roms" "$ROOT/patches"
 export OUT_DIR="$ROOT/roms"
 
 for rom in gbdk450-dmg gbdk406-dmg gbdk450-gbc gbdk450-dual gbdk450-link gbdk450-trade mbc5-battery rev-pair bad-checksum \
-           rgbds-dmg rgbds-gbc palette-dmg sgb-automatic hugedriver-dmg gba-buttons gba-sensors gba-clock gba-link gbstudio-dmg gbstudio-gbc; do
+           rgbds-dmg rgbds-gbc palette-dmg ir-link sgb-automatic hugedriver-dmg gba-buttons gba-sensors gba-clock gba-link gbstudio-dmg gbstudio-gbc; do
   echo "== $rom"
   sh "$ROOT/src/$rom/build.sh"
 done

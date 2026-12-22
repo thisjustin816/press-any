@@ -227,6 +227,29 @@
       ]
     },
     {
+      "filename": "ir-link.gbc",
+      "name": "Infrared block trades",
+      "system": "GBC",
+      "sdk": "RGBDS",
+      "sdk_version": "1.0.4",
+      "mapper": "ROM ONLY",
+      "cartridge_type": "0x00",
+      "cgb_flag": "0xC0",
+      "sgb_flag": "0x00",
+      "old_licensee": "0x00",
+      "new_licensee": "0000",
+      "sha256": "d428290b7c42a8bc8a24d6edca9bffb417613293ec6fbfff6d89e9de0ccb5469",
+      "size": 32768,
+      "header_checksum_ok": true,
+      "hero": false,
+      "tags": [
+        "rgbds",
+        "gbc",
+        "infrared",
+        "link"
+      ]
+    },
+    {
       "filename": "rgbds-gbc.gbc",
       "name": "RGBDS GBC-only",
       "system": "GBC",

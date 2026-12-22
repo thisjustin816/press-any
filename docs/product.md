@@ -1341,6 +1341,12 @@ Boy Advance game. The same Game can be on both sides, with a different Save Prof
   for as long as they are linked, and its **Switch** button changes which game is seen, heard and
   controlled; the game menu has the same choice by name. The other game runs along silently with no
   buttons held. Each game shows with its own settings.
+- Game Boy Color games also see each other's infrared light, as if the two consoles faced each other,
+  for games that trade that way, such as Mystery Gift in Pokémon Gold, Silver and Crystal. Start it in
+  one game, Switch, and start it in the other. It needs both games to run on a Game Boy Color, since a
+  Game Boy Advance has no infrared port, unless the cartridge has one of its own.
+  Games on two iPhones can't use it: infrared is timed in microseconds and has no bytes to
+  wait for.
 - Fast Forward, pausing and going to the background cover both games, and Fast Forward stays as it
   was through Switch. Restart restarts the game on screen, leaves the cable in and keeps no Auto
   State.

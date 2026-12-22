@@ -109,7 +109,7 @@ struct LinkCablePicker: View {
                             .accessibilityIdentifier("linkCable.game.\(game.id.uuidString)")
                     }
                 } footer: {
-                    Text("Both games run at once, each on its own save. Switch changes which one you play. While they’re linked, states, recording and the printer are off.")
+                    Text("Both games run at once, each on its own save. Switch changes which one you play. While they’re linked, states, recording and the printer are off. Game Boy Color games can also trade by infrared, as Mystery Gift does.")
                 }
             }
             .searchable(text: $search, prompt: "Search games")
