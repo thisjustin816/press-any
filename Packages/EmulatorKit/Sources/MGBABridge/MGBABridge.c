@@ -14,6 +14,7 @@
 #include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/input.h>
+#include <mgba/internal/gba/sio/lockstep.h>
 
 #include <math.h>
 #include <pthread.h>
@@ -41,6 +42,20 @@ const char *const binaryName = "mgba";
 const char *const projectName = "mGBA";
 const char *const projectVersion = "0.11.0";
 
+// The cable between two consoles.
+struct MGCable {
+    struct GBASIOLockstepCoordinator coordinator;
+    struct mLockstepUser user;
+    struct MGPlug {
+        // First, so the driver's callbacks can recover the plug.
+        struct GBASIOLockstepDriver driver;
+        MGInstance *instance;
+        /// How far the console has run since the cable went in.
+        uint64_t cycles;
+        void (*set_mode)(struct GBASIODriver *driver, enum GBASIOMode mode);
+    } plugs[MG_LINKED_CONSOLES];
+};
+
 struct MGInstance {
     // First, so mGBA's stream callbacks can recover the instance.
     struct mAVStream stream;
@@ -66,6 +81,7 @@ struct MGInstance {
     mColor pixels[MG_WIDTH * MG_HEIGHT];
     uint32_t display_pixels[MG_WIDTH * MG_HEIGHT];
     uint32_t *color_table;
+    struct MGCable *cable;
     /// A loaded state holds no picture, so `pixels` is from before it until a frame runs.
     bool is_picture_old;
 };
@@ -194,6 +210,7 @@ MGInstance *MGCreate(void)
 void MGDestroy(MGInstance *instance)
 {
     if (!instance) return;
+    MGUnplugCable(instance);
     if (instance->state) instance->state->close(instance->state);
     mAudioResamplerDeinit(&instance->resampler);
     mAudioBufferDeinit(&instance->output);
@@ -294,19 +311,17 @@ static void mg_color_picture(MGInstance *instance)
     }
 }
 
-MGFrameView MGRunFrame(MGInstance *instance)
+static uint32_t mg_run_slice(struct mCore *core, void (*run)(struct mCore *))
 {
-    if (!instance || !instance->save) return (MGFrameView){0};
-    struct mCore *core = instance->core;
-    int32_t start = mTimingCurrentTime(core->timing);
-    core->runFrame(core);
-    instance->is_picture_old = false;
+    uint32_t start = (uint32_t)mTimingCurrentTime(core->timing);
+    run(core);
     // The clock wraps, and a minimal core keeps no wider one.
-    uint32_t cycles = (uint32_t)mTimingCurrentTime(core->timing) - (uint32_t)start;
+    return (uint32_t)mTimingCurrentTime(core->timing) - start;
+}
+
+static MGFrameView mg_frame(MGInstance *instance, uint32_t cycles)
+{
     mg_resample_audio(instance);
-
-    mg_color_picture(instance);
-
     uint64_t scaled = cycles * 1000000000ull + instance->nanosecond_remainder;
     instance->nanosecond_remainder = scaled % GBA_ARM7TDMI_FREQUENCY;
     return (MGFrameView){
@@ -315,6 +330,128 @@ MGFrameView MGRunFrame(MGInstance *instance)
         .pixels = instance->display_pixels,
         .emulated_nanoseconds = scaled / GBA_ARM7TDMI_FREQUENCY,
     };
+}
+
+MGFrameView MGRunFrame(MGInstance *instance)
+{
+    if (!instance || !instance->save || instance->cable) return (MGFrameView){0};
+    uint32_t cycles = mg_run_slice(instance->core, instance->core->runFrame);
+    instance->is_picture_old = false;
+    mg_color_picture(instance);
+    return mg_frame(instance, cycles);
+}
+
+static struct GBASIOLockstepPlayer *mg_player(struct MGPlug *plug)
+{
+    return TableLookup(&plug->driver.coordinator->players, plug->driver.lockstepId);
+}
+
+// Both consoles run on the caller's thread, which reads who waits for whom from the players.
+static void mg_ignore_wait(struct mLockstepUser *user)
+{
+    (void)user;
+}
+
+// A console that isn't the clock's owner queues each mode change for the owner, which takes them only
+// when it next runs. mGBA's queue holds eight and overflows into a null pointer, so a change replaces
+// the last one still waiting.
+static void mg_set_mode(struct GBASIODriver *driver, enum GBASIOMode mode)
+{
+    struct MGPlug *plug = (struct MGPlug *)driver;
+    struct GBASIOLockstepCoordinator *coordinator = plug->driver.coordinator;
+    int id = mg_player(plug)->playerId;
+    for (int i = 0; i < coordinator->nAttached && id != 0; i++) {
+        struct GBASIOLockstepPlayer *other = TableLookup(&coordinator->players, coordinator->attachedPlayers[i]);
+        for (struct GBASIOLockstepEvent **next = &other->queue; *next;) {
+            struct GBASIOLockstepEvent *event = *next;
+            if (event->type != SIO_EV_MODE_SET || event->playerId != id) {
+                next = &event->next;
+                continue;
+            }
+            *next = event->next;
+            event->next = other->freeList;
+            other->freeList = event;
+        }
+    }
+    plug->set_mode(driver, mode);
+}
+
+bool MGPlugCable(MGInstance *first, MGInstance *second)
+{
+    if (!first || !second || first == second || !first->save || !second->save) return false;
+    if (first->cable || second->cable) return false;
+    // A picture that a state left old can't be drawn once the cable is in.
+    MGFrameView picture;
+    if (!MGRefreshFrame(first, &picture) || !MGRefreshFrame(second, &picture)) return false;
+    struct MGCable *cable = calloc(1, sizeof(*cable));
+    if (!cable) return false;
+    GBASIOLockstepCoordinatorInit(&cable->coordinator);
+    cable->user.sleep = mg_ignore_wait;
+    cable->user.wake = mg_ignore_wait;
+    // The clock's owner is the first one attached.
+    MGInstance *instances[MG_LINKED_CONSOLES] = {first, second};
+    for (int i = 0; i < MG_LINKED_CONSOLES; i++) {
+        struct MGPlug *plug = &cable->plugs[i];
+        plug->instance = instances[i];
+        GBASIOLockstepDriverCreate(&plug->driver, &cable->user);
+        plug->set_mode = plug->driver.d.setMode;
+        plug->driver.d.setMode = mg_set_mode;
+        GBASIOLockstepCoordinatorAttach(&cable->coordinator, &plug->driver);
+        plug->instance->cable = cable;
+        plug->instance->core->setPeripheral(plug->instance->core, mPERIPH_GBA_LINK_PORT, &plug->driver.d);
+    }
+    // mGBA tells the owner a console's mode when it changes. A game that already waits in its link mode
+    // would never be seen, so its mode changes and comes back.
+    struct GBASIODriver *driver = &cable->plugs[1].driver.d;
+    enum GBASIOMode mode = driver->p->mode;
+    cable->plugs[1].set_mode(driver, (enum GBASIOMode)-1);
+    cable->plugs[1].set_mode(driver, mode);
+    return true;
+}
+
+void MGUnplugCable(MGInstance *instance)
+{
+    if (!instance || !instance->cable) return;
+    struct MGCable *cable = instance->cable;
+    for (int i = MG_LINKED_CONSOLES - 1; i >= 0; i--) {
+        MGInstance *linked = cable->plugs[i].instance;
+        linked->core->setPeripheral(linked->core, mPERIPH_GBA_LINK_PORT, NULL);
+        linked->cable = NULL;
+    }
+    GBASIOLockstepCoordinatorDeinit(&cable->coordinator);
+    free(cable);
+}
+
+bool MGHasCable(MGInstance *instance)
+{
+    return instance && instance->cable;
+}
+
+bool MGRunLinkedFrames(MGInstance *first, MGFrameView frames[MG_LINKED_CONSOLES])
+{
+    if (!first || !first->cable || first->cable->plugs[0].instance != first || !frames) return false;
+    struct MGPlug *plugs = first->cable->plugs;
+    uint32_t cycles[MG_LINKED_CONSOLES] = {0};
+    for (bool finished = false; !finished;) {
+        // The console that is behind runs, unless it waits for the other.
+        struct MGPlug *next = NULL;
+        for (int i = 0; i < MG_LINKED_CONSOLES; i++) {
+            if (!mg_player(&plugs[i])->asleep && (!next || plugs[i].cycles < next->cycles)) next = &plugs[i];
+        }
+        if (!next) return false;
+        struct mCore *core = next->instance->core;
+        uint32_t frame = core->frameCounter(core);
+        uint32_t ran = mg_run_slice(core, core->runLoop);
+        next->cycles += ran;
+        cycles[next - plugs] += ran;
+        if (core->frameCounter(core) == frame) continue;
+        // The other console may run on into the picture after this one.
+        next->instance->is_picture_old = false;
+        mg_color_picture(next->instance);
+        finished = next == &plugs[0];
+    }
+    for (int i = 0; i < MG_LINKED_CONSOLES; i++) frames[i] = mg_frame(plugs[i].instance, cycles[i]);
+    return true;
 }
 
 bool MGSetColorTable(MGInstance *instance, const uint32_t *table)
@@ -544,7 +681,7 @@ uint8_t MGReadMemory(MGInstance *instance, uint32_t address)
 
 size_t MGMakeState(MGInstance *instance)
 {
-    if (!instance || !instance->save) return 0;
+    if (!instance || !instance->save || instance->cable) return 0;
     if (instance->state) instance->state->close(instance->state);
     instance->state = VFileMemChunk(NULL, 0);
     if (!instance->state) return 0;
@@ -571,7 +708,7 @@ bool MGCopyState(MGInstance *instance, uint8_t *output, size_t size)
 
 bool MGLoadState(MGInstance *instance, const uint8_t *data, size_t size)
 {
-    if (!instance || !instance->save || !data) return false;
+    if (!instance || !instance->save || instance->cable || !data) return false;
     struct VFile *file = VFileFromConstMemory(data, size);
     if (!file) return false;
     // mCoreLoadStateNamed applies a state's save even when it refuses the console part, and doesn't

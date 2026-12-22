@@ -14,10 +14,12 @@ public enum MGBAAdapterError: Error, Equatable {
     case stateLoadFailed
     case cheatCodeRefused
     case displaySettingsFailed
+    case linkCableFailed
+    case unavailableWhileLinked
 }
 
 public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
-    TurnCapability, LightSensorCapability {
+    TurnCapability, LightSensorCapability, LinkCableCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
         identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
@@ -33,6 +35,7 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
     private var colorCorrection = ColorCorrection.off
     private var sunlight = Sunlight(level: 0)
     private var hasFrame = false
+    private weak var linkedConsole: MGBAAdapter?
 
     public init() {}
 
@@ -75,14 +78,36 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
     }
 
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
-        let instance = try loadedInstance()
-        MGSetInput(instance, MGInputState(
-            up: input.up, down: input.down, left: input.left, right: input.right,
-            a: input.a, b: input.b, l: input.l, r: input.r, start: input.start, select: input.select
-        ))
+        let instance = try unlinkedInstance()
+        MGSetInput(instance, MGInputState(input))
         let frame = try videoFrame(MGRunFrame(instance))
         hasFrame = true
         return frame
+    }
+
+    public var isLinkCableConnected: Bool { instance.map { MGHasCable($0) } ?? false }
+
+    public func connectLinkCable(to other: any EmulatorCore) throws {
+        guard let other = other as? MGBAAdapter,
+              MGPlugCable(try loadedInstance(), try other.loadedInstance())
+        else { throw MGBAAdapterError.linkCableFailed }
+        linkedConsole = other
+    }
+
+    public func disconnectLinkCable() {
+        if let instance { MGUnplugCable(instance) }
+    }
+
+    public func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
+        let instance = try loadedInstance()
+        guard isLinkCableConnected, let other = linkedConsole else { throw MGBAAdapterError.linkCableFailed }
+        MGSetInput(instance, MGInputState(input))
+        MGSetInput(try other.loadedInstance(), MGInputState(otherInput))
+        var frames = [MGFrameView](repeating: MGFrameView(), count: Int(MG_LINKED_CONSOLES))
+        guard MGRunLinkedFrames(instance, &frames) else { throw MGBAAdapterError.linkCableFailed }
+        hasFrame = true
+        other.hasFrame = true
+        return LinkedVideoFrames(first: try videoFrame(frames[0]), second: try videoFrame(frames[1]))
     }
 
     /// A Game Boy's palette and a Game Boy Color's look don't apply to a Game Boy Advance game.
@@ -159,14 +184,14 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
     }
 
     public func serializeState() throws -> Data {
-        let instance = try loadedInstance()
+        let instance = try unlinkedInstance()
         let size = MGMakeState(instance)
         guard size > 0 else { throw MGBAAdapterError.stateSaveFailed }
         return try Self.copy(size: size, or: .stateSaveFailed) { MGCopyState(instance, $0, $1) }
     }
 
     public func deserializeState(_ data: Data) throws {
-        let instance = try loadedInstance()
+        let instance = try unlinkedInstance()
         let loaded = data.withUnsafeBytes { bytes in
             MGLoadState(instance, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
@@ -226,6 +251,11 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
         return instance
     }
 
+    private func unlinkedInstance() throws -> OpaquePointer {
+        guard !isLinkCableConnected else { throw MGBAAdapterError.unavailableWhileLinked }
+        return try loadedInstance()
+    }
+
     private static func copy(
         size: Int, or error: MGBAAdapterError, _ read: (UnsafeMutablePointer<UInt8>?, Int) -> Bool
     ) throws -> Data {
@@ -236,5 +266,14 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
         }
         guard copied else { throw error }
         return data
+    }
+}
+
+extension MGInputState {
+    fileprivate init(_ input: EmulatorInputState) {
+        self.init(
+            up: input.up, down: input.down, left: input.left, right: input.right,
+            a: input.a, b: input.b, l: input.l, r: input.r, start: input.start, select: input.select
+        )
     }
 }

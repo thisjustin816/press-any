@@ -27,7 +27,8 @@
     {"file": "gba-tilt.gba", "name": "GBA Tilt Sensor", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "none", "tags": ["gba", "tilt"]},
     {"file": "gba-turn.gba", "name": "GBA Turn Sensor", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "none", "tags": ["gba", "turn", "rumble"]},
     {"file": "gba-light.gba", "name": "GBA Light Sensor", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "none", "tags": ["gba", "light"]},
-    {"file": "gba-clock.gba", "name": "GBA Clock", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "128 KB flash", "tags": ["gba", "clock", "battery"]}
+    {"file": "gba-clock.gba", "name": "GBA Clock", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "128 KB flash", "tags": ["gba", "clock", "battery"]},
+    {"file": "gba-link.gba", "name": "GBA Link Cable", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "none", "tags": ["gba", "link"]}
   ],
   "patches": [
     {"file": "gbdk450-rev-v1.0-to-v1.1.ips", "format": "IPS", "source": "gbdk450-rev-v1.0.gb", "target": "gbdk450-rev-v1.1.gb", "hero": true, "tags": ["patch-pair", "ips", "hero"]},

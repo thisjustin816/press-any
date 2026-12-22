@@ -14,6 +14,7 @@ typedef struct MGInstance MGInstance;
 
 #define MG_RGB555_COLORS 32768
 #define MG_SUNLIGHT_LEVELS 10
+#define MG_LINKED_CONSOLES 2
 
 typedef struct {
     bool up, down, left, right, a, b, l, r, start, select;
@@ -46,7 +47,19 @@ size_t MGSaveSize(MGInstance *instance);
 bool MGCopySave(MGInstance *instance, uint8_t *output, size_t size);
 
 void MGSetInput(MGInstance *instance, MGInputState input);
+/// Runs an unlinked console. A linked one gives an empty frame.
 MGFrameView MGRunFrame(MGInstance *instance);
+
+/// Puts a link cable between two consoles with games loaded, the first as player 1. Until it is
+/// unplugged, both belong to one thread, run only through MGRunLinkedFrames, and make and load no
+/// states, since one console's state would leave the two out of step.
+bool MGPlugCable(MGInstance *first, MGInstance *second);
+/// Frees both consoles, called on either. Destroying a console unplugs it too.
+void MGUnplugCable(MGInstance *instance);
+bool MGHasCable(MGInstance *instance);
+/// Runs both consoles until player 1 finishes a frame. The second console's picture is its latest
+/// finished one. False if the consoles only wait for each other.
+bool MGRunLinkedFrames(MGInstance *first, MGFrameView frames[MG_LINKED_CONSOLES]);
 /// Colors every picture from now on through a copy of the table, which has MG_RGB555_COLORS entries
 /// of 0xAARRGGBB, red in the index's low bits. NULL shows the game's own colors. False if memory
 /// runs out.

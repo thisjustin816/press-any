@@ -551,6 +551,20 @@
         "clock",
         "battery"
       ]
+    },
+    {
+      "filename": "gba-link.gba",
+      "name": "GBA Link Cable",
+      "system": "GBA",
+      "sdk": "LLVM",
+      "sdk_version": "18.1.3",
+      "save": "none",
+      "sha256": "6268895d3e53840d3d3d30030f0e90b2ccace1b7f22b55803a26790560d686e3",
+      "size": 2048,
+      "tags": [
+        "gba",
+        "link"
+      ]
     }
   ],
   "patches": [
