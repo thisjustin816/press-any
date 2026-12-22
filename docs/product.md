@@ -48,8 +48,8 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
 progress into another build, and collections the player names and fills. Later 1.x releases add
-local link cable play and infrared between linked games, custom Game Boy palettes
-and Super Game Boy borders. v2.0 adds rewind and slow motion. The larger roadmap tentatively targets it too: iCloud sync,
+custom Game Boy palettes and Super Game Boy borders. v2.0 adds rewind and slow motion. The larger roadmap
+tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
@@ -1101,8 +1101,8 @@ library still play.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
   exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
   save and where it left off. Gameplay recording works as in other games, and its video is 960×640.
-  Variable maps and the link cable are for GB and GBC games, and Made With names only a GBA game's
-  sound driver (see Toolchain detection).
+  Variable maps are for GB and GBC games, and Made With names only a GBA game's sound driver (see
+  Toolchain detection).
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
 - Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
@@ -1280,8 +1280,8 @@ fingers reach them over the top while the thumbs stay on the tiles.
   holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, Slow
   Motion opens its speeds and names the one in use; States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
-  pictures and dates; then Cheats, Capture, Game Boy Camera for a camera cartridge, Sound,
-  Settings, and Restart beside Close Game, in red, in
+  pictures and dates; then Cheats, Capture, Game Boy Camera for a camera cartridge, Link Cable
+  (see Link cable), Sound, Settings, and Restart beside Close Game, in red, in
   their own section. The game stays paused after the menu closes, after changing Fast Forward or Slow Motion
   and after returning from another app, until the player chooses Resume. A paused game's Resume
   button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
@@ -1296,6 +1296,72 @@ fingers reach them over the top while the thumbs stay on the tiles.
 - The controller's Menu button opens the menu; pressing it again closes the menu and resumes.
   The Home button is reserved for the system. Button customization uses iOS Settings (see
   Controllers, haptics and rumble).
+
+### Link cable
+
+**Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
+another game on the same one.
+
+#### Nearby iPhone
+
+Two people each play their own game, with their own save, on their own iPhone. No ROM, save or
+state is sent, only what a link cable would carry.
+
+- **Nearby iPhone…** opens the Link Cable sheet. Bringing the tops of the iPhones together while it
+  shows offers the link through SharePlay, and the other iPhone links once its person accepts. With
+  no game open there, the app asks for one and links when it opens; an invitation lasts 5 minutes.
+  SharePlay delivers only the invitation.
+- Without the bump, both people open the sheet. Each sheet shows its own four-digit code and lists
+  the other iPhones looking for the same kind of game. Choosing one asks the person holding it, and
+  two people who choose each other link at once.
+- The iPhones connect to each other directly, on their Wi-Fi network or without one, never over the
+  internet or cellular. Both need a version of the app that speaks the same link format; otherwise
+  the sheet says to update.
+- A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another
+  Game Boy Advance game.
+- Each iPhone runs ahead of what the other has sent and corrects its own game when that differs, so
+  the delay between them doesn't slow play. When one iPhone falls quiet or its game pauses, the other
+  game waits, and the logo's capsule reads **Waiting…** instead of **Linked**.
+- A save is written only from a moment both iPhones agree on. When the cable comes out, each game
+  goes back to the last such moment, at most a fraction of a second, and carries on alone.
+- **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
+  connection, and the other iPhone says which it was.
+- States, Auto State, Timed States, session recovery, Restart, Fast Forward, Slow Motion, rewind,
+  gameplay recording and the Game Boy Printer are off while linked. A recording in progress stops and is kept. Plugging in
+  keeps an Auto State first. A changed Model waits for the game's next start.
+
+#### Two games on one iPhone
+
+**Another Game on This iPhone…** picks the second game,
+its Build when it has several, and its Save Profile; New Save Profile makes one named “Player 2”.
+A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another Game
+Boy Advance game. The same Game can be on both sides, with a different Save Profile on each.
+
+- Both games run at once, and one is on screen. The logo's capsule reads **Game 1** or **Game 2**
+  for as long as they are linked, and its **Switch** button changes which game is seen, heard and
+  controlled; the game menu has the same choice by name. The other game runs along silently with no
+  buttons held. Each game shows with its own settings.
+- Fast Forward, pausing and going to the background cover both games, and Fast Forward stays as it
+  was through Switch. Restart restarts the game on screen, leaves the cable in and keeps no Auto
+  State.
+- Each game writes its own save as usual. States, Auto State, Timed States and session recovery are
+  off while linked, since a state holds one console and the other would carry on without it. So are
+  rewind, Slow Motion, gameplay recording and the Game Boy Printer, whose port the cable takes. Screenshots, cheats and
+  the sensors work in the game on screen. A changed Model waits for the game's next start.
+- Plugging in keeps an Auto State of the first game, unless it can't be written, which cancels the
+  link. If iOS ends the app while linked, the first game reopens on its own from there, or from its
+  save when it has saved since.
+- **Unplug** saves and closes the second game with an Auto State and leaves the first playing. When
+  the second game's save can't be written, the games stay linked. Close Game unplugs, then saves and
+  closes both, each with an Auto State.
+- A save that needs a decision first, because another Build wrote it, it waits for a GB Studio
+  migration or its file may be damaged, isn't linked; the picker says to play it on its own.
+
+Neither kind of link works in Quick Play, which has no Save Profile to link and says to add the game
+to the library.
+
+- Not supported: more than two consoles, Game Boy Advance games that send themselves to a console
+  with no cartridge, the Wireless Adapter, and linking a Game Boy Advance game to a Game Boy one.
 
 ### Game Boy Camera
 
@@ -1582,6 +1648,7 @@ emulation is later work.
   back past an in-game save takes the save back too, so the newer one is kept as "<profile> before
   rewinding", one copy that each such rewind refreshes. When the save or the copy can't be written,
   the game stays where it was and says so. Quick Play keeps no copy.
+- Linked games can't rewind (see Link cable), and an unplugged one can't go back past the link.
 - A recording keeps nothing while the game rewinds and carries on from where it lands. A print in
   progress ends there. A GB cartridge's clock isn't moved back.
 
@@ -2125,7 +2192,7 @@ until the print is viewed or the next one starts.
 While something is going on, the wordmark logo on the controller turns into a dark capsule that
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
-recording first, then the printer, with **+1** when both are going on; the game menu shows both.
+recording first, then the printer, or which of two linked games is on screen, with **+1** when both are going on; the game menu shows both.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
 where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
@@ -2235,7 +2302,8 @@ cleared; or a packet that didn't begin with 0x88. Copy puts the log on the clipb
 keeps the newest 200 until the game closes. When the printer reports a problem, a message says what
 and the status byte, at most once every few seconds for the same problem. Until the game sends a
 complete printer packet, it is using the link port for something else, such as a link cable session,
-so its traffic is logged without a message.
+so its traffic is logged without a message. While two games are linked the printer is
+disconnected, and it comes back when the cable is unplugged.
 
 The core reports idle, receiving and printing activity for an indeterminate progress display.
 Games that print several pages go idle between them, so the logo changes to **Print ready** only
@@ -2477,7 +2545,7 @@ silently. The default shader must hold full speed on the slowest supported devic
 - **v2.0:** full-text search and the accessibility work above; the cheat database, cheat search
   and memory tools (above), with states recording their cheat configuration and offering to
   restore it; the app's screens fitting above a controller that covers the bottom of the screen, as
-  with Playtiles, and navigable with its buttons; link cable (local first, then nearby; not built on Multipeer Connectivity), GB Studio
+  with Playtiles, and navigable with its buttons; link cable between nearby devices (not built on Multipeer Connectivity), GB Studio
   save migration, RAR, skin authoring beyond the editor, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.

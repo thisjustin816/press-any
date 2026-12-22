@@ -33,5 +33,26 @@ public protocol MemoryAccessCapability: AnyObject {}
 /// A core with a cartridge real-time clock the app can set. Its contract is defined in v1.
 public protocol RTCCapability: AnyObject {}
 
-/// A core that can connect to another over a link cable.
-public protocol LinkCableCapability: AnyObject {}
+/// A core that can connect to another of its kind over a link cable. Both then run together, on the
+/// worker that serializes the first one's operations, and neither makes or loads a state.
+public protocol LinkCableCapability: AnyObject {
+    /// Connects this console, as player 1, to another with a game loaded. Both games keep running.
+    func connectLinkCable(to other: any EmulatorCore) throws
+    /// Disconnects both consoles, called on either one.
+    func disconnectLinkCable()
+    var isLinkCableConnected: Bool { get }
+    /// Runs both consoles for one of player 1's frames. Called on player 1.
+    func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames
+}
+
+/// The pictures of two linked consoles.
+public struct LinkedVideoFrames: Sendable {
+    public let first: EmulatorVideoFrame
+    /// The second console's latest finished picture, which can repeat.
+    public let second: EmulatorVideoFrame
+
+    public init(first: EmulatorVideoFrame, second: EmulatorVideoFrame) {
+        self.first = first
+        self.second = second
+    }
+}

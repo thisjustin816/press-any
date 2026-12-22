@@ -16,10 +16,13 @@ public enum SameBoyAdapterError: Error, Equatable {
     case frameRefreshFailed
     case printerQueueOverflow
     case cheatCodeRefused
+    case linkCableFailed
+    case unavailableWhileLinked
 }
 
 public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
-    CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability {
+    CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
+    LinkCableCapability, RemoteLinkCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -40,6 +43,9 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     /// Kept so a model change can load the game again on the new hardware.
     private var loadedImage: Data?
     private var hasFrame = false
+    private weak var linkedConsole: SameBoyAdapter?
+    private var isFirstLinkedConsole = false
+    private var remotePort: (any RemoteLinkPort)?
     public private(set) var hardwareModel: HardwareModel = .automatic
     /// The hardware the loaded game runs on.
     public private(set) var runningModel: HardwareModel?
@@ -180,11 +186,16 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         battery.withUnsafeBytes { bytes in
             SBLoadBattery(created, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
+        let cable = isLinkCableConnected ? linkedConsole : nil
         SBDestroy(instance)
         self.instance = created
         hasFrame = false
         hardwareModel = model
         runningModel = resolved
+        if let cable {
+            // The cable went with the old hardware.
+            try isFirstLinkedConsole ? connectLinkCable(to: cable) : cable.connectLinkCable(to: self)
+        }
     }
 
     /// A new instance of `model` with the boot ROM, the image, the display settings and the cheats.
@@ -267,20 +278,98 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     }
 
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
-        var bridgeInput = SBInputState()
-        bridgeInput.up = input.up
-        bridgeInput.down = input.down
-        bridgeInput.left = input.left
-        bridgeInput.right = input.right
-        bridgeInput.a = input.a
-        bridgeInput.b = input.b
-        bridgeInput.start = input.start
-        bridgeInput.select = input.select
-        SBSetInput(instance, bridgeInput)
-
+        let instance = try unlinkedInstance()
+        SBSetInput(instance, SBInputState(input))
         hasFrame = true
         return try videoFrame(SBRunFrame(instance))
+    }
+
+    public var isLinkCableConnected: Bool { instance.map { SBHasCable($0) } ?? false }
+
+    public func connectLinkCable(to other: any EmulatorCore) throws {
+        guard let other = other as? SameBoyAdapter, let instance, let otherInstance = other.instance,
+              SBPlugCable(instance, otherInstance)
+        else { throw SameBoyAdapterError.linkCableFailed }
+        linkedConsole = other
+        isFirstLinkedConsole = true
+        other.linkedConsole = self
+        other.isFirstLinkedConsole = false
+    }
+
+    public func disconnectLinkCable() {
+        if let instance { SBUnplugCable(instance) }
+    }
+
+    public func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
+        guard let instance, isLinkCableConnected, let other = linkedConsole, let otherInstance = other.instance else {
+            throw SameBoyAdapterError.linkCableFailed
+        }
+        SBSetInput(instance, SBInputState(input))
+        SBSetInput(otherInstance, SBInputState(otherInput))
+        var frames = [SBFrameView](repeating: SBFrameView(), count: Int(SB_LINKED_CONSOLES))
+        guard SBRunLinkedFrames(instance, &frames) else { throw SameBoyAdapterError.linkCableFailed }
+        hasFrame = true
+        other.hasFrame = true
+        return LinkedVideoFrames(first: try videoFrame(frames[0]), second: try videoFrame(frames[1]))
+    }
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        let bridge = SBRemotePort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            started: { context, transfer in
+                let transfer = LinkTransfer(value: UInt32(transfer.value), mode: 0, time: transfer.time)
+                return UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.started(transfer) ?? .max)
+            },
+            next: { context, now, time in
+                guard let transfer = SameBoyAdapter.port(context)?.nextTransfer(now: now) else { return false }
+                time?.pointee = transfer.time
+                return true
+            },
+            arrived: { context, value in
+                UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.arrived(answer: UInt32(value)) ?? .max)
+            }
+        )
+        guard let instance, SBPlugRemoteCable(instance, bridge) else { throw SameBoyAdapterError.linkCableFailed }
+        remotePort = port
+    }
+
+    private static func port(_ context: UnsafeMutableRawPointer?) -> (any RemoteLinkPort)? {
+        context.flatMap { Unmanaged<SameBoyAdapter>.fromOpaque($0).takeUnretainedValue().remotePort }
+    }
+
+    public func disconnectRemoteCable() {
+        if let instance { SBUnplugRemoteCable(instance) }
+        remotePort = nil
+    }
+
+    public var linkTime: UInt64 { instance.map { SBRemoteTime($0) } ?? 0 }
+    public var linkCyclesPerFrame: UInt64 { 140_448 }
+    /// A Game Boy can't see what the other one has its port set to.
+    public var linkMode: Int32 { 0 }
+    public func setOtherLinkMode(_ mode: Int32) {}
+
+    private final class Snapshot: LinkSnapshot {
+        let copy: OpaquePointer
+        init(_ copy: OpaquePointer) { self.copy = copy }
+        deinit { SBFreeSnapshot(copy) }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        let old = old as? Snapshot
+        guard let copy = SBTakeSnapshot(instance, old?.copy) else { throw SameBoyAdapterError.stateSaveFailed }
+        return old ?? Snapshot(copy)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot, SBRestoreSnapshot(instance, snapshot.copy) else {
+            throw SameBoyAdapterError.stateLoadFailed
+        }
+    }
+
+    private func unlinkedInstance() throws -> OpaquePointer {
+        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        guard !isLinkCableConnected else { throw SameBoyAdapterError.unavailableWhileLinked }
+        return instance
     }
 
     private func videoFrame(_ frame: SBFrameView) throws -> EmulatorVideoFrame {
@@ -409,7 +498,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     }
 
     public func serializeState() throws -> Data {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        let instance = try unlinkedInstance()
         let size = Int(SBStateSize(instance))
         guard size > 0 else { throw SameBoyAdapterError.stateSaveFailed }
         var data = Data(count: size)
@@ -421,7 +510,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     }
 
     public func deserializeState(_ data: Data) throws {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        let instance = try unlinkedInstance()
         if let family = Self.stateFamily(data), let running = runningModel?.family, family != running {
             throw StateNeedsOtherHardware(family: family)
         }
@@ -532,5 +621,19 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
             ?? Bundle.module.url(forResource: resourceName, withExtension: "bin", subdirectory: "BootROMs")
         guard let url else { return nil }
         return try? Data(contentsOf: url)
+    }
+}
+
+extension SBInputState {
+    fileprivate init(_ input: EmulatorInputState) {
+        self.init()
+        up = input.up
+        down = input.down
+        left = input.left
+        right = input.right
+        a = input.a
+        b = input.b
+        start = input.start
+        select = input.select
     }
 }

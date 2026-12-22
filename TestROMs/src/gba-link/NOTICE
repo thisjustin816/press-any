@@ -1,0 +1,4 @@
+No SDK runtime linked. Original code (main.c, build.sh and ../gba-common): MIT, see LICENSE.
+Toolchain: Clang, LLD and llvm-objcopy 18.1.3 (Apache License 2.0 with LLVM exceptions,
+https://github.com/llvm/llvm-project); none of it is linked into the ROM.
+The header leaves the space for Nintendo's logo empty.

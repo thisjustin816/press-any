@@ -11,6 +11,10 @@ struct GameMenuActivity: Equatable {
         case recordingSaved
         case printing
         case printReady
+        /// One of two linked games, for as long as the cable is in.
+        case linked
+        /// Linked to a nearby iPhone, for as long as the cable is in.
+        case linkedNearby
     }
 
     var kind: Kind
@@ -28,7 +32,7 @@ struct GameMenuActivity: Equatable {
         case .recording:
             return Action(title: nil, image: "stop.fill", compactImage: "stop.fill", label: "Stop Recording",
                           identifier: "gameMenu.stopRecording", color: .systemRed)
-        case .recordingSaving, .printing:
+        case .recordingSaving, .printing, .linkedNearby:
             return nil
         case .recordingSaved:
             return Action(title: "View", image: nil, compactImage: "photo.on.rectangle", label: "View Recording",
@@ -36,6 +40,9 @@ struct GameMenuActivity: Equatable {
         case .printReady:
             return Action(title: "View", image: nil, compactImage: "doc.richtext", label: "View Print",
                           identifier: "printer.viewPrint", color: AppBrand.Colors.button)
+        case .linked:
+            return Action(title: "Switch", image: nil, compactImage: "arrow.left.arrow.right", label: "Switch Game",
+                          identifier: "gameMenu.switchGame", color: AppBrand.Colors.button)
         }
     }
 
@@ -139,11 +146,16 @@ final class GameMenuActivityFace: UIView {
         case .printing, .recordingSaving:
             mark.isHidden = true
             spinner.startAnimating()
-        case .recording, .recordingSaved, .printReady:
+        case .recording, .recordingSaved, .printReady, .linked, .linkedNearby:
             spinner.stopAnimating()
             let saved = activity.kind == .recordingSaved
             mark.isHidden = isCompact && !recording && !saved
-            let symbol = recording ? "circle.fill" : saved ? "checkmark.circle.fill" : "printer.fill"
+            let symbol = switch activity.kind {
+            case .recording: "circle.fill"
+            case .recordingSaved: "checkmark.circle.fill"
+            case .linked, .linkedNearby: "cable.connector"
+            default: "printer.fill"
+            }
             mark.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: recording ? 10 : 13))
             mark.tintColor = recording ? .systemRed : saved ? .systemGreen : .white
         }

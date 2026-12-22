@@ -32,6 +32,9 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var screenshots: GameplayScreenshots?
     var gameName: String?
     var makeCapturesView: (() -> AnyView)?
+    var linkCable: GameplayLinkCable?
+    var linkInvitations: LinkInvitations?
+    var startsInFastForward = false
     var plus: PlusStore?
 
     func makeUIViewController(context: Context) -> GameplayViewController {
@@ -78,6 +81,9 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.screenshots = screenshots
         controller.gameName = gameName
         controller.makeCapturesView = makeCapturesView
+        controller.linkCable = linkCable
+        controller.linkInvitations = linkInvitations
+        controller.startsInFastForward = startsInFastForward
         controller.plus = plus
         return controller
     }

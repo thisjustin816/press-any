@@ -1,6 +1,6 @@
 # Press Any Privacy Policy
 
-Last updated: October 16, 2026
+Last updated: December 22, 2026
 
 Press Any is a Game Boy and Game Boy Color emulator for iPhone, developed by
 Justin Beeson. This policy describes the current app, including builds
@@ -44,6 +44,17 @@ They are never sent to the developer or an online service. Photos you save insid
 are part of its cartridge save data and follow your normal Save Profiles, exports and backups.
 Quick Play keeps that data temporary unless you add it to your library. You can turn the
 camera Off in Settings or the game menu, or revoke camera permission in iPhone Settings.
+
+## Link Cable
+
+Link Cable connects your iPhone directly to another one nearby. While its sheet is open, your
+iPhone announces itself on the local network with a random identifier, a four-digit code and the kind
+of game system, and not the game's name. Once you both agree, the iPhones exchange what a link
+cable would carry, such as a trade you make in the game. That connection isn't encrypted.
+No ROM, save file or account information is sent, and nothing goes to the developer or an online service.
+iOS asks for local network permission the first time. Bringing two iPhones together to link
+uses Apple's SharePlay, which delivers the invitation under
+[Apple's privacy policy](https://www.apple.com/legal/privacy/).
 
 ## Online artwork
 
