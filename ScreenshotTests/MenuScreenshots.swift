@@ -293,9 +293,6 @@ final class MenuScreenshots: XCTestCase {
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection name alert opens")
         guard field.exists else { return }
-        // A new simulator covers the keyboard with a tip about sliding to type.
-        let tip = app.buttons["Continue"]
-        if tip.waitForExistence(timeout: 2) { tip.tap() }
         field.typeText(name)
         if let step { try self.step(step) }
         app.alerts.buttons["Create"].tap()

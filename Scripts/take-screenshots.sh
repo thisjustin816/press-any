@@ -273,6 +273,9 @@ for attempt in 1 2 3 4 5 6; do
   sleep 10
 done
 xcrun simctl terminate "$udid" com.apple.Preferences 2>/dev/null || true
+# A new simulator covers the keyboard with a tip about sliding to type until this says it was shown.
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true
 xcrun simctl ui "$udid" appearance "$appearance"
 if [ "$text_size" != default ]; then
   xcrun simctl ui "$udid" content_size "$text_size"
