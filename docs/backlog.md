@@ -29,10 +29,10 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
   save migration (#251), collections in the library (#231), and ROM and save export through the
   share sheet.
-- **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
-  play between two emulated systems (#222), infrared between those linked games (#223),
+- **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234),
   custom Game Boy palettes (#236) and Super Game Boy borders (#195).
-- **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
+- **v2.0:** Game Boy Advance games, local link cable play between two emulated systems (#222),
+  infrared between linked Game Boy Color games (#223), and the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
 
@@ -150,8 +150,8 @@ Done: Neutral platform IDs `gb`/`gbc`; Generic `GameImage`/`PersistentSave` cont
 Done: SameBoy 1.0.5 GB/GBC behind `EmulatorCore`, pinned at the `v1.0.5` release tag (`ea667ad`), with Builds pinned to earlier SameBoy versions running on it, no SameBoy types leak; Latest compatible core on
 first launch, then pinned per Build; Open SameBoy boot ROMs incl. cgb_boot_fast; Skip Boot Logo:
 Quick Play always, library via inheritable setting (default shows logo); Optional capability
-protocols: rumble, boot skipping, cheats and camera input implemented; rewind, memory access, RTC,
-link cable and printer declared, and a missing one is a failed cast. Accuracy test ROMs: Blargg's
+protocols: rumble, boot skipping, cheats, camera input and link cable implemented; rewind, memory access, RTC
+and printer declared, and a missing one is a failed cast. Accuracy test ROMs: Blargg's
 tests and the Mooneye Test Suite run through the bridge on DMG-B and CGB-E in CI whenever the core
 or bridge changes, against recorded results; every test for those models passes except Mooneye's
 boot_div, boot_hwio and boot_sclk_align, likely because SameBoy's open boot ROMs don't hand off on
@@ -713,7 +713,7 @@ build/tests).
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | Link cable, local dual-core first; nearby/SharePlay initiation; no Multipeer | later 1.x local / v2.0 nearby and SharePlay | no LinkCableCapability. SameBoy's core links two Game Boys, but its own apps can't connect them (SameBoy #18, #691, #416). The bridge can run two `GB_gameboy_t` in lockstep with each one's serial bit callbacks wired to the other, the way it drives the printer |
+| partial | Link cable, local dual-core first; nearby/SharePlay initiation; no Multipeer | v2.0 (#222) | Two library games on one iPhone, GB/GBC or GBA, are built: `LinkCableCapability`, `LinkedGames` and the game menu's Link Cable. SameBoy runs two `GB_gameboy_t` with their serial bit callbacks wired to each other; mGBA uses its own lockstep driver, which replaces a queued mode change because its event queue overflows. Checked with original test ROMs on Linux; no commercial game, iPhone or real hardware yet. Missing: both games on screen with a controller for the second player, nearby devices, SharePlay, and whether it is Plus |
 | missing | Infrared between linked games: Mystery Gift in Pokémon Gold, Silver and Crystal, Card Pop in Pokémon TCG | later 1.x | with the link cable, through `GB_set_infrared_callback` and `GB_set_infrared_input` on each core (SameBoy #74, #488). Uses the infrared sensor model SameBoy 1.0.5, the current pin, rewrote |
 | partial | GB Studio save migration with old/new variable maps | v1.2 (#251) | see the Save system row |
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |

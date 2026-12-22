@@ -189,8 +189,12 @@ struct RootView: View {
                 screenshots: presentation.screenshots,
                 gameName: presentation.gameName,
                 makeCapturesView: capturesView(presentation),
+                linkCable: linkCable(for: presentation),
+                startsInFastForward: presentation.startsInFastForward,
                 plus: bootstrap.container?.plus
             )
+            // Linking, Switch and Unplug each bring a new runtime and a screen of its own.
+            .id(ObjectIdentifier(presentation.runtime))
             .ignoresSafeArea()
             // The status bar sits on the controller's body: dark text on Classic, light on Dark.
             .preferredColorScheme(bootstrap.container?.controllerTheme().colorScheme)
@@ -408,7 +412,7 @@ struct RootView: View {
     private func gameplayCheatsView(_ presentation: GameplayPresentation) -> some View {
         if let container = bootstrap.container, let buildID = presentation.cheatsBuildID {
             CheatListView(buildID: buildID, container: container) {
-                try (presentation.runtime as? EmulationSession)?.reloadCheats()
+                try presentation.session?.reloadCheats()
             }
             .presentationDetents([.medium, .large])
         }
@@ -535,7 +539,7 @@ struct RootView: View {
 
     /// The usual check, or for a save that records no writer, such as one imported as a file, the
     /// Build whose ROM holds the save's signature stands in as the writer.
-    private static func launchAssessment(for context: LaunchContext, container: AppContainer) -> SaveCompatibilityAssessment? {
+    static func launchAssessment(for context: LaunchContext, container: AppContainer) -> SaveCompatibilityAssessment? {
         let usual = try? container.saveCompatibility.execute(context: context)
         if usual?.isRisky == true { return usual }
         return ((try? container.migrateGBStudioSave.assessmentForUnrecordedSave(context)) ?? nil) ?? usual
@@ -692,8 +696,6 @@ struct RootView: View {
         guard let container = bootstrap.container else { return }
         do {
             let started = try container.start(launch, resume: resume)
-            let values = container.gameplayValues(for: launch.context)
-            let console = container.console(for: launch.context)
             var message: String?
             switch started.restore {
             case .failed:
@@ -707,46 +709,10 @@ struct RootView: View {
                 notice = nil
                 message = [message, "\(result.title): \(result.message)"].compactMap { $0 }.joined(separator: " ")
             }
-            gameplay = GameplayPresentation(
-                kind: .library,
-                runtime: launch.session,
-                autoResumePolicy: launch.policy,
-                launchMessage: message,
-                firstFrameClock: nil,
-                settings: container.gameplaySettingsTarget(for: launch.context),
-                cheatsBuildID: launch.context.buildID,
-                prints: GameplayPrints(
-                    gameID: launch.context.gameID,
-                    storageRoot: container.fileStore.rootURL,
-                    save: { [captures = container.printCaptures, context = launch.context] slip in
-                        _ = try captures.save(slip, gameID: context.gameID, buildID: context.buildID, saveProfileID: context.saveProfileID)
-                    },
-                    discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
-                ),
-                recordings: .library(
-                    captures: container.recordingCaptures, context: launch.context,
-                    buttons: console == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy,
-                    continuing: started.continuedRecording
-                ),
-                screenshots: .library(captures: container.screenshotCaptures, context: launch.context),
-                gameName: (try? container.repositories.games.fetchGame(id: launch.context.gameID))?.primaryTitle,
-                display: GameplayDisplaySettings(
-                    controlStyle: container.controllerStyle(for: launch.context),
-                    console: console,
-                    orientation: container.orientation(for: launch.context),
-                    screenScaling: container.screenScaling(for: launch.context),
-                    lcdFilter: values.displayFilter,
-                    colorCorrection: values.colorCorrection,
-                    dmgPalette: container.dmgPalette(for: launch.context),
-                    hardware: container.gameplayHardware(for: launch.context),
-                    advanceColors: values.advanceColors,
-                    frameBlending: values.frameBlending,
-                    buttonBounce: values.buttonBounce,
-                    audioFilter: values.audioFilter,
-                    fastForwardSpeed: container.fastForwardSpeed(for: launch.context),
-                    fastForwardAudio: container.fastForwardAudio(for: launch.context),
-                    camera: container.gameBoyCamera(for: launch.context)
-                )
+            gameplay = libraryPresentation(
+                for: launch.context, container: container, runtime: launch.session, policy: launch.policy,
+                message: message,
+                recordings: recordings(for: launch.context, container: container, continuing: started.continuedRecording)
             )
         } catch PersistentSaveServiceError.hashMismatch {
             let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: launch.context.saveProfileID)
@@ -759,6 +725,136 @@ struct RootView: View {
             let detail = (error as? ResolveImageForLaunchError)?.errorDescription ?? String(describing: error)
             errorMessage = "Could not start the game: \(detail)"
         }
+    }
+
+    private func libraryPresentation(
+        for context: LaunchContext, container: AppContainer, runtime: any GameplayRuntime,
+        policy: AutoResumePolicy, message: String?, recordings: GameplayRecordings?
+    ) -> GameplayPresentation {
+        let values = container.gameplayValues(for: context)
+        return GameplayPresentation(
+            kind: .library,
+            runtime: runtime,
+            autoResumePolicy: policy,
+            launchMessage: message,
+            firstFrameClock: nil,
+            settings: container.gameplaySettingsTarget(for: context),
+            cheatsBuildID: context.buildID,
+            prints: GameplayPrints(
+                gameID: context.gameID,
+                storageRoot: container.fileStore.rootURL,
+                save: { [captures = container.printCaptures] slip in
+                    _ = try captures.save(slip, gameID: context.gameID, buildID: context.buildID, saveProfileID: context.saveProfileID)
+                },
+                discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
+            ),
+            recordings: recordings,
+            screenshots: .library(captures: container.screenshotCaptures, context: context),
+            gameName: (try? container.repositories.games.fetchGame(id: context.gameID))?.primaryTitle,
+            context: context,
+            display: GameplayDisplaySettings(
+                controlStyle: container.controllerStyle(for: context),
+                console: container.console(for: context),
+                orientation: container.orientation(for: context),
+                screenScaling: container.screenScaling(for: context),
+                lcdFilter: values.displayFilter,
+                colorCorrection: values.colorCorrection,
+                dmgPalette: container.dmgPalette(for: context),
+                hardware: container.gameplayHardware(for: context),
+                advanceColors: values.advanceColors,
+                frameBlending: values.frameBlending,
+                buttonBounce: values.buttonBounce,
+                audioFilter: values.audioFilter,
+                fastForwardSpeed: container.fastForwardSpeed(for: context),
+                fastForwardAudio: container.fastForwardAudio(for: context),
+                camera: container.gameBoyCamera(for: context)
+            )
+        )
+    }
+
+    private func recordings(
+        for context: LaunchContext, container: AppContainer, continuing leftOpen: RecordingLeftOpen? = nil
+    ) -> GameplayRecordings {
+        .library(
+            captures: container.recordingCaptures, context: context,
+            buttons: container.console(for: context) == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy,
+            continuing: leftOpen
+        )
+    }
+
+    // MARK: Link cable
+
+    private func linkCable(for presentation: GameplayPresentation) -> GameplayLinkCable? {
+        guard let container = bootstrap.container, let context = presentation.context else { return nil }
+        guard let link = presentation.link else {
+            return .unplugged(.init(
+                makePicker: { link in
+                    AnyView(LinkCablePicker(model: LinkCablePickerModel(container: container, playing: context, onLink: link)))
+                },
+                link: { second, resume in
+                    let games = try container.linkGame(second, resume: resume)
+                    let link = GameplayLink(games: games, first: context, second: second, side: .first)
+                    return { showLinked(link, fastForward: $0) }
+                }
+            ))
+        }
+        var other = link
+        other.side = link.side.other
+        return .linked(.init(
+            showsFirst: link.side == .first,
+            shownName: name(of: link.side, in: link),
+            otherName: name(of: other.side, in: link),
+            secondName: name(of: .second, in: link),
+            showOther: { showLinked(other, fastForward: $0) },
+            unplug: { try link.games.unplug() },
+            showFirst: { showUnplugged(link, fastForward: $0) }
+        ))
+    }
+
+    /// The game's title, with its Save Profile when both sides play the same Game.
+    private func name(of side: LinkedGames.Side, in link: GameplayLink) -> String {
+        let context = link.context(side)
+        let repositories = bootstrap.container?.repositories
+        let title = (try? repositories?.games.fetchGame(id: context.gameID))?.primaryTitle ?? "the other game"
+        guard link.first.gameID == link.second.gameID,
+              let profile = try? repositories?.saveProfiles.fetchSaveProfile(id: context.saveProfileID) else { return title }
+        return "\(title) (\(profile.title))"
+    }
+
+    /// Shows one of the linked games and lets both run.
+    private func showLinked(_ link: GameplayLink, fastForward: Bool) {
+        let shown = link.side == .first ? "Game 1" : "Game 2"
+        show(
+            LinkedGameplayRuntime(games: link.games, side: link.side), for: link.context(link.side), link: link,
+            message: "\(shown): \(name(of: link.side, in: link))", fastForward: fastForward
+        )
+    }
+
+    /// Shows the first game on its own again.
+    private func showUnplugged(_ link: GameplayLink, fastForward: Bool) {
+        show(
+            link.games.first, for: link.first, link: nil,
+            message: "Unplugged. \(name(of: .second, in: link)) was saved and closed.", fastForward: fastForward
+        )
+        NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+    }
+
+    /// Replaces the game on screen without closing the gameplay cover.
+    private func show(
+        _ runtime: any GameplayRuntime, for context: LaunchContext, link: GameplayLink?, message: String, fastForward: Bool
+    ) {
+        guard let container = bootstrap.container, let current = gameplay else { return }
+        // The menu or the picker paused the games. One that can't resume says so on its first frame.
+        try? runtime.resume()
+        var next = libraryPresentation(
+            for: context, container: container, runtime: runtime, policy: current.autoResumePolicy, message: message,
+            // A recording replays from states, which linked games don't have.
+            recordings: link == nil ? recordings(for: context, container: container) : nil
+        )
+        next.id = current.id
+        next.link = link
+        next.startsInFastForward = fastForward
+        gameplay = next
     }
 
     private func quickPlay(_ request: QuickPlayRequest, container: AppContainer) {
@@ -884,13 +980,24 @@ private enum SharedArrival {
     case failure(String)
 }
 
+/// Two linked games, and which one is on screen.
+private struct GameplayLink {
+    let games: LinkedGames
+    let first: LaunchContext
+    let second: LaunchContext
+    var side: LinkedGames.Side
+
+    func context(_ side: LinkedGames.Side) -> LaunchContext { side == .first ? first : second }
+}
+
 private struct GameplayPresentation: Identifiable {
     enum Kind {
         case library
         case quickPlay(UUID)
     }
 
-    let id = UUID()
+    /// Kept when a linked game takes another's place, so the gameplay cover stays up.
+    var id = UUID()
     let kind: Kind
     let runtime: any GameplayRuntime
     let autoResumePolicy: AutoResumePolicy
@@ -909,12 +1016,21 @@ private struct GameplayPresentation: Identifiable {
     let screenshots: GameplayScreenshots?
     /// The Game's title, or the Quick Play file's name, for naming shared captures.
     let gameName: String?
+    /// The library game on screen. Nil for Quick Play.
+    var context: LaunchContext?
+    var link: GameplayLink?
+    var startsInFastForward = false
     /// Updated as the settings sheet changes them.
     var display: GameplayDisplaySettings
 
     var isQuickPlay: Bool {
         if case .quickPlay = kind { return true }
         return false
+    }
+
+    /// The library session of the game on screen.
+    var session: EmulationSession? {
+        link?.games.session(link?.side ?? .first) ?? runtime as? EmulationSession
     }
 }
 

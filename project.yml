@@ -102,7 +102,7 @@ targets:
     sources:
       - path: AppTests
       - path: TestROMs/roms
-        includes: [gbstudio-dmg.gb, gbstudio-gbc.gbc]
+        includes: [gbstudio-dmg.gb, gbstudio-gbc.gbc, gbdk450-link.gbc]
         buildPhase: resources
       - path: TestROMs/globals
         # A folder reference avoids Xcode preprocessing the .i fixture files.

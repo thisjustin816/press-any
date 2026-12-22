@@ -511,6 +511,28 @@ behavior or Apple SDK compilation.
   game without reaching it.
 - [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
 
+### Link cable
+
+- [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable… in the game menu. The open Save
+  Profile can't be picked; New Save Profile links the game to itself and the capsule reads Game 1.
+  Press START: the transfer count rises and errors stay at 0. Hold a D-pad direction and tap Switch:
+  Game 2 shows what Game 1 sent. Repeat with `gba-link.gba`.
+- [ ] Tap Switch many times in a row, in portrait and both landscape orientations, on both layouts
+  and with a controller. The new game appears without a long black screen or a pop in the sound, and
+  its buttons work at once. Neither the capsule nor its button covers the picture or a control.
+- [ ] Switch and Unplug from the game menu, both with the menu's closing animation, don't crash.
+- [ ] Play 10 minutes linked with `gba-link.gba` on the minimum QA device: full speed, no crackling,
+  and no more heat than one Game Boy Advance game by touch. Fast Forward speeds both games up.
+- [ ] While linked, States says to unplug, Capture has no recording, and there's no Game Boy Printer.
+- [ ] With two of your own Pokémon games of one generation, each on a copy of its save, trade and
+  battle, using Switch for each side. Save both in the game, Unplug, and open each on its own: both
+  saves show the trade. Do the same with a Game Boy Advance pair.
+- [ ] While linked, background the app for a minute and return: both games carry on. Background it,
+  end it from the app switcher and open it: the first game opens alone with its latest in-game save.
+- [ ] Close Game while linked, then open each game: each resumes where it was, with its own save.
+- [ ] Turn the iPhone's free space down until saves fail, then Unplug: the message says the games
+  are still linked, and play can go on.
+
 
 ### Printer backgrounds
 

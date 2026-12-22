@@ -130,6 +130,10 @@ final class GameplayViewController: UIViewController {
     var gameName: String?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
+    /// What the menu's Link Cable does. Nil in Quick Play, which has no Save Profile to link with.
+    var linkCable: GameplayLinkCable?
+    /// Fast Forward was on in the game this screen takes over from. Set before the view loads.
+    var startsInFastForward = false
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
     var plus: PlusStore?
 
@@ -282,6 +286,7 @@ final class GameplayViewController: UIViewController {
             UserDefaults.standard.set(true, forKey: Self.menuHintShownKey)
             message = [message, "Tap \(AppBrand.displayName) for the menu."].compactMap { $0 }.joined(separator: " ")
         }
+        if startsInFastForward { toggleFastForward() }
         playScreenshotInput()
         // Nothing is paused yet. Starting directly keeps a failed audio start to the one message.
         driver.start()
@@ -412,7 +417,14 @@ final class GameplayViewController: UIViewController {
         let states = runtime as? any SaveStateRuntime
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        if states != nil || saveStateSlots != .off {
+        if linkedGames != nil {
+            elements.append(UIAction(
+                title: "States",
+                subtitle: "Unplug the link cable to use states",
+                image: UIImage(systemName: "square.stack"),
+                attributes: .disabled
+            ) { _ in })
+        } else if states != nil || saveStateSlots != .off {
             elements.append(makeStatesMenu(states, saved: saved))
         } else {
             elements.append(UIAction(
@@ -444,6 +456,7 @@ final class GameplayViewController: UIViewController {
         elements.append(makeCaptureMenu())
         if runtime.hasCamera { elements.append(makeCameraMenu()) }
         if runtime.supportsPrinter { elements.append(makePrinterMenu()) }
+        if let linkElement = makeLinkCableElement() { elements.append(linkElement) }
         elements.append(UIMenu(
             title: "Sound",
             subtitle: soundMode.displayName,
@@ -478,6 +491,71 @@ final class GameplayViewController: UIViewController {
         #endif
         elements.append(UIMenu(options: .displayInline, children: [restart, close]))
         return elements
+    }
+
+    private var linkedGames: GameplayLinkCable.Linked? {
+        guard case .linked(let linked) = linkCable else { return nil }
+        return linked
+    }
+
+    private func makeLinkCableElement() -> UIMenuElement? {
+        let title = "Link Cable", image = UIImage(systemName: "cable.connector")
+        switch linkCable {
+        case .unplugged(let unplugged):
+            return UIAction(title: "\(title)…", image: image) { [weak self] _ in self?.showLinkCablePicker(unplugged) }
+        case .linked(let linked):
+            let switchGames = UIAction(
+                title: "Switch to \(linked.otherName)", image: UIImage(systemName: "arrow.left.arrow.right")
+            ) { [weak self] _ in self?.finishFromMenu(.switchGames) }
+            let unplug = UIAction(
+                title: "Unplug", subtitle: "Saves and closes \(linked.secondName)", image: UIImage(systemName: "xmark.circle")
+            ) { [weak self] _ in self?.finishFromMenu(.unplug) }
+            return UIMenu(title: title, subtitle: "Linked to \(linked.otherName)", image: image, children: [switchGames, unplug])
+        case nil:
+            guard onAddToLibrary != nil else { return nil }
+            return UIAction(title: title, subtitle: "Add to Library to link games", image: image, attributes: .disabled) { _ in }
+        }
+    }
+
+    private func showLinkCablePicker(_ unplugged: GameplayLinkCable.Unplugged) {
+        guard presentedViewController == nil else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: unplugged.makePicker { [weak self] context, resume in
+            try self?.linkGame(context, resume: resume)
+        })
+        sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
+        present(sheet, animated: true)
+    }
+
+    /// Links the second game chosen in the picker, then closes the picker and leaves both games to
+    /// the screen that plays them. When linking fails this game stays as it was, paused.
+    func linkGame(_ context: LaunchContext, resume: Bool) throws {
+        guard case .unplugged(let unplugged) = linkCable, !stopped, !halted else { return }
+        pauseGameplay()
+        let show = try unplugged.link(context, resume)
+        handOver()
+        let fastForward = self.fastForward
+        guard presentedViewController != nil else { return show(fastForward) }
+        dismiss(animated: true) { show(fastForward) }
+    }
+
+    private func switchLinkedGame() {
+        guard let linkedGames, !stopped, !halted, presentedViewController == nil else { return }
+        handOver()
+        linkedGames.showOther(fastForward)
+    }
+
+    private func unplugLinkCable() {
+        guard let linkedGames, !stopped, !halted, presentedViewController == nil else { return }
+        pauseGameplay()
+        do {
+            try linkedGames.unplug()
+        } catch {
+            showTransientMessage("Couldn’t save \(linkedGames.secondName), so the games are still linked. Free up space on your iPhone, then unplug again.")
+            return
+        }
+        handOver()
+        linkedGames.showFirst(fastForward)
     }
 
     private func makePrinterMenu() -> UIMenu {
@@ -690,6 +768,11 @@ final class GameplayViewController: UIViewController {
         case .ready:
             activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", shortText: "Ready", spokenText: "Print ready"))
         }
+        if let linkedGames {
+            let game = linkedGames.showsFirst ? "Game 1" : "Game 2"
+            activities.append(GameMenuActivity(kind: .linked, text: game, shortText: game,
+                                               spokenText: "Linked, showing \(linkedGames.shownName)"))
+        }
         var shown = activities.first
         shown?.others = activities.count - 1
         return shown
@@ -702,6 +785,7 @@ final class GameplayViewController: UIViewController {
             clearSavedRecording()
             showCaptures()
         case .printReady: showPrinterPrints()
+        case .linked: finish(.switchGames)
         case .recordingSaving, .printing: break
         }
     }
@@ -1592,6 +1676,10 @@ final class GameplayViewController: UIViewController {
     private enum Exit {
         case close
         case addToLibrary
+        /// Shows the other linked game, on a screen of its own.
+        case switchGames
+        /// Closes the second linked game and leaves the first one open.
+        case unplug
     }
 
     private func closeTapped() {
@@ -1645,7 +1733,7 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    /// Close Game and Add to Library, chosen in the game menu. The menu closes by morphing back
+    /// Whatever leaves this screen, chosen in the game menu. The menu closes by morphing back
     /// into its button, and leaving the game tears that button down, which crashed iOS 27.2 inside
     /// the morph: twice on Close Game after a file shared from Files was imported over a running
     /// game. `finish` waits while a button says its menu is open or closing, but a choice made in
@@ -1669,6 +1757,11 @@ final class GameplayViewController: UIViewController {
         if menuButtons.contains(where: { $0.isMenuPresented || $0.isMenuDismissing }) {
             if pendingExit == nil { pendingExit = exit }
             return
+        }
+        switch exit {
+        case .switchGames: return switchLinkedGame()
+        case .unplug: return unplugLinkCable()
+        case .close, .addToLibrary: break
         }
         do {
             try stopRuntime()
@@ -1698,12 +1791,28 @@ final class GameplayViewController: UIViewController {
         switch exit {
         case .close: onClose?()
         case .addToLibrary: onAddToLibrary?()
+        case .switchGames, .unplug: break
         }
     }
 
     /// A failed stop leaves the session open, so `stopped` stays false and the next call retries.
     private func stopRuntime() throws {
         guard !stopped else { return }
+        stopPlaying()
+        try runtime.stop(createAutoState: true)
+        stopped = true
+    }
+
+    /// Lets go of the session without closing it, for another screen to play it. That screen's
+    /// close saves it.
+    private func handOver() {
+        guard !stopped else { return }
+        stopPlaying()
+        stopped = true
+    }
+
+    /// Ends frames, sound, captures and the camera on this screen.
+    private func stopPlaying() {
         driver.stop()
         // Quick Play's Add to Library reads the session's prints and recordings next.
         prints?.finish()
@@ -1720,8 +1829,6 @@ final class GameplayViewController: UIViewController {
         camera.close()
         if runtime.hasCamera { try? runtime.setCameraFrame(nil) }
         audio.stop()
-        try runtime.stop(createAutoState: true)
-        stopped = true
     }
 
     private func presentRuntimeError(_ error: Error) {
