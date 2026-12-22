@@ -34,6 +34,31 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
   Press Any's controller layouts and artwork are its own.
 - License: Expat (MIT-style); see the submodule's `LICENSE`.
 
+## mGBA
+
+- Project: mGBA
+- Authors: Jeffrey Pfau and contributors
+- Upstream: https://github.com/mgba-emu/mgba
+- Location: git submodule at `Packages/EmulatorKit/Dependencies/mGBA`
+- Pinned commit: `ebad43b94f4d240c13646b787bc56562e81e7973` (2026-12-21), a development commit of what
+  becomes 0.11
+- Why not a release: 0.10.5, the newest, compiles blip_buf into its audio. blip_buf is under the
+  LGPL, whose relinking terms a statically linked App Store app can't meet. Upstream `fa2fe8eed`
+  removed it, and no release has that commit.
+- Usage: only the Game Boy Advance core and the shared code it links are compiled, unmodified, from
+  the files `Package.swift` lists, behind Press Any's `MGBABridge`. Nothing from mGBA's frontends is
+  compiled. It runs on mGBA's own replacement for the console's BIOS, so no BIOS file is needed or
+  bundled.
+- License: Mozilla Public License 2.0; see the submodule's `LICENSE`, bundled as
+  `App/Acknowledgements/mGBA-LICENSE.txt`. The source of the compiled version is at
+  https://github.com/mgba-emu/mgba/tree/ebad43b94f4d240c13646b787bc56562e81e7973.
+  A change to one of its files would have to be published under the same license.
+- Compiled files under other terms:
+  - `src/third-party/inih/ini.c`: New BSD license, Copyright (c) 2009 Ben Hoyt, bundled as
+    `App/Acknowledgements/inih-LICENSE.txt`.
+  - `src/util/crc32.c`: Copyright (C) 1986 Gary S. Brown, usable without restriction.
+  - `src/util/hash.c`: MurmurHash3 by Austin Appleby, public domain.
+
 ## GRDB.swift
 
 - Project: GRDB.swift

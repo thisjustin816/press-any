@@ -36,6 +36,20 @@ struct AcknowledgementsView: View {
             """,
             license: .bundled(file: "SameBoy-LICENSE")
         ),
+        Component(
+            name: "mGBA",
+            use: """
+            Game Boy Advance emulation by Jeffrey Pfau and contributors.
+            Source of the version used, unmodified: https://github.com/mgba-emu/mgba/tree/ebad43b94f4d240c13646b787bc56562e81e7973
+            License: Mozilla Public License 2.0.
+            """,
+            license: .bundled(file: "mGBA-LICENSE")
+        ),
+        Component(
+            name: "inih",
+            use: "Settings parsing inside mGBA, by Ben Hoyt. Source: https://github.com/benhoyt/inih",
+            license: .bundled(file: "inih-LICENSE")
+        ),
         Component(name: "GRDB.swift", use: "The game library’s database", license: .bundled(file: "GRDB-LICENSE")),
         Component(
             name: "Corporatus",

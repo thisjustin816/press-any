@@ -1,6 +1,6 @@
 # test-roms-v1
 
-Small original Game Boy / Game Boy Color test ROMs for screenshot-testing an emulator app.
+Small original Game Boy, Game Boy Color and Game Boy Advance test ROMs for screenshot-testing an emulator app.
 Each gameplay ROM shows its name, the SDK and its exact version, and "GB" or "GBC", plus a bouncing sprite and a
 pressed-button indicator, so gameplay screenshots look alive and input is visible. Everything is built
 from the source in `src/`. No commercial ROMs, boot ROMs, fetched games, toolchain installs or build
@@ -8,14 +8,14 @@ caches are included.
 
 `manifest.json` lists every ROM and patch with filename, system, SDK, SDK version, mapper, SHA-256,
 size, `hero` and `tags`, and each ROM's header flags: CGB flag, SGB flag, old licensee and new
-licensee. Patch entries name their source and target ROM. `SHA256SUMS` covers
+licensee. Game Boy Advance ROMs are under `gba_roms`, without the Game Boy header flags. Patch entries name their source and target ROM. `SHA256SUMS` covers
 everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this directory).
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `roms/` | the built `.gb` / `.gbc` files, flat |
+| `roms/` | the built `.gb`, `.gbc` and `.gba` files, flat |
 | `patches/` | `.ips` and `.bps` patches |
 | `globals/` | GB Studio 4.3.2 globals exports for the original DMG and GBC projects, bundled only in app tests |
 | `src/<rom-name>/` | source, `build.sh` and `LICENSE` (plus `NOTICE` and any third-party license text) for each ROM |
@@ -48,6 +48,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gbdk450-rev-v1.0.gb` | GB | GBDK-2020 4.5.0 | ROM ONLY | revision pair v1.0, hero |
 | `gbdk450-rev-v1.1.gb` | GB | GBDK-2020 4.5.0 | ROM ONLY | v1.1: new text, faster ball |
 | `gbdk450-badsum.gb` | GB | GBDK-2020 4.5.0 | ROM ONLY | header checksum (0x14D) deliberately wrong |
+| `gba-buttons.gba` | GBA | Clang, LLD and llvm-objcopy 18.1.3 | SRAM save | ten button indicators, a tone on each side, a sampled tone and a save counter |
 
 `patches/gbdk450-rev-v1.0-to-v1.1.ips` and `.bps` turn v1.0 into v1.1. The bad-checksum ROM is
 rejected by PyBoy ("Cartridge header checksum mismatch") and runs once the byte is corrected.
@@ -67,6 +68,7 @@ the build environment, so "latest" means the highest release tag listed).
 | hUGEDriver | untoxa/hUGEDriver commit `a3cbd0cea48e6784d7f625066d0300f7cb075926` | fetched by `src/hugedriver-dmg/build.sh` and hash-checked, not kept in the repository |
 | ZGB | tag `v2023.0`, commit `ffca1a1bcb8407a592ec559d5dfac9bebc543836` | not vendored; `ZGB_PATH` |
 | ZGB-Template | commit `37a5da36e04ed6551ce15cb94804450c3b77c7dc` | structural reference only, nothing copied |
+| LLVM | 18.1.3 | Ubuntu 24.04 packages `clang`, `lld` and `llvm` |
 | Python | 3.11.15 | asset scripts, patch tools, manifest |
 | PyBoy | 2.7.0 | used to check the ROMs, not needed to build |
 
@@ -95,6 +97,13 @@ and y=48 use OBJ0 and OBJ1 respectively, with raw colors 1..3 at x=0,8,16. Holdi
 sprite color 1 to shade 0, covering all four entries despite transparent raw color 0. The
 SameBoy package tests check its pixels headless with the boot logo shown and skipped.
 
+`gba-buttons.gba` uses no SDK. It lights an indicator for each held button and slides a square
+along the bottom. Holding L plays 440 Hz on the left, R plays 880 Hz on the right, and A plays a
+512 Hz sampled tone on both, so a test can tell the shoulder buttons, the sides and the console's
+two kinds of sound apart. Its counter is saved as `PA` and a 16-bit little-endian number at the
+start of SRAM, and goes up by one at each boot and each A press. The header leaves out Nintendo's
+logo, so a real console's boot program refuses it.
+
 The six `automatic-model` ROMs come from one program in `src/sgb-automatic/`, assembled with each
 one's text and given its header flags by `rgbfix` (`-c` Game Boy Color, `-s` Super Game Boy, `-l` old
 licensee, `-k` new licensee). Each shows its name and flags above four shade bars. Every one sends a
@@ -116,6 +125,9 @@ was confirmed non-silent in PyBoy's sound buffer. The IPS and BPS patches were v
 round-trip in `src/patch-tools/make_patches.py`, which is my own implementation of both formats; no
 third-party patcher (Flips, beat) was available to cross-check. Nothing was run on hardware, and audio
 was not listened to.
+
+`gba-buttons.gba` was run headless on mGBA. The mGBA package tests check its picture, both sides'
+sound, its save and a state.
 
 Text is small on the GBDK, RGBDS, hUGEDriver and ZGB ROMs (8x8 tile fonts at 20 columns). The GB Studio
 ROMs use scaled background art and have the largest text.

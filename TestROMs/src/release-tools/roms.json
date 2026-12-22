@@ -22,6 +22,9 @@
     {"file": "header-licensee-33-01.gb", "name": "Licensee 0x33, new licensee 01", "system": "GB", "sdk": "RGBDS", "sdk_version": "1.0.4", "hero": false, "tags": ["rgbds", "dmg", "automatic-model"]},
     {"file": "header-sgb-licensee-33-01.gb", "name": "Super Game Boy flag, new licensee 01", "system": "GB", "sdk": "RGBDS", "sdk_version": "1.0.4", "hero": false, "tags": ["rgbds", "dmg", "sgb", "automatic-model"]}
   ],
+  "gba_roms": [
+    {"file": "gba-buttons.gba", "name": "GBA Buttons", "sdk": "LLVM", "sdk_version": "18.1.3", "save": "SRAM", "tags": ["gba", "buttons", "sound", "battery"]}
+  ],
   "patches": [
     {"file": "gbdk450-rev-v1.0-to-v1.1.ips", "format": "IPS", "source": "gbdk450-rev-v1.0.gb", "target": "gbdk450-rev-v1.1.gb", "hero": true, "tags": ["patch-pair", "ips", "hero"]},
     {"file": "gbdk450-rev-v1.0-to-v1.1.bps", "format": "BPS", "source": "gbdk450-rev-v1.0.gb", "target": "gbdk450-rev-v1.1.gb", "hero": true, "tags": ["patch-pair", "bps", "hero"]}

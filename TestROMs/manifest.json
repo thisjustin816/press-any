@@ -477,6 +477,24 @@
       ]
     }
   ],
+  "gba_roms": [
+    {
+      "filename": "gba-buttons.gba",
+      "name": "GBA Buttons",
+      "system": "GBA",
+      "sdk": "LLVM",
+      "sdk_version": "18.1.3",
+      "save": "SRAM",
+      "sha256": "5e2e52bac8a80104fbee22de24f5c46f07286454d912063c462ce94743a01e5a",
+      "size": 2048,
+      "tags": [
+        "gba",
+        "buttons",
+        "sound",
+        "battery"
+      ]
+    }
+  ],
   "patches": [
     {
       "filename": "gbdk450-rev-v1.0-to-v1.1.ips",

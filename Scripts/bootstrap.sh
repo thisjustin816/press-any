@@ -17,6 +17,11 @@ if ! resolve_sameboy_root "$(pwd)" >/dev/null; then
   exit 1
 fi
 
+if [[ ! -f Packages/EmulatorKit/Dependencies/mGBA/src/gba/core.c ]]; then
+  echo "mGBA source not found. Run: git submodule update --init" >&2
+  exit 1
+fi
+
 for name in dmg_boot mgb_boot sgb_boot sgb2_boot cgb_boot cgb_boot_fast agb_boot; do
   if [[ ! -f Packages/EmulatorKit/Sources/SameBoyAdapter/Resources/BootROMs/$name.bin ]]; then
     ./Scripts/generate-sameboy-bootroms.sh

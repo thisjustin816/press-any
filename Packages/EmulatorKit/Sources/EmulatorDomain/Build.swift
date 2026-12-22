@@ -3,6 +3,7 @@ import Foundation
 public enum GameSystem: String, Codable, Sendable, CaseIterable {
     case gameBoy = "gb"
     case gameBoyColor = "gbc"
+    case gameBoyAdvance = "gba"
 }
 
 public enum BuildSourceKind: String, Codable, Sendable {

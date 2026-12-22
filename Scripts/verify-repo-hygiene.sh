@@ -10,7 +10,7 @@ cd "$repo_root"
 status=0
 
 test_rom_dir="TestROMs/roms/"
-images="$(git ls-files | grep -iE '\.(gb|gbc|gba|sgb|sav|state|srm|rom|nes|smc|sfc|nds|3ds|z64|n64)$' | grep -vE "^${test_rom_dir}[^/]+\.gbc?$" || true)"
+images="$(git ls-files | grep -iE '\.(gb|gbc|gba|sgb|sav|state|srm|rom|nes|smc|sfc|nds|3ds|z64|n64)$' | grep -vE "^${test_rom_dir}[^/]+\.gb[ac]?$" || true)"
 if [[ -n "$images" ]]; then
   echo "Tracked game images or saves (use synthetic fixtures generated at test time, or add original ROMs under ${test_rom_dir}):" >&2
   echo "$images" >&2
@@ -20,7 +20,8 @@ fi
 # Every tracked test ROM is listed in the manifest with the recorded hash, and nothing else is in roms/.
 if ! python3 - <<'PY'
 import hashlib, json, subprocess, sys
-manifest = {r["filename"]: r["sha256"] for r in json.load(open("TestROMs/manifest.json"))["roms"]}
+listed = json.load(open("TestROMs/manifest.json"))
+manifest = {r["filename"]: r["sha256"] for r in listed["roms"] + listed["gba_roms"]}
 tracked = subprocess.check_output(["git", "ls-files", "TestROMs/roms/"], text=True).split()
 problems = []
 for path in tracked:
@@ -44,12 +45,17 @@ if [[ -n "$generated" ]]; then
   status=1
 fi
 
-# The app shows SameBoy's license verbatim (Settings > Acknowledgements).
-sameboy_license="Packages/EmulatorKit/Dependencies/SameBoy/LICENSE"
-if [[ -f "$sameboy_license" ]] && ! cmp -s "$sameboy_license" App/Acknowledgements/SameBoy-LICENSE.txt; then
-  echo "App/Acknowledgements/SameBoy-LICENSE.txt differs from the SameBoy submodule's LICENSE; copy it again." >&2
-  status=1
-fi
+# The app shows the submodules' licenses verbatim (Settings > Acknowledgements).
+check_license() {
+  local source="Packages/EmulatorKit/Dependencies/$1" copy="App/Acknowledgements/$2"
+  if [[ -f "$source" ]] && ! cmp -s "$source" "$copy"; then
+    echo "$copy differs from the submodule's $1; copy it again." >&2
+    status=1
+  fi
+}
+check_license SameBoy/LICENSE SameBoy-LICENSE.txt
+check_license mGBA/LICENSE mGBA-LICENSE.txt
+check_license mGBA/src/third-party/inih/LICENSE.txt inih-LICENSE.txt
 
 # Every required-reason API the code uses is declared in the privacy manifest.
 if ! python3 -I Scripts/verify-required-reason-apis.py; then

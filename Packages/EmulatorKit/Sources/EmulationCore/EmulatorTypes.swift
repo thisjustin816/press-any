@@ -9,6 +9,9 @@ public struct EmulatorInputState: Equatable, Sendable {
     public var b: Bool
     public var start: Bool
     public var select: Bool
+    /// The Game Boy Advance's shoulder buttons. Earlier systems have none and ignore them.
+    public var l: Bool
+    public var r: Bool
 
     public init(
         up: Bool = false,
@@ -18,7 +21,9 @@ public struct EmulatorInputState: Equatable, Sendable {
         a: Bool = false,
         b: Bool = false,
         start: Bool = false,
-        select: Bool = false
+        select: Bool = false,
+        l: Bool = false,
+        r: Bool = false
     ) {
         self.up = up
         self.down = down
@@ -28,6 +33,8 @@ public struct EmulatorInputState: Equatable, Sendable {
         self.b = b
         self.start = start
         self.select = select
+        self.l = l
+        self.r = r
     }
 }
 

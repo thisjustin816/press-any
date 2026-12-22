@@ -40,6 +40,9 @@ requests for the GitHub Actions and Swift packages each week; the rest is checke
 - **SameBoy.** Compare the `Packages/EmulatorKit/Dependencies/SameBoy` submodule with SameBoy's
   latest release. A new release changes the submodule and the version in `THIRD_PARTY_NOTICES.md`
   and `AGENTS.md`, and needs the save state compatibility checks in `docs/mvp-verification.md`.
+- **mGBA.** The submodule is on a development commit because the last release bundles an LGPL
+  library (see `THIRD_PARTY_NOTICES.md`). Move it to the first release without blip_buf, and check
+  the licenses of the files `Package.swift` lists again.
 - **No-Intro data.** Refresh `KnownDumps.json` with the steps below. For an App Store release,
   refresh it whatever its age. Ask the maintainer for the two DAT-o-MATIC zips before tagging.
 - **Swift packages.** Merge Dependabot's pull requests. A version bump also changes the pinned

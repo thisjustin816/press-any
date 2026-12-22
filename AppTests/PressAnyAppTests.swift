@@ -11,6 +11,8 @@ final class PressAnyAppTests: XCTestCase {
     func testThirdPartyLicensesShipWithTheApp() throws {
         for (file, holder) in [
             ("SameBoy-LICENSE", "Lior Halphon"),
+            ("mGBA-LICENSE", "Mozilla Public License Version 2.0"),
+            ("inih-LICENSE", "Ben Hoyt"),
             ("GRDB-LICENSE", "Gwendal Rou"),
             ("Corporatus-LICENSE", "Alex Rosario"),
         ] {

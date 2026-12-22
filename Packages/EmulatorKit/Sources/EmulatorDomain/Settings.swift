@@ -538,7 +538,11 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
     /// What Automatic plays a game on when its header can't be read: a Game Boy Color for a Game
     /// Boy Color game, and a Game Boy Pocket for the rest.
     public static func automaticFallback(for system: GameSystem) -> HardwareModel {
-        system == .gameBoyColor ? .gameBoyColor : .gameBoyPocket
+        switch system {
+        case .gameBoy: .gameBoyPocket
+        case .gameBoyColor: .gameBoyColor
+        case .gameBoyAdvance: .gameBoyAdvance
+        }
     }
 
     /// The models Automatic picks among for games of `system`, the one it picks for most games
@@ -549,6 +553,7 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
         case .gameBoy: [.gameBoyPocket, .superGameBoy2, .gameBoyColor]
         case .gameBoyColor:
             superGameBoyBorders ? [.gameBoyColor, .gameBoyPlayer, .gameBoyAdvance] : [.gameBoyColor, .gameBoyAdvance]
+        case .gameBoyAdvance: [.gameBoyAdvance]
         }
     }
 
@@ -566,8 +571,9 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
     }
 
     /// The hardware a game runs on: this model, or for Automatic the one it picks for `image`'s
-    /// header.
+    /// header. A Game Boy Advance game runs only on a Game Boy Advance.
     public func resolved(forImage image: Data, system: GameSystem, superGameBoyBorders: Bool = false) -> HardwareModel {
+        guard system != .gameBoyAdvance else { return .gameBoyAdvance }
         guard self == .automatic else { return self }
         return CartridgeHints(image: image)?.automaticModel(superGameBoyBorders: superGameBoyBorders)
             ?? Self.automaticFallback(for: system)

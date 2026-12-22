@@ -46,7 +46,7 @@ moment they import the new build. [GB Studio builds](docs/gb-studio-builds.md) h
 
 ## Building
 
-Clone with submodules, since SameBoy is one:
+Clone with submodules, since SameBoy and mGBA are two:
 
 ```bash
 git clone --recurse-submodules https://github.com/thisjustin816/press-any.git
@@ -98,6 +98,8 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 
 - [SameBoy](https://github.com/LIJI32/SameBoy), a git submodule at
   `Packages/EmulatorKit/Dependencies/SameBoy`. Only its core and open boot ROMs are built.
+- [mGBA](https://github.com/mgba-emu/mgba), a git submodule at
+  `Packages/EmulatorKit/Dependencies/mGBA`. Only its Game Boy Advance core is built.
 - [GRDB.swift](https://github.com/groue/GRDB.swift) through Swift Package Manager.
 - [gbtoolsid](https://github.com/bbbbbr/gbtoolsid), ported to Swift. Its tests run against the
   original in CI.

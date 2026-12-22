@@ -21,6 +21,7 @@ public struct GBToolsIDDetector: ToolchainDetector {
     public func supports(_ system: GameSystem) -> Bool {
         switch system {
         case .gameBoy, .gameBoyColor: true
+        case .gameBoyAdvance: false
         }
     }
 
