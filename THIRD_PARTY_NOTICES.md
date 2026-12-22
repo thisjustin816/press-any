@@ -112,6 +112,35 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
   synthetic ROMs. The test ROMs are fetched at run time and never committed here.
 - License: public domain, under the Unlicense (https://unlicense.org).
 
+## vgmid
+
+- Project: vgmid, by turboboy215, based on SIDId by Lasse Öörni (Cadaver)
+- Upstream: https://github.com/turboboy215/vgmid
+- Revision: `96a9197e4b02ad99994193766ceec7b5a7ebc9fd`
+- Usage: `Packages/EmulatorKit/Sources/ToolchainDetection/GBA/GBASoundDriverSignatures.swift` holds
+  the byte signatures of `gba.cfg` that name one driver reliably. The search and the rules for naming
+  a driver are Press Any's own, and none of vgmid's code is used. Left out are the signatures vgmid
+  marks as uncertain (`?`), those with fewer than ten known bytes, those of MusicPlayer2000 and
+  Maxmod, which are recognized by their own marks, and those that are ordinary code a compiler or
+  another library also produces: the wrappers for BIOS calls (Digital Eclipse, Mass Media, Music
+  Wave), copying, arithmetic and loop endings (one for Apex Audio System, Cosmigo, Frontline's FUH,
+  GSM Player, gvsong, one for Sennari), and the register saves for Rare.
+- `gb.cfg` isn't used. The drivers with a name of their own that it covers are nearly all recognized
+  through gbtoolsid, and its others are short: one names a different driver in games made with GB Studio.
+- License: the BSD-style license in vgmid's `README_sidid.txt`, copyright 2006-2015 by SIDId's author
+  and contributors, bundled as `App/Acknowledgements/vgmid-LICENSE.txt`. vgmid states no other license
+  for the signatures added since.
+
+## agbinator
+
+- Project: agbinator, by loveemu
+- Upstream: https://github.com/loveemu/agbinator
+- Revision reviewed: `ec56b1ecfebddd29131f4934f65a94dfabcaf65d`
+- Usage: it showed which texts GAX, Krawall, GBAModPlay, SCM3LT and the UGBA Player leave in a ROM. The
+  same detector looks for those texts with its own code. vgmid's README credits agbinator for some of
+  its signatures too. No code from agbinator is used.
+- License: none stated.
+
 ## No-Intro data
 
 - Project: No-Intro's DAT-o-MATIC (https://datomatic.no-intro.org)
@@ -228,7 +257,7 @@ ported. libretro's `lcd1x`, `crt-geom`, `crt-easymode`, `crt-pi`, `crt-aperture`
 
 Settings > Acknowledgements lists the code, artwork and data used in the app. SameBoy's,
 GRDB.swift's and Corporatus's notices are bundled in `App/Acknowledgements/`, as are the display
-filters' (see Display filters); gbtoolsid, which is in the public domain, No-Intro, the libretro LCD
+filters' (see Display filters) and the license of vgmid's signatures; gbtoolsid, which is in the public domain, No-Intro, the libretro LCD
 shaders, OKLab, the Game Boy Printer firmware research and the GB Studio save migration sources
 get a credit.
 

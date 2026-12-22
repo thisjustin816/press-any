@@ -70,6 +70,11 @@ struct AcknowledgementsView: View {
             """)
         ),
         Component(
+            name: "vgmid",
+            use: "Byte signatures of Game Boy Advance sound drivers, by turboboy215, based on SIDId by Lasse Öörni (Cadaver). Source: https://github.com/turboboy215/vgmid. The texts some of these drivers leave in a game were found through agbinator by loveemu (https://github.com/loveemu/agbinator).",
+            license: .bundled(file: "vgmid-LICENSE")
+        ),
+        Component(
             name: "libretro LCD shaders",
             use: "The idea behind the Pixel Grid, RGB Subpixels and Backlit GBA SP LCD grids",
             license: .publicDomain(credit: """

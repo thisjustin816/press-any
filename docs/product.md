@@ -1965,9 +1965,13 @@ stored result. Each finding carries a version or range, evidence, and a confiden
 signatures: high for two or more, medium for one, low when inferred. Layers can coexist (GB
 Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed.
 
-For GBA games it recognizes two sound drivers by the names they write into every ROM that has
-them: Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or m4a, and Maxmod (`*maxmod*`), common
-in homebrew. Any other driver, and the tools a game was built with, show as not recognized.
+For GBA games it recognizes sound drivers. Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or
+m4a, and Maxmod (`*maxmod*`), common in homebrew, write a name into every ROM that has them. Other
+drivers with a name of their own, such as GAX with its version, Krawall and MusyX, are found by their
+texts or by byte signatures chosen from vgmid (`THIRD_PARTY_NOTICES.md` says which). A driver known only by
+the studio or person who wrote it, such as Natsume, is named only when nothing else was found and no
+second studio matches: no name is better than a wrong one. The tools a game was built with aren't
+recognized.
 
 Detection never names or groups a Game and never proves two saves compatible.
 
