@@ -174,6 +174,29 @@ final class MGBAAdapterTests: XCTestCase {
         XCTAssertEqual(try run(core, frames: 20).bgra8888, expected.bgra8888)
     }
 
+    func testAStateLoadsWhateverTheConsoleIsDoingWhenItsFrameEnds() throws {
+        // Start copies over and over, so that some frames end partway through starting one.
+        let program: [UInt32] = [
+            0xe3a0_0301, 0xe280_00b0, // r0 = the first copy register
+            0xe3a0_1402, 0xe281_2802, 0xe3a0_3321, 0xe283_3004, // four words, right away
+            0xe3a0_4000, 0xe3a0_5000, 0xe3a0_6000, 0xe3a0_7000, 0xe3a0_8000, 0xe3a0_9000,
+            0xe1a0_a001, 0xe281_b801, 0xe3a0_c496, 0xe28c_c001, // one word as each picture ends
+            0xe880_1ffe, 0xeaff_fffd, // write every copy register, and again
+        ]
+        var rom = try rom()
+        let entry = 0xc0, branch = UInt32(0xea00_0000 | (entry / 4 - 2))
+        rom.replaceSubrange(0..<4, with: withUnsafeBytes(of: branch.littleEndian) { Data($0) })
+        let code = program.map(\.littleEndian).withUnsafeBytes { Data($0) }
+        rom.replaceSubrange(entry..<entry + code.count, with: code)
+        let core = MGBAAdapter(), other = MGBAAdapter()
+        try core.loadImage(rom, system: .gameBoyAdvance)
+        try other.loadImage(rom, system: .gameBoyAdvance)
+        for frame in 1...40 {
+            _ = try run(core, frames: 1)
+            XCTAssertNoThrow(try other.deserializeState(core.serializeState()), "frame \(frame)")
+        }
+    }
+
     func testADamagedStateIsRefusedAndLeavesTheGameRunning() throws {
         let core = try makeCore()
         let state = try core.serializeState()
