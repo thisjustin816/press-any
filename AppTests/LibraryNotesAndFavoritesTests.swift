@@ -135,6 +135,85 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         XCTAssertEqual(library.visibleGames.count, 3)
     }
 
+    func testAddGamesFillsACollectionAndRemovingKeepsTheGames() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let alpha = try importROM(into: container, root: root, title: "Alpha").gameID
+        let beta = try importROM(into: container, root: root, title: "Beta", byte: 1).gameID
+        let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
+        let library = libraryModel(container)
+        library.reload()
+        library.createCollection(named: "Hacks")
+        let hacks = try XCTUnwrap(library.currentCollection)
+        library.favoritesOnly = true
+
+        library.chooseGames(for: hacks)
+        XCTAssertEqual(library.addingTo?.id, hacks.id)
+        XCTAssertTrue(library.selection.isSelecting)
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta, gamma], "Add Games chooses from every Game")
+        // Searching for one Game after another keeps those already chosen, even past a search with no match.
+        library.selection.toggle(alpha)
+        library.searchText = "Beta"
+        library.selection.toggle(beta)
+        library.searchText = "Nothing"
+        XCTAssertEqual(library.selection.ids, [alpha, beta])
+        library.addSelection(to: hacks)
+        XCTAssertFalse(library.selection.isSelecting)
+        XCTAssertNil(library.addingTo)
+        XCTAssertEqual(library.collectionID, hacks.id, "adding returns to the collection")
+        XCTAssertEqual(library.notice?.text, "Added 2 Games to Hacks")
+        library.searchText = ""
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+
+        // Canceling returns without a change.
+        library.chooseGames(for: try XCTUnwrap(library.currentCollection))
+        library.selection.toggle(gamma)
+        library.selection.toggleMode()
+        XCTAssertNil(library.addingTo)
+        XCTAssertEqual(library.collectionID, hacks.id)
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+
+        library.selection.toggleMode()
+        library.selection.ids = [alpha, beta]
+        library.removeSelection(from: hacks)
+        XCTAssertFalse(library.selection.isSelecting)
+        XCTAssertEqual(library.notice?.text, "Removed 2 Games from Hacks")
+        XCTAssertTrue(library.visibleGames.isEmpty)
+        XCTAssertEqual(library.games.count, 3, "the Games stay in the library")
+    }
+
+    func testANewGameOutsideTheCollectionShowsAllGames() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let alpha = try importROM(into: container, root: root, title: "Alpha").gameID
+        let library = libraryModel(container)
+        library.reload()
+        library.createCollection(named: "Hacks", gameIDs: [alpha])
+        XCTAssertEqual(library.notice?.text, "Added to Hacks")
+        let hacks = try XCTUnwrap(library.collections.first)
+        library.collectionID = hacks.id
+        library.reload()
+        XCTAssertEqual(library.collectionID, hacks.id, "a change that adds no Game stays in the collection")
+
+        let beta = try importROM(into: container, root: root, title: "Beta", byte: 1).gameID
+        library.reload()
+        XCTAssertNil(library.collectionID)
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+
+        // A Game that arrives already in the collection is on screen, so the view stays.
+        library.collectionID = hacks.id
+        let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
+        try container.collections.add([gamma], to: hacks.id)
+        library.reload()
+        XCTAssertEqual(library.collectionID, hacks.id)
+        library.selection.toggleMode()
+        library.selection.ids = [alpha]
+        library.addSelection(to: try XCTUnwrap(library.currentCollection))
+        XCTAssertEqual(library.notice?.text, "Already in Hacks")
+    }
+
     func testGameDetailsChangesCollectionsAndNamesMustBeUnique() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -149,12 +228,14 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         let details = detailModel(container, gameID: gameID)
         details.reload()
         details.setMembership(in: empty, true)
+        XCTAssertEqual(details.notice?.text, "Added to In progress")
         details.createCollection(named: "Hacks")
         XCTAssertEqual(details.collections.map(\.name), ["Hacks", "In progress"])
         XCTAssertEqual(details.collections.map(\.gameIDs), [[gameID], [gameID]])
         library.reload()
         XCTAssertEqual(library.visibleGames.map(\.id), [gameID])
         details.setMembership(in: empty, false)
+        XCTAssertEqual(details.notice?.text, "Removed from In progress")
         library.reload()
         XCTAssertTrue(library.visibleGames.isEmpty)
 

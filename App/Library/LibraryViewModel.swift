@@ -16,18 +16,30 @@ final class LibraryViewModel: ObservableObject {
     @Published private(set) var collections: [GameCollection] = []
     /// The collection the library shows, or nil for All Games.
     @Published var collectionID: UUID? {
-        didSet { selection.reconcile(with: Set(visibleGames.map(\.id))) }
+        didSet {
+            if collectionID != nil { addingToID = nil }
+            selection.reconcile(with: selectableIDs)
+        }
     }
+    /// The collection whose Add Games is choosing from All Games.
+    @Published private var addingToID: UUID?
     @Published var sort: LibrarySort = .title
-    @Published var selection = ItemSelection<UUID>()
+    @Published var selection = ItemSelection<UUID>() {
+        didSet {
+            // Add Games goes back to its collection however selecting ends.
+            if !selection.isSelecting, let addingToID { collectionID = addingToID }
+        }
+    }
     @Published var pendingBatchDeletion: BatchDeletionPlan?
     @Published var searchText = "" {
-        didSet { selection.reconcile(with: Set(visibleGames.map(\.id))) }
+        didSet { selection.reconcile(with: selectableIDs) }
     }
     @Published var favoritesOnly = false {
-        didSet { selection.reconcile(with: Set(visibleGames.map(\.id))) }
+        didSet { selection.reconcile(with: selectableIDs) }
     }
     @Published private(set) var errorMessage: String?
+    @Published var notice: LibraryNotice?
+    private var hasLoaded = false
 
     private let gameRepository: any GameRepository
     private let buildRepository: any BuildRepository
@@ -82,6 +94,17 @@ final class LibraryViewModel: ObservableObject {
         collections.first { $0.id == collectionID }
     }
 
+    /// The collection Add Games is filling, or nil when it isn't choosing Games.
+    var addingTo: GameCollection? {
+        collections.first { $0.id == addingToID }
+    }
+
+    /// Selecting covers the Games on screen. Add Games keeps those chosen while a search hides
+    /// them, since a player searches for one Game after another.
+    var selectableIDs: Set<UUID> {
+        Set((addingToID == nil ? visibleGames : games).map(\.id))
+    }
+
     var visibleGames: [Game] {
         let members = currentCollection.map { Set($0.gameIDs) }
         let sorted = ordered(by: sort).filter {
@@ -100,14 +123,19 @@ final class LibraryViewModel: ObservableObject {
             let preferredBuilds = LibrarySort.preferredBuilds(games: games, builds: builds)
             let manualPositions = try gameRepository.fetchManualPositions()
             let collections = try collectionOperations.fetchAll()
+            let added = hasLoaded ? Set(games.map(\.id)).subtracting(self.games.map(\.id)) : []
+            hasLoaded = true
             self.games = games
             self.collections = collections
-            if let collectionID, !collections.contains(where: { $0.id == collectionID }) { self.collectionID = nil }
+            if let addingToID, !collections.contains(where: { $0.id == addingToID }) { self.addingToID = nil }
+            // A Game that just joined the library outside the collection on screen would be hidden,
+            // so an import would look as if it had failed.
+            if collectionID != nil, currentCollection.map({ added.isSubset(of: $0.gameIDs) }) != true { collectionID = nil }
             self.systems = preferredBuilds.mapValues(\.system)
             self.statistics = statistics
             self.preferredBuilds = preferredBuilds
             self.manualPositions = manualPositions
-            selection.reconcile(with: Set(visibleGames.map(\.id)))
+            selection.reconcile(with: selectableIDs)
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -124,6 +152,7 @@ final class LibraryViewModel: ObservableObject {
                 collectionID = collection.id
             } else {
                 endSelecting()
+                notice = .added(gameIDs.count, to: collection.name)
             }
         }
     }
@@ -137,14 +166,39 @@ final class LibraryViewModel: ObservableObject {
     }
 
     func setMembership(of gameID: UUID, in collection: GameCollection, _ isMember: Bool) {
-        changeCollections { try collectionOperations.setMembership(of: gameID, in: collection.id, isMember) }
+        changeCollections {
+            try collectionOperations.setMembership(of: gameID, in: collection.id, isMember)
+            notice = isMember ? .added(1, to: collection.name) : .removed(1, from: collection.name)
+        }
+    }
+
+    /// Opens All Games with selecting on, to choose Games for this collection. Adding them or
+    /// canceling returns to it.
+    func chooseGames(for collection: GameCollection) {
+        searchText = ""
+        favoritesOnly = false
+        collectionID = nil
+        addingToID = collection.id
+        if !selection.isSelecting { selection.toggleMode() }
     }
 
     /// Adds every selected Game and ends selecting.
     func addSelection(to collection: GameCollection) {
         changeCollections {
-            try collectionOperations.add(selection.ids, to: collection.id)
+            let ids = selection.ids
+            try collectionOperations.add(ids, to: collection.id)
             endSelecting()
+            notice = .added(ids.subtracting(collection.gameIDs).count, to: collection.name)
+        }
+    }
+
+    /// Takes every selected Game out of the collection and ends selecting. They stay in the library.
+    func removeSelection(from collection: GameCollection) {
+        changeCollections {
+            let ids = selection.ids
+            try collectionOperations.remove(ids, from: collection.id)
+            endSelecting()
+            notice = .removed(ids.count, from: collection.name)
         }
     }
 

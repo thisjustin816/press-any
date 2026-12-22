@@ -116,7 +116,10 @@ struct GameDetailView: View {
                 model.requestSelectedDeletion()
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
-            .collectionNameAlert(naming: $collectionNaming, name: $collectionName) { _, name in
+            .libraryNotice($model.notice)
+            .collectionNameAlert(
+                naming: $collectionNaming, name: $collectionName, collections: model.collections
+            ) { _, name in
                 model.createCollection(named: name)
             }
             .task { model.reload() }

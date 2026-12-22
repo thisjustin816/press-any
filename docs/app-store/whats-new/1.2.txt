@@ -5,7 +5,7 @@ Screenshots in Captures
 Share Screenshot now also keeps the screenshot in the Game's Captures, next to its prints and recordings. A Game keeps its newest 10 prints and screenshots plus any you pin, and Plus can keep up to 100. Show one kind at a time, or select several captures to share or delete together. Shared files are named for the game, the kind and the time they were made.
 
 Collections
-Group Games into collections you name, such as "ROM hacks" or "In progress". Touch and hold a Game to add it to one, or use Select to add several. The library shows one collection at a time, and search, Sort By and Favorites Only work inside it. Backups include your collections.
+Group Games into collections you name, such as "ROM hacks" or "In progress". Open a collection and use Add Games to choose several at once, or touch and hold a Game to add it. The library shows one collection at a time, and search, Sort By and Favorites Only work inside it. Backups include your collections.
 
 Export through the share sheet
 Export ROM and Export Save now open the share sheet, so you can send a file to another app or save it to any folder in Files. Export ROM can include a save and a GB Studio game's globals.i file, and shares them with the ROM as a ZIP. Exports no longer leave a copy in the Press Any folder.

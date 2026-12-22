@@ -44,6 +44,7 @@ final class GameDetailViewModel: ObservableObject {
     @Published private(set) var collections: [GameCollection] = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var infoMessage: String?
+    @Published var notice: LibraryNotice?
     /// Set once a move leaves this Game deleted, so the screen can close.
     @Published private(set) var gameRemoved = false
     /// Patches refused because they expect a different base, waiting on Apply Anyway.
@@ -266,12 +267,18 @@ final class GameDetailViewModel: ObservableObject {
     }
 
     func setMembership(in collection: GameCollection, _ isMember: Bool) {
-        changeCollections { try collectionOperations.setMembership(of: gameID, in: collection.id, isMember) }
+        changeCollections {
+            try collectionOperations.setMembership(of: gameID, in: collection.id, isMember)
+            notice = isMember ? .added(1, to: collection.name) : .removed(1, from: collection.name)
+        }
     }
 
     /// Creates a collection holding this Game.
     func createCollection(named name: String) {
-        changeCollections { _ = try collectionOperations.create(name: name, gameIDs: [gameID]) }
+        changeCollections {
+            let collection = try collectionOperations.create(name: name, gameIDs: [gameID])
+            notice = .added(1, to: collection.name)
+        }
     }
 
     private func changeCollections(_ change: () throws -> Void) {
