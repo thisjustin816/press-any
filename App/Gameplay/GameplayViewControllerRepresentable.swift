@@ -12,6 +12,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     let display: GameplayDisplaySettings
     let controllerTheme: ControllerTheme
     let tapGameForMenu: Bool
+    let holdGameToRewind: Bool
     let soundMode: SoundMode
     let hidesTouchControlsWithController: Bool
     let touchHaptics: TouchHaptics
@@ -55,6 +56,9 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             audioFilter: display.audioFilter,
             fastForwardSpeed: display.fastForwardSpeed,
             fastForwardAudio: display.fastForwardAudio,
+            slowMotionAudio: display.slowMotionAudio,
+            rewindLength: display.rewindLength,
+            holdGameToRewind: holdGameToRewind,
             controllerTheme: controllerTheme,
             tapGameForMenu: tapGameForMenu,
             soundMode: soundMode,
@@ -95,7 +99,9 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             buttonBounce: display.buttonBounce,
             audioFilter: display.audioFilter,
             fastForwardSpeed: display.fastForwardSpeed,
-            fastForwardAudio: display.fastForwardAudio
+            fastForwardAudio: display.fastForwardAudio,
+            slowMotionAudio: display.slowMotionAudio,
+            rewindLength: display.rewindLength
         )
         uiViewController.applyCameraSetting(display.camera)
         // Updates repeat, and a close that fails to save waits on the player, so ask only once.

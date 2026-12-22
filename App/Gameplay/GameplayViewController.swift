@@ -1,4 +1,6 @@
+import Combine
 import EmulationCore
+import EmulationSession
 import EmulatorDomain
 import GameplayInput
 import MetalKit
@@ -45,6 +47,10 @@ final class GameplayViewController: UIViewController {
     /// Center the paused overlay on the game picture, which stays visible behind it.
     private var pausedOverlayCenterX: NSLayoutConstraint?
     private var pausedOverlayCenterY: NSLayoutConstraint?
+    /// Beside Resume while the game is paused and can rewind.
+    private let rewindButton = RewindButton(frame: .zero)
+    private let rewindBadge = RewindBadge(frame: .zero)
+    private var rewindBadgeBottom: NSLayoutConstraint?
     /// Launch uptime, cleared once Quick Play reports its first frame.
     private var firstFrameClock: UInt64?
     private var pauseReasons = GameplayPauseReasons()
@@ -69,6 +75,10 @@ final class GameplayViewController: UIViewController {
     private var frameBlending: FrameBlending
     private var fastForwardSpeed: FastForwardSpeed
     private var fastForwardAudio: FastForwardAudio
+    private var slowMotionAudio: SlowMotionAudio
+    /// The Rewind Length setting. `activeRewindLength` is what applies.
+    private var rewindLength: RewindLength
+    private let holdGameToRewind: Bool
     private var screenScaling: ScreenScaling
     private let controllerTheme: ControllerTheme
     private let tapGameForMenu: Bool
@@ -88,6 +98,16 @@ final class GameplayViewController: UIViewController {
 
     var isGameMenuOpen: Bool { menuButtons.contains { $0.isMenuPresented } }
     private var fastForward = false
+    /// Slow motion, until the game closes. Never set along with `fastForward`.
+    private var slowMotion: SlowMotionSpeed?
+    private enum RewindHold {
+        case trigger, picture, button
+    }
+    /// What the player is holding to rewind. The game rewinds until the last one is let go.
+    private var rewindHolds: Set<RewindHold> = []
+    /// The rewind under way began with the game paused, so it stays paused afterwards.
+    private var rewindsWhilePaused = false
+    private var plusChanges: AnyCancellable?
     // Appended only on the main actor and read only in deinit, which runs once nothing else can
     // reach the controller, so the nonisolated deinit can remove the observers without a hop.
     nonisolated(unsafe) private var lifecycleObservers: [NSObjectProtocol] = []
@@ -154,6 +174,9 @@ final class GameplayViewController: UIViewController {
         audioFilter: AudioFilter = .accurate,
         fastForwardSpeed: FastForwardSpeed = .x2,
         fastForwardAudio: FastForwardAudio = .muted,
+        slowMotionAudio: SlowMotionAudio = .muted,
+        rewindLength: RewindLength = .defaultValue,
+        holdGameToRewind: Bool = false,
         controllerTheme: ControllerTheme = .matchSystem,
         tapGameForMenu: Bool = false,
         soundMode: SoundMode = .followSilentSwitch,
@@ -183,6 +206,9 @@ final class GameplayViewController: UIViewController {
         self.audioFilter = audioFilter
         self.fastForwardSpeed = fastForwardSpeed
         self.fastForwardAudio = fastForwardAudio
+        self.slowMotionAudio = slowMotionAudio
+        self.rewindLength = rewindLength
+        self.holdGameToRewind = holdGameToRewind
         self.screenScaling = screenScaling
         self.controllerTheme = controllerTheme
         self.tapGameForMenu = tapGameForMenu
@@ -248,6 +274,10 @@ final class GameplayViewController: UIViewController {
         }
         configureInput()
         observeLifecycle()
+        applyRewindLength()
+        // The new ownership is stored just after it is published.
+        plusChanges = plus?.$isUnlocked.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyRewindLength() }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: GameplayViewController, _: UITraitCollection) in
             self.updateMenuButtonAppearance()
         }
@@ -322,6 +352,14 @@ final class GameplayViewController: UIViewController {
         let screen = touchControls.layout.screen
         return CGRect(x: screen.x, y: screen.y, width: screen.width, height: screen.height)
     }
+    /// Whether something is held that rewinds the game, for tests.
+    var isRewinding: Bool { !rewindHolds.isEmpty }
+    /// What the rewind badge says while it shows, for tests.
+    var rewindBadgeText: String? { rewindBadge.isHidden ? nil : rewindBadge.text }
+    /// Holds or lets go of the paused overlay's Rewind button, or nil when it isn't showing, for tests.
+    var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }
+    /// The speed the game runs at, for tests.
+    var slowMotionSpeed: SlowMotionSpeed? { slowMotion }
     /// Whether frames are running, for tests.
     var isRunningFrames: Bool { driver.isRunning }
     /// The buttons the game sees held, for tests.
@@ -378,6 +416,27 @@ final class GameplayViewController: UIViewController {
         NSLayoutConstraint.activate([centerX, centerY])
         pausedOverlayCenterX = centerX
         pausedOverlayCenterY = centerY
+        rewindButton.translatesAutoresizingMaskIntoConstraints = false
+        rewindButton.isHidden = true
+        rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
+        view.addSubview(rewindButton)
+        rewindBadge.translatesAutoresizingMaskIntoConstraints = false
+        rewindBadge.isHidden = true
+        view.addSubview(rewindBadge)
+        let badgeBottom = rewindBadge.bottomAnchor.constraint(equalTo: view.topAnchor)
+        NSLayoutConstraint.activate([
+            rewindButton.trailingAnchor.constraint(equalTo: pausedOverlay.leadingAnchor, constant: -10),
+            rewindButton.centerYAnchor.constraint(equalTo: pausedOverlay.centerYAnchor),
+            rewindButton.heightAnchor.constraint(equalTo: pausedOverlay.heightAnchor),
+            rewindBadge.centerXAnchor.constraint(equalTo: pausedOverlay.centerXAnchor),
+            badgeBottom,
+        ])
+        rewindBadgeBottom = badgeBottom
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(pictureHeld(_:)))
+        hold.delegate = self
+        hold.cancelsTouchesInView = false
+        hold.delaysTouchesEnded = false
+        view.addGestureRecognizer(hold)
         notices.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(notices)
         // The layout moves these onto the game picture; until then notices sit at the top.
@@ -412,6 +471,7 @@ final class GameplayViewController: UIViewController {
         let states = runtime as? any SaveStateRuntime
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
+        elements.append(makeSlowMotionMenu())
         if states != nil || saveStateSlots != .off {
             elements.append(makeStatesMenu(states, saved: saved))
         } else {
@@ -907,6 +967,20 @@ final class GameplayViewController: UIViewController {
         return row
     }
 
+    /// Choosing the speed in use returns the game to normal.
+    private func makeSlowMotionMenu() -> UIMenu {
+        let gate = plusGate
+        return UIMenu(
+            title: "Slow Motion", subtitle: slowMotion?.displayName,
+            image: UIImage(systemName: "tortoise.fill"),
+            children: SlowMotionSpeed.allCases.map { speed in
+                UIAction(
+                    title: gate.label(speed.displayName, needsPlus: true), state: speed == slowMotion ? .on : .off
+                ) { [weak self] _ in self?.chooseSlowMotion(speed) }
+            }
+        )
+    }
+
     private func makeStatesMenu(_ states: (any SaveStateRuntime)?, saved: [SaveState]) -> UIMenu {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
@@ -1103,6 +1177,18 @@ final class GameplayViewController: UIViewController {
         driver.onRumble = { [weak self] amplitude in
             DispatchQueue.main.async { self?.rumble.route(amplitude: amplitude) }
         }
+        driver.onRewindStarted = { [audio] in audio.clearBuffer() }
+        let feed = printerFeed
+        driver.onRewound = { feed.endRoll() }
+        driver.onRewind = { [weak self] progress in
+            DispatchQueue.main.async { self?.showRewind(progress) }
+        }
+        driver.onRewindError = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.showLoadedPicture()
+                self?.showTransientMessage("Couldn’t rewind, because the game’s save couldn’t be kept first. Free up space on your iPhone, then try again.")
+            }
+        }
         driver.onError = { [weak self] error in
             DispatchQueue.main.async { self?.presentRuntimeError(error) }
         }
@@ -1150,6 +1236,7 @@ final class GameplayViewController: UIViewController {
             guard let self, self.canResumeFromButtons else { return }
             self.resumeTapped()
         }
+        controllerMonitor.onLeftTriggerChanged = { [weak self] pressed in self?.leftTriggerChanged(pressed) }
         controllerMonitor.onInputChanged = { [weak self] controllerInput in
             guard let self else { return }
             let resume = self.controllerResumeInput.update(controllerInput, canResume: self.canResumeFromButtons)
@@ -1242,6 +1329,7 @@ final class GameplayViewController: UIViewController {
         if screen.width > 0 {
             pausedOverlayCenterX?.constant = screen.x + screen.width / 2
             pausedOverlayCenterY?.constant = screen.y + screen.height / 2
+            rewindBadgeBottom?.constant = screen.y + screen.height - 8
             placeNotices(for: layout)
         }
         placeMenuButtons(for: layout)
@@ -1319,7 +1407,9 @@ final class GameplayViewController: UIViewController {
         buttonBounce: Bool = true,
         audioFilter: AudioFilter = .accurate,
         fastForwardSpeed: FastForwardSpeed = .x2,
-        fastForwardAudio: FastForwardAudio = .muted
+        fastForwardAudio: FastForwardAudio = .muted,
+        slowMotionAudio: SlowMotionAudio = .muted,
+        rewindLength: RewindLength = .defaultValue
     ) {
         if buttonBounce != self.buttonBounce {
             do {
@@ -1357,6 +1447,14 @@ final class GameplayViewController: UIViewController {
             self.fastForwardAudio = fastForwardAudio
             if fastForward { applyEmulationSpeed() }
         }
+        if slowMotionAudio != self.slowMotionAudio {
+            self.slowMotionAudio = slowMotionAudio
+            if slowMotion != nil { applyEmulationSpeed() }
+        }
+        if rewindLength != self.rewindLength {
+            self.rewindLength = rewindLength
+            applyRewindLength()
+        }
         guard controlStyle != self.controlStyle || screenScaling != self.screenScaling
             || lcdFilter != self.lcdFilter || frameBlending != self.frameBlending else { return }
         self.controlStyle = controlStyle
@@ -1374,7 +1472,119 @@ final class GameplayViewController: UIViewController {
 
     private func toggleFastForward() {
         fastForward.toggle()
+        slowMotion = nil
         applyEmulationSpeed()
+    }
+
+    /// Slows the game, or returns it to normal when `speed` is the one in use. Without Plus, the Plus
+    /// screen opens instead.
+    func chooseSlowMotion(_ speed: SlowMotionSpeed) {
+        guard !plusGate.isLocked(true) else {
+            openPlus { [weak self] in self?.chooseSlowMotion(speed) }
+            return
+        }
+        slowMotion = slowMotion == speed ? nil : speed
+        fastForward = false
+        applyEmulationSpeed()
+    }
+
+    /// Opens the Plus screen over the paused game. Buying Plus there runs `action`.
+    private func openPlus(then action: @escaping () -> Void) {
+        guard presentedViewController == nil, let plus else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: PlusView(store: plus, inSheet: true))
+        sheet.onClose = { [weak self] in
+            self?.setCoveredBySheet(false)
+            if plus.isUnlocked { action() }
+        }
+        present(sheet, animated: true)
+    }
+
+    // MARK: Rewind
+
+    /// The Rewind Length setting with Plus, and Off without it.
+    private var activeRewindLength: RewindLength { plusOwnership.keepsRewindHistory ? rewindLength : .off }
+
+    private func applyRewindLength() {
+        do { try runtime.setRewindLength(seconds: activeRewindLength.rawValue) }
+        catch { showTransientMessage("Could not update the rewind length: \(error.localizedDescription)") }
+        updateRewindButton()
+    }
+
+    private func updateRewindButton() {
+        rewindButton.isHidden = pausedOverlay.isHidden || activeRewindLength == .off
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        guard !stopped, !halted else { return }
+        try? runtime.shrinkRewindHistory()
+    }
+
+    private var canRewind: Bool {
+        activeRewindLength != .off && !pauseReasons.inactive && pauseReasons.holds == 0
+            && !coveredBySheet && !isGameMenuOpen && presentedViewController == nil
+            && !stopped && !halted
+    }
+
+    private func setRewindHold(_ hold: RewindHold, held: Bool) {
+        guard held else {
+            guard rewindHolds.remove(hold) != nil, rewindHolds.isEmpty else { return }
+            return stopRewinding()
+        }
+        guard canRewind else { return }
+        let starts = rewindHolds.isEmpty
+        rewindHolds.insert(hold)
+        guard starts else { return }
+        pausedOverlay.alpha = 0
+        rewindsWhilePaused = !driver.isRunning
+        driver.setRewinding(true)
+        if rewindsWhilePaused { driver.start() }
+    }
+
+    /// Lets go of everything held to rewind, so a pause, a resume or a sheet ends the rewind. The
+    /// player has to press again to go on rewinding.
+    private func cancelRewinding() {
+        guard !rewindHolds.isEmpty else { return }
+        rewindHolds.removeAll()
+        stopRewinding()
+    }
+
+    private func stopRewinding() {
+        if rewindsWhilePaused { driver.stop() } else { driver.setRewinding(false) }
+        pausedOverlay.alpha = 1
+        rewindBadge.isHidden = true
+    }
+
+    private func showRewind(_ progress: RewindProgress) {
+        if let frame = progress.frame { renderer?.submit(frame, to: metalView, replacesHistory: true) }
+        guard !rewindHolds.isEmpty else { return }
+        rewindBadge.show(progress)
+        rewindBadge.isHidden = false
+    }
+
+    /// The left trigger rewinds while it's held. With rewind off it resumes a paused game, as any
+    /// button the game doesn't use does.
+    func leftTriggerChanged(_ pressed: Bool) {
+        if pressed, activeRewindLength == .off {
+            if canResumeFromButtons { resumeTapped() }
+            return
+        }
+        setRewindHold(.trigger, held: pressed)
+    }
+
+    @objc private func pictureHeld(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began: setRewindHold(.picture, held: true)
+        case .ended, .cancelled, .failed: setRewindHold(.picture, held: false)
+        default: break
+        }
+    }
+
+    /// Whether holding here rewinds. Tap Game for Menu gives the picture to the menu instead.
+    func holdRewinds(at point: CGPoint) -> Bool {
+        holdGameToRewind && !tapGameForMenu && activeRewindLength != .off && gamePictureFrame.contains(point)
+            && !(touchControls.showsControls && touchControls.layout.isOnControl(TouchPoint(x: point.x, y: point.y)))
     }
 
     /// A paused game draws no frame of its own, so a state loaded under the menu or the paused
@@ -1398,11 +1608,13 @@ final class GameplayViewController: UIViewController {
 
     /// Sets the game's speed and what its sound does at that speed.
     private func applyEmulationSpeed() {
-        let speed: EmulationSpeed = fastForward
-            ? fastForwardSpeed.multiplier.map { .multiplier($0) } ?? .unlimited
-            : .normal
+        let speed: EmulationSpeed = if fastForward {
+            fastForwardSpeed.multiplier.map { .multiplier($0) } ?? .unlimited
+        } else {
+            slowMotion.map { .multiplier($0.rawValue) } ?? .normal
+        }
         driver.setSpeed(speed)
-        audio.setSpeed(speed, fastForwardAudio: fastForwardAudio)
+        audio.setSpeed(speed, soundFollows: fastForward ? fastForwardAudio == .accelerated : slowMotionAudio == .slowed)
     }
 
     /// Follows this game's own scene, so another window's changes don't pause or resume it.
@@ -1495,11 +1707,13 @@ final class GameplayViewController: UIViewController {
     /// through here.
     private func applyPauseReasons() {
         guard !stopped, !halted else { return }
+        cancelRewinding()
         defer {
             updateCameraCapture()
             updateScreenAwake()
         }
         pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay
+        updateRewindButton()
         if pauseReasons.shouldRun {
             guard !driver.isRunning else { return }
             resumeAudio()
@@ -1704,6 +1918,7 @@ final class GameplayViewController: UIViewController {
     /// A failed stop leaves the session open, so `stopped` stays false and the next call retries.
     private func stopRuntime() throws {
         guard !stopped else { return }
+        cancelRewinding()
         driver.stop()
         // Quick Play's Add to Library reads the session's prints and recordings next.
         prints?.finish()
@@ -1725,6 +1940,7 @@ final class GameplayViewController: UIViewController {
     }
 
     private func presentRuntimeError(_ error: Error) {
+        cancelRewinding()
         halted = true
         driver.stop()
         updateScreenAwake()
@@ -1841,6 +2057,12 @@ final class GameplayViewController: UIViewController {
         let sheet = PrinterSheetController(rootView: makeCapturesView())
         sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
         present(sheet, animated: true)
+    }
+}
+
+extension GameplayViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view is UIControl) && holdRewinds(at: touch.location(in: view))
     }
 }
 

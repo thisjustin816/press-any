@@ -167,6 +167,7 @@ struct RootView: View {
                 display: presentation.display,
                 controllerTheme: bootstrap.container?.controllerTheme() ?? .matchSystem,
                 tapGameForMenu: bootstrap.container?.tapGameForMenu() ?? false,
+                holdGameToRewind: bootstrap.container?.holdGameToRewind() ?? false,
                 soundMode: bootstrap.container?.soundMode() ?? .followSilentSwitch,
                 hidesTouchControlsWithController: bootstrap.container?.hidesTouchControlsWithController() ?? true,
                 touchHaptics: bootstrap.container?.touchHaptics() ?? .light,
@@ -745,6 +746,8 @@ struct RootView: View {
                     audioFilter: values.audioFilter,
                     fastForwardSpeed: container.fastForwardSpeed(for: launch.context),
                     fastForwardAudio: container.fastForwardAudio(for: launch.context),
+                    slowMotionAudio: container.slowMotionAudio(for: launch.context),
+                    rewindLength: container.rewindLength(for: launch.context),
                     camera: container.gameBoyCamera(for: launch.context)
                 )
             )

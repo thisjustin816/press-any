@@ -11,7 +11,7 @@ import XCTest
 final class PlusTests: XCTestCase {
     func testRoadmapListsWhatPlusHoldsAndWhatsComing() {
         XCTAssertFalse(PlusRoadmap.upcoming.isEmpty)
-        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "GB Studio Save Migration"])
+        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Rewind", "Slow Motion", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "GB Studio Save Migration"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
         XCTAssertEqual(PlusRoadmap.alsoPlanned.map(\.title), ["Game Boy Advance"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
@@ -155,7 +155,7 @@ final class PlusTests: XCTestCase {
         for interval in TimedStates.allCases where interval != .off {
             XCTAssertTrue(locked.isLocked(interval.needsPlus))
             XCTAssertEqual(locked.label(interval.displayName, needsPlus: interval.needsPlus), interval.displayName + " (Plus)")
-            locked.chooseTimedStates(interval, openPlus: { openedPlus += 1 }, apply: { _ in XCTFail("a locked interval must not be saved") })
+            locked.choose(interval, needsPlus: interval.needsPlus, openPlus: { openedPlus += 1 }, apply: { _ in XCTFail("a locked interval must not be saved") })
         }
         XCTAssertEqual(openedPlus, 4)
         XCTAssertEqual(storage.value(TimedStates.self, .timedStates), .fiveMinutes)
@@ -169,7 +169,7 @@ final class PlusTests: XCTestCase {
         for interval in TimedStates.allCases {
             XCTAssertFalse(gate.isLocked(interval.needsPlus))
             XCTAssertEqual(gate.timedStates(interval), interval)
-            gate.chooseTimedStates(interval, openPlus: { XCTFail("Plus is already owned") }, apply: {
+            gate.choose(interval, needsPlus: interval.needsPlus, openPlus: { XCTFail("Plus is already owned") }, apply: {
                 XCTAssertNil(storage.save($0, .timedStates))
             })
             XCTAssertEqual(storage.value(TimedStates.self, .timedStates), interval)

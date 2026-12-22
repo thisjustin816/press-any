@@ -8,6 +8,8 @@ import UIKit
 final class PhysicalControllerMonitor: ObservableObject {
     var onMenuChanged: ((Bool) -> Void)?
     var onAuxiliaryButtonPressed: (() -> Void)?
+    /// The left trigger was pressed or let go.
+    var onLeftTriggerChanged: ((Bool) -> Void)?
     var onInputChanged: ((EmulatorInputState) -> Void)?
     var onConnectionChanged: ((Bool) -> Void)?
     var onUnexpectedDisconnect: (() -> Void)?
@@ -69,6 +71,7 @@ final class PhysicalControllerMonitor: ObservableObject {
         }
         activeController = controller
         onMenuChanged?(false)
+        onLeftTriggerChanged?(false)
         installHandlers(on: controller)
         onConnectionChanged?(true)
         publish(from: controller)
@@ -78,6 +81,7 @@ final class PhysicalControllerMonitor: ObservableObject {
         guard activeController === controller else { return }
         activeController = nil
         onMenuChanged?(false)
+        onLeftTriggerChanged?(false)
         onInputChanged?(.init())
         onConnectionChanged?(false)
         onUnexpectedDisconnect?()
@@ -90,7 +94,7 @@ final class PhysicalControllerMonitor: ObservableObject {
     private func installHandlers(on controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
         let mappedButtons = Set([pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY, pad.buttonMenu,
-                                 pad.leftShoulder, pad.rightShoulder]
+                                 pad.leftShoulder, pad.rightShoulder, pad.leftTrigger]
             + [pad.buttonOptions].compactMap { $0 })
         let directionalButtons = Set(pad.allDpads.flatMap { [$0.up, $0.down, $0.left, $0.right] })
         for button in pad.allButtons.subtracting(mappedButtons).subtracting(directionalButtons) {
@@ -106,6 +110,12 @@ final class PhysicalControllerMonitor: ObservableObject {
             Task { @MainActor in
                 guard let self, let controller, self.activeController === controller else { return }
                 self.onMenuChanged?(pressed)
+            }
+        }
+        pad.leftTrigger.pressedChangedHandler = { [weak self, weak controller] _, _, pressed in
+            Task { @MainActor in
+                guard let self, let controller, self.activeController === controller else { return }
+                self.onLeftTriggerChanged?(pressed)
             }
         }
         pad.valueChangedHandler = { [weak self, weak controller] _, _ in

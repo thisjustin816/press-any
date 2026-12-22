@@ -821,6 +821,22 @@ final class AppContainer {
         launchSetting(FastForwardAudio.self, .fastForwardAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
     }
 
+    func slowMotionAudio(for context: LaunchContext) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, for: context) ?? .muted
+    }
+
+    func slowMotionAudio(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
+    }
+
+    func rewindLength(for context: LaunchContext) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, for: context) ?? .defaultValue
+    }
+
+    func rewindLength(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, system: system, gameID: gameID, buildID: buildID) ?? .defaultValue
+    }
+
     /// The scope an open game's settings sheet edits: the Game for a library game, the system for
     /// Quick Play, which has no Game yet. Display settings still resolve through the Build.
     func gameplaySettingsTarget(for context: LaunchContext) -> GameplaySettingsTarget? {
@@ -897,6 +913,8 @@ final class AppContainer {
             audioFilter: values.audioFilter,
             fastForwardSpeed: fastForwardSpeed(system: target.system, gameID: target.gameID, buildID: target.buildID),
             fastForwardAudio: fastForwardAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            slowMotionAudio: slowMotionAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            rewindLength: rewindLength(system: target.system, gameID: target.gameID, buildID: target.buildID),
             camera: gameBoyCamera(system: target.system, gameID: target.gameID, buildID: target.buildID)
         )
     }
@@ -931,6 +949,11 @@ final class AppContainer {
     /// App-wide. Unset or unreadable means off: only the logo opens the menu.
     func tapGameForMenu() -> Bool {
         appSetting(Bool.self, .tapGameForMenu) ?? false
+    }
+
+    /// App-wide. Unset or unreadable means off: the Rewind button and a controller rewind.
+    func holdGameToRewind() -> Bool {
+        appSetting(Bool.self, .holdGameToRewind) ?? false
     }
 
     /// App-wide. Unset or unreadable means on: a controller hides the touch controls until a touch.
@@ -1053,6 +1076,8 @@ struct GameplayDisplaySettings: Equatable {
     var audioFilter: AudioFilter = .accurate
     var fastForwardSpeed: FastForwardSpeed
     var fastForwardAudio: FastForwardAudio
+    var slowMotionAudio: SlowMotionAudio = .muted
+    var rewindLength: RewindLength = .defaultValue
     /// Only camera cartridges read it.
     var camera: GameBoyCamera = .defaultValue
 }

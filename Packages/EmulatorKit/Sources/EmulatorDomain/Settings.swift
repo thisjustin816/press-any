@@ -66,11 +66,17 @@ public enum SettingKey: String, Sendable, CaseIterable {
     case fastForwardSpeed
     /// `FastForwardAudio`, unset means `.muted`.
     case fastForwardAudio
+    /// `SlowMotionAudio`, unset means `.muted`.
+    case slowMotionAudio
+    /// `RewindLength`, unset means `.defaultValue`.
+    case rewindLength
     /// `SoundMode`, unset means `.followSilentSwitch`.
     case soundMode
     /// Bool, unset means false. When true, tapping the game picture opens the game menu, as tapping
     /// the logo always does.
     case tapGameForMenu
+    /// Bool, unset means false. When true, holding the game picture rewinds the game.
+    case holdGameToRewind
     /// Bool, unset means true. With a controller connected the touch controls hide, and a touch
     /// brings them back until the next controller button press.
     case hideTouchControlsWithController
@@ -400,6 +406,57 @@ public enum FastForwardAudio: String, Codable, Sendable, CaseIterable {
         switch self {
         case .muted: "Muted"
         case .accelerated: "Accelerated"
+        }
+    }
+}
+
+/// What the game's sound does in slow motion. Raw values are stored in settings.
+public enum SlowMotionAudio: String, Codable, Sendable, CaseIterable {
+    case muted
+    /// Plays slowed down with the game, its pitch falling with it.
+    case slowed
+
+    public var displayName: String {
+        switch self {
+        case .muted: "Muted"
+        case .slowed: "Slowed"
+        }
+    }
+}
+
+/// The speeds slow motion plays at. Chosen in an open game and never stored.
+public enum SlowMotionSpeed: Double, Sendable, CaseIterable {
+    case quarter = 0.25
+    case half = 0.5
+    case threeQuarters = 0.75
+
+    public var displayName: String {
+        switch self {
+        case .quarter: "0.25×"
+        case .half: "0.5×"
+        case .threeQuarters: "0.75×"
+        }
+    }
+}
+
+/// How many seconds of play an open game can rewind. Raw values are stored in settings.
+public enum RewindLength: Int, Codable, Sendable, CaseIterable {
+    case off = 0
+    case fiveSeconds = 5
+    case fifteenSeconds = 15
+    case thirtySeconds = 30
+    case oneMinute = 60
+    case twoMinutes = 120
+    case fiveMinutes = 300
+
+    public static let defaultValue: Self = .thirtySeconds
+
+    public var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .fiveSeconds, .fifteenSeconds, .thirtySeconds: "\(rawValue) Seconds"
+        case .oneMinute: "1 Minute"
+        case .twoMinutes, .fiveMinutes: "\(rawValue / 60) Minutes"
         }
     }
 }

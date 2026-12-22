@@ -29,10 +29,10 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
   save migration (#251), collections in the library (#231), and ROM and save export through the
   share sheet.
-- **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
+- **Later 1.x:** minor features before v2.0: local link cable
   play between two emulated systems (#222), infrared between those linked games (#223),
   custom Game Boy palettes (#236) and Super Game Boy borders (#195).
-- **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
+- **v2.0:** rewind (#221), slow motion (#234), and the larger unfinished roadmap, including save migration, broader multi-asset
   import, documents, skins, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
 
@@ -150,7 +150,7 @@ Done: Neutral platform IDs `gb`/`gbc`; Generic `GameImage`/`PersistentSave` cont
 Done: SameBoy 1.0.5 GB/GBC behind `EmulatorCore`, pinned at the `v1.0.5` release tag (`ea667ad`), with Builds pinned to earlier SameBoy versions running on it, no SameBoy types leak; Latest compatible core on
 first launch, then pinned per Build; Open SameBoy boot ROMs incl. cgb_boot_fast; Skip Boot Logo:
 Quick Play always, library via inheritable setting (default shows logo); Optional capability
-protocols: rumble, boot skipping, cheats and camera input implemented; rewind, memory access, RTC,
+protocols: rumble, boot skipping, cheats, camera input and rewind implemented; memory access, RTC,
 link cable and printer declared, and a missing one is a failed cast. Accuracy test ROMs: Blargg's
 tests and the Mooneye Test Suite run through the bridge on DMG-B and CGB-E in CI whenever the core
 or bridge changes, against recorded results; every test for those models passes except Mooneye's
@@ -319,7 +319,7 @@ multi-patch recipe (multi-select applies a stack); Unsupported formats identifie
 | done | Cross-region save check: launching a Build whose region or language differs from the Build that last wrote the profile warns, since many games' saves don't carry across languages | v1.0 | same risky-launch prompt names both releases; requires a writer and both regions, compares languages when both are recorded; Shares Saves clears the warning |
 | done | Older-version save check: launching a Build whose version is older than the Build that last wrote the profile warns, since an older release may not read a newer save | v1.1 | compares recorded versions without build metadata; no warning when either version is unknown or the Builds belong to different Games; a Shares Saves declaration clears it; package tests |
 | done | Copy kept before switching Builds: a library launch whose save another Build wrote first keeps it as "<profile> before switching Builds" | v1.1 | one copy per Build that wrote the save, refreshed when that switch comes again; skipped for the copy itself and when the profile it was copied from holds the same save; a launch that can't keep the copy doesn't play; package tests |
-| done | Safety copies: one per step and profile, grouped under their save, with Put Back | v1.2 | `safety_copy_kind` records the step (loading a state, switching Builds, import, Quick Play, Use It Anyway, restore, putting back); `KeepSafetyCopy` refreshes the profile's copy of that kind; a copy the game saves into or the player renames leaves the group; Game Details folds copies under Kept Copies and keeps them out of Play with Save and Preferred Save; Put Back keeps the profile's save as "<profile> before putting back" first; the upgrade marks existing copies by name; a restore still makes a new copy each time; package tests, device checks in docs/mvp-verification.md |
+| done | Safety copies: one per step and profile, grouped under their save, with Put Back | v1.2 | `safety_copy_kind` records the step (loading a state, rewinding, switching Builds, import, Quick Play, Use It Anyway, restore, putting back); `KeepSafetyCopy` refreshes the profile's copy of that kind; a copy the game saves into or the player renames leaves the group; Game Details folds copies under Kept Copies and keeps them out of Play with Save and Preferred Save; Put Back keeps the profile's save as "<profile> before putting back" first; the upgrade marks existing copies by name; a restore still makes a new copy each time; package tests, device checks in docs/mvp-verification.md |
 | done | Rename a Save Profile, and a tap on a save opens its menu | v1.1 | #211: Rename is in the profile menu, which a tap or a touch and hold opens; a blank name is refused, and a rename leaves the profile's modified time and badge alone, as a badge does; package tests |
 | done | Choose a Save Profile's badge from an emoji grid | v1.1 | #212: a sheet of about 150 emoji in seven groups, with no text field; the list leaves out emoji newer than iOS 17.4 can draw, and `SetSaveProfileBadge` checks every badge; package tests |
 | done | Declared save compatibility between Builds (known to share, known not to), used by the launch check | v1.0 | symmetric pairs; Always Use Saves Between These Builds records a share and launches; Build Details adds, replaces and swipe-removes either choice; Shares Saves skips the prompt, Doesn't forces it; Move keeps pairs, Copy gets none; Recently Deleted hides and restores them, purge removes them |
@@ -418,9 +418,10 @@ the temporary file after sharing. Free, with no gallery or capture metadata.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, muted by default (optional audio), survives brief background | later 1.x | no RewindCapability; time spent rewinding counts as playtime through `PlaytimeClock`, as real time, never subtracting the rewound game time |
+| done | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, silent, survives brief background | v2.0 | #221: `GameRewind` keeps a state about every four frames as differences within 64 MB, for GB, GBC and GBA; the left trigger, the paused screen's Rewind button and Hold Game to Rewind (off by default); Plus; rewinding past a save keeps the newer one as "<profile> before rewinding"; time spent rewinding counts as playtime through `PlaytimeClock`; package and app tests, device checks in docs/mvp-verification.md |
+| missing | Rewind audio | v2.0 | rewinding is silent |
 | partial | Fast-forward | MVP basic / v2.0 full | menu toggle at the Fast Forward Speed setting (1.5x/2x/3x/4x/8x/Unlimited, default 2x, inheritable, changes live from the game menu's Settings); Fast Forward Audio setting Muted (default) or Accelerated up to 4x; hold vs toggle waits for Quick Actions |
-| missing | Slow motion 0.25x/0.5x/0.75x | later 1.x | #234; `PlaytimeClock` already counts a slowed frame's real time as playtime |
+| done | Slow motion 0.25x/0.5x/0.75x | v2.0 | #234: Slow Motion in the game menu; Slow Motion Audio setting Muted (default) or Slowed; Plus; `PlaytimeClock` counts a slowed frame's real time as playtime; app tests, device checks in docs/mvp-verification.md |
 
 Done: Pause / Resume from menu with paused overlay; any fresh non-directional controller button
 or on-screen A, B, START or SELECT press resumes the exposed overlay and is consumed until

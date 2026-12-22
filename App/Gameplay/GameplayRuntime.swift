@@ -28,6 +28,15 @@ protocol GameplayRuntime: AnyObject {
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
     func consumeRumbleAmplitude() throws -> Double
+    /// How many seconds of play to keep for rewinding, zero for none.
+    func setRewindLength(seconds: Int) throws
+    /// Frees part of what rewinding keeps, when the device runs short of memory.
+    func shrinkRewindHistory() throws
+    /// Between these two calls, `rewind(by:)` goes back through the game, running or paused, and no
+    /// frame is stepped.
+    func beginRewind() throws
+    func endRewind() throws
+    func rewind(by nanoseconds: UInt64) throws -> RewindProgress
     var supportsPrinter: Bool { get }
     func setPrinterConnected(_ connected: Bool) throws
     func drainPrinterOutput() throws -> [PrinterOutput]
@@ -76,6 +85,13 @@ extension GameplayRuntime {
     func setTurnRate(_ radiansPerSecond: Double) throws {}
     var hasLightSensor: Bool { false }
     func setSunlight(_ sunlight: Sunlight) throws {}
+    func setRewindLength(seconds: Int) throws {}
+    func shrinkRewindHistory() throws {}
+    func beginRewind() throws {}
+    func endRewind() throws {}
+    func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
+        RewindProgress(frame: nil, rewoundNanoseconds: 0, remainingNanoseconds: 0)
+    }
 
     /// Quick Play always runs on Automatic.
     func changedHardwareModel() -> HardwareModel? { nil }

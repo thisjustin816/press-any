@@ -9,6 +9,12 @@ public struct RewindProgress: Equatable, Sendable {
     public let rewoundNanoseconds: UInt64
     /// Game time that can still be gone back.
     public let remainingNanoseconds: UInt64
+
+    public init(frame: EmulatorVideoFrame?, rewoundNanoseconds: UInt64, remainingNanoseconds: UInt64) {
+        self.frame = frame
+        self.rewoundNanoseconds = rewoundNanoseconds
+        self.remainingNanoseconds = remainingNanoseconds
+    }
 }
 
 /// Keeps a running game's recent states and goes back through them. Every state is the whole

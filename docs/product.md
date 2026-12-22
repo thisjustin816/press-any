@@ -48,8 +48,8 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
 progress into another build, and collections the player names and fills. Later 1.x releases add
-rewind and slow motion, local link cable play and infrared between linked games, custom Game Boy palettes
-and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
+local link cable play and infrared between linked games, custom Game Boy palettes
+and Super Game Boy borders. v2.0 adds rewind and slow motion. The larger roadmap tentatively targets it too: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
@@ -77,6 +77,9 @@ In the v1.1 development build, Plus includes:
   Plus a game keeps its latest Auto State.
 - **Timed States**: an Auto State every 1, 2, 5 or 10 minutes of library play, with Off as the
   default. Pausing restarts the interval (see Auto State).
+- **Rewind**: go back through the last 5 seconds to 5 minutes of play, 30 seconds unless changed
+  (see Rewind). Without Plus games keep no rewind history, and a stored length is kept.
+- **Slow Motion**: 0.25×, 0.5× and 0.75× from the game menu (see Speed).
 - **Model**: run Game Boy and Game Boy Color games on a Game Boy, Game Boy Pocket, Super Game Boy,
   Super Game Boy 2, Game Boy Color, Game Boy Advance or Game Boy Player (see Settings). Without
   Plus, games play on Automatic and a stored choice is kept. Automatic is free and picks the
@@ -232,7 +235,7 @@ can carry only narrow playthrough settings (cheats, RTC offset, rewind where it 
 v2.0), never a full fifth settings layer.
 
 Steps that change a save keep it first in a safety copy: loading a state that takes the save back,
-switching Builds, Replace from File, replacing a save from Quick Play, Use It Anyway and a restore
+rewinding past an in-game save, switching Builds, Replace from File, replacing a save from Quick Play, Use It Anyway and a restore
 that replaces it. A safety copy is a Save Profile that records the step that kept it. A profile has
 one copy for each step, which the next step of that kind refreshes and renames after its source's
 current name. Before switching Builds, each Build that wrote the save has its own copy, so going
@@ -1274,13 +1277,14 @@ fingers reach them over the top while the thumbs stay on the tiles.
   that lands there, so a sliding thumb doesn't. VoiceOver finds it as the Game Menu button. The
   first game played says "Tap Press Any for the menu" once.
 - Opening the menu stops frames and audio and releases held input. A row of icons at the top
-  holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
+  holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, Slow
+  Motion opens its speeds and names the one in use; States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
   pictures and dates; then Cheats, Capture, Game Boy Camera for a camera cartridge, Sound,
   Settings, and Restart beside Close Game, in red, in
-  their own section. The game stays paused after the menu closes, after changing Fast Forward
+  their own section. The game stays paused after the menu closes, after changing Fast Forward or Slow Motion
   and after returning from another app, until the player chooses Resume. A paused game's Resume
-  button sits centered on the game picture. With that overlay exposed, any fresh non-directional
+  button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
   controller button press resumes too: face buttons, Start/Menu, Select/Options, shoulders,
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
   Directional input leaves it paused. The resume press is consumed until released.
@@ -1549,11 +1553,37 @@ emulation is later work.
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
-- Later 1.x: slow motion at 0.25×, 0.5× and 0.75×; rewind with 5 s, 15 s, 30 s, 1 min, 2 min and 5 min
-  presets, memory-budgeted so the effective length can shrink on smaller devices, muted by
-  default, surviving a brief trip to the background but never saved as a timeline.
+- **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Choosing the speed in use
+  returns the game to normal, and choosing Fast Forward replaces it. It ends when the game closes
+  and isn't part of a state.
+- **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
+  pitch falling. Inheritable, applied at once when changed from the game's Settings.
 - v2.0: Fast Forward from layouts, controller buttons and gestures through Quick Actions, hold or
   toggle; frame advance and a frame counter.
+
+### Rewind
+
+- Holding any of these goes back through the game, and letting go continues from there: the left
+  trigger on a controller, the **Rewind** button beside Resume on a paused game, and, with
+  Settings > Controls > **Hold Game to Rewind** on (off by default), the game picture. With Tap Game
+  for Menu also on, the picture opens the menu instead. A game that was paused stays paused.
+- It goes back at twice the game's speed for the first three seconds held, then at 8×. A badge on the
+  picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
+  about two seconds each time.
+- **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
+  applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
+  memory can keep less than 5 minutes, and an iOS memory warning drops the older half.
+- Rewinding is silent. It makes no sound, rumble or print, and time spent rewinding counts as
+  playtime. The picture steps about 15 times for each second of the game.
+- History belongs to the open game, on its Build and Save Profile. It lasts through pausing, a trip to
+  the background and loading a state, so a loaded state can be rewound. Restart and closing the game
+  clear it, and it is never saved.
+- The game's save is written before rewinding starts and isn't written again until it ends. Going
+  back past an in-game save takes the save back too, so the newer one is kept as "<profile> before
+  rewinding", one copy that each such rewind refreshes. When the save or the copy can't be written,
+  the game stays where it was and says so. Quick Play keeps no copy.
+- A recording keeps nothing while the game rewinds and carries on from where it lands. A print in
+  progress ends there. A GB cartridge's clock isn't moved back.
 
 ### Motion cartridges
 
@@ -1577,7 +1607,8 @@ fast the iPhone turns like a steering wheel, with nothing to recenter. The motio
   on-screen A, B, START and SELECT. A menu, sheet, alert, inactive scene or state operation blocks
   that shortcut, and its press is consumed until released.
   Every Game Boy button keeps a controller button. The shoulders are L and R in a GBA game and do
-  nothing in a GB or GBC one. The triggers are left for Rewind and Fast Forward.
+  nothing in a GB or GBC one. The left trigger rewinds while held (see Rewind); with rewind off it
+  resumes a paused game like the other buttons. The right trigger is left for Fast Forward.
 - Button mapping belongs to iOS: Settings > General > Game Controller customizations apply,
   including per-app ones, and are how a player moves any button. Press Any's defaults above are fixed: it has no button
   mapping of its own and won't add one. It declares Extended Gamepad support, which iOS
@@ -1622,8 +1653,8 @@ the narrow playthrough overrides above. Sound is app-wide.
 Inheritable today: controller layout, Orientation, Screen Scaling, Screen Colors (lists from System
 down), the Gameplay preset's settings (Display Filter, Frame Blending, Color Correction, Game Boy
 Advance Colors and Button Bounce, from System down in Settings), Model, Fast Forward Speed and
-Audio, Resume Games, Timed States and Skip Boot Logo.
-App-wide: Controller Theme, Sound, Tap Game for Menu, Touch Haptics, Hide Touch Controls with a
+Audio, Slow Motion Audio, Rewind Length, Resume Games, Timed States and Skip Boot Logo.
+App-wide: Controller Theme, Sound, Tap Game for Menu, Hold Game to Rewind, Touch Haptics, Hide Touch Controls with a
 Controller, and the region and language order.
 
 App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
@@ -1632,9 +1663,10 @@ Game's or Build's settings use:
 - **Gameplay**: Game Boy and Game Boy Color, each a page with that system's settings, starting
   with its Gameplay preset.
 - **Display**: Orientation and Screen Scaling.
-- **Controls**: Controller Layout and Controller Theme; Touch Haptics and Tap Game for Menu under
-  Touch; Hide Touch Controls under With a Controller.
-- **Playing**: Sound; Fast Forward's Speed and Audio; Resume Games and Skip Boot Logo; Model;
+- **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
+  to Rewind (needs Plus) under Touch; Hide Touch Controls under With a Controller.
+- **Playing**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio and Rewind's Length, which
+  need Plus; Resume Games and Skip Boot Logo; Model;
   Keep Prints under Game Boy Printer (App-only, needs Plus); Save States
   (Slots, Name New States, Keep Save States and Keep Auto States, all App-only; Timed States is
   inheritable and needs Plus).
@@ -1651,7 +1683,7 @@ for a system, and otherwise a sheet short enough to sit at half height over a pa
 grouped under Gameplay (Preset, Model, Screen Colors where the hardware shows a palette, and
 Customize: Color Correction and Game Boy Advance Colors on the models that have them, Display
 Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling), Controls (Controller
-Layout), Fast Forward (Speed, Audio) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
+Layout), Fast Forward (Speed, Audio), Slow Motion (Audio), Rewind (Length) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
 comes from, such as "From Game Boy settings", or that it's set here.
 
 **Model** is the hardware a game runs on, set like the other settings at every level. It's one
