@@ -29,6 +29,9 @@ public enum EmulationSessionError: Error, Equatable {
     case profileGameMismatch
     case noActiveSession
     case sessionNotRunning
+    /// The two games are on one Save Profile, or one of them already has a cable in.
+    case cannotLink
+    case unavailableWhileLinked
 }
 
 /// The save steps of a background or stop that failed. Each step is attempted whether or not
@@ -90,6 +93,14 @@ public final class EmulationSession: @unchecked Sendable {
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
     private var migrationNoticeGiven = false
+    /// The cable to another game, while one is plugged in.
+    private var link: Link?
+
+    private struct Link {
+        let first: SessionWorker
+        let second: SessionWorker
+        weak var partner: EmulationSession?
+    }
 
     public init(
         builds: any BuildRepository,
@@ -414,13 +425,71 @@ public final class EmulationSession: @unchecked Sendable {
         let (worker, context, running) = try snapshotActive()
         guard running else { throw EmulationSessionError.sessionNotRunning }
         let frame = try worker.perform { try $0.runFrame(input: input) }
+        ranFrame(frame, context: context)
+        return frame
+    }
+
+    private func ranFrame(_ frame: EmulatorVideoFrame, context: LaunchContext) {
         lock.withLock {
             guard activeContext == context else { return }
             sessionEmulatedNanoseconds &+= frame.emulatedNanoseconds
             playtime.ranFrame(lasting: frame.emulatedNanoseconds)
             latestFrame = frame
         }
-        return frame
+    }
+
+    // MARK: Link cable
+
+    public var isLinked: Bool { lock.withLock { link != nil } }
+
+    /// Puts a link cable between this game and `other`, both open with their frame loops stopped.
+    /// Until it comes out they run only through `stepLinkedFrame` on this session, and neither
+    /// makes or loads a state, since a state holds one console and its partner would carry on
+    /// without it. An Auto State kept first is what this game comes back to if the app ends before
+    /// the game saves again.
+    public func plugCable(into other: EmulationSession) throws {
+        let (worker, context, _) = try snapshotActive()
+        let (otherWorker, otherContext, _) = try other.snapshotActive()
+        guard context.saveProfileID != otherContext.saveProfileID, !isLinked, !other.isLinked else {
+            throw EmulationSessionError.cannotLink
+        }
+        try saveAutoState()
+        try SessionWorker.perform(on: worker, and: otherWorker) { core, otherCore in
+            guard let core = core as? any LinkCableCapability else { throw EmulationSessionError.cannotLink }
+            try core.connectLinkCable(to: otherCore)
+        }
+        lock.withLock { link = Link(first: worker, second: otherWorker, partner: other) }
+        other.lock.withLock { other.link = Link(first: worker, second: otherWorker, partner: self) }
+    }
+
+    /// Takes the cable out, called on either game, and both go on alone. Call it with the frame
+    /// loop stopped.
+    public func unplugCable() throws {
+        guard let link = lock.withLock({ link }) else { return }
+        try SessionWorker.perform(on: link.first, and: link.second) { core, _ in
+            (core as? any LinkCableCapability)?.disconnectLinkCable()
+        }
+        lock.withLock { self.link = nil }
+        if let partner = link.partner { partner.lock.withLock { partner.link = nil } }
+    }
+
+    /// Runs both games for one frame of this one, the game the cable was plugged in from.
+    public func stepLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
+        guard let link = lock.withLock({ link }), let other = link.partner else { throw EmulationSessionError.cannotLink }
+        let (_, context, running) = try snapshotActive()
+        let (_, otherContext, otherRunning) = try other.snapshotActive()
+        guard running, otherRunning else { throw EmulationSessionError.sessionNotRunning }
+        let frames = try SessionWorker.perform(on: link.first, and: link.second) { core, _ in
+            guard let core = core as? any LinkCableCapability else { throw EmulationSessionError.cannotLink }
+            return try core.runLinkedFrame(input: input, otherInput: otherInput)
+        }
+        ranFrame(frames.first, context: context)
+        other.ranFrame(frames.second, context: otherContext)
+        return frames
+    }
+
+    private func requireUnlinked() throws {
+        if isLinked { throw EmulationSessionError.unavailableWhileLinked }
     }
 
     /// The open game's state as its core serializes it, without saving it anywhere. A recording
@@ -686,6 +755,7 @@ public final class EmulationSession: @unchecked Sendable {
     }
 
     private func savePlayerState(kind: SaveStateKind, label: String? = nil, slot: Int? = nil) throws -> SaveState {
+        try requireUnlinked()
         let (worker, context, _) = try snapshotActive()
         // A failed write leaves the save unwritten, so loading warns more often, never less.
         _ = try? flushBatteryIfDirty()
@@ -702,6 +772,7 @@ public final class EmulationSession: @unchecked Sendable {
 
     @discardableResult
     public func saveAutoState(isTimed: Bool = false) throws -> SaveState {
+        try requireUnlinked()
         let (worker, context, _) = try snapshotActive()
         _ = try? flushBatteryIfDirty()
         let state = try stateService.save(
@@ -726,7 +797,7 @@ public final class EmulationSession: @unchecked Sendable {
     public func saveTimedStateIfDue() throws -> Bool {
         let (_, context, running) = try snapshotActive()
         guard running else { return false }
-        guard writesTimedStates(),
+        guard writesTimedStates(), !isLinked,
               let build = try builds.fetchBuild(id: context.buildID),
               let interval = try settings?.decode(
                 TimedStates.self, key: SettingKey.timedStates.rawValue,
@@ -752,16 +823,17 @@ public final class EmulationSession: @unchecked Sendable {
     /// Starts the game again from its boot, the way switching the cartridge off and on does. The
     /// cartridge keeps its battery-backed RAM through a reset, so the save stays. An Auto State
     /// taken first keeps the moment being left, so Load State can go back to it; when that state
-    /// can't be written, the game isn't reset. A changed Model takes effect here. Stop the frame
-    /// loop before calling this.
+    /// can't be written, the game isn't reset. A linked game keeps no such state, and the cable
+    /// stays in. A changed Model takes effect here. Stop the frame loop before calling this.
     public func restart() throws {
         let (worker, context, _) = try snapshotActive()
-        try saveAutoState()
+        let link = lock.withLock { self.link }
+        if link == nil { try saveAutoState() }
         let build = try builds.fetchBuild(id: context.buildID)
         let skipBoot = build.map(skipsBootAnimation) ?? false
         let model = build.map { hardware.hardware(for: $0) }
         let presetValues = build.flatMap { build in model.map { buttonAndAudio(build, hardware: $0) } }
-        try worker.perform { core in
+        let restart = { @Sendable (core: any EmulatorCore) in
             if let presetValues {
                 (core as? any ButtonBounceCapability)?.setButtonBounce(presetValues.buttonBounce)
                 (core as? any AudioFilterCapability)?.setAudioFilter(presetValues.audioFilter)
@@ -769,6 +841,13 @@ public final class EmulationSession: @unchecked Sendable {
             if let model { try (core as? any HardwareModelCapability)?.setHardwareModel(model) }
             try core.reset()
             if skipBoot { _ = try (core as? any BootSkippingCapability)?.skipBootAnimation() }
+        }
+        if let link {
+            try SessionWorker.perform(on: link.first, and: link.second) { first, second in
+                try restart(worker === link.first ? first : second)
+            }
+        } else {
+            try worker.perform(restart)
         }
         lock.withLock {
             latestFrame = nil
@@ -781,7 +860,7 @@ public final class EmulationSession: @unchecked Sendable {
     @discardableResult
     public func saveCrashRecoveryIfDue() throws -> Bool {
         let (worker, context, running) = try snapshotActive()
-        guard running else { return false }
+        guard running, !isLinked else { return false }
         let elapsed = lock.withLock { sessionEmulatedNanoseconds }
         guard elapsed &- lock.withLock({ lastCheckpointNanoseconds }) >= 60_000_000_000 else { return false }
         _ = try stateService.save(
@@ -800,6 +879,7 @@ public final class EmulationSession: @unchecked Sendable {
     /// Loads the state. Call it only when `loadingWouldRollBackSave` is false, with the frame loop
     /// stopped between the two, and use `loadStateKeepingCopy` otherwise.
     public func loadState(_ saveState: SaveState) throws {
+        try requireUnlinked()
         let (worker, context, _) = try snapshotActive()
         do {
             try load(saveState, worker: worker, context: context, restoringBattery: lock.withLock { lastWrittenBattery })
@@ -828,6 +908,7 @@ public final class EmulationSession: @unchecked Sendable {
     /// save back in the game, and removes a copy made for it only once it has.
     @discardableResult
     public func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? {
+        try requireUnlinked()
         let (worker, context, _) = try snapshotActive()
         let profile = try flushBattery()
         let latest = lock.withLock { lastWrittenBattery }
@@ -868,7 +949,8 @@ public final class EmulationSession: @unchecked Sendable {
         }
     }
 
-    /// App lifecycle entry point. Gameplay is paused before persistent state is captured.
+    /// App lifecycle entry point. Gameplay is paused before persistent state is captured. A linked
+    /// game writes its save and no Auto State.
     public func background() throws {
         try pause()
         let (_, context, _) = try snapshotActive()
@@ -876,7 +958,7 @@ public final class EmulationSession: @unchecked Sendable {
             { _ = try self.flushBattery() },
             { try self.recordPlaytime() },
             {
-                _ = try self.saveAutoState()
+                if !self.isLinked { _ = try self.saveAutoState() }
                 try self.launchHistory?.backgroundSaved(context)
             },
         ])
@@ -895,7 +977,8 @@ public final class EmulationSession: @unchecked Sendable {
     }
 
     /// Saves and ends the session. When a save step fails the session stays open and paused, so
-    /// calling stop again retries.
+    /// calling stop again retries. A link cable comes out first, so the game keeps an Auto State
+    /// as usual and the one it was linked to plays on alone.
     public func stop(createAutoState: Bool = false) throws {
         try stop(createAutoState: createAutoState, discardUnsaved: false)
     }
@@ -907,6 +990,7 @@ public final class EmulationSession: @unchecked Sendable {
             return
         }
         try pause()
+        try unplugCable()
         if !discardUnsaved {
             var steps: [() throws -> Void] = [
                 { _ = try self.flushBattery() },

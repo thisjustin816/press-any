@@ -2117,7 +2117,7 @@ private struct RefusingAssetUpdateRepository: ManagedAssetRepository {
     func deleteAsset(id: UUID) throws { try inner.deleteAsset(id: id) }
 }
 
-private struct SessionHarness {
+struct SessionHarness {
     let game: Game
     let buildA: Build
     let buildB: Build
@@ -2323,7 +2323,7 @@ private struct SessionHarness {
     }
 }
 
-private final class CapturingCoreFactory: EmulatorCoreFactory, @unchecked Sendable {
+final class CapturingCoreFactory: EmulatorCoreFactory, @unchecked Sendable {
     let descriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.3")
     let supportedSystems: Set<GameSystem> = [.gameBoy, .gameBoyColor]
     private(set) var cores: [FakeEmulatorCore] = []
