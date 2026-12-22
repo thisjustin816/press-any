@@ -542,12 +542,25 @@ uint8_t MGReadMemory(MGInstance *instance, uint32_t address)
     return instance && instance->save ? (uint8_t)instance->core->rawRead8(instance->core, address, -1) : 0;
 }
 
+// A frame can end with a transfer or an interrupt that leaves mGBA's cycle count just below zero. It
+// saves such a state and then refuses to load it. This moves the count's start and not the time.
+static void mg_settle_clock(MGInstance *instance)
+{
+    struct GBA *gba = instance->core->board;
+    int32_t cycles = gba->cpu->cycles;
+    if (cycles >= 0) return;
+    gba->timing.masterCycles += cycles;
+    gba->cpu->nextEvent -= cycles;
+    gba->cpu->cycles = 0;
+}
+
 size_t MGMakeState(MGInstance *instance)
 {
     if (!instance || !instance->save) return 0;
     if (instance->state) instance->state->close(instance->state);
     instance->state = VFileMemChunk(NULL, 0);
     if (!instance->state) return 0;
+    mg_settle_clock(instance);
     if (!mCoreSaveStateNamed(instance->core, instance->state, SAVESTATE_SAVEDATA)) return 0;
     ssize_t size = instance->state->size(instance->state);
     if (size == (ssize_t)instance->core->stateSize(instance->core)) {
