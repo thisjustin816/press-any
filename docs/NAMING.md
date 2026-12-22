@@ -67,7 +67,7 @@ The icon carries no product name.
 These are stored, hashed or compared across versions, or are runtime names with no reason to
 carry a brand. Renaming the product must not change them:
 
-- Platform IDs: `gb`, `gbc`, and later `gba` (the raw values of `GameSystem`).
+- Platform IDs: `gb`, `gbc` and `gba` (the raw values of `GameSystem`).
 - The app data folder `Application Support/AppData/` and everything under it: `Library.sqlite`,
   `Source/`, `Cache/`, `UserData/`, `Temporary/QuickPlay/`.
 - GRDB migration IDs (`mvp-v1`) and table names.

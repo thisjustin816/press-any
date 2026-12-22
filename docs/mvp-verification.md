@@ -450,6 +450,21 @@ behavior or Apple SDK compilation.
 - [x] Start Quick Play from the file picker and with a copied save. Both report launch time;
   resuming a kept session still shows no first-frame timer.
 
+### Game Boy Advance games
+
+- [ ] On a fresh install, Settings shows no Experiments section, and sharing
+  `TestROMs/roms/gba-buttons.gba` doesn't offer Quick Play.
+- [ ] Hold the About heading for two seconds: Experiments appears. Turn on Game Boy Advance Games,
+  then Quick Play `gba-buttons.gba` from the file picker and from the share sheet. The picture is
+  wide, sharp and runs at full speed.
+- [ ] Press every on-screen button in portrait and both landscape orientations. Each lights its
+  label; L plays a tone on the left, R on the right and A on both, without crackling.
+- [ ] Press A a few times to raise the counter, close with Keep for Later, quit the app and choose
+  Keep Playing: the counter and picture carry on. Neither the menu nor closing offers Add to Library.
+- [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused
+  game without reaching it.
+- [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
+
 
 ### Printer backgrounds
 

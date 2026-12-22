@@ -31,7 +31,8 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
   `1.0.5-prerelease.53+19a7b14` (the master commit before the release, under its two labels), run
   on it, and their states load. SameBoy's `iOS/` directory needs its author's written permission to ship
   on the App Store, so none of its code, artwork or layouts are used.
-- GBA comes through an mGBA adapter in a later release, once GB/GBC is feature complete. Other
+- mGBA for GBA, at the commit `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
+  GBA games play in Quick Play behind a hidden switch (see Game Boy Advance games). Other
   systems aren't planned, but the library, storage, input and core abstractions
   mustn't rule them out.
 - Light and Dark appearance. Pink actions, navy brand lettering and warm gray controller and
@@ -1082,6 +1083,23 @@ fresh build.
   move keeps the session, as for prints and recordings.
 - v2.0: notes and debug captures in a session, moved over transactionally on promotion.
 
+### Game Boy Advance games
+
+Holding the About heading in Settings for two seconds shows an Experiments section, whose Game Boy
+Advance Games switch is off by default. The section stays while the switch is on. The switch
+belongs to the phone and isn't in Library Backups.
+
+- With the switch on, Quick Play and shared files, zips included, take `.gba` files up to 32 MB.
+  With it off, they're treated as any file Press Any doesn't open. A file whose header lacks the
+  fixed byte every cartridge has is refused.
+- The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
+- It never joins the library: closing offers Keep for Later, without Add to Library, and the game
+  menu has no Settings, States, cheats or recording. Its battery save and Auto State stay in the
+  session, so Keep Playing carries on from both. Using an existing save, patches and the link cable
+  are for GB and GBC games.
+- The picture is 240×160. The controls are the Game Boy layout, whatever Controller Layout says,
+  with L and R added. A controller's shoulder buttons are L and R.
+
 ## Gameplay
 
 ### Controller layouts
@@ -1511,8 +1529,8 @@ beyond 2 g reads as 2 g. The motion sensor runs only while the game runs and nee
   exposed Resume overlay accepts any fresh non-directional button press, and so does the
   on-screen A, B, START and SELECT. A menu, sheet, alert, inactive scene or state operation blocks
   that shortcut, and its press is consumed until released.
-  Every Game Boy button keeps a controller button. The shoulders and triggers are left for Rewind and
-  Fast Forward.
+  Every Game Boy button keeps a controller button. The shoulders are L and R in a GBA game and do
+  nothing in a GB or GBC one. The triggers are left for Rewind and Fast Forward.
 - Button mapping belongs to iOS: Settings > General > Game Controller customizations apply,
   including per-app ones, and are how a player moves any button. Press Any's defaults above are fixed: it has no button
   mapping of its own and won't add one. It declares Extended Gamepad support, which iOS
@@ -2350,7 +2368,7 @@ silently. The default shader must hold full speed on the slowest supported devic
 
 ### Architecture seams
 
-- Platform IDs are neutral data values (`gb`, `gbc`, later `gba`). Platform, hardware (such as an
+- Platform IDs are neutral data values (`gb`, `gbc`, `gba`). Platform, hardware (such as an
   original GBC or a ModRetro Chromatic), distribution and compatibility records are separate
   concepts; core compatibility isn't hardware compatibility.
 - Contracts say `GameImage` and `PersistentSave` rather than ROM and battery; GB-specific UI still
@@ -2374,7 +2392,7 @@ silently. The default shader must hold full speed on the slowest supported devic
   save migration, RAR, skin authoring beyond the editor, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.
-- **Later:** mGBA for GBA (1.2 or 2.0), network link play, RetroAchievements, a full debugger,
+- **Later:** GBA games in the library, network link play, RetroAchievements, a full debugger,
   deterministic replay, arbitrary `.slang` shaders, Apple TV and macOS, creator-published
   homebrew, document annotations and OCR, Save Profile locking, developer tools (a watched folder
   whose new ROMs import as Builds, GitHub releases or CI builds as Builds, a tester bug-report
