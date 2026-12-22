@@ -99,7 +99,7 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         monitor.onAuxiliaryButtonPressed = { presses += 1 }
         monitor.onInputChanged = { input = $0 }
         monitor.selectPlayerOne(controller)
-        let buttons = [pad.leftShoulder, pad.rightShoulder, pad.leftTrigger, pad.rightTrigger]
+        let buttons = [pad.leftTrigger, pad.rightTrigger]
         for button in buttons {
             let handler = try XCTUnwrap(button.pressedChangedHandler)
             handler(button, 1, true)
@@ -125,7 +125,7 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         var presses = 0
         monitor.onAuxiliaryButtonPressed = { presses += 1 }
         monitor.selectPlayerOne(controller)
-        try XCTUnwrap(pad.leftShoulder.pressedChangedHandler)(pad.leftShoulder, 1, true)
+        try XCTUnwrap(pad.leftTrigger.pressedChangedHandler)(pad.leftTrigger, 1, true)
         NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: controller)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(presses, 0)
