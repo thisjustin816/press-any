@@ -598,7 +598,7 @@ extension TouchControlLayout {
         let selectArt = frame(691, 1924, 134, 53)
         let startArt = frame(847, 1924, 135, 53)
         let source = console.picture
-        let screenFrame = frame(11, 167, 1058, 1058 * source.height / source.width)
+        let screenFrame = frame(11, 167, 1058, console == .gameBoyAdvance ? 705.33 : 951.8717683557)
         let screen = scaling.picture(sourceWidth: source.width, sourceHeight: source.height, in: screenFrame, pixelsPerPoint: displayScale)
         let logo = logo(width: width, height: height, safeBottom: safeBottom)
         var artwork: [TouchControl: TouchRect] = [
