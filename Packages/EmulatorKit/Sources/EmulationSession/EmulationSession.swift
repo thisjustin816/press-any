@@ -90,6 +90,13 @@ public final class EmulationSession: @unchecked Sendable {
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
     private var migrationNoticeGiven = false
+    /// Touched only on the worker's queue.
+    private let rewind = GameRewind()
+    /// The moment rewinding began, to go back to if the save there can't be kept; nil while not rewinding.
+    private var rewindStart: Data?
+    /// Held while the game's save is written and while rewinding starts or ends, so a save can't be
+    /// written from the middle of a rewind.
+    private let batteryLock = NSRecursiveLock()
 
     public init(
         builds: any BuildRepository,
@@ -272,7 +279,9 @@ public final class EmulationSession: @unchecked Sendable {
                 restore = .notRequested
             }
 
+            try newWorker.perform { [rewind] _ in rewind.removeAll() }
             lock.withLock {
+                rewindStart = nil
                 worker = newWorker
                 activeContext = context
                 _runningHardwareModel = model
@@ -413,7 +422,12 @@ public final class EmulationSession: @unchecked Sendable {
     public func stepFrame(input: EmulatorInputState = .init()) throws -> EmulatorVideoFrame {
         let (worker, context, running) = try snapshotActive()
         guard running else { throw EmulationSessionError.sessionNotRunning }
-        let frame = try worker.perform { try $0.runFrame(input: input) }
+        try endRewind()
+        let frame = try worker.perform { [rewind] core in
+            let frame = try core.runFrame(input: input)
+            rewind.ranFrame(lasting: frame.emulatedNanoseconds, core: core)
+            return frame
+        }
         lock.withLock {
             guard activeContext == context else { return }
             sessionEmulatedNanoseconds &+= frame.emulatedNanoseconds
@@ -572,8 +586,84 @@ public final class EmulationSession: @unchecked Sendable {
         }
     }
 
+    /// How far back the game can be rewound, zero to keep nothing. Less is kept where the game's
+    /// recent states don't fit in memory.
+    public func setRewindLength(seconds: Int) throws {
+        let (worker, _, _) = try snapshotActive()
+        try worker.perform { [rewind] core in rewind.setLength(seconds: seconds, core: core) }
+    }
+
+    /// Game time that can be rewound now.
+    public func rewindableNanoseconds() throws -> UInt64 {
+        let (worker, _, _) = try snapshotActive()
+        return try worker.perform { [rewind] _ in rewind.availableNanoseconds }
+    }
+
+    /// Frees half of what rewinding keeps, the older half, when the device runs short of memory.
+    public func shrinkRewindHistory() throws {
+        let (worker, _, _) = try snapshotActive()
+        try worker.perform { [rewind] _ in rewind.removeOlderHalf() }
+    }
+
+    /// Starts rewinding, in a running game or a paused one. The game's save is written first, and
+    /// isn't written again until rewinding ends, so nothing newer is lost by going back past it. When
+    /// it can't be written, the game doesn't rewind.
+    public func beginRewind() throws {
+        let (worker, _, _) = try snapshotActive()
+        try batteryLock.withLock {
+            guard lock.withLock({ rewindStart == nil }) else { return }
+            try flushBatteryIfDirty()
+            let start = try worker.perform { [rewind] core in
+                rewind.begin()
+                return try core.serializeState()
+            }
+            lock.withLock { rewindStart = start }
+        }
+    }
+
+    /// Goes back `nanoseconds` of game time more. The frame it returns is the picture there, without
+    /// having played it: no sound, print or rumble comes from it.
+    public func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
+        let (worker, context, _) = try snapshotActive()
+        let progress = try worker.perform { [rewind] core in try rewind.goBack(nanoseconds, core: core) }
+        lock.withLock {
+            guard activeContext == context else { return }
+            playtime.rewound()
+            if let frame = progress.frame { latestFrame = frame }
+        }
+        return progress
+    }
+
+    /// Ends rewinding, and the game goes on from where it was brought. Going back past an in-game
+    /// save takes the game's save back too, so the newer one is kept first in the profile's "<name>
+    /// before rewinding" copy. When the copy can't be kept, the game returns to where rewinding began.
+    public func endRewind() throws {
+        guard lock.withLock({ rewindStart != nil }) else { return }
+        let (worker, context, _) = try snapshotActive()
+        try batteryLock.withLock {
+            guard let start = lock.withLock({ rewindStart }) else { return }
+            defer { lock.withLock { rewindStart = nil } }
+            guard try batteryIsDirty(worker: worker) else { return }
+            do {
+                guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID) else {
+                    throw EmulationSessionError.saveProfileNotFound(context.saveProfileID)
+                }
+                _ = try safetyCopies.execute(of: profile, kind: .beforeRewinding)
+            } catch {
+                try worker.perform { [rewind] core in
+                    rewind.removeAll()
+                    try core.deserializeState(start)
+                }
+                throw error
+            }
+        }
+    }
+
+    private var isRewinding: Bool { lock.withLock { rewindStart != nil } }
+
     public func pause() throws {
         let (_, context, _) = try snapshotActive()
+        try endRewind()
         lock.withLock {
             _state = .paused(context)
             timedStateStartedAt = nil
@@ -591,6 +681,10 @@ public final class EmulationSession: @unchecked Sendable {
 
     @discardableResult
     public func flushBattery() throws -> SaveProfile {
+        try batteryLock.withLock { try writeBattery() }
+    }
+
+    private func writeBattery() throws -> SaveProfile {
         let (worker, context, _) = try snapshotActive()
         // The game is written whether or not it saved, since a cartridge clock keeps time in it.
         let changed = try batteryIsDirty(worker: worker)
@@ -631,7 +725,7 @@ public final class EmulationSession: @unchecked Sendable {
     /// a crash or a killed app loses at most that much in-game saving. Returns true when it wrote.
     @discardableResult
     public func flushBatteryIfChanged() throws -> Bool {
-        let (worker, _, _) = try snapshotActive()
+        _ = try snapshotActive()
         let due = lock.withLock { () -> Bool in
             guard sessionEmulatedNanoseconds &- lastBatteryCheckNanoseconds >= batteryCheckIntervalNanoseconds else {
                 return false
@@ -640,19 +734,20 @@ public final class EmulationSession: @unchecked Sendable {
             return true
         }
         guard due else { return false }
-        guard try batteryIsDirty(worker: worker) else { return false }
-        try flushBattery()
-        return true
+        return try flushBatteryIfDirty()
     }
 
     /// Writes the game's battery save now if it changed since the last write, whatever the check
-    /// interval. Returns true when it wrote.
+    /// interval. Writes nothing while rewinding, when the game holds an older save. Returns true
+    /// when it wrote.
     @discardableResult
     private func flushBatteryIfDirty() throws -> Bool {
         let (worker, _, _) = try snapshotActive()
-        guard try batteryIsDirty(worker: worker) else { return false }
-        try flushBattery()
-        return true
+        return try batteryLock.withLock {
+            guard !isRewinding, try batteryIsDirty(worker: worker) else { return false }
+            try flushBattery()
+            return true
+        }
     }
 
     /// Whether the game has saved since its battery save was last written. A cartridge clock that
@@ -687,6 +782,7 @@ public final class EmulationSession: @unchecked Sendable {
 
     private func savePlayerState(kind: SaveStateKind, label: String? = nil, slot: Int? = nil) throws -> SaveState {
         let (worker, context, _) = try snapshotActive()
+        try endRewind()
         // A failed write leaves the save unwritten, so loading warns more often, never less.
         _ = try? flushBatteryIfDirty()
         return try stateService.save(
@@ -725,7 +821,7 @@ public final class EmulationSession: @unchecked Sendable {
     @discardableResult
     public func saveTimedStateIfDue() throws -> Bool {
         let (_, context, running) = try snapshotActive()
-        guard running else { return false }
+        guard running, !isRewinding else { return false }
         guard writesTimedStates(),
               let build = try builds.fetchBuild(id: context.buildID),
               let interval = try settings?.decode(
@@ -756,12 +852,15 @@ public final class EmulationSession: @unchecked Sendable {
     /// loop before calling this.
     public func restart() throws {
         let (worker, context, _) = try snapshotActive()
+        try endRewind()
         try saveAutoState()
         let build = try builds.fetchBuild(id: context.buildID)
         let skipBoot = build.map(skipsBootAnimation) ?? false
         let model = build.map { hardware.hardware(for: $0) }
         let presetValues = build.flatMap { build in model.map { buttonAndAudio(build, hardware: $0) } }
-        try worker.perform { core in
+        try worker.perform { [rewind] core in
+            // States from other hardware wouldn't load, and the Auto State leads back.
+            rewind.removeAll()
             if let presetValues {
                 (core as? any ButtonBounceCapability)?.setButtonBounce(presetValues.buttonBounce)
                 (core as? any AudioFilterCapability)?.setAudioFilter(presetValues.audioFilter)
@@ -781,7 +880,7 @@ public final class EmulationSession: @unchecked Sendable {
     @discardableResult
     public func saveCrashRecoveryIfDue() throws -> Bool {
         let (worker, context, running) = try snapshotActive()
-        guard running else { return false }
+        guard running, !isRewinding else { return false }
         let elapsed = lock.withLock { sessionEmulatedNanoseconds }
         guard elapsed &- lock.withLock({ lastCheckpointNanoseconds }) >= 60_000_000_000 else { return false }
         _ = try stateService.save(
@@ -815,6 +914,7 @@ public final class EmulationSession: @unchecked Sendable {
     /// Stop the frame loop before asking, so the game can't save between this and the load.
     public func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool {
         let (worker, _, _) = try snapshotActive()
+        try endRewind()
         guard let profile = try profiles.fetchSaveProfile(id: saveState.saveProfileID) else {
             throw EmulationSessionError.saveProfileNotFound(saveState.saveProfileID)
         }
@@ -870,9 +970,12 @@ public final class EmulationSession: @unchecked Sendable {
 
     /// App lifecycle entry point. Gameplay is paused before persistent state is captured.
     public func background() throws {
+        // Ended here, a rewind whose copy can't be kept still leaves the other steps to run.
+        let rewindEnd = Result { try endRewind() }
         try pause()
         let (_, context, _) = try snapshotActive()
         try SessionSaveError.attempting([
+            { try rewindEnd.get() },
             { _ = try self.flushBattery() },
             { try self.recordPlaytime() },
             {
@@ -906,9 +1009,11 @@ public final class EmulationSession: @unchecked Sendable {
             lock.withLock { _state = .stopped }
             return
         }
+        let rewindEnd = Result { try endRewind() }
         try pause()
         if !discardUnsaved {
             var steps: [() throws -> Void] = [
+                { try rewindEnd.get() },
                 { _ = try self.flushBattery() },
                 { try self.recordPlaytime() },
             ]

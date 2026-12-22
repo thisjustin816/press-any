@@ -16,7 +16,7 @@ public enum MGBAAdapterError: Error, Equatable {
     case displaySettingsFailed
 }
 
-public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
+public final class MGBAAdapter: EmulatorCore, RewindCapability, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
     TurnCapability, LightSensorCapability {
     /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
     public static let coreDescriptor = CoreDescriptor(
@@ -95,9 +95,12 @@ public final class MGBAAdapter: EmulatorCore, CheatCapability, DisplaySettingsCa
         self.colorCorrection = colorCorrection
         guard let instance else { return nil }
         if changed { try applyColorCorrection(to: instance) }
-        guard hasFrame else { return nil }
+        return hasFrame ? try pictureOfLoadedState() : nil
+    }
+
+    public func pictureOfLoadedState() throws -> EmulatorVideoFrame {
         var frame = MGFrameView()
-        guard MGRefreshFrame(instance, &frame) else { throw MGBAAdapterError.displaySettingsFailed }
+        guard MGRefreshFrame(try loadedInstance(), &frame) else { throw MGBAAdapterError.displaySettingsFailed }
         return try videoFrame(frame)
     }
 

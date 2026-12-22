@@ -11,6 +11,7 @@ public enum SafetyCopyKind: String, Codable, CaseIterable, Sendable {
     case beforePlaying = "before_playing"
     case beforeRestore = "before_restore"
     case beforePuttingBack = "before_putting_back"
+    case beforeRewinding = "before_rewinding"
 
     /// What the copy's name adds to its source's name.
     public var nameSuffix: String {
@@ -22,6 +23,7 @@ public enum SafetyCopyKind: String, Codable, CaseIterable, Sendable {
         case .beforePlaying: " before playing"
         case .beforeRestore: " before restore"
         case .beforePuttingBack: " before putting back"
+        case .beforeRewinding: " before rewinding"
         }
     }
 

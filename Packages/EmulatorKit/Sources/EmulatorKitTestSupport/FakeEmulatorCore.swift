@@ -37,7 +37,7 @@ public struct FakeCoreFactory: EmulatorCoreFactory {
     }
 }
 
-public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability {
+public final class FakeEmulatorCore: EmulatorCore, RewindCapability, BootSkippingCapability, CheatCapability, HardwareModelCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing, CameraCapability, PrinterCapability {
     public let descriptor: CoreDescriptor
     public let replacedDescriptors: Set<CoreDescriptor>
     public let supportedSystems: Set<GameSystem>
@@ -123,6 +123,17 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         frameCounter &+= 1
         if let write = batteryWrittenAtFrame, frameCounter == write.frame { battery = write.data }
 
+        let sampleValue = Int16(truncatingIfNeeded: frameCounter)
+        pendingAudio.append(StereoSample(left: sampleValue, right: -sampleValue))
+        return picture(input: input, lasting: 16_742_706)
+    }
+
+    public func pictureOfLoadedState() throws -> EmulatorVideoFrame {
+        picture(input: .init(), lasting: 0)
+    }
+
+    /// The first pixel's blue is the frame count.
+    private func picture(input: EmulatorInputState, lasting nanoseconds: UInt64) -> EmulatorVideoFrame {
         let width = 160
         let height = 144
         var pixels = Data(repeating: 0, count: width * height * 4)
@@ -131,14 +142,11 @@ public final class FakeEmulatorCore: EmulatorCore, BootSkippingCapability, Cheat
         pixels[2] = input.b ? 0xff : 0
         pixels[3] = 0xff
 
-        let sampleValue = Int16(truncatingIfNeeded: frameCounter)
-        pendingAudio.append(StereoSample(left: sampleValue, right: -sampleValue))
-
         return EmulatorVideoFrame(
             width: width,
             height: height,
             bgra8888: pixels,
-            emulatedNanoseconds: 16_742_706
+            emulatedNanoseconds: nanoseconds
         )
     }
 

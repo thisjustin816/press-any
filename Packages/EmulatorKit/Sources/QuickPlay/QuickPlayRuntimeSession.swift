@@ -42,6 +42,8 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     private let batteryCheckIntervalNanoseconds: UInt64
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
+    /// Touched only on the worker's queue.
+    private let rewind = GameRewind()
 
     public init(
         session: QuickPlaySession,
@@ -150,6 +152,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
             worker = try freshWorker()
         }
 
+        try worker.perform { [rewind] _ in rewind.removeAll() }
         let running = try worker.perform { ($0 as? any HardwareModelCapability)?.runningModel }
         lock.withLock {
             self.worker = worker
@@ -167,7 +170,11 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     @discardableResult
     public func stepFrame(input: EmulatorInputState = .init()) throws -> EmulatorVideoFrame {
         let worker = try activeWorker(requireRunning: true)
-        let frame = try worker.perform { try $0.runFrame(input: input) }
+        let frame = try worker.perform { [rewind] core in
+            let frame = try core.runFrame(input: input)
+            rewind.ranFrame(lasting: frame.emulatedNanoseconds, core: core)
+            return frame
+        }
         lock.withLock {
             sessionNanoseconds &+= frame.emulatedNanoseconds
             playtime.ranFrame(lasting: frame.emulatedNanoseconds)
@@ -298,6 +305,40 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         }
     }
 
+    /// See `EmulationSession.setRewindLength(seconds:)`.
+    public func setRewindLength(seconds: Int) throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] core in rewind.setLength(seconds: seconds, core: core) }
+    }
+
+    public func rewindableNanoseconds() throws -> UInt64 {
+        let worker = try activeWorker(requireRunning: false)
+        return try worker.perform { [rewind] _ in rewind.availableNanoseconds }
+    }
+
+    public func shrinkRewindHistory() throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] _ in rewind.removeOlderHalf() }
+    }
+
+    /// Quick Play keeps no copies of its save, so going back past an in-game save undoes it.
+    public func beginRewind() throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] _ in rewind.begin() }
+    }
+
+    public func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
+        let worker = try activeWorker(requireRunning: false)
+        let progress = try worker.perform { [rewind] core in try rewind.goBack(nanoseconds, core: core) }
+        lock.withLock {
+            playtime.rewound()
+            if let frame = progress.frame { latestFrame = frame }
+        }
+        return progress
+    }
+
+    public func endRewind() throws {}
+
     public func pause() throws {
         _ = try activeWorker(requireRunning: false)
         lock.withLock { _state = .paused(session.id) }
@@ -312,7 +353,8 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     /// reset, so the save stays. Stop the frame loop before calling this.
     public func restart() throws {
         let worker = try activeWorker(requireRunning: false)
-        try worker.perform { core in
+        try worker.perform { [rewind] core in
+            rewind.removeAll()
             try core.reset()
             _ = try (core as? any BootSkippingCapability)?.skipBootAnimation()
         }

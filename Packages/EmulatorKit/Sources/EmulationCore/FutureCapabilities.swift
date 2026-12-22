@@ -2,17 +2,15 @@ import Foundation
 
 // Capabilities a core may offer beyond EmulatorCore. The app checks for one with a cast
 // (`core as? RewindCapability`), so a core without it needs nothing. SameBoy and mGBA implement
-// cheats, and SameBoy camera input and printing. Rewind's contract follows the spec, and the rest get theirs
-// when their feature is built, so none commits to one core's API.
+// rewind and cheats, and SameBoy camera input and printing. The rest get their contracts when their
+// feature is built, so none commits to one core's API.
 
-/// A core that can step back through recent frames.
+/// A core that can show a state it just loaded. Rewind keeps states through `EmulatorCore` and draws
+/// each moment it passes with this.
 public protocol RewindCapability: AnyObject {
-    /// Keeps up to `seconds` of history within `memoryBudgetBytes`. Zero seconds turns it off.
-    func configureRewind(seconds: Double, memoryBudgetBytes: Int)
-    /// Records the state after the frame just run.
-    func pushRewindFrame() throws
-    /// Steps back one recorded frame. Returns false when there's no history left.
-    func rewindFrame() throws -> Bool
+    /// The loaded state's picture, drawn without advancing the game or anything outside its state,
+    /// such as the printer.
+    func pictureOfLoadedState() throws -> EmulatorVideoFrame
 }
 
 /// A core that can apply cheat codes in the formats its system's cheat devices used. Codes stay

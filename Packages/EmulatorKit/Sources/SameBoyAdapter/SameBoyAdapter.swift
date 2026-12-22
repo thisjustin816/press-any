@@ -18,7 +18,7 @@ public enum SameBoyAdapterError: Error, Equatable {
     case cheatCodeRefused
 }
 
-public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
+public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
     CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
@@ -323,7 +323,11 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         self.advanceColors = advanceColors
         guard let instance else { return nil }
         applyDisplaySettings(to: instance)
-        guard hasFrame else { return nil }
+        return hasFrame ? try pictureOfLoadedState() : nil
+    }
+
+    public func pictureOfLoadedState() throws -> EmulatorVideoFrame {
+        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
         var frame = SBFrameView()
         guard SBRefreshFrame(instance, &frame) else { throw SameBoyAdapterError.frameRefreshFailed }
         return try videoFrame(frame)
