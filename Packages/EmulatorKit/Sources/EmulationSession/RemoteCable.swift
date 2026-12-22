@@ -452,6 +452,12 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
             let isBeforeNext = at.others >= arrivals.count || arrivals[at.others].received >= at.own
             if isAfterLast, isBeforeNext { point = at }
         }
+        // While both games keep starting transfers, a word is always on its way and there is no such
+        // point. Then the oldest frame settles once both have agreed on all of its words.
+        if frames.count >= longestRewind {
+            let end = frames[1].position
+            if end.own <= at.own, end.others <= at.others, end.own > point.own || end.others > point.others { point = end }
+        }
         for index in settled.own..<point.own {
             echoes.add(started[index].transfer.value, answers[index], at: slot(of: index, in: started))
         }

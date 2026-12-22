@@ -33,12 +33,23 @@ final class SameBoyLinkTests: XCTestCase {
 
     func testEitherConsoleCanDriveTheClock() throws {
         let (first, second) = try makeLinkedPair()
+        // The second one is ahead, and its first byte would reach a game that is still starting.
+        try run(first, frames: 10)
         try run(first, frames: 10, other: .init(start: true))
         try run(first, frames: 60, input: .init(up: true, left: true), other: .init(down: true))
         XCTAssertEqual(report(first).pad, 0b1000)
         XCTAssertEqual(report(second).pad, 0b0110)
         XCTAssertTrue(report(second).drivesClock)
         XCTAssertEqual([report(first).errors, report(second).errors], [0, 0])
+    }
+
+    /// Some games listen for a partner for part of each frame and call in the rest, so two whose
+    /// frames start together never hear each other.
+    func testTheConsolesFramesDontStartTogether() throws {
+        let (first, second) = try makeLinkedPair()
+        try run(first, frames: 30)
+        let rows = [first, second].map { Int($0.readMemory(0xff44) ?? 0) }
+        XCTAssertGreaterThan(abs(rows[0] - rows[1]), 40)
     }
 
     func testTheFastClockTradesEveryByte() throws {
