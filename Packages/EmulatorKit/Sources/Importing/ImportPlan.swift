@@ -14,7 +14,7 @@ public struct ROMImportAnalysis: Equatable, Sendable {
     public let originalFilename: String
     public let sha256: String
     public let byteLength: Int64
-    public let header: GBROMHeader
+    public let header: ROMHeader
     public let filenameMetadata: FilenameMetadata
     public let exactExistingBuildID: UUID?
     public let suggestedGameID: UUID?
@@ -41,7 +41,7 @@ public struct ROMImportAnalysis: Equatable, Sendable {
         originalFilename: String,
         sha256: String,
         byteLength: Int64,
-        header: GBROMHeader,
+        header: ROMHeader,
         filenameMetadata: FilenameMetadata,
         exactExistingBuildID: UUID?,
         suggestedGameID: UUID?,

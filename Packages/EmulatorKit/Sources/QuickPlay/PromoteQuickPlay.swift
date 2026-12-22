@@ -53,8 +53,6 @@ public struct QuickPlayPromotionResult: Equatable, Sendable {
 }
 
 public enum PromoteQuickPlayError: Error, Equatable {
-    /// The library doesn't hold games for the session's system.
-    case unsupportedSystem(GameSystem)
     case temporaryBatteryMissing(UUID)
     case profileNotFound(UUID)
     /// A save can only replace a profile of the Game the Build is promoted into.
@@ -112,8 +110,7 @@ public struct PromoteQuickPlay: Sendable {
     }
 
     public func analyze(_ session: QuickPlaySession, targetGameID: UUID?) throws -> ROMImportAnalysis {
-        guard session.canJoinLibrary else { throw PromoteQuickPlayError.unsupportedSystem(session.system) }
-        return try analyzer.analyzeROM(at: session.imageURL, targetGameID: targetGameID, originalFilename: session.originalFilename)
+        try analyzer.analyzeROM(at: session.imageURL, targetGameID: targetGameID, originalFilename: session.originalFilename)
     }
 
     public func promote(
@@ -121,7 +118,6 @@ public struct PromoteQuickPlay: Sendable {
         plan: ROMImportPlan,
         saveDisposition: QuickPlaySaveDisposition
     ) throws -> QuickPlayPromotionResult {
-        guard session.canJoinLibrary else { throw PromoteQuickPlayError.unsupportedSystem(session.system) }
         // Check a replacement before committing, so a refused one leaves nothing half-imported.
         var replacement: (profile: SaveProfile, battery: Data)?
         if case .replaceExisting(let profileID) = saveDisposition {

@@ -89,3 +89,13 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
     }
 
 }
+
+extension Game {
+    private var isGameBoyAdvance: Bool { systemFamily == GameSystem.gameBoyAdvance.family }
+
+    /// Whether Builds for `system` belong in this Game. Any family but the Game Boy Advance's is a
+    /// Game Boy one.
+    public func holds(_ system: GameSystem) -> Bool { isGameBoyAdvance == (system == .gameBoyAdvance) }
+
+    public func isOfSameFamily(as other: Game) -> Bool { isGameBoyAdvance == other.isGameBoyAdvance }
+}

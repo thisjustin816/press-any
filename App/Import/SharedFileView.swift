@@ -54,7 +54,7 @@ struct SharedFileView: View {
                 } message: {
                     Text(migrationSummary?.message ?? "")
                 }
-            } else if file.opensImportReview && !file.isQuickPlayOnly && errorMessage == nil {
+            } else if file.opensImportReview && errorMessage == nil {
                 ProgressView().task { prepareReview() }
             } else {
                 NavigationStack {
@@ -71,22 +71,18 @@ struct SharedFileView: View {
                                 Button("Quick Play with Included Save", systemImage: "externaldrive") {
                                     quickPlayWithIncludedSave(save)
                                 }
-                                if file.variableMapURL != nil, !file.isQuickPlayOnly {
+                                if file.variableMapURL != nil {
                                     Button(container.plus.gate.label("Quick Play with My Progress", needsPlus: true),
                                            systemImage: "arrow.triangle.merge") {
                                         pendingPlus = container.plus.gated { quickPlayCarryingProgress(donor: save) }
                                     }
                                 }
                             }
-                            if !file.isQuickPlayOnly {
-                                Button("Import to Library", systemImage: "square.and.arrow.down") {
-                                    prepareReview()
-                                }
+                            Button("Import to Library", systemImage: "square.and.arrow.down") {
+                                prepareReview()
                             }
                         } footer: {
-                            Text(file.isQuickPlayOnly
-                                ? "Quick Play keeps a temporary session. Game Boy Advance games can’t be added to the library."
-                                : "Quick Play keeps a temporary session. Import to Library lets you review the Game and Build first.")
+                            Text("Quick Play keeps a temporary session. Import to Library lets you review the Game and Build first.")
                         }
                         if let errorMessage {
                             Section { Text(errorMessage).foregroundStyle(.red) }

@@ -159,3 +159,14 @@ public struct Build: Identifiable, Codable, Equatable, Sendable {
         )
     }
 }
+
+extension GameSystem {
+    /// The `Game.systemFamily` this system's games belong to. Game Boy and Game Boy Color games
+    /// share one, since one Game can hold both and they can read each other's saves.
+    public var family: String {
+        switch self {
+        case .gameBoy, .gameBoyColor: "gameboy"
+        case .gameBoyAdvance: "gameboyadvance"
+        }
+    }
+}

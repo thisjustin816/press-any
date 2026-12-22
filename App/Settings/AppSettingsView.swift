@@ -39,7 +39,7 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach([GameSystem.gameBoy, .gameBoyColor], id: \.self) { system in
+                    ForEach([GameSystem.gameBoy, .gameBoyColor] + (playsGameBoyAdvance ? [.gameBoyAdvance] : []), id: \.self) { system in
                         NavigationLink(system.displayName) {
                             ScopedSettingsView(
                                 title: "\(system.displayName) Settings",
@@ -122,7 +122,7 @@ struct AppSettingsView: View {
                     } header: {
                         Text("Experiments")
                     } footer: {
-                        Text("Plays .gba files in Quick Play. They can’t be added to the library.")
+                        Text("Opens .gba files in Quick Play and the library. They have no cheats or gameplay recording.")
                     }
                 }
             }

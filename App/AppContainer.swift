@@ -687,7 +687,9 @@ final class AppContainer {
     }
 
     /// Unset, unreadable or incompatible layouts use Game Boy without changing stored settings.
+    /// A Game Boy Advance game always does, since a Playtiles has no L or R.
     func controllerStyle(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> TouchControlStyle {
+        guard system != .gameBoyAdvance else { return .gameBoy }
         let style = launchSetting(
             TouchControlStyle.self, .controllerLayout, system: system, gameID: gameID, buildID: buildID
         )
@@ -697,8 +699,14 @@ final class AppContainer {
     }
 
     func controllerStyle(for context: LaunchContext) -> TouchControlStyle {
-        (ScreenshotScene.layoutOverride ?? launchSetting(TouchControlStyle.self, .controllerLayout, for: context) ?? .gameBoy)
+        guard console(for: context) != .gameBoyAdvance else { return .gameBoy }
+        return (ScreenshotScene.layoutOverride ?? launchSetting(TouchControlStyle.self, .controllerLayout, for: context) ?? .gameBoy)
             .forGameplay(controllerConnected: false, playtilesSupported: ControllerLayoutAvailability.supportsPlaytiles)
+    }
+
+    /// The console whose picture and buttons the controller has.
+    func console(for context: LaunchContext) -> TouchConsole {
+        TouchConsole((try? repositories.builds.fetchBuild(id: context.buildID))?.system ?? .gameBoy)
     }
 
     /// The game picture's scaling for a launch. Unset or unreadable means integer scaling.
@@ -879,6 +887,7 @@ final class AppContainer {
         )
         return GameplayDisplaySettings(
             controlStyle: controllerStyle(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            console: TouchConsole(target.system),
             orientation: orientation(system: target.system, gameID: target.gameID, buildID: target.buildID),
             screenScaling: screenScaling(system: target.system, gameID: target.gameID, buildID: target.buildID),
             lcdFilter: values.displayFilter,
@@ -1049,6 +1058,10 @@ struct GameplayDisplaySettings: Equatable {
     var fastForwardAudio: FastForwardAudio
     /// Only camera cartridges read it.
     var camera: GameBoyCamera = .defaultValue
+}
+
+extension TouchConsole {
+    init(_ system: GameSystem) { self = system == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy }
 }
 
 struct PreparedLaunch {

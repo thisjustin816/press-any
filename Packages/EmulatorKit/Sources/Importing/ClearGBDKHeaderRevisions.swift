@@ -44,7 +44,7 @@ public struct ClearGBDKHeaderRevisions: Sendable {
     @discardableResult
     public func execute() throws -> [UUID] {
         try builds.fetchImportedBuilds().filter { build in
-            build.revision != nil && (try? clearIfFromGBDKHeader(build)) == true
+            build.revision != nil && build.system != .gameBoyAdvance && (try? clearIfFromGBDKHeader(build)) == true
         }.map(\.id)
     }
 

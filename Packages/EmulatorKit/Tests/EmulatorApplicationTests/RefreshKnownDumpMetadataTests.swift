@@ -16,7 +16,7 @@ struct RefreshKnownDumpMetadataTests {
             romSizeCode: 0, ramSizeCode: 0, headerChecksum: 0, headerChecksumValid: true,
             globalChecksum: 0, globalChecksumValid: true, revisionNumber: 7)
         let analysis = ROMImportAnalysis(transactionID: UUID(), stagedURL: URL(fileURLWithPath: "/unused.gb"),
-            originalFilename: "file.gb", sha256: "image", byteLength: 32_768, header: header,
+            originalFilename: "file.gb", sha256: "image", byteLength: 32_768, header: .gameBoy(header),
             filenameMetadata: FilenameMetadata(knownDump: dump, fileExtension: "gb"),
             exactExistingBuildID: nil, suggestedGameID: nil, knownDump: dump)
         let metadata = BuildImportMetadata(analysis: analysis)

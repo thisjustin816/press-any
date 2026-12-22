@@ -39,6 +39,8 @@ public enum BuildOperationError: Error, Equatable {
     case duplicateImagesInTarget(buildIDs: [UUID])
     /// Only an imported image can be a Base Build; a patched Build is made from one.
     case patchedBuildCannotBeBase(UUID)
+    /// A Game Boy Advance Game and a Game Boy one can't merge, since their games can't share saves.
+    case gamesHoldDifferentSystems
 }
 
 public struct BuildOperations: Sendable {
@@ -270,7 +272,7 @@ public struct BuildOperations: Sendable {
             let newGame = Game(
                 id: makeID(),
                 primaryTitle: title,
-                systemFamily: "gameboy",
+                systemFamily: sourceBuild.system.family,
                 hasPlayerTitle: true,
                 isFavorite: sourceGame?.isFavorite ?? false,
                 lineage: sourceGame.map { GameLineage(sourceGameID: $0.id, sourceTitle: restoredTitle ?? $0.primaryTitle) },
@@ -392,6 +394,7 @@ public struct BuildOperations: Sendable {
         guard sourceGameID != targetGameID else { return }
         guard let sourceGame = try games.fetchGame(id: sourceGameID) else { throw BuildOperationError.gameNotFound(sourceGameID) }
         guard let targetGame = try games.fetchGame(id: targetGameID) else { throw BuildOperationError.gameNotFound(targetGameID) }
+        guard sourceGame.isOfSameFamily(as: targetGame) else { throw BuildOperationError.gamesHoldDifferentSystems }
         let targetBuilds = try builds.fetchBuilds(gameID: targetGameID)
         let targetBuildsByImage = Dictionary(
             targetBuilds.map { ($0.imageSHA256, $0.id) },

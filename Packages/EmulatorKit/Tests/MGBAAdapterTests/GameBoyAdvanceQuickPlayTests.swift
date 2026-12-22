@@ -30,7 +30,6 @@ final class GameBoyAdvanceQuickPlayTests: XCTestCase {
     func testAKeptSessionResumesItsSaveAndWhereItLeftOff() throws {
         let session = try workspace.start(romURL: write(TestROMFixtures.rom("gba-buttons.gba"), named: "Buttons.GBA"))
         XCTAssertEqual(session.system, .gameBoyAdvance)
-        XCTAssertFalse(session.canJoinLibrary)
 
         let first = makeRuntime(session)
         try first.start()

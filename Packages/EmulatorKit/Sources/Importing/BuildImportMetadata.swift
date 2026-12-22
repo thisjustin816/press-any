@@ -65,7 +65,7 @@ public struct BuildImportMetadata: Equatable, Sendable {
 
     /// The Revision a ROM's header offers when nothing better names one: its mask ROM version, when
     /// nonzero and not a GBDK default.
-    public static func headerRevision(_ header: GBROMHeader, reports: [ToolchainDetectionReport]) -> String? {
+    public static func headerRevision(_ header: ROMHeader, reports: [ToolchainDetectionReport]) -> String? {
         header.revisionNumber > 0 && !reports.isBuiltWithGBDK ? String(header.revisionNumber) : nil
     }
 }

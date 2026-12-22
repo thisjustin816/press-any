@@ -52,13 +52,7 @@ public struct QuickPlayWorkspace: Sendable {
             // Time to first frame is Quick Play's primary metric (docs/product.md): read the
             // image once and validate, copy and hash that same buffer.
             let romData = try assetStore.readData(at: romURL)
-            let system: GameSystem
-            if isGameBoyAdvance {
-                try GBAROMHeader.validate(romData)
-                system = .gameBoyAdvance
-            } else {
-                system = try GBROMHeaderParser.parse(romData).system
-            }
+            let system = try ROMHeader(romData, isGameBoyAdvance: isGameBoyAdvance).system
             try assetStore.writeDataAtomically(romData, to: destinationROM)
             let startedAt = now()
             let session = QuickPlaySession(

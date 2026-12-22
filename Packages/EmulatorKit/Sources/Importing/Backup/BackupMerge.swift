@@ -202,7 +202,12 @@ private struct RecordNames {
         let scope: String
         switch setting.scopeType {
         case "app": scope = "App"
-        case "system": scope = setting.scopeID == GameSystem.gameBoyColor.rawValue ? "Game Boy Color" : "Game Boy"
+        case "system":
+            scope = switch GameSystem(rawValue: setting.scopeID) {
+            case .gameBoyAdvance: "Game Boy Advance"
+            case .gameBoyColor: "Game Boy Color"
+            case .gameBoy, nil: "Game Boy"
+            }
         case "game":
             let id = UUID(uuidString: setting.scopeID)
             scope = id.map(game) ?? "a Game"

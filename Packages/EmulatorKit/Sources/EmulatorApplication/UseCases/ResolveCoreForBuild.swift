@@ -30,7 +30,7 @@ public struct ResolveCoreForBuild: Sendable {
         if let pin = build.corePin {
             factory = try registry.factory(for: pin.descriptor)
         } else {
-            factory = try registry.latestFactory(system: build.system, preferredIdentifier: "sameboy")
+            factory = try registry.latestFactory(system: build.system)
             let timestamp = now()
             build.corePin = CorePin(descriptor: factory.descriptor, pinnedAt: timestamp)
             build.modifiedAt = timestamp

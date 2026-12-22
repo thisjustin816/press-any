@@ -24,8 +24,6 @@ struct SharedFile: Identifiable {
     /// Chosen with Import Files, so a ROM goes straight to Import Review instead of offering Quick
     /// Play first.
     var opensImportReview = false
-    /// The library doesn't hold Game Boy Advance games.
-    var isQuickPlayOnly: Bool { kind == .rom && GBAROMHeader.isNamedAsGame(url) }
 }
 
 enum SharedFileError: LocalizedError {

@@ -95,7 +95,7 @@ public struct AutomaticHardware: Sendable {
     /// A game with Game Boy Advance features plays on one whatever its header says, Super Game Boy
     /// borders included.
     private func ruleModel(of build: Build, image: Data?) -> HardwareModel {
-        if hasGameBoyAdvanceFeatures(build) { return .gameBoyAdvance }
+        if build.system == .gameBoyAdvance || hasGameBoyAdvanceFeatures(build) { return .gameBoyAdvance }
         let header = (image ?? storedImage(of: build)).flatMap(CartridgeHints.init(image:))
         return header?.automaticModel(superGameBoyBorders: superGameBoyBorders(for: build))
             ?? HardwareModel.automaticFallback(for: build.system)
@@ -157,9 +157,10 @@ public struct GameplayHardware: Sendable {
     }
 
     /// The Model setting resolved for the scopes given: the stored choice when it applies,
-    /// otherwise Automatic, as when it can't be read.
+    /// otherwise Automatic, as when it can't be read. The setting doesn't apply to Game Boy Advance
+    /// games, which have one model.
     public func model(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> HardwareModel {
-        guard choosesModel() else { return .automatic }
+        guard system != .gameBoyAdvance, choosesModel() else { return .automatic }
         let model = try? settings?.decode(
             HardwareModel.self, key: SettingKey.hardwareModel.rawValue, system: system, gameID: gameID, buildID: buildID
         )

@@ -8,7 +8,7 @@ public enum CreatePatchedBuildError: Error, Equatable {
     case gameNotFound(UUID)
     case baseBuildNotFound(UUID)
     case baseBuildBelongsToDifferentGame(buildID: UUID, gameID: UUID)
-    /// The patches produced something too short to hold a cartridge header.
+    /// The patches produced something without a cartridge header.
     case resultNotAROM(byteCount: Int)
     /// The Game already holds the ROM the patches make, as this Build. A Game keeps one Build per
     /// image, so applying the patch again would duplicate it.
@@ -21,7 +21,7 @@ extension CreatePatchedBuildError: LocalizedError {
         case .resultAlreadyInGame(let buildName):
             "This patch makes a ROM that's already in this Game as “\(buildName)”."
         case .resultNotAROM:
-            "The patch didn't make a Game Boy ROM."
+            "The patch didn't make a ROM this system can play."
         case .gameNotFound, .baseBuildNotFound, .baseBuildBelongsToDifferentGame:
             nil
         }
@@ -203,16 +203,18 @@ public struct CreatePatchedBuild: Sendable {
                     ),
                     fileExtension: patchInput.url.pathExtension,
                     to: output,
-                    ignoringBaseMismatch: patchInput.ignoreBaseMismatch
+                    ignoringBaseMismatch: patchInput.ignoreBaseMismatch,
+                    resultLimit: .rom(for: baseBuild.system)
                 )
             }
 
             // The result's own header decides the hardware, by the rules import uses, since a patch
-            // can make a Game Boy game a Game Boy Color one or the reverse. Checksums aren't
+            // can make a Game Boy game a Game Boy Color one or the reverse. A patched Game Boy Advance
+            // game stays one. Checksums aren't
             // checked: homebrew and hacks often leave them stale, and import only warns about them.
-            let header: GBROMHeader
+            let header: ROMHeader
             do {
-                header = try GBROMHeaderParser.parse(output)
+                header = try ROMHeader(output, isGameBoyAdvance: baseBuild.system == .gameBoyAdvance)
             } catch {
                 throw CreatePatchedBuildError.resultNotAROM(byteCount: output.count)
             }

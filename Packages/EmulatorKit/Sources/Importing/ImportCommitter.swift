@@ -6,6 +6,20 @@ public enum ImportCommitterError: Error, Equatable {
     case gameNotFound(UUID)
     case buildNotFound(UUID)
     case sourceAssetMissing(UUID)
+    /// A Game's Builds share its Save Profiles, and a Game Boy Advance game can't read a Game Boy
+    /// game's saves, so one Game doesn't hold both.
+    case gameHoldsOtherSystem(gameID: UUID)
+}
+
+extension ImportCommitterError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .gameHoldsOtherSystem:
+            "A Game Boy Advance ROM can’t share a Game with Game Boy ROMs."
+        case .gameNotFound, .buildNotFound, .sourceAssetMissing:
+            nil
+        }
+    }
 }
 
 public struct ImportCommitter: Sendable {
@@ -85,6 +99,12 @@ public struct ImportCommitter: Sendable {
             )
         }
 
+        if case .addBuild(let gameID) = plan.disposition, let game = try games.fetchGame(id: gameID),
+           !game.holds(plan.analysis.header.system) {
+            try? assetStore.removeIfExists(plan.analysis.stagedURL.deletingLastPathComponent())
+            throw ImportCommitterError.gameHoldsOtherSystem(gameID: gameID)
+        }
+
         let existingAsset = try assets.fetchSourceAsset(kind: .sourceImage, sha256: plan.analysis.sha256)
         let destination = try assetStore.sourceImageURL(sha256: plan.analysis.sha256)
         // Held until the records are in, so Check Library Files doesn't take the placed file for
@@ -130,7 +150,7 @@ public struct ImportCommitter: Sendable {
                     var newGame = Game(
                         id: makeID(),
                         primaryTitle: title,
-                        systemFamily: "gameboy",
+                        systemFamily: plan.analysis.header.system.family,
                         hasPlayerTitle: titleProvenance.source == .player,
                         createdAt: timestamp,
                         modifiedAt: timestamp

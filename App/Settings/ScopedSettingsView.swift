@@ -32,6 +32,10 @@ struct ScopedSettingsView: View {
     /// Automatic counts as every model it picks among for the system.
     var gameplayHardware: GameplayHardware?
 
+    /// The Game Boy Advance core has one model and runs no Game Boy hardware options, so settings for
+    /// those stay out.
+    private var isGameBoyAdvance: Bool { system == .gameBoyAdvance }
+
     @Environment(\.dismiss) private var dismiss
     @State private var showsPlus = false
     /// The models games here run on, as the presets read them, which decide the preset values, the
@@ -59,10 +63,11 @@ struct ScopedSettingsView: View {
             gameplayPresetSection
             if let presetError { Section { Text(presetError).foregroundStyle(.red) } }
             displaySection
-            controlsSection
+            // A Game Boy Advance game always has the Game Boy layout, since a Playtiles has no L or R.
+            if !isGameBoyAdvance { controlsSection }
             fastForwardSection
             playingSection
-            if hasCamera || gameID == nil { cameraSection }
+            if !isGameBoyAdvance, hasCamera || gameID == nil { cameraSection }
         }
         .scrollOverflowCue()
         .navigationTitle(title)
@@ -154,14 +159,16 @@ struct ScopedSettingsView: View {
                     onChange?()
                 }
             )
-            modelSetting
-            screenColors
+            if !isGameBoyAdvance {
+                modelSetting
+                screenColors
+            }
             NavigationLink {
                 Form {
                     Section {
                         customGameplayRows
                     } footer: {
-                        Text(Self.customizeFooter(plus.gate))
+                        Text(Self.customizeFooter(plus.gate, system: system))
                     }
                 }
                 .scrollOverflowCue()
@@ -176,16 +183,22 @@ struct ScopedSettingsView: View {
         } header: {
             Text("Gameplay")
         } footer: {
-            Text(Self.gameplayFooter)
+            Text(Self.gameplayFooter(for: system))
         }
     }
 
-    static let gameplayFooter = "\(GameplayPreset.standardName), Accurate and Clean each set the screen, frame blending, Button Bounce and the audio filter for the Model. Every preset and Screen Colors are free. Customize changes the settings a preset sets, one by one, with \(PlusProduct.name)."
+    static func gameplayFooter(for system: GameSystem) -> String {
+        let presets = system == .gameBoyAdvance
+            ? "each set the screen and frame blending. Every preset is free."
+            : "each set the screen, frame blending, Button Bounce and the audio filter for the Model. Every preset and Screen Colors are free."
+        return "\(GameplayPreset.standardName), Accurate and Clean \(presets) Customize changes the settings a preset sets, one by one, with \(PlusProduct.name)."
+    }
 
-    static func customizeFooter(_ gate: PlusGate) -> String {
+    static func customizeFooter(_ gate: PlusGate, system: GameSystem) -> String {
         let rules = gate.isLocked(true)
             ? "Changing these needs \(PlusProduct.name). Choosing one opens the Plus screen and changes nothing."
             : "A change here makes the preset Custom, until every value matches a preset again."
+        guard system != .gameBoyAdvance else { return rules }
         return rules + " Every display filter works on every Model. " + buttonBounceExplanation
     }
 
@@ -211,7 +224,7 @@ struct ScopedSettingsView: View {
 
     /// Color Correction shows when any game here plays on a model that corrects colors.
     @ViewBuilder private var customGameplayRows: some View {
-        if resolvedHardware.contains(where: ScreenColorChoices.correctsColors) {
+        if !isGameBoyAdvance, resolvedHardware.contains(where: ScreenColorChoices.correctsColors) {
             let corrections = ColorCorrection.allCases
             InheritableSettingRow(
                 title: "Color Correction",
@@ -225,7 +238,7 @@ struct ScopedSettingsView: View {
                 context: context
             )
         }
-        if resolvedHardware.contains(where: \.isGameBoyAdvance) {
+        if !isGameBoyAdvance, resolvedHardware.contains(where: \.isGameBoyAdvance) {
             InheritableSettingRow(
                 title: "Game Boy Advance Colors",
                 key: .advanceColors,
@@ -253,6 +266,10 @@ struct ScopedSettingsView: View {
             reloadToken: settingsRevision,
             context: context
         )
+        if !isGameBoyAdvance { gameBoyHardwareRows }
+    }
+
+    @ViewBuilder private var gameBoyHardwareRows: some View {
         InheritableSettingRow(
             title: "Button Bounce",
             key: .buttonBounce,
@@ -356,14 +373,16 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-            InheritableSettingRow(
-                title: "Skip Boot Logo",
-                key: .skipBootAnimation,
-                defaultValue: false,
-                options: [(true, "On"), (false, "Off")],
-                reloadToken: settingsRevision,
-                context: context
-            )
+            if !isGameBoyAdvance {
+                InheritableSettingRow(
+                    title: "Skip Boot Logo",
+                    key: .skipBootAnimation,
+                    defaultValue: false,
+                    options: [(true, "On"), (false, "Off")],
+                    reloadToken: settingsRevision,
+                    context: context
+                )
+            }
         } header: {
             Text("Playing")
         }
@@ -755,6 +774,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         case nil: "the default"
         case .app: "App Settings"
         case .system(.gameBoyColor): "Game Boy Color settings"
+        case .system(.gameBoyAdvance): "Game Boy Advance settings"
         case .system: "Game Boy settings"
         case .game: "this Game"
         case .build: "this Build"

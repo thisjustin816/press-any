@@ -174,7 +174,7 @@ struct RootView: View {
                 isCoveredBySheet: sharedFile != nil || showsGameplaySettings || showsGameplayCheats,
                 closeRequested: closesGameForSharedQuickPlay,
                 onClose: { endGameplay(presentation) },
-                onAddToLibrary: presentation.canAddToLibrary
+                onAddToLibrary: presentation.isQuickPlay
                     ? {
                         closingQuickPlayAddsToLibrary = true
                         endGameplay(presentation)
@@ -693,6 +693,7 @@ struct RootView: View {
         do {
             let started = try container.start(launch, resume: resume)
             let values = container.gameplayValues(for: launch.context)
+            let console = container.console(for: launch.context)
             var message: String?
             switch started.restore {
             case .failed:
@@ -713,7 +714,8 @@ struct RootView: View {
                 launchMessage: message,
                 firstFrameClock: nil,
                 settings: container.gameplaySettingsTarget(for: launch.context),
-                cheatsBuildID: launch.context.buildID,
+                // The Game Boy Advance core takes no cheat codes.
+                cheatsBuildID: console == .gameBoyAdvance ? nil : launch.context.buildID,
                 prints: GameplayPrints(
                     gameID: launch.context.gameID,
                     storageRoot: container.fileStore.rootURL,
@@ -722,13 +724,15 @@ struct RootView: View {
                     },
                     discard: { [captures = container.printCaptures] id in try captures.delete(captureID: id) }
                 ),
-                recordings: .library(
+                // The recording format has no L or R.
+                recordings: console == .gameBoyAdvance ? nil : .library(
                     captures: container.recordingCaptures, context: launch.context, continuing: started.continuedRecording
                 ),
                 screenshots: .library(captures: container.screenshotCaptures, context: launch.context),
                 gameName: (try? container.repositories.games.fetchGame(id: launch.context.gameID))?.primaryTitle,
                 display: GameplayDisplaySettings(
                     controlStyle: container.controllerStyle(for: launch.context),
+                    console: console,
                     orientation: container.orientation(for: launch.context),
                     screenScaling: container.screenScaling(for: launch.context),
                     lcdFilter: values.displayFilter,
@@ -795,13 +799,7 @@ struct RootView: View {
         )
         try runtime.start()
         let target = container.gameplaySettingsTarget(system: session.system, hardware: runtime.runningHardwareModel)
-        var display = container.gameplayDisplay(for: target)
-        let isGameBoyAdvance = session.system == .gameBoyAdvance
-        if isGameBoyAdvance {
-            display.console = .gameBoyAdvance
-            // A Playtiles has no L or R.
-            display.controlStyle = .gameBoy
-        }
+        let display = container.gameplayDisplay(for: target)
         // The bounce and filter passed in were for the hardware most games of the system play on.
         try? runtime.setButtonBounce(display.buttonBounce)
         try? runtime.setAudioFilter(display.audioFilter)
@@ -813,8 +811,7 @@ struct RootView: View {
                 ? "Couldn’t resume where you left off, so the game started over from its save."
                 : nil,
             firstFrameClock: firstFrameClock,
-            // System settings and the recording format cover the Game Boy and Game Boy Color only.
-            settings: isGameBoyAdvance ? nil : target,
+            settings: target,
             cheatsBuildID: nil,
             prints: GameplayPrints(
                 gameID: nil,
@@ -822,7 +819,8 @@ struct RootView: View {
                 save: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] slip in try prints.save(slip) },
                 discard: { [prints = QuickPlayPrints(session: session, files: container.fileStore)] id in try prints.discard(id: id) }
             ),
-            recordings: isGameBoyAdvance ? nil : .quickPlay(session: session, files: container.fileStore),
+            // The recording format has no L or R.
+            recordings: session.system == .gameBoyAdvance ? nil : .quickPlay(session: session, files: container.fileStore),
             screenshots: .quickPlay(session: session, files: container.fileStore),
             gameName: (session.originalFilename as NSString).deletingPathExtension,
             display: display
@@ -914,9 +912,6 @@ private struct GameplayPresentation: Identifiable {
     let gameName: String?
     /// Updated as the settings sheet changes them.
     var display: GameplayDisplaySettings
-
-    /// Quick Play has this unless the library can't hold the game.
-    var canAddToLibrary: Bool { isQuickPlay && display.console == .gameBoy }
 
     var isQuickPlay: Bool {
         if case .quickPlay = kind { return true }

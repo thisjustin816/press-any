@@ -20,7 +20,8 @@ public struct PatchStackApplier: PatchApplying, Sendable {
         patch: Data,
         fileExtension: String,
         to source: Data,
-        ignoringBaseMismatch: Bool
+        ignoringBaseMismatch: Bool,
+        resultLimit: ImportSizeLimit
     ) throws -> Data {
         try ImportSizeLimit.patch.check(byteCount: Int64(patch.count))
         let normalized = fileExtension
@@ -31,12 +32,13 @@ public struct PatchStackApplier: PatchApplying, Sendable {
         case "ips":
             result = try IPSPatchApplier().apply(patch: patch, to: source)
         case "bps":
-            result = try BPSPatchApplier().apply(patch: patch, to: source, ignoringBaseMismatch: ignoringBaseMismatch)
+            result = try BPSPatchApplier().apply(patch: patch, to: source, ignoringBaseMismatch: ignoringBaseMismatch,
+                                               resultLimit: resultLimit)
         default:
             throw PatchError.unsupportedFormat(normalized)
         }
-        // An IPS patch can address up to 16 MB, more than any cartridge maps or the core loads.
-        guard result.count <= ImportSizeLimit.rom.bytes else { throw PatchError.targetTooLarge(result.count) }
+        // An IPS patch can address up to 16 MB, more than a Game Boy cartridge maps or the core loads.
+        guard result.count <= resultLimit.bytes else { throw PatchError.targetTooLarge(result.count) }
         return result
     }
 

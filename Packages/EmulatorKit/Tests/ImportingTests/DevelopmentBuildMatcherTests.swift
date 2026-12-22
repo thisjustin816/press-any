@@ -55,8 +55,8 @@ struct DevelopmentBuildMatcherTests {
         let ff = Data(repeating: 0xff, count: 0x4000)
         let rom = TestROM.make(title: "MOON", banks: [zero, a, b, ff])
         let moved = TestROM.make(title: "SUN", banks: [ff, b, a, zero])
-        let left = ROMBankFingerprint.make(image: rom, sha256: "a", header: try GBROMHeaderParser.parse(rom))
-        let right = ROMBankFingerprint.make(image: moved, sha256: "b", header: try GBROMHeaderParser.parse(moved))
+        let left = ROMBankFingerprint.make(image: rom, sha256: "a", header: .gameBoy(try GBROMHeaderParser.parse(rom)))
+        let right = ROMBankFingerprint.make(image: moved, sha256: "b", header: .gameBoy(try GBROMHeaderParser.parse(moved)))
         #expect(left.bankHashes.count == 3)
         #expect(right.bankHashes.count == 3)
         #expect(match(left, right).first?.reasons.contains("67% of ROM banks shared") == true)
@@ -220,9 +220,9 @@ struct DevelopmentBuildMatcherTests {
     func partialBank() throws {
         var image = TestROM.make(title: "MOON", payloadByte: 1)
         let header = try GBROMHeaderParser.parse(image)
-        let full = ROMBankFingerprint.make(image: image, sha256: "a", header: header)
+        let full = ROMBankFingerprint.make(image: image, sha256: "a", header: .gameBoy(header))
         image.append(Data(repeating: 2, count: 0x1000))
-        #expect(ROMBankFingerprint.make(image: image, sha256: "b", header: header).bankHashes == full.bankHashes)
+        #expect(ROMBankFingerprint.make(image: image, sha256: "b", header: .gameBoy(header)).bankHashes == full.bankHashes)
     }
 
 }

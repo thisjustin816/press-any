@@ -154,17 +154,6 @@ final class QuickPlayTests: XCTestCase {
         XCTAssertEqual(result.importResult.sourceAsset.originalFilename, decodedFilename)
     }
 
-    func testAGameBoyAdvanceGameIsNotAddedToTheLibrary() throws {
-        let harness = try QuickPlayHarness.make()
-        defer { try? FileManager.default.removeItem(at: harness.store.rootURL) }
-        let rom = harness.external.appendingPathComponent("Buttons.gba")
-        try TestROMFixtures.rom("gba-buttons.gba").write(to: rom)
-        let session = try harness.workspace.start(romURL: rom)
-        XCTAssertThrowsError(try harness.promoter.analyze(session, targetGameID: nil)) {
-            XCTAssertEqual($0 as? PromoteQuickPlayError, .unsupportedSystem(.gameBoyAdvance))
-        }
-    }
-
     func testQuickPlayWithExistingSaveNeverMutatesLibraryProfile() throws {
         let harness = try QuickPlayHarness.make(seedBattery: Data([1, 2, 3]))
         let originalHash = try harness.libraryBatteryHash()

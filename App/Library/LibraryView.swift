@@ -13,8 +13,8 @@ struct LibraryView: View {
 
     private enum FileAction {
         case importFiles
-        /// Carries the library save the session gets a copy of, if any.
-        case quickPlay(copiedSaveProfileID: UUID?)
+        /// Carries the library save the session gets a copy of, if any, and the files that can use it.
+        case quickPlay(copiedSaveProfileID: UUID?, fileTypes: [UTType])
 
         var isImport: Bool {
             if case .importFiles = self { true } else { false }
@@ -23,9 +23,7 @@ struct LibraryView: View {
         var contentTypes: [UTType] {
             switch self {
             case .importFiles: UTType.importFileTypes
-            case .quickPlay(nil): UTType.quickPlayFileTypes
-            // Library saves are all Game Boy ones.
-            case .quickPlay: UTType.romFileTypes
+            case .quickPlay(_, let fileTypes): fileTypes
             }
         }
     }
@@ -168,7 +166,7 @@ struct LibraryView: View {
                             .accessibilityIdentifier("library.newCollection")
                         Section("Quick Play") {
                             Button {
-                                pendingFileAction = .quickPlay(copiedSaveProfileID: nil)
+                                pendingFileAction = .quickPlay(copiedSaveProfileID: nil, fileTypes: UTType.quickPlayFileTypes)
                                 showROMImporter = true
                             } label: {
                                 Label("Quick Play ROM…", systemImage: "play.circle")
@@ -233,7 +231,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showSaveChooser, onDismiss: {
                 guard let profileID = chosenQuickPlaySave else { return }
                 chosenQuickPlaySave = nil
-                pendingFileAction = .quickPlay(copiedSaveProfileID: profileID)
+                pendingFileAction = .quickPlay(copiedSaveProfileID: profileID, fileTypes: romFileTypes(forSave: profileID))
                 showROMImporter = true
             }) {
                 QuickPlaySaveChooser(container: container) { profile in
@@ -633,11 +631,19 @@ struct LibraryView: View {
     private func handleImportSelection(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result, let url = urls.first else { return }
         switch pendingFileAction {
-        case .quickPlay(let copiedSaveProfileID):
+        case .quickPlay(let copiedSaveProfileID, _):
             onQuickPlay(QuickPlayRequest(url: url, copiedSaveProfileID: copiedSaveProfileID))
         case .importFiles:
             onImportFiles(urls)
         }
+    }
+
+    /// The ROMs that can read a library save: Game Boy Advance games for a Game Boy Advance save.
+    private func romFileTypes(forSave profileID: UUID) -> [UTType] {
+        let repositories = container.repositories
+        let game = (try? repositories.saveProfiles.fetchSaveProfile(id: profileID))
+            .flatMap { try? repositories.games.fetchGame(id: $0.gameID) }
+        return game?.holds(.gameBoyAdvance) == true ? UTType.gameBoyAdvanceFileTypes : UTType.romFileTypes
     }
 
     /// Opens Import Review for a ROM directly, as the screenshot scenes do.

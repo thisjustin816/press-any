@@ -2,10 +2,6 @@ import EmulatorApplication
 import Foundation
 
 public struct BPSPatchApplier: Sendable {
-    /// The 8 MB GB/GBC maximum. Sizes come from the patch, so they are capped before anything is
-    /// allocated for them.
-    public static let maximumTargetSize = Int(ImportSizeLimit.rom.bytes)
-
     public init() {}
 
     /// The size and CRC32 of the ROM a patch was made for, from its header and footer. Nil when the
@@ -24,7 +20,9 @@ public struct BPSPatchApplier: Sendable {
 
     /// With `ignoringBaseMismatch`, the source size and CRC and the resulting target CRC are not
     /// enforced, since a different base cannot produce the recorded target. The patch CRC is.
-    public func apply(patch: Data, to source: Data, ignoringBaseMismatch: Bool = false) throws -> Data {
+    /// The target size comes from the patch, so `resultLimit` caps it before anything is allocated.
+    public func apply(patch: Data, to source: Data, ignoringBaseMismatch: Bool = false,
+                      resultLimit: ImportSizeLimit = .rom) throws -> Data {
         // Offsets below count from zero, which a slice of a larger Data does not start at.
         let patch = Data(patch)
         guard patch.count >= 16, patch.prefix(4) == Data("BPS1".utf8) else {
@@ -46,7 +44,7 @@ public struct BPSPatchApplier: Sendable {
         let targetSize = try reader.readInt()
         let metadataSize = try reader.readInt()
 
-        guard targetSize <= Self.maximumTargetSize else { throw PatchError.targetTooLarge(targetSize) }
+        guard targetSize <= resultLimit.bytes else { throw PatchError.targetTooLarge(targetSize) }
         guard metadataSize <= trailerStart - reader.index else { throw PatchError.malformedPatch }
         reader.index += metadataSize
 

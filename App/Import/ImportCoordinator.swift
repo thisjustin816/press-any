@@ -41,7 +41,7 @@ extension UTType {
     /// Battery saves: `.sav`, and `.srm` as RetroArch names them.
     static let saveFileTypes = withResolvedTypes([.gameBoySave], extensions: ["sav", "srm"])
     /// The app declares no type for these, so Files doesn't offer it for them.
-    private static let gameBoyAdvanceFileTypes = withResolvedTypes([], extensions: [GBAROMHeader.fileExtension])
+    static let gameBoyAdvanceFileTypes = withResolvedTypes([], extensions: [GBAROMHeader.fileExtension])
     /// What Quick Play accepts.
     static var quickPlayFileTypes: [UTType] {
         romFileTypes + (GameBoyAdvancePlay.isOn ? gameBoyAdvanceFileTypes : [])

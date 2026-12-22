@@ -25,7 +25,7 @@ final class SharedFileTests: XCTestCase {
         }
     }
 
-    func testGameBoyAdvanceGamesAreAcceptedOnlyWithTheHiddenSwitchOnAndOnlyForQuickPlay() throws {
+    func testGameBoyAdvanceGamesAreAcceptedOnlyWithTheHiddenSwitchOn() throws {
         let saved = UserDefaults.standard.object(forKey: GameBoyAdvancePlay.storageKey)
         defer { UserDefaults.standard.set(saved, forKey: GameBoyAdvancePlay.storageKey) }
         try withInbox { inbox, root, _ in
@@ -42,9 +42,7 @@ final class SharedFileTests: XCTestCase {
             UserDefaults.standard.set(true, forKey: GameBoyAdvancePlay.storageKey)
             let received = try inbox.receive(game)
             XCTAssertEqual(received.kind, .rom)
-            XCTAssertTrue(received.isQuickPlayOnly)
             let extracted = try XCTUnwrap(inbox.receiveAll(zip).first)
-            XCTAssertTrue(extracted.isQuickPlayOnly)
             XCTAssertNotNil(extracted.companionSaveURL)
             XCTAssertGreaterThan(UTType.quickPlayFileTypes.count, UTType.romFileTypes.count)
         }

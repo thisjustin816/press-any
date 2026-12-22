@@ -403,17 +403,14 @@ final class GameplayViewController: UIViewController {
         ])
     }
 
-    /// The library doesn't hold Game Boy Advance games, so their menu doesn't point there.
-    private var canAddToLibrary: Bool { console == .gameBoy }
-
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
         let states = runtime as? any SaveStateRuntime
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        if states != nil || (saveStateSlots != .off && canAddToLibrary) {
+        if states != nil || saveStateSlots != .off {
             elements.append(makeStatesMenu(states, saved: saved))
-        } else if canAddToLibrary {
+        } else {
             elements.append(UIAction(
                 title: "States",
                 subtitle: "Add to Library to save states",
@@ -425,7 +422,7 @@ final class GameplayViewController: UIViewController {
             elements.append(UIAction(title: "Cheats", image: UIImage(systemName: "wand.and.stars")) { [weak self] _ in
                 self?.onOpenCheats?()
             })
-        } else if onAddToLibrary != nil {
+        } else if onAddToLibrary != nil, console == .gameBoy {
             elements.append(UIAction(
                 title: "Cheats",
                 subtitle: "Add to Library to use cheats",
@@ -559,7 +556,7 @@ final class GameplayViewController: UIViewController {
         return UIMenu(
             title: "Capture", subtitle: recordings?.recordedNanoseconds == nil ? nil : "Recording",
             image: UIImage(systemName: "camera"),
-            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share] + (canAddToLibrary ? [artwork] : [])
+            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share, artwork]
         )
     }
 

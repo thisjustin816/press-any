@@ -38,16 +38,19 @@ public struct ROMImportAnalyzer: Sendable {
     }
 
     public func analyzeROM(at sourceURL: URL, targetGameID: UUID?, originalFilename: String? = nil) throws -> ROMImportAnalysis {
+        let suppliedFilename = originalFilename ?? sourceURL.lastPathComponent
+        let visibleFilename = suppliedFilename.removingPercentEncoding ?? suppliedFilename
+        let isGameBoyAdvance = GBAROMHeader.isNamedAsGame(visibleFilename)
         let transactionID = makeTransactionID()
-        let stagedURL = try assetStore.stageCopy(from: sourceURL, transactionID: transactionID, limit: .rom)
+        let stagedURL = try assetStore.stageCopy(
+            from: sourceURL, transactionID: transactionID, limit: isGameBoyAdvance ? .gameBoyAdvanceROM : .rom
+        )
         do {
             let data = try Data(contentsOf: stagedURL, options: .mappedIfSafe)
             let sha256 = try assetStore.hashFile(at: stagedURL)
             let sha1 = SHA1Digest.data(data)
-            let header = try GBROMHeaderParser.parse(data)
+            let header = try ROMHeader(data, isGameBoyAdvance: isGameBoyAdvance)
             let existing = try builds.fetchBuild(imageSHA256: sha256)
-            let suppliedFilename = originalFilename ?? sourceURL.lastPathComponent
-            let visibleFilename = suppliedFilename.removingPercentEncoding ?? suppliedFilename
             let knownDump = knownDumps?.dump(sha1: sha1)
             // A known dump is named from No-Intro's own fields, keeping the file's extension.
             let fileExtension = URL(fileURLWithPath: visibleFilename).pathExtension.lowercased()
@@ -60,7 +63,7 @@ public struct ROMImportAnalyzer: Sendable {
             let fingerprint = ROMBankFingerprint.make(image: data, sha256: sha256, header: header)
             let reports = detectors.detect(image: data, system: header.system)
             let candidates = existing == nil && knownDump == nil
-                ? try developmentCandidates(fingerprint: fingerprint, naming: naming, reports: reports) : []
+                ? try developmentCandidates(system: header.system, fingerprint: fingerprint, naming: naming, reports: reports) : []
             return ROMImportAnalysis(
                 transactionID: transactionID,
                 stagedURL: stagedURL,
@@ -96,7 +99,7 @@ public struct ROMImportAnalyzer: Sendable {
         }.map(\.id)
     }
 
-    private func developmentCandidates(fingerprint: ImageFingerprint, naming: FilenameMetadata,
+    private func developmentCandidates(system: GameSystem, fingerprint: ImageFingerprint, naming: FilenameMetadata,
                                        reports: [ToolchainDetectionReport]) throws -> [DevelopmentBuildMatcher.Candidate] {
         guard let games else { return [] }
         let imported = try builds.fetchAllBuilds().filter { $0.sourceKind == .importedImage }
@@ -105,7 +108,7 @@ public struct ROMImportAnalyzer: Sendable {
         let filenameTitles = try Dictionary(uniqueKeysWithValues: imported.map { ($0.id, try filenameTitle(of: $0)) })
         let grouped = Dictionary(grouping: imported, by: \.gameID)
         return DevelopmentBuildMatcher.match(arriving: .init(fingerprint: fingerprint, filenameMetadata: naming, reports: reports),
-            games: try games.fetchGames().map { game in
+            games: try games.fetchGames().filter { $0.holds(system) }.map { game in
                 .init(game: game, builds: (grouped[game.id] ?? []).map {
                     .init(fingerprint: stored[$0.imageSHA256], reports: storedReports[$0.id] ?? [],
                           filenameTitle: filenameTitles[$0.id] ?? nil)

@@ -35,9 +35,7 @@ struct QuickPlaySessionView: View {
                     Label("Technical Info", systemImage: "info.circle")
                 }
             } footer: {
-                Text(session.canJoinLibrary
-                    ? "Nothing from this session is in your library until you add it."
-                    : "Game Boy Advance games can’t be added to the library.")
+                Text("Nothing from this session is in your library until you add it.")
             }
 
             Section {
@@ -46,12 +44,10 @@ struct QuickPlaySessionView: View {
                 } label: {
                     Label("Keep Playing", systemImage: "play.fill")
                 }
-                if session.canJoinLibrary {
-                    Button {
-                        startPromotion()
-                    } label: {
-                        Label("Add to Library…", systemImage: "square.and.arrow.down.on.square")
-                    }
+                Button {
+                    startPromotion()
+                } label: {
+                    Label("Add to Library…", systemImage: "square.and.arrow.down.on.square")
                 }
                 // Attached to the button, the dialog's popover points at it rather than the form.
                 Button(role: .destructive) {
