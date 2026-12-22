@@ -259,7 +259,7 @@ lifecycle Auto States and crash-recovery checkpoints are separate kinds.
 
 ### Patch recipe
 
-A recipe records its exact base Build and hash, its ordered IPS or BPS patches, each step's
+A recipe records its exact base Build and hash, its ordered IPS, BPS or UPS patches, each step's
 enabled state, each enabled step's input SHA-256, and the hash of its result. The executable
 identity is the result's hash, not the recipe.
 
@@ -727,11 +727,11 @@ isn't stored.
 
 ## Patching
 
-- IPS and BPS for v1, through a pluggable format system; IPS32, UPS, xdelta and others later.
+- IPS, BPS and UPS, through a pluggable format system; IPS32, xdelta and others later.
   Unsupported formats are identified and reported.
 - Patching keeps the base ROM, the original patch files, the recipe and the result's hash. A
   patch's result is always a new Build, and toolchain detection runs on it.
-- A base mismatch warns and allows an explicit Apply Anyway. For BPS, the warning compares the
+- A base mismatch warns and allows an explicit Apply Anyway. For BPS and UPS, the warning compares the
   expected and selected input sizes and CRC32s.
 - A patched Build's system comes from the patched ROM's own header, so a patch can turn a GB game
   into a GBC one or the reverse. A result too short for a header is refused.
@@ -1751,7 +1751,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - ROM document types also accept the identifiers in the public emulator plists below, so
   Press Any remains a handler when iOS resolves an extension to one of those types. Delta's
   current plist maps both `.gb` and `.gbc` to its `.game.gbc` identifier; it declares no separate
-  `.game.gb`. No dedicated IPS/BPS identifiers were verified in these plists, so patches keep
+  `.game.gb`. No dedicated IPS, BPS or UPS identifiers were verified in these plists, so patches keep
   Press Any's imported identifiers only.
 
 | Public Info.plist source | `.gb` identifier | `.gbc` identifier |
@@ -1771,7 +1771,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Zip64 or damaged selected game file or globals file is refused. A zip with a root
   `backup-manifest.json` is a Library Backup instead and opens Restore Review.
 - A shared ROM offers Quick Play or Import to Library. A shared patch opens Open Patch, which
-  needs a Game and a base Build. A BPS patch records its base ROM's size and CRC32, so Open Patch
+  needs a Game and a base Build. A BPS or UPS patch records its base ROM's size and CRC32, so Open Patch
   preselects the Build whose image matches, checking only images of that size. Without one, a
   Game whose title matches the patch's is preselected with its Base Build. A shared save opens
   Open Save, which imports it as a new Save Profile in the chosen Game. The Game is preselected

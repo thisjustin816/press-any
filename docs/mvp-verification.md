@@ -472,6 +472,8 @@ behavior or Apple SDK compilation.
   chosen there applies to this game and not to a Game Boy game.
 - [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
   Advance game.
+- [ ] Share a UPS patch from Files for a GBA ROM in the library: Open Patch preselects the Game and
+  its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
 - [ ] Turn Game Boy Advance Games off: the library's game still plays, and Import Files no longer
   offers `.gba` files.
 - [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused

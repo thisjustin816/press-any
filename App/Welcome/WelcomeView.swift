@@ -103,7 +103,7 @@ struct WelcomeView: View {
         Topic(
             symbol: "square.stack.3d.up",
             title: "Games and Builds",
-            text: "Each game holds its Builds: versions, revisions and patched copies. Apply an IPS or BPS patch from a game’s page, or open it with Import File or the share sheet. The original Build stays as it was."
+            text: "Each game holds its Builds: versions, revisions and patched copies. Apply an IPS, BPS or UPS patch from a game’s page, or open it with Import File or the share sheet. The original Build stays as it was."
         ),
         Topic(
             symbol: "externaldrive",

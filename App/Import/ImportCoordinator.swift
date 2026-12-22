@@ -32,12 +32,13 @@ extension UTType {
     static let gameBoySave = UTType(importedAs: "com.thisjustin816.emulator.save", conformingTo: .data)
     static let ipsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.ips", conformingTo: .data)
     static let bpsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.bps", conformingTo: .data)
+    static let upsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.ups", conformingTo: .data)
 
     /// What the file picker accepts. Another installed app can export its own type for an
     /// extension, and Files then labels the file with that type instead, so the type the system
     /// resolves for each extension is accepted too.
     static let romFileTypes = withResolvedTypes([.gameBoyROM, .gameBoyColorROM], extensions: ["gb", "gbc"])
-    static let patchFileTypes = withResolvedTypes([.ipsPatch, .bpsPatch], extensions: ["ips", "bps"])
+    static let patchFileTypes = withResolvedTypes([.ipsPatch, .bpsPatch, .upsPatch], extensions: ["ips", "bps", "ups"])
     /// Battery saves: `.sav`, and `.srm` as RetroArch names them.
     static let saveFileTypes = withResolvedTypes([.gameBoySave], extensions: ["sav", "srm"])
     /// The app declares no type for these, so Files doesn't offer it for them.

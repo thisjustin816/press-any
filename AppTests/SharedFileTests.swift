@@ -9,7 +9,7 @@ import XCTest
 final class SharedFileTests: XCTestCase {
     func testReceiptKeepsBytesAndFilenameAfterSenderRemovesItsFile() throws {
         try withInbox { inbox, root, _ in
-            for name in ["Example (Europe).GB", "staged.GB", "Example.gbc", "Update.ips", "Update.bps", "Example.sav", "Example.SRM"] {
+            for name in ["Example (Europe).GB", "staged.GB", "Example.gbc", "Update.ips", "Update.bps", "Update.ups", "Example.sav", "Example.SRM"] {
                 let source = root.appendingPathComponent(name)
                 let bytes = Data([1, 2, 3])
                 try bytes.write(to: source)
@@ -119,7 +119,7 @@ final class SharedFileTests: XCTestCase {
 
     func testRejectsOversizedROMsPatchesAndSavesBeforeStaging() throws {
         try withInbox { inbox, root, _ in
-            for (name, bytes) in [("large.gb", 8 * 1024 * 1024 + 1), ("large.bps", 16 * 1024 * 1024 + 1), ("large.srm", 4 * 1024 * 1024 + 1)] {
+            for (name, bytes) in [("large.gb", 8 * 1024 * 1024 + 1), ("large.bps", 64 * 1024 * 1024 + 1), ("large.srm", 4 * 1024 * 1024 + 1)] {
                 let source = root.appendingPathComponent(name)
                 try Data(repeating: 0, count: bytes).write(to: source)
                 XCTAssertThrowsError(try inbox.receive(source)) { error in
@@ -194,7 +194,7 @@ final class SharedFileTests: XCTestCase {
     }
 
     func testImportFileAcceptsEveryKindTheShareSheetDoes() {
-        for fileExtension in ["gb", "gbc", "ips", "bps", "sav", "srm", "zip"] {
+        for fileExtension in ["gb", "gbc", "ips", "bps", "ups", "sav", "srm", "zip"] {
             let type = UTType(filenameExtension: fileExtension)
             XCTAssertTrue(UTType.importFileTypes.contains { type?.conforms(to: $0) == true }, fileExtension)
         }
@@ -216,6 +216,7 @@ final class SharedFileTests: XCTestCase {
             ]),
             ("com.thisjustin816.emulator.patch.ips", ["ips"], []),
             ("com.thisjustin816.emulator.patch.bps", ["bps"], []),
+            ("com.thisjustin816.emulator.patch.ups", ["ups"], []),
             ("com.thisjustin816.emulator.save", ["sav", "srm"], [])
         ]
         for (identifier, suffixes, compatible) in expected {

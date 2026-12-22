@@ -15,7 +15,7 @@ version that made it.
 Importing a ROM analyzes it and shows a review before anything is committed, so duplicates are
 caught and a new revision attaches to its existing Game. Bundled No-Intro data identifies known
 dumps by SHA-1 and names their Game, region and revision. Suggest Names and Suggest Game Merges
-apply the same naming to Games already in the library. IPS and BPS patches create new Builds and
+apply the same naming to Games already in the library. IPS, BPS and UPS patches create new Builds and
 keep the source ROM and the patches, so a patched Build can be rebuilt and checked against its
 recorded hash.
 

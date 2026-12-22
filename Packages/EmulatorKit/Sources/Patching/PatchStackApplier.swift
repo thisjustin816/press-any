@@ -34,6 +34,9 @@ public struct PatchStackApplier: PatchApplying, Sendable {
         case "bps":
             result = try BPSPatchApplier().apply(patch: patch, to: source, ignoringBaseMismatch: ignoringBaseMismatch,
                                                resultLimit: resultLimit)
+        case "ups":
+            result = try UPSPatchApplier().apply(patch: patch, to: source, ignoringBaseMismatch: ignoringBaseMismatch,
+                                               resultLimit: resultLimit)
         default:
             throw PatchError.unsupportedFormat(normalized)
         }

@@ -33,7 +33,7 @@ enum SharedFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedFile: "Choose a Game Boy ROM (.gb or .gbc), a patch (.ips or .bps), a save (.sav or .srm), a library backup, or a zip holding game files."
+        case .unsupportedFile: "Choose a Game Boy ROM (.gb or .gbc), a patch (.ips, .bps or .ups), a save (.sav or .srm), a library backup, or a zip holding game files."
         case .notAFile: "Only regular files can be opened. Folders and links aren’t supported."
         case .emptyArchive: "This zip has no Game Boy ROM, patch or save in it."
         }
@@ -155,7 +155,7 @@ final class SharedFileInbox {
 
     private static let extensions: [String: (kind: SharedFile.Kind, limit: ImportSizeLimit)] = [
         "gb": (.rom, .rom), "gbc": (.rom, .rom),
-        "ips": (.patch, .patch), "bps": (.patch, .patch),
+        "ips": (.patch, .patch), "bps": (.patch, .patch), "ups": (.patch, .patch),
         "sav": (.save, .batterySave), "srm": (.save, .batterySave),
     ]
 
