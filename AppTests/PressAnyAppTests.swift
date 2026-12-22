@@ -13,6 +13,7 @@ final class PressAnyAppTests: XCTestCase {
             ("SameBoy-LICENSE", "Lior Halphon"),
             ("mGBA-LICENSE", "Mozilla Public License Version 2.0"),
             ("inih-LICENSE", "Ben Hoyt"),
+            ("vgmid-LICENSE", "Lasse Öörni"),
             ("GRDB-LICENSE", "Gwendal Rou"),
             ("Corporatus-LICENSE", "Alex Rosario"),
         ] {
