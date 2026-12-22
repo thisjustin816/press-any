@@ -40,7 +40,8 @@ final class GameBoyAdvanceLibraryTests: XCTestCase {
         let analysis = try analyzer.analyzeROM(at: write(rom(), named: "Buttons (v1.2).GBA"), targetGameID: nil)
         guard case .gameBoyAdvance(let header) = analysis.header else { return XCTFail("\(analysis.header)") }
         XCTAssertEqual(header, try GBAROMHeader(rom()))
-        XCTAssertEqual(analysis.toolchainReports, [])
+        XCTAssertEqual(analysis.toolchainReports.map(\.detector), ["gba-sound-drivers"])
+        XCTAssertEqual(analysis.toolchainReports.flatMap(\.components), [])
 
         let result = try committer.commit(plan(analysis))
         XCTAssertEqual(result.build.system, .gameBoyAdvance)
