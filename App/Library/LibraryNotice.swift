@@ -16,6 +16,10 @@ struct LibraryNotice: Equatable {
         }
     }
 
+    static func holdsEveryGame(_ collection: String) -> LibraryNotice {
+        LibraryNotice(text: "\(collection) already has every Game")
+    }
+
     static func removed(_ count: Int, from collection: String) -> LibraryNotice {
         LibraryNotice(text: count == 1 ? "Removed from \(collection)" : "Removed \(count) Games from \(collection)")
     }

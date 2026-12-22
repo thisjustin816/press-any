@@ -27,7 +27,9 @@ final class LibraryViewModel: ObservableObject {
     @Published var selection = ItemSelection<UUID>() {
         didSet {
             // Add Games goes back to its collection however selecting ends.
-            if !selection.isSelecting, let addingToID { collectionID = addingToID }
+            guard !selection.isSelecting, let addingToID else { return }
+            collectionID = addingToID
+            searchText = ""
         }
     }
     @Published var pendingBatchDeletion: BatchDeletionPlan?
@@ -99,10 +101,24 @@ final class LibraryViewModel: ObservableObject {
         collections.first { $0.id == addingToID }
     }
 
-    /// Selecting covers the Games on screen. Add Games keeps those chosen while a search hides
-    /// them, since a player searches for one Game after another.
+    /// Selecting covers the Games on screen. Add Games covers every Game the collection doesn't
+    /// have, and keeps those chosen while a search hides them, since a player searches for one Game
+    /// after another.
     var selectableIDs: Set<UUID> {
-        Set((addingToID == nil ? visibleGames : games).map(\.id))
+        guard let collection = addingTo else { return Set(visibleGames.map(\.id)) }
+        return Set(games.map(\.id)).subtracting(collection.gameIDs)
+    }
+
+    /// The selection as a list edits it. A list knows only its own rows, so chosen Games a search
+    /// hides are kept.
+    var listSelection: Set<UUID> {
+        get { selection.ids }
+        set { selection.ids = newValue.union(selection.ids.subtracting(visibleGames.map(\.id))) }
+    }
+
+    /// Whether Add Games is filling a collection that already has this Game.
+    func isAlreadyAdded(_ game: Game) -> Bool {
+        addingTo?.gameIDs.contains(game.id) == true
     }
 
     var visibleGames: [Game] {
@@ -175,6 +191,10 @@ final class LibraryViewModel: ObservableObject {
     /// Opens All Games with selecting on, to choose Games for this collection. Adding them or
     /// canceling returns to it.
     func chooseGames(for collection: GameCollection) {
+        guard !Set(games.map(\.id)).isSubset(of: collection.gameIDs) else {
+            notice = .holdsEveryGame(collection.name)
+            return
+        }
         searchText = ""
         favoritesOnly = false
         collectionID = nil

@@ -163,16 +163,32 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         XCTAssertNil(library.addingTo)
         XCTAssertEqual(library.collectionID, hacks.id, "adding returns to the collection")
         XCTAssertEqual(library.notice?.text, "Added 2 Games to Hacks")
-        library.searchText = ""
+        XCTAssertEqual(library.searchText, "", "the last search doesn't hide what was added")
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
 
-        // Canceling returns without a change.
+        // Games already there can't be chosen, and canceling returns without a change.
         library.chooseGames(for: try XCTUnwrap(library.currentCollection))
+        XCTAssertEqual(library.visibleGames.map { library.isAlreadyAdded($0) }, [true, true, false])
+        XCTAssertEqual(library.selectableIDs, [gamma])
+        library.selection.toggle(gamma)
+        // A list reports only the rows a search leaves on screen.
+        library.searchText = "Alpha"
+        library.listSelection = []
+        XCTAssertEqual(library.selection.ids, [gamma], "a list keeps what the search hides")
+        library.searchText = ""
+        library.listSelection = []
+        XCTAssertTrue(library.selection.ids.isEmpty, "a list can still clear what it shows")
         library.selection.toggle(gamma)
         library.selection.toggleMode()
         XCTAssertNil(library.addingTo)
         XCTAssertEqual(library.collectionID, hacks.id)
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+
+        library.setMembership(of: gamma, in: hacks, true)
+        library.chooseGames(for: try XCTUnwrap(library.currentCollection))
+        XCTAssertNil(library.addingTo, "there is nothing left to choose")
+        XCTAssertEqual(library.notice?.text, "Hacks already has every Game")
+        library.setMembership(of: gamma, in: hacks, false)
 
         library.selection.toggleMode()
         library.selection.ids = [alpha, beta]

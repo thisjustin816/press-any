@@ -11,13 +11,13 @@ extension View {
         share: (() -> Void)? = nil,
         accessory: AnyView? = nil,
         removal: SelectionRemoval? = nil,
-        addsItems: Bool = false,
+        endsWithCancel: Bool = false,
         perform: @escaping () -> Void
     ) -> some View {
         modifier(SelectionControls(
             selection: selection, available: available, action: action, selectAll: selectAll,
             selectInToolbar: selectInToolbar, share: share, accessory: accessory, removal: removal,
-            addsItems: addsItems, perform: perform
+            endsWithCancel: endsWithCancel, perform: perform
         ))
     }
 
@@ -60,9 +60,9 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
     let accessory: AnyView?
     /// Offered beside the action, in a menu that asks which one the player means.
     let removal: SelectionRemoval?
-    /// True when the action adds the items somewhere, so nothing is lost by it and leaving without
-    /// it is a cancellation.
-    let addsItems: Bool
+    /// True when the screen shows its own button for the selected items, so leaving without it is a
+    /// cancellation. No bottom bar shows, since it would take the search field's place.
+    let endsWithCancel: Bool
     let perform: () -> Void
 
     func body(content: Content) -> some View {
@@ -71,11 +71,11 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
             .toolbar {
                 if selection.isSelecting || selectInToolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(selection.isSelecting ? (addsItems ? "Cancel" : "Done") : "Select") { selection.toggleMode() }
-                            .disabled(available.isEmpty)
+                        Button(selection.isSelecting ? (endsWithCancel ? "Cancel" : "Done") : "Select") { selection.toggleMode() }
+                            .disabled(available.isEmpty && !selection.isSelecting)
                     }
                 }
-                if selection.isSelecting {
+                if selection.isSelecting && !endsWithCancel {
                     ToolbarItemGroup(placement: .bottomBar) {
                         if selectAll {
                             Button(selection.ids == available ? "Deselect All (\(available.count))" : "Select All (\(available.count))") {
@@ -106,8 +106,7 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
             .menuOrder(.fixed)
             .accessibilityIdentifier("selection.remove")
         } else {
-            Button("\(action) (\(selection.ids.count))", role: addsItems ? nil : .destructive, action: perform)
-                .accessibilityIdentifier("selection.action")
+            Button("\(action) (\(selection.ids.count))", role: .destructive, action: perform)
         }
     }
 }

@@ -1799,9 +1799,10 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Rename Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
   inside a collection, which has no order of its own. The library opens at All Games. A collection
   made without Games, from Add or the bar, is shown at once.
-- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n) in
-  the bottom bar. Search finds more without losing the Games already chosen. Adding them or Cancel
-  goes back to the collection. When a Game joins the library outside the collection on screen, as
+- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n)
+  above them. Games the collection already has are dimmed, marked Added and can't be chosen; with none
+  left to add, a message says so instead. Search stays on screen and finds more without losing the
+  Games already chosen. Adding them or Cancel clears the search and goes back to the collection. When a Game joins the library outside the collection on screen, as
   an import does, the library shows All Games, so the new Game isn't hidden.
 - Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
   Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
