@@ -160,6 +160,20 @@ final class MGBAAdapterTests: XCTestCase {
         }
     }
 
+    func testAGameWithNoSaveMemoryLoadsItsState() throws {
+        // The tilt ROM, without the game code that turns a save on.
+        var rom = try TestROMFixtures.rom("gba-tilt.gba")
+        rom.replaceSubrange(0xac..<0xb0, with: Data("ZPAE".utf8))
+        let core = MGBAAdapter()
+        try core.loadImage(rom, system: .gameBoyAdvance)
+        _ = try run(core, frames: 5)
+        XCTAssertTrue(try core.persistentSaveData().isEmpty)
+        let state = try core.serializeState()
+        let expected = try run(core, frames: 20)
+        try core.deserializeState(state)
+        XCTAssertEqual(try run(core, frames: 20).bgra8888, expected.bgra8888)
+    }
+
     func testADamagedStateIsRefusedAndLeavesTheGameRunning() throws {
         let core = try makeCore()
         let state = try core.serializeState()
