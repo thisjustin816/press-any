@@ -107,7 +107,9 @@ public struct AssessSaveCompatibility: Sendable {
         let playingTools = Self.tools(in: playingReports)
         if (writerTools + playingTools).contains(where: Self.isGBStudio) {
             risks.append(.gbStudio)
-        } else if !writerReports.isEmpty, !playingReports.isEmpty, writerTools != playingTools {
+        } else if playing.system != .gameBoyAdvance, !writerReports.isEmpty, !playingReports.isEmpty, writerTools != playingTools {
+            // A GBA game's marks come and go with the functions a version uses, so a difference there
+            // doesn't mean other tools.
             risks.append(.differentTools(writtenWith: writerTools, playingWith: playingTools))
         }
         // Unreadable images skip this check rather than block the launch; the launch itself

@@ -141,6 +141,21 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
   its signatures too. No code from agbinator is used.
 - License: none stated.
 
+## Marks of Game Boy Advance tools
+
+- Usage: `Packages/EmulatorKit/Sources/ToolchainDetection/GBA/GBAToolSignatures.swift` holds up to 48
+  bytes of a function or startup code, or a text, from each tool below, only to recognize it in a ROM. Press Any
+  runs and links none of their code through it.
+- Sources: devkitARM's `gba_crt0.s` (https://github.com/devkitPro/devkitarm-crtls), libgba
+  (https://github.com/devkitPro/libgba), libtonc (https://github.com/gbadev-org/libtonc), libugba
+  (https://github.com/AntonioND/libugba), libseven (https://github.com/sdk-seven/libseven), Butano
+  (https://github.com/GValiente/butano), agb (https://github.com/agbrs/agb), the `gba` crate
+  (https://github.com/rust-console/gba), ZigGBA (https://github.com/wendigojaeger/ZigGBA),
+  gba-link-connection (https://github.com/afska/gba-link-connection), PocketNES
+  (https://github.com/Dwedit/PocketNES), Goomba Color (https://github.com/Dwedit/GoombaColor), and
+  GCC's `libgcc`, today's and the one in https://github.com/pret/agbcc. Nintendo's marks were
+  read from commercial games and from https://github.com/pret/pokeemerald.
+
 ## No-Intro data
 
 - Project: No-Intro's DAT-o-MATIC (https://datomatic.no-intro.org)

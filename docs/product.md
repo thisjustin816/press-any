@@ -1101,8 +1101,8 @@ library still play.
 - In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
   exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
   save and where it left off. Gameplay recording works as in other games, and its video is 960×640.
-  Variable maps are for GB and GBC games, and Made With names only a GBA game's sound driver (see
-  Toolchain detection).
+  Variable maps are for GB and GBC games, and Made With recognizes other tools in a GBA
+  game (see Toolchain detection).
 - A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
   Import Review and Merge offer only Games of the same kind.
 - Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
@@ -1993,7 +1993,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - Build Info opens Build Details, which links to Technical Info. Technical Info shows hashes (four
   groups of 16 on two lines, copied by touch and hold), the stored metadata, verification, when
   the Build was added, the cartridge header, read-only, and Made With: an engine such as GB
-  Studio above the toolchain it runs on, names as their projects spell them, version ranges as
+  Studio above the toolchain it runs on, then a GBA game's libraries, names as their projects spell them, version ranges as
   "x to y" or "x or later".
   The Header section reads the Build's resolved image, so a patched Build shows its own header:
   title, Game Boy, Game Boy Color compatible or Game Boy Color only, the cartridge type by name
@@ -2069,8 +2069,23 @@ m4a, and Maxmod (`*maxmod*`), common in homebrew, write a name into every ROM th
 drivers with a name of their own, such as GAX with its version, Krawall and MusyX, are found by their
 texts or by byte signatures chosen from vgmid (`THIRD_PARTY_NOTICES.md` says which). A driver known only by
 the studio or person who wrote it, such as Natsume, is named only when nothing else was found and no
-second studio matches: no name is better than a wrong one. The tools a game was built with aren't
-recognized.
+second studio matches: no name is better than a wrong one.
+
+It also recognizes the tools a GBA game was built with (`GBAToolsDetector`):
+
+- Startup code, compared only where the console starts running the ROM: Nintendo's SDK, devkitARM,
+  libugba, and the engines agb, ZigGBA and the Rust `gba` crate.
+- Texts: Nintendo's Link Cable and Wireless Adapter libraries, Butano, agb and gba-link-connection
+  with their versions, the source paths Rust and Nim keep for failed checks, GBFS, PocketNES and
+  Goomba Color.
+- Library functions: GCC's division routines, in the form Nintendo's compiler has and GCC's present one,
+  and the interrupt handlers of libtonc, libgba and libseven.
+
+Homebrew copies the texts of Nintendo's save and clock libraries, such as `FLASH1M_V103`, so that
+emulators pick the right hardware. They are named only in a ROM that shows Nintendo's SDK another way.
+Engines and SDKs can hide these marks, so a missing one means nothing. For the same reason, a
+difference between two GBA Builds' tools doesn't warn about their saves or decide which Game an
+imported ROM belongs to.
 
 Detection never names or groups a Game and never proves two saves compatible.
 

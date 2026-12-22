@@ -70,7 +70,7 @@ final class GBASoundDriverDetectorTests: XCTestCase {
     func testOnlyGameBoyAdvanceGamesAreChecked() {
         let image = self.image(["Smsh": [0x100, 0x140]])
         XCTAssertEqual(ToolchainDetectorRegistry.standard.detect(image: image, system: .gameBoyAdvance).map(\.detector),
-                       [GBASoundDriverDetector.identifier])
+                       [GBAToolsDetector.identifier, GBASoundDriverDetector.identifier])
         for system in [GameSystem.gameBoy, .gameBoyColor] {
             XCTAssertEqual(ToolchainDetectorRegistry.standard.detect(image: image, system: system).map(\.detector),
                            [GBToolsIDDetector.identifier])

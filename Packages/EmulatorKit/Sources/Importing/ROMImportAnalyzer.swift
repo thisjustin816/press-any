@@ -102,12 +102,15 @@ public struct ROMImportAnalyzer: Sendable {
     private func developmentCandidates(system: GameSystem, fingerprint: ImageFingerprint, naming: FilenameMetadata,
                                        reports: [ToolchainDetectionReport]) throws -> [DevelopmentBuildMatcher.Candidate] {
         guard let games else { return [] }
+        // Most GBA games share one SDK, and which of its marks a Build shows varies with the functions
+        // it uses, so its tools neither point at a Game nor rule one out.
+        let comparesTools = system != .gameBoyAdvance
         let imported = try builds.fetchAllBuilds().filter { $0.sourceKind == .importedImage }
         let stored = try fingerprints.fetchFingerprints(imageSHA256s: imported.map(\.imageSHA256))
-        let storedReports = try toolchainReports.fetchAllReports()
+        let storedReports = comparesTools ? try toolchainReports.fetchAllReports() : [:]
         let filenameTitles = try Dictionary(uniqueKeysWithValues: imported.map { ($0.id, try filenameTitle(of: $0)) })
         let grouped = Dictionary(grouping: imported, by: \.gameID)
-        return DevelopmentBuildMatcher.match(arriving: .init(fingerprint: fingerprint, filenameMetadata: naming, reports: reports),
+        return DevelopmentBuildMatcher.match(arriving: .init(fingerprint: fingerprint, filenameMetadata: naming, reports: comparesTools ? reports : []),
             games: try games.fetchGames().filter { $0.holds(system) }.map { game in
                 .init(game: game, builds: (grouped[game.id] ?? []).map {
                     .init(fingerprint: stored[$0.imageSHA256], reports: storedReports[$0.id] ?? [],
