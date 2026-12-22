@@ -8,6 +8,7 @@
     {"file": "zgb-dmg.gb", "name": "ZGB DMG", "system": "GB", "sdk": "ZGB", "sdk_version": "v2023.0 (GBDK-2020 4.1.1)", "hero": false, "tags": ["zgb", "gbdk", "dmg"]},
     {"file": "gbdk450-gbc.gbc", "name": "GBDK 4.5.0 GBC-only", "system": "GBC", "sdk": "GBDK-2020", "sdk_version": "4.5.0", "hero": false, "tags": ["gbdk", "gbc", "gbc-only"]},
     {"file": "gbdk450-dual.gbc", "name": "GBDK 4.5.0 dual-mode", "system": "GBC", "sdk": "GBDK-2020", "sdk_version": "4.5.0", "hero": true, "tags": ["gbdk", "gbc", "dual-mode", "hero"]},
+    {"file": "gbdk450-link.gbc", "name": "GBDK 4.5.0 link cable", "system": "GBC", "sdk": "GBDK-2020", "sdk_version": "4.5.0", "hero": false, "tags": ["gbdk", "gbc", "dual-mode", "link"]},
     {"file": "rgbds-gbc.gbc", "name": "RGBDS GBC-only", "system": "GBC", "sdk": "RGBDS", "sdk_version": "1.0.4", "hero": false, "tags": ["rgbds", "gbc", "gbc-only", "assembly"]},
     {"file": "gbstudio-gbc.gbc", "name": "GB Studio color", "system": "GBC", "sdk": "GB Studio", "sdk_version": "4.3.2", "hero": true, "tags": ["gbstudio", "gbc", "hero"]},
     {"file": "mbc5-battery.gb", "name": "MBC5 battery save counter", "system": "GB", "sdk": "GBDK-2020", "sdk_version": "4.5.0", "hero": true, "tags": ["gbdk", "dmg", "battery", "mbc5", "hero"]},

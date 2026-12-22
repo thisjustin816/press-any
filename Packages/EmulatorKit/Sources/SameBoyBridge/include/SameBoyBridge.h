@@ -110,6 +110,17 @@ bool SBSkipBootROM(SBInstance *instance, const uint8_t *fast_boot_rom, size_t fa
 
 void SBSetInput(SBInstance *instance, SBInputState input);
 SBFrameView SBRunFrame(SBInstance *instance);
+
+#define SB_LINKED_CONSOLES 2
+/// Puts a link cable between two consoles with games loaded, taking the place of their printers.
+/// Until it is unplugged, both belong to one thread and run only through SBRunLinkedFrames.
+bool SBPlugCable(SBInstance *first, SBInstance *second);
+/// Frees both consoles, called on either. Destroying a console unplugs it too.
+void SBUnplugCable(SBInstance *instance);
+bool SBHasCable(SBInstance *instance);
+/// Runs both consoles until the first finishes a frame. The second one's picture is its latest
+/// finished one.
+bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES]);
 void SBSetColorCorrection(SBInstance *instance, SBColorCorrection mode);
 /// What Soft makes of a Modern Accurate color, both 0xAARRGGBB: in OKLab, chroma at 0.80 and
 /// lightness raised to the power 0.92, so black and white stay and the middle tones lift.

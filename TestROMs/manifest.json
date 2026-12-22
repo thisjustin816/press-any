@@ -181,6 +181,29 @@
       ]
     },
     {
+      "filename": "gbdk450-link.gbc",
+      "name": "GBDK 4.5.0 link cable",
+      "system": "GBC",
+      "sdk": "GBDK-2020",
+      "sdk_version": "4.5.0",
+      "mapper": "ROM ONLY",
+      "cartridge_type": "0x00",
+      "cgb_flag": "0x80",
+      "sgb_flag": "0x00",
+      "old_licensee": "0x33",
+      "new_licensee": "3030",
+      "sha256": "9c3f59d6bdc7ef5540691cef3a6ac4583bedca13876ee076b722a69a2f828d46",
+      "size": 32768,
+      "header_checksum_ok": true,
+      "hero": false,
+      "tags": [
+        "gbdk",
+        "gbc",
+        "dual-mode",
+        "link"
+      ]
+    },
+    {
       "filename": "rgbds-gbc.gbc",
       "name": "RGBDS GBC-only",
       "system": "GBC",

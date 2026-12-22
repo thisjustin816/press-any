@@ -87,6 +87,19 @@ struct SBInstance {
     size_t printer_event_count;
     // Every tick the core has run; sb_printer_time turns it into the printer's time.
     uint64_t ticks;
+    struct SBCable *cable;
+};
+
+// The cable between two consoles.
+struct SBCable {
+    SBInstance *consoles[SB_LINKED_CONSOLES];
+    // The bit each console is shifting out.
+    bool bits[SB_LINKED_CONSOLES];
+    // How far the first console is ahead, in ticks times the other's clock rate, since a Super Game
+    // Boy runs faster than the others.
+    int64_t lead;
+    // The second console's latest finished picture. It runs on into the next one.
+    uint32_t picture[SB_WIDTH * SB_HEIGHT];
 };
 
 // A finished copy, its pixels already through the print's palette: 0 white to 3 black.
@@ -159,8 +172,10 @@ void SBSetJoypadBouncing(SBInstance *instance, bool enabled)
 void SBSetPrinterConnected(SBInstance *instance, bool connected)
 {
     if (!instance || !instance->gb) return;
-    GB_disconnect_serial(instance->gb);
     instance->printer_connected = connected;
+    // The port holds the cable, and the printer goes back in when that comes out.
+    if (instance->cable) return;
+    GB_disconnect_serial(instance->gb);
     instance->printer_count = 0;
     instance->printer_event_count = 0;
     instance->printer_overflow = false;
@@ -591,6 +606,7 @@ SBInstance *SBCreate(SBModel model)
 void SBDestroy(SBInstance *instance)
 {
     if (!instance) return;
+    SBUnplugCable(instance);
     if (instance->gb) {
         GB_free(instance->gb);
         GB_dealloc(instance->gb);
@@ -669,6 +685,30 @@ void SBSetInput(SBInstance *instance, SBInputState input)
     GB_set_key_state(instance->gb, GB_KEY_SELECT, input.select);
 }
 
+// The latest picture as it is shown.
+static const uint32_t *sb_shown_pixels(SBInstance *instance)
+{
+    if (!instance->remaps_colors) return instance->pixels;
+    // Uncorrected channels are a 5-bit value repeated into 8 bits, so the top 5 bits are the
+    // value. The core's buffer is left as drawn, since it isn't redrawn while the LCD is off.
+    for (size_t i = 0; i < SB_WIDTH * SB_HEIGHT; i++) {
+        uint32_t pixel = instance->pixels[i];
+        uint32_t color = ((pixel >> 19) & 0x1f) | (((pixel >> 11) & 0x1f) << 5) | (((pixel >> 3) & 0x1f) << 10);
+        instance->display_pixels[i] = instance->color_table[color];
+    }
+    return instance->display_pixels;
+}
+
+static SBFrameView sb_frame(SBInstance *instance, const uint32_t *pixels, uint64_t ticks)
+{
+    return (SBFrameView){
+        .width = SB_WIDTH,
+        .height = SB_HEIGHT,
+        .pixels = pixels,
+        .emulated_nanoseconds = sb_ticks_to_nanoseconds(instance->gb, ticks),
+    };
+}
+
 SBFrameView SBRunFrame(SBInstance *instance)
 {
     if (!instance || !instance->gb) return (SBFrameView){0};
@@ -683,21 +723,96 @@ SBFrameView SBRunFrame(SBInstance *instance)
     if (instance->printer_connected) {
         sbp_advance(&instance->printer, sb_printer_time(instance, instance->ticks));
     }
-    // Uncorrected channels are a 5-bit value repeated into 8 bits, so the top 5 bits are the
-    // value. The core's buffer is left as drawn, since it isn't redrawn while the LCD is off.
-    if (instance->remaps_colors) {
-        for (size_t i = 0; i < SB_WIDTH * SB_HEIGHT; i++) {
-            uint32_t pixel = instance->pixels[i];
-            uint32_t color = ((pixel >> 19) & 0x1f) | (((pixel >> 11) & 0x1f) << 5) | (((pixel >> 3) & 0x1f) << 10);
-            instance->display_pixels[i] = instance->color_table[color];
+    return sb_frame(instance, sb_shown_pixels(instance), ticks);
+}
+
+static void sb_cable_bit_start(GB_gameboy_t *gb, bool bit)
+{
+    SBInstance *instance = GB_get_user_data(gb);
+    if (instance->previewing) return;
+    struct SBCable *cable = instance->cable;
+    cable->bits[instance == cable->consoles[1]] = bit;
+}
+
+// The console driving the clock has finished a bit, and the other one shifts with it.
+static bool sb_cable_bit_end(GB_gameboy_t *gb)
+{
+    SBInstance *instance = GB_get_user_data(gb);
+    // SBRefreshFrame undoes this console's frame, but not what the other one would receive.
+    if (instance->previewing) return true;
+    struct SBCable *cable = instance->cable;
+    int id = instance == cable->consoles[1];
+    GB_gameboy_t *other = cable->consoles[!id]->gb;
+    bool bit = GB_serial_get_data_bit(other);
+    GB_serial_set_data_bit(other, cable->bits[id]);
+    return bit;
+}
+
+bool SBPlugCable(SBInstance *first, SBInstance *second)
+{
+    if (!first || !second || first == second || !first->gb || !second->gb) return false;
+    if (first->cable || second->cable) return false;
+    struct SBCable *cable = calloc(1, sizeof(*cable));
+    if (!cable) return false;
+    cable->consoles[0] = first;
+    cable->consoles[1] = second;
+    memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
+    for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
+        SBInstance *instance = cable->consoles[i];
+        bool printer_connected = instance->printer_connected;
+        SBSetPrinterConnected(instance, false);
+        instance->printer_connected = printer_connected;
+        instance->cable = cable;
+        GB_set_serial_transfer_bit_start_callback(instance->gb, sb_cable_bit_start);
+        GB_set_serial_transfer_bit_end_callback(instance->gb, sb_cable_bit_end);
+    }
+    return true;
+}
+
+void SBUnplugCable(SBInstance *instance)
+{
+    if (!instance || !instance->cable) return;
+    struct SBCable *cable = instance->cable;
+    for (int i = 0; i < SB_LINKED_CONSOLES; i++) {
+        cable->consoles[i]->cable = NULL;
+        SBSetPrinterConnected(cable->consoles[i], cable->consoles[i]->printer_connected);
+    }
+    free(cable);
+}
+
+bool SBHasCable(SBInstance *instance)
+{
+    return instance && instance->cable;
+}
+
+bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES])
+{
+    if (!first || !first->cable || first->cable->consoles[0] != first || !frames) return false;
+    struct SBCable *cable = first->cable;
+    SBInstance *second = cable->consoles[1];
+    int64_t first_rate = GB_get_unmultiplied_clock_rate(first->gb);
+    int64_t second_rate = GB_get_unmultiplied_clock_rate(second->gb);
+    uint64_t ticks[SB_LINKED_CONSOLES] = {0};
+    first->has_run = second->has_run = true;
+    first->vblank = second->vblank = false;
+    while (!first->vblank) {
+        if (cable->lead <= 0) {
+            unsigned ran = sb_run(first);
+            ticks[0] += ran;
+            cable->lead += ran * second_rate;
+            continue;
+        }
+        unsigned ran = sb_run(second);
+        ticks[1] += ran;
+        cable->lead -= ran * first_rate;
+        if (second->vblank) {
+            second->vblank = false;
+            memcpy(cable->picture, sb_shown_pixels(second), sizeof(cable->picture));
         }
     }
-    return (SBFrameView){
-        .width = SB_WIDTH,
-        .height = SB_HEIGHT,
-        .pixels = instance->remaps_colors ? instance->display_pixels : instance->pixels,
-        .emulated_nanoseconds = sb_ticks_to_nanoseconds(instance->gb, ticks),
-    };
+    frames[0] = sb_frame(first, sb_shown_pixels(first), ticks[0]);
+    frames[1] = sb_frame(second, cable->picture, ticks[1]);
+    return true;
 }
 
 void SBSetColorCorrection(SBInstance *instance, SBColorCorrection mode)
