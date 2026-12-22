@@ -149,6 +149,7 @@ final class LinkCableTests: XCTestCase {
         try choose("Unplug", in: gameplay)
         XCTAssertFalse(session.isLinked)
         XCTAssertNotNil(menu("Slow Motion", in: gameplay))
+        try choose("Resume", in: gameplay)
         try wait("the game can go back again") { (try? session.rewindableNanoseconds()) ?? 0 > 0 }
         XCTAssertNil(try logo(of: gameplay).activity)
         XCTAssertNotNil(action("Start Recording", in: gameplay))

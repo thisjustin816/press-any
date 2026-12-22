@@ -490,7 +490,6 @@ final class GameplayViewController: UIViewController {
         let states = nearbyLink == nil ? runtime as? any SaveStateRuntime : nil
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        elements.append(makeSlowMotionMenu())
         if isLinked {
             elements.append(UIAction(
                 title: "States",
@@ -520,6 +519,7 @@ final class GameplayViewController: UIViewController {
                 attributes: .disabled
             ) { _ in })
         }
+        elements.append(makeSlowMotionMenu())
         if let motion = driver.tilt {
             elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
                 motion.recenter()

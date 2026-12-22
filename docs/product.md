@@ -1277,13 +1277,13 @@ fingers reach them over the top while the thumbs stay on the tiles.
   that lands there, so a sliding thumb doesn't. VoiceOver finds it as the Game Menu button. The
   first game played says "Tap Press Any for the menu" once.
 - Opening the menu stops frames and audio and releases held input. A row of icons at the top
-  holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, Slow
-  Motion opens its speeds and names the one in use; States
+  holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
-  pictures and dates; then Cheats, Capture, Game Boy Camera for a camera cartridge, Link Cable
-  (see Link cable), Sound, Settings, and Restart beside Close Game, in red, in
-  their own section. The game stays paused after the menu closes, after changing Fast Forward or Slow Motion
-  and after returning from another app, until the player chooses Resume. A paused game's Resume
+  pictures and dates; then Cheats, Slow Motion, which opens its speeds and names the one in use,
+  Capture, Game Boy Camera for a camera cartridge, Link Cable (see Link cable), Sound, Settings, and
+  Restart beside Close Game, in red, in their own section. The game stays paused after the menu
+  closes, after changing Fast Forward or Slow Motion and after returning from another app, until the
+  player chooses Resume. A paused game's Resume
   button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
   controller button press resumes too: face buttons, Start/Menu, Select/Options, shoulders,
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
