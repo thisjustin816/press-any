@@ -5,6 +5,7 @@ import EmulatorApplication
 import EmulatorDomain
 import EmulatorKitTestSupport
 import Foundation
+import GameIdentity
 import Importing
 import MGBAAdapter
 import Patching
@@ -48,6 +49,25 @@ final class GameBoyAdvanceLibraryTests: XCTestCase {
         XCTAssertFalse(result.game.holds(.gameBoyColor))
         XCTAssertEqual(try analyzer.analyzeROM(at: write(rom(), named: "Again.gba"), targetGameID: nil).exactExistingBuildID,
                        result.build.id)
+    }
+
+    func testAKnownReleaseIsNamedByNoIntroAndVerified() throws {
+        let image = try rom()
+        let dump = KnownDump(
+            name: "Buttons (Japan) (Ja) (Rev 2)", system: .gameBoyAdvance, title: "Buttons", region: "Japan", languages: "Ja",
+            version: "Rev 2", files: [KnownDumpFile(sha1: SHA1Digest.data(image), size: Int64(image.count))]
+        )
+        let index = try KnownDumpIndex(catalog: KnownDumpCatalog(
+            source: "test", generated: "2026-10-06",
+            systems: [.init(system: .gameBoyAdvance, dat: "Nintendo - Game Boy Advance", version: "1", games: 1, files: 1)],
+            games: [dump]
+        ))
+        let analysis = try makeAnalyzer(knownDumps: index).analyzeROM(at: write(image, named: "unnamed.gba"), targetGameID: nil)
+        XCTAssertEqual(analysis.knownDump, dump)
+        XCTAssertEqual(analysis.filenameMetadata.suggestedTitle, "Buttons")
+        let build = try committer.commit(plan(analysis)).build
+        XCTAssertEqual([build.region, build.language, build.revision], ["Japan", "Ja", "2"])
+        XCTAssertEqual(index.verification(of: build, sha1: \.imageSHA1, lookup: { _ in nil }), .verified(dump))
     }
 
     func testTheHeaderReadsItsFields() throws {
@@ -305,10 +325,13 @@ final class GameBoyAdvanceLibraryTests: XCTestCase {
 
     private var cores: CoreRegistry { CoreRegistry(factories: [SameBoyCoreFactory(), MGBACoreFactory()]) }
 
-    private var analyzer: ROMImportAnalyzer {
+    private var analyzer: ROMImportAnalyzer { makeAnalyzer() }
+
+    private func makeAnalyzer(knownDumps: KnownDumpIndex? = nil) -> ROMImportAnalyzer {
         ROMImportAnalyzer(
             builds: repositories.builds, games: repositories.games, assets: repositories.assets,
-            fingerprints: repositories.fingerprints, toolchainReports: repositories.toolchainReports, assetStore: store
+            fingerprints: repositories.fingerprints, toolchainReports: repositories.toolchainReports, assetStore: store,
+            knownDumps: knownDumps
         )
     }
 

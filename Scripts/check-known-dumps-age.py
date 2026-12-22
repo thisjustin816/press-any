@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Warn in CI when the bundled No-Intro data is due for a refresh.
 
-No-Intro edits its Game Boy and Game Boy Color DATs continually, and downstream
+No-Intro edits its DATs continually, and downstream
 mirrors that refresh by hand have picked up changes every two to four months.
-This prints a GitHub Actions warning when KnownDumps.json is older than
-MAX_AGE_DAYS or has never been filled. It never fails the job: the data being
+This prints a GitHub Actions warning when any system in KnownDumps.json is older
+than MAX_AGE_DAYS or the file has never been filled. It never fails the job: the data being
 stale is a chore, not a broken build. docs/release.md has the refresh steps.
 """
 
@@ -20,10 +20,11 @@ DATA = pathlib.Path(__file__).resolve().parent.parent / "Packages/EmulatorKit/So
 def message(data, today):
     if not data["games"]:
         return "The bundled No-Intro data is empty. Fill it with `make known-dumps` (docs/release.md)."
-    generated = datetime.date.fromisoformat(data["generated"])
-    age = (today - generated).days
+    oldest = min(data["systems"], key=lambda system: system["version"])
+    exported = datetime.datetime.strptime(oldest["version"], "%Y%m%d-%H%M%S").date()
+    age = (today - exported).days
     if age > MAX_AGE_DAYS:
-        return (f"The bundled No-Intro data is from {generated.isoformat()}, {age} days ago. "
+        return (f"The bundled No-Intro data for {oldest['dat']} is from {exported.isoformat()}, {age} days ago. "
                 "Refresh it with `make known-dumps` (docs/release.md).")
     return None
 

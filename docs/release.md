@@ -54,19 +54,21 @@ requests for the GitHub Actions and Swift packages each week; the rest is checke
 
 ## Refreshing the No-Intro data
 
-The app carries No-Intro's list of known Game Boy and Game Boy Color dumps in
+The app carries No-Intro's list of known Game Boy, Game Boy Color and Game Boy Advance dumps in
 `Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json`. Refresh it every three
 months or so, and before an App Store release. No-Intro edits these DATs continually; mirrors that
-refresh by hand have picked up changes every two to four months. CI's hygiene job warns when the
-file is more than 90 days old or still empty.
+refresh by hand have picked up changes every two to four months. CI's hygiene job warns when any
+system's data is more than 90 days old or the file is still empty.
 
 1. On DAT-o-MATIC (datomatic.no-intro.org), open Download. In the No-Intro list, select the DB
-   icon, the third, on the "Nintendo - Game Boy" row, then on the "Nintendo - Game Boy Color" row.
+   icon, the third, on the "Nintendo - Game Boy" row, then on the "Nintendo - Game Boy Color" and
+   "Nintendo - Game Boy Advance" rows.
    Use a browser: DAT-o-MATIC bans clients it takes for bots, and it has no API.
-2. Run `make known-dumps GB=<Game Boy .zip> GBC=<Game Boy Color .zip>`. The script reads the zips
-   as downloaded.
+2. Run `make known-dumps GB=<Game Boy .zip> GBC=<Game Boy Color .zip> GBA=<Game Boy Advance .zip>`.
+   The script reads the zips as downloaded, and a system left out keeps its records. For Game Boy
+   Advance the standard DAT works too, without scene releases.
 3. Open a pull request with the updated file. Its description is the summary the script printed:
-   the games added, removed and renamed, any it left out for having no file, and clones whose
-   parent the export doesn't include.
+   the games added, removed and renamed, any it left out for having no game file, and clones
+   whose parent the data doesn't include.
 
 The data reaches testers with the next TestFlight upload from `main`.

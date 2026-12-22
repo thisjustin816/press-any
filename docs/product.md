@@ -551,15 +551,19 @@ changes the library; review shows what will happen; commit is all or nothing.
 
 ### No-Intro data
 
-The app bundles No-Intro's Game Boy and Game Boy Color data. DAT-o-MATIC's Data Usage License
+The app bundles No-Intro's Game Boy, Game Boy Color and Game Boy Advance data. DAT-o-MATIC's Data Usage License
 allows any lawful use, commercial included, with no attribution required; the app credits
 No-Intro in Acknowledgements anyway, with the data's date.
 
-- The source is DAT-o-MATIC's DB export for both systems. It lists every file No-Intro knows,
+- The source is DAT-o-MATIC's DB export for each system. It lists every file No-Intro knows,
   trusted dumps and scene releases, with each game's title, region, languages, status, version and
-  flags, and marks bad copies file by file. A generator turns the two exports into one compact
+  flags, and marks bad copies file by file. A generator turns the exports into one compact
   bundled file: per game its canonical name, those fields and its family's root, and per file its
   SHA-1, size and bad flag. The key is SHA-1 because the export lacks SHA-256 for many GBC files.
+- Game Boy Advance data can also come from the standard DAT, which lists only No-Intro's own
+  dumps, so a scene release it hasn't dumped stays Unknown. The DAT has no separate fields; the
+  generator reads them from each name by No-Intro's naming convention, including the language a
+  name leaves out because it's the region's own. A boot ROM in it isn't a game.
 - Refreshing is a human step, about every three months: a maintainer downloads the exports in a
   browser, runs the generator and opens a pull request. Nothing downloads from DAT-o-MATIC
   automatically, because it bans clients it takes for bots and lifts bans only by email. CI warns
@@ -1158,8 +1162,10 @@ for any unexpected disconnect.
   (AGS-001) in portrait and a Game Boy Advance (AGB-001) in landscape (see Landscape), both measured
   from Evan-Amos's photographs on Wikimedia Commons and drawn at about 6.1 points per millimeter. In
   portrait the hinge runs below the picture with L and R at its ends, coming in from the screen's
-  sides. The D-pad (19.3 mm) sits in a round hollow and A and B (8.2 mm) in a slanted one, with
-  SELECT and START as round buttons side by side at the bottom, named above. A screen
+  sides. The D-pad sits in a round hollow and A and B in a slanted one, all three the size of the
+  Game Boy layout's, and at its height wherever the picture leaves room. SELECT and START are round
+  buttons side by side at the bottom, named above. The space a GBA picture's shorter shape leaves
+  goes to the lid: a deeper bezel, and body above and below it. A screen
   too short for the hardware's spacing moves SELECT and START up and leaves out the speaker holes.
 - **Playtiles** for a GBA game puts L and R on the alignment guide, just above the physical
   controller, where the Delta skin has its Quick Save and Quick Load buttons. A touch above them, out

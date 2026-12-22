@@ -115,8 +115,8 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
 ## No-Intro data
 
 - Project: No-Intro's DAT-o-MATIC (https://datomatic.no-intro.org)
-- Data: the DB exports for "Nintendo - Game Boy" and "Nintendo - Game Boy Color". The versions in
-  use are in the header of `Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json`.
+- Data: the DB exports for "Nintendo - Game Boy" and "Nintendo - Game Boy Color", and the DB export
+  or standard DAT for "Nintendo - Game Boy Advance". The versions in use are in the header of `Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json`.
 - Usage: `Scripts/generate-known-dumps.py` reduces them to each game's canonical name, title,
   region, languages, development status, version, aftermarket and unlicensed flags, family root,
   and each file's SHA-1, size and bad-dump flag. The app bundles that file and matches imported

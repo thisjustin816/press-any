@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<datafile>
+	<header>
+		<id>23</id>
+		<name>Nintendo - Game Boy Advance</name>
+		<version>20261006-111201</version>
+	</header>
+	<game name="Lantern Isle (USA, Europe) (En,Fr,De) (Rev 1)" id="0001">
+		<rom name="Lantern Isle (USA, Europe) (En,Fr,De) (Rev 1).gba" size="4194304" sha1="a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1" status="verified" />
+	</game>
+	<game name="Lantern Isle (Japan) (Beta 2) (2003-05-01)" id="0002" cloneofid="0001">
+		<rom name="Lantern Isle (Japan) (Beta 2) (2003-05-01).gba" size="4194304" sha1="a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2" />
+	</game>
+	<game name="2 Games in 1 - Orchard + Quarry (Europe) (En,Fr+En,De)" id="0003">
+		<rom name="2 Games in 1 - Orchard + Quarry (Europe) (En,Fr+En,De).gba" size="8388608" sha1="a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3" />
+	</game>
+	<game name="Tide Clock (Blue) (World) (v1.2) (Aftermarket) (Unl)" id="0004">
+		<rom name="Tide Clock (Blue) (World) (v1.2) (Aftermarket) (Unl).gba" size="262144" sha1="a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4" />
+	</game>
+	<game name="Orchard (Europe) (Unl) [b]" id="0005" cloneofid="9999">
+		<rom name="Orchard (Europe) (Unl) [b].gba" size="1048576" sha1="a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5" status="baddump" />
+	</game>
+	<game name="Quarry (Unknown) (Pirate)" id="0006">
+		<rom name="Quarry (Unknown) (Pirate).gba" size="1048576" sha1="a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6" />
+		<rom name="Quarry (Unknown) (Pirate).unl" size="1000" sha1="a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7" />
+	</game>
+	<game name="[BIOS] Pocket Boot ROM (World)" id="xB01">
+		<rom name="[BIOS] Pocket Boot ROM (World).bin" size="16384" sha1="a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8" />
+	</game>
+</datafile>

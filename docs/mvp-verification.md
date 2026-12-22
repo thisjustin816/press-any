@@ -457,6 +457,10 @@ behavior or Apple SDK compilation.
 - [ ] In portrait the controls look like an open Game Boy Advance SP, and in both landscape
   orientations like a Game Boy Advance, in Classic and Dark. Index fingers reach L and R in landscape
   with the thumbs on the D-pad and A.
+- [ ] In portrait, open a Game Boy Color game and then a GBA game: the D-pad, A and B feel the same
+  size and stay under the thumbs at the same height.
+- [ ] Import your own dump of a GBA cartridge: Import Review shows its No-Intro name, Technical Info
+  shows Verified, and box art is offered. Apply a patch to it: the result shows Modified.
 - [ ] Set Controller Layout to Playtiles in the Game Boy Advance settings. In portrait, L and R sit on
   the guide just above the controller, and holding either while pressing its buttons works. In
   landscape with two tiles, neither covers L or R, and index fingers reach them.
