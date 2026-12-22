@@ -87,7 +87,7 @@ final class LinkConnection: RemoteCableLine, @unchecked Sendable {
     // MARK: RemoteCableLine
 
     func receive() throws -> [RemoteCablePacket] {
-        let (received, ending, change) = lock.withLock { () -> ([RemoteCablePacket], LinkConnectionError?, (() -> Void)?) in
+        let (received, reason, change) = lock.withLock { () -> ([RemoteCablePacket], LinkConnectionError?, (() -> Void)?) in
             defer { packets = [] }
             if !packets.isEmpty { lastHeard = .now }
             let quiet = ContinuousClock.now - lastHeard > Self.quietTime
@@ -97,7 +97,7 @@ final class LinkConnection: RemoteCableLine, @unchecked Sendable {
             return (packets, ending, change)
         }
         change?()
-        if received.isEmpty, let ending { throw ending }
+        if received.isEmpty, let reason { throw reason }
         return received
     }
 
