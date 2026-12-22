@@ -25,6 +25,9 @@ let mGBASettings: [CSetting] = [
     .define("HAVE_SNPRINTF_L", .when(platforms: [.iOS, .macOS])),
     .define("HAVE_STRTOF_L", .when(platforms: [.iOS, .macOS])),
     .define("_GNU_SOURCE", .when(platforms: [.linux])),
+    // mGBA's clocks wrap past the largest signed integer, 128 seconds into a game. Its own build sets
+    // this too; without it an optimizer may assume that never happens, and the link cable crashes.
+    .unsafeFlags(["-fwrapv"]),
 ]
 
 let package = Package(
