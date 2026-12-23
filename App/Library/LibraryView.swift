@@ -115,8 +115,9 @@ struct LibraryView: View {
             .navigationTitle(AppBrand.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $model.searchText, isPresented: $isSearching, prompt: "Search games")
-            // Done stays on screen while a search helps choose Games.
-            .searchPresentationToolbarBehavior(model.selection.isSelecting ? .avoidHidingContent : .automatic)
+            // Done stays on screen while a search helps choose Games. Outside Select too, because a change
+            // during a search leaves the collection bar under the toolbar.
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     // The bar keeps a title at the size it last shrank to, so a new one is made
