@@ -25,6 +25,8 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var onAddToLibrary: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onOpenCheats: (() -> Void)?
+    var customLayouts = CustomLayouts()
+    var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
     var onSoundModeChange: ((SoundMode) throws -> Void)?
     var artworkTarget: GameplayArtworkTarget?
     var prints: GameplayPrints?
@@ -75,6 +77,8 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.onAddToLibrary = onAddToLibrary
         controller.onOpenSettings = onOpenSettings
         controller.onOpenCheats = onOpenCheats
+        controller.customLayouts = customLayouts
+        controller.onCustomLayoutsChange = onCustomLayoutsChange
         controller.onSoundModeChange = onSoundModeChange
         controller.artworkTarget = artworkTarget
         controller.prints = prints

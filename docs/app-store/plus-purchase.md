@@ -30,5 +30,5 @@ A screenshot of Settings > Press Any Plus from an iPhone, and these notes:
 > prints and screenshots (Settings > Playing > Keep Prints). It also unlocks screen recordings longer
 > than a minute and moving a GB Studio game's progress into a new version of the game (Migrate a
 > Copy). In a game, it unlocks Rewind (hold Rewind beside Resume, set by Settings > Playing > Rewind
-> Length) and Slow Motion (in the game menu), and it unlocks Super Game Boy Borders (in Settings).
-> Everything else is free and works without it.
+> Length), Slow Motion and Edit Layout (both in the game menu). It also unlocks Super Game Boy
+> Borders (in Settings). Everything else is free and works without it.

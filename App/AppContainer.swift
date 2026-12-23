@@ -986,6 +986,18 @@ final class AppContainer {
         try repositories.settings.set(mode, key: SettingKey.soundMode.rawValue, scope: .app)
     }
 
+    /// App-wide. Unset or unreadable means the built-in layouts.
+    func customLayouts() -> CustomLayouts {
+        appSetting(CustomLayouts.self, .customLayouts) ?? .init()
+    }
+
+    func setCustomLayouts(_ layouts: CustomLayouts) throws {
+        guard layouts != .init() else {
+            return try repositories.settings.removeValue(key: SettingKey.customLayouts.rawValue, scope: .app)
+        }
+        try repositories.settings.set(layouts, key: SettingKey.customLayouts.rawValue, scope: .app)
+    }
+
     /// App-wide. Unset or unreadable means matching Light or Dark Mode.
     func controllerTheme() -> ControllerTheme {
         appSetting(ControllerTheme.self, .controllerTheme) ?? .matchSystem

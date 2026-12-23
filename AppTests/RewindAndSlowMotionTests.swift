@@ -360,7 +360,7 @@ private final class Refreshes: DisplayRefreshSource, @unchecked Sendable {
 }
 
 /// Counts what the game was asked to do, and always has more to rewind.
-private final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
+final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
     struct Refused: Error {}
     private let lock = NSLock()
     private var frameCount = 0

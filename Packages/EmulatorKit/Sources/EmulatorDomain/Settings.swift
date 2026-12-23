@@ -47,6 +47,9 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// The on-screen controller layout's raw value (GameplayInput's `TouchControlStyle`), unset
     /// means `gameBoy`.
     case controllerLayout
+    /// The player's changes to the on-screen controller layouts (GameplayInput's `CustomLayouts`), App
+    /// scope only; unset means none.
+    case customLayouts
     /// The controller theme's raw value (GameplayInput's `ControllerTheme`), unset means
     /// `matchSystem`.
     case controllerTheme
@@ -130,7 +133,7 @@ public enum SettingKey: String, Sendable, CaseIterable {
 
     public var isAppOnly: Bool {
         switch self {
-        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes: true
+        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes, .customLayouts: true
         default: false
         }
     }

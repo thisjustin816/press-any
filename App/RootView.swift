@@ -190,6 +190,8 @@ struct RootView: View {
                     : nil,
                 onOpenSettings: presentation.settings == nil ? nil : { showsGameplaySettings = true },
                 onOpenCheats: presentation.cheatsBuildID == nil ? nil : { showsGameplayCheats = true },
+                customLayouts: bootstrap.container?.customLayouts() ?? .init(),
+                onCustomLayoutsChange: { try bootstrap.container?.setCustomLayouts($0) },
                 onSoundModeChange: { try bootstrap.container?.setSoundMode($0) },
                 artworkTarget: gameplayArtworkTarget(presentation),
                 prints: presentation.prints,

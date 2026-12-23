@@ -35,9 +35,9 @@ core version it first ran on.
 The app is free, including its Nostalgic, Accurate and Clean gameplay presets and screen
 palettes. An optional one-time purchase, Press Any Plus, adds changing a preset's settings one by
 one, alternate app icons, Auto State history, Timed States, screen recordings longer than a minute,
-more print backgrounds, a longer history of prints and screenshots, rewind, slow motion, Super Game
-Boy borders, GB Studio save migration, and a choice of hardware to run each game on, from the Game
-Boy Pocket to the Super Game Boy and Game Boy Advance.
+more print backgrounds, a longer history of prints and screenshots, rewind, slow motion, a layout
+editor, Super Game Boy borders, GB Studio save migration, and a choice of hardware to run each
+game on, from the Game Boy Pocket to the Super Game Boy and Game Boy Advance.
 
 ## For GB Studio developers
 

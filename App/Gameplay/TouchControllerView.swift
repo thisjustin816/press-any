@@ -24,6 +24,10 @@ final class TouchControllerView: UIView {
     var scaling: ScreenScaling = .integer {
         didSet { setNeedsLayout() }
     }
+    /// The player's changes to the layouts.
+    var customLayouts = CustomLayouts() {
+        didSet { if customLayouts != oldValue { setNeedsLayout() } }
+    }
     var theme: ControllerTheme = .matchSystem {
         didSet { setNeedsDisplay() }
     }
@@ -75,7 +79,8 @@ final class TouchControllerView: UIView {
             safeRight: Double(safeAreaInsets.right),
             displayScale: Double(traitCollection.displayScale),
             scaling: scaling,
-            pictureOpensMenu: pictureOpensMenu
+            pictureOpensMenu: pictureOpensMenu,
+            edits: customLayouts[console, landscape: bounds.width > bounds.height]
         ))
         touchIDs.removeAll()
         lastInput = .init()
@@ -322,8 +327,10 @@ final class TouchControllerView: UIView {
         guard let button = resolver.layout.drawnRect(control) else { return }
         let face = cgRect(button).offsetBy(dx: 0, dy: active ? Self.pressDepth : 0)
         let isSP = resolver.layout.panel == .gameBoyAdvanceSP
-        let outer: (top: CGFloat, bottom: CGFloat) = isSP ? (0, 0) : (0, face.height * 0.5)
-        let inner: (top: CGFloat, bottom: CGFloat) = isSP ? (9, 9) : (0, face.height * 0.25)
+        var outer: (top: CGFloat, bottom: CGFloat) = isSP ? (0, 0) : (0, face.height * 0.5)
+        var inner: (top: CGFloat, bottom: CGFloat) = isSP ? (9, 9) : (0, face.height * 0.25)
+        // Moved off that edge, it's round all the way.
+        if resolver.layout.edits[.control(control)] != .zero { (outer, inner) = ((9, 9), (9, 9)) }
         let left = control == .l ? outer : inner, right = control == .l ? inner : outer
         let path = CGMutablePath()
         path.move(to: CGPoint(x: face.midX, y: face.minY))
@@ -536,7 +543,10 @@ final class TouchControllerView: UIView {
     /// The recessed channel A and B sit in, along the line between them, reaching half of `margin`
     /// past each.
     private func drawButtonGroove(margin: CGFloat = 10, palette: ControllerPalette, in context: CGContext) {
-        guard let a = resolver.layout.drawnRect(.a), let b = resolver.layout.drawnRect(.b) else { return }
+        // A and B moved apart leave the channel that joined them.
+        let edits = resolver.layout.edits
+        guard edits[.control(.a)] == edits[.control(.b)],
+              let a = resolver.layout.drawnRect(.a), let b = resolver.layout.drawnRect(.b) else { return }
         let from = CGPoint(x: b.center.x, y: b.center.y)
         let to = CGPoint(x: a.center.x, y: a.center.y)
         let length = hypot(to.x - from.x, to.y - from.y)

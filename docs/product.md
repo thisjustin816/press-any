@@ -48,11 +48,11 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
 progress into another build, and collections the player names and fills. v2.0 adds custom Game Boy
-palettes, Super Game Boy borders, rewind and slow motion. The larger roadmap
+palettes, Super Game Boy borders, rewind, slow motion and a layout editor. The larger roadmap
 tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
-Actions, curated shaders, the layout editor, gameplay notes, external displays,
+Actions, curated shaders, gameplay notes, external displays,
 crash reporting and usage counts, and Developer Mode. The Plus screen's roadmap lists these
 features, so change it with this paragraph (see Pricing).
 
@@ -88,6 +88,9 @@ In the v1.1 development build, Plus includes:
   prints (see Game Boy Printer). Transparent, Light and Dark are free.
 - **Print history**: Keep Prints at 25, 50 or 100 prints and screenshots per Game (see Library).
   Without Plus a Game keeps its latest 10.
+- **Layout editor**: move the Game Boy and Game Boy Advance layouts' buttons and picture, and resize
+  the picture (see Layout editor). Without Plus the built-in layouts play, and stored changes are
+  kept.
 - **GB Studio save migration**: Migrate a Copy, Migrate to Build… and Quick Play with My Progress,
   which carry a GB Studio game's saved variables into another Build (see Build switching and
   compatibility). Migrating makes something new from a save that stays as it was, so without Plus
@@ -98,7 +101,7 @@ In the v1.1 development build, Plus includes:
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
-Fast Forward, Frame Blending, Screen Colors, the layouts, screen recordings up to a minute, and the
+Fast Forward, Frame Blending, Screen Colors, the built-in layouts, screen recordings up to a minute, and the
 Game Boy Printer with its Transparent, Light and Dark backgrounds, Save or Share, Captures, pins
 and the Printer Log.
 
@@ -1209,10 +1212,7 @@ The center dead zone stays at 16% of the pad's half-width on each axis.
 The controller layout keeps the name Game Boy because it describes the hardware it recreates; the
 App Store name, keywords and icon carry no Nintendo trademarks.
 
-v2.0: a lightweight layout editor (screen and control position and size,
-opacity, touch areas, separate portrait and landscape, a few control styles, saved presets),
-opened from the game with the frame frozen for alignment and offering Save for This Game or Update
-Shared Preset; Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
+v2.0: Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
 accessories such as Playtiles and GameBaby, which are chosen by hand (an identifiable accessory
 may suggest a preset, never switch to it); optional gestures, off by default; optional Turbo A
 and B, not in the default layout.
@@ -1223,6 +1223,31 @@ v2.0: when the chosen layout fits a physical controller over the bottom of the s
 does (and any later layout like it), the whole app moves into the top part of the screen that
 stays visible: the library, Game Details, Settings, sheets and menus fit above the controller, and
 its buttons move a focus through them, so the app can be used without taking the controller off.
+
+### Layout editor
+
+Edit Layout in the game menu (Plus) pauses the game and outlines everything that moves: the D-pad,
+each button and the game picture. Dragging one moves it, and the controller redraws under the
+finger. A small panel over the picture has Smaller and Larger for the picture, Cancel, Reset and
+Done. It fades while something is dragged, and sits where it hides the fewest controls. VoiceOver
+finds each piece by name with Move Up, Down, Left and Right.
+
+- The Game Boy layout and, for GBA games, the Game Boy Advance layout can be edited. Playtiles
+  can't, since its buttons sit under the physical ones, so Edit Layout is dimmed there and says why.
+- Changes apply to every game, and a Game Boy or Game Boy Color game's layout, a GBA game's,
+  portrait and landscape each keep their own. Turning the phone while editing brings up the other
+  orientation, and Done saves both. Reset puts the layout on screen back to the built-in one.
+- The picture's sizes are whole device pixels per game pixel, so its pixels stay even, from one
+  point per game pixel to the largest that fits. Its glass follows it.
+- Everything stays on the screen, inside the safe area or as far out as the built-in layout puts it,
+  and nothing covers the Press Any button, so the menu always opens. A button may sit over the
+  picture.
+- A moved button takes its touch area along. The area stops halfway to a neighbor drawn apart from
+  it, so one touch doesn't press both.
+- A and B lose the channel that joins them once they move apart. The SP's hinge and speaker holes
+  go when something moves onto them, and the hinge when L or R leaves it.
+- Changes are stored in points from the built-in places, in the library's settings, so backups
+  include them and a phone of another size keeps them within its own screen.
 
 ### Landscape
 
@@ -1286,8 +1311,8 @@ fingers reach them over the top while the thumbs stay on the tiles.
   holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
   pictures and dates; then Cheats, Slow Motion, which opens its speeds and names the one in use,
-  Capture, Game Boy Camera for a camera cartridge, Link Cable (see Link cable), Sound, Settings, and
-  Restart beside Close Game, in red, in their own section. The game stays paused after the menu
+  Capture, Game Boy Camera for a camera cartridge, Link Cable (see Link cable), Sound, Edit Layout
+  (see Layout editor), Settings, and Restart beside Close Game, in red, in their own section. The game stays paused after the menu
   closes, after changing Fast Forward or Slow Motion and after returning from another app, until the
   player chooses Resume. A paused game's Resume
   button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
@@ -2607,7 +2632,7 @@ v1 has Dynamic Type in the normal interface, good contrast and status that doesn
 controller remapping through iOS's Game Controller settings, VoiceOver labels for the library and
 the game menu, and haptics never as the only feedback. v2.0 adds Reduce Motion, large and
 configurable touch targets, Dynamic Type for the on-screen controls, controller navigation of
-the app's screens, one-handed layouts with the layout editor, and a fuller VoiceOver pass.
+the app's screens, one-handed layouts, and a fuller VoiceOver pass.
 Narrated gameplay isn't planned.
 
 App-owned lists, forms and vertical scroll views show a bottom fade and down chevron while more

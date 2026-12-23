@@ -33,7 +33,7 @@ Features:
 • Technical information and homebrew toolchain detection
 • Offline play with your library stored on your device
 
-Press Any Plus, a one-time purchase, adds rewind, slow motion, Super Game Boy borders, choosing the hardware each Game Boy and Game Boy Color game runs on, changing each gameplay setting on its own, app icon colors, Auto State history and Timed States, recordings longer than a minute, more print backgrounds, and a longer history of prints and screenshots. For GB Studio games, it can also carry a save's progress into a new version of the game.
+Press Any Plus, a one-time purchase, adds rewind, slow motion, a layout editor for moving the buttons and resizing the screen, Super Game Boy borders, choosing the hardware each Game Boy and Game Boy Color game runs on, changing each gameplay setting on its own, app icon colors, Auto State history and Timed States, recordings longer than a minute, more print backgrounds, and a longer history of prints and screenshots. For GB Studio games, it can also carry a save's progress into a new version of the game.
 
 No games are included. Import your own .gb, .gbc and .gba files to play.
 

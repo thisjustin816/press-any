@@ -10,6 +10,9 @@ Hold the left trigger, or the Rewind button on a paused game, to go back through
 Slow Motion (Plus)
 Play at a quarter, half or three quarters of full speed, from the game menu.
 
+Edit the layout (Plus)
+Move the buttons where your thumbs want them, and move and resize the screen. Choose Edit Layout in the game menu. Portrait and landscape keep their own layouts.
+
 Your own palettes
 Make four-color palettes for Game Boy games, name them and use them for one game or all of them. Backups include them.
 

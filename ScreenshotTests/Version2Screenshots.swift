@@ -101,6 +101,45 @@ extension MenuScreenshots {
         }
     }
 
+    func testVersion2LayoutEditor() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (rom, name) in [("gba-buttons.gba", "gba"), ("sgb-packets.gb", "gb")] {
+            let app = try launchVersion2("play:\(rom)")
+            let menu = app.buttons["Game Menu"]
+            _ = menu.waitForExistence(timeout: 10)
+            sleep(4)
+            menu.tap()
+            try openSubmenu("Edit Layout", openedFrom: menu, in: app)
+            let done = app.buttons["Done"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 5), "the editor opens")
+            try save("\(name)-layout-editor")
+            func drag(_ item: String, x: CGFloat, y: CGFloat) {
+                let start = app.descendants(matching: .any)[item].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)))
+                sleep(1)
+            }
+            app.buttons["Smaller Screen"].firstMatch.tap()
+            drag("D-Pad", x: 20, y: -40)
+            drag("B", x: -10, y: 60)
+            try save("\(name)-layout-edited")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            waitForOrientation(in: app, landscape: true)
+            sleep(1)
+            try save("\(name)-layout-editor-landscape")
+            XCUIDevice.shared.orientation = .portrait
+            waitForOrientation(in: app, landscape: false)
+            done.tap()
+            app.buttons["Resume Game"].firstMatch.tap()
+            sleep(1)
+            try save("\(name)-layout-edited-play")
+            // The other walkthroughs show the built-in layouts.
+            menu.tap()
+            try openSubmenu("Edit Layout", openedFrom: menu, in: app)
+            app.buttons["Reset"].firstMatch.tap()
+            done.tap()
+        }
+    }
+
     func testVersion2RewindAndSlowMotion() throws {
         let app = try launchVersion2("play:gba-buttons.gba")
         let menu = app.buttons["Game Menu"]

@@ -21,6 +21,7 @@ enum PlusRoadmap {
         .printHistory,
         Item(title: "Longer Recordings", detail: "Record gameplay for as long as you play. Without Plus, a recording stops and is kept at one minute."),
         .borders,
+        .layoutEditor,
         .saveMigration,
     ]
 
@@ -33,7 +34,6 @@ enum PlusRoadmap {
         Item(title: "Frame Advance", detail: "Move a game on one frame at a time, with a frame counter."),
         Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and touch controls."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
-        Item(title: "Layout Editor", detail: "Move and resize the screen and controls."),
         Item(title: "Gameplay Notes", detail: "Timestamped notes kept with each Build."),
         Item(title: "External Displays", detail: "Play on an AirPlay or wired display, with the phone as the controller."),
         Item(title: "Developer Mode", detail: "Memory search and editing, watches and other tools for making and testing games."),
@@ -52,5 +52,6 @@ extension PlusRoadmap.Item {
     static let printBackgrounds = Self(title: "Print Backgrounds", detail: "Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer prints. Transparent, Light and Dark are free.")
     static let printHistory = Self(title: "Print History", detail: "Keep 25, 50 or 100 prints and screenshots for each Game. Without Plus, the latest 10 are kept.")
     static let borders = Self(title: "Super Game Boy Borders", detail: "The border a Super Game Boy game draws around the picture.")
+    static let layoutEditor = Self(title: "Layout Editor", detail: "Move the buttons and the game screen, and resize the screen.")
     static let saveMigration = Self(title: "GB Studio Save Migration", detail: "Carry a GB Studio game’s progress into a new version of it. Your original save is never changed.")
 }

@@ -133,6 +133,12 @@ final class GameplayViewController: UIViewController {
     /// When set, the menu offers Settings, which calls this. The game stays paused under the
     /// settings, which arrive through `applyDisplaySettings` as they change.
     var onOpenSettings: (() -> Void)?
+    /// The player's changes to the controller layouts, which play only with Plus.
+    var customLayouts = CustomLayouts()
+    /// When set, the menu offers Edit Layout, which saves through this.
+    var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
+    /// Over the paused game while the player edits its layout.
+    private(set) var layoutEditor: LayoutEditorView?
     /// When set, the menu offers Cheats, which calls this. The game stays paused under the list.
     var onOpenCheats: (() -> Void)?
     /// Saves a Sound choice made from the game menu, which applies it to the game at once.
@@ -295,7 +301,11 @@ final class GameplayViewController: UIViewController {
         applyRewindLength()
         // The new ownership is stored just after it is published.
         plusChanges = plus?.$isUnlocked.dropFirst().receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.applyRewindLength() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.applyRewindLength()
+                if self.layoutEditor == nil { self.touchControls.customLayouts = self.playedLayouts }
+            }
         invitationArrival = linkInvitations?.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.answerLinkInvitation() } }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: GameplayViewController, _: UITraitCollection) in
@@ -563,6 +573,7 @@ final class GameplayViewController: UIViewController {
                 }
             }
         ))
+        if let editLayout = makeEditLayoutElement() { elements.append(editLayout) }
         if onOpenSettings != nil {
             elements.append(UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in
                 self?.openSettings()
@@ -1502,6 +1513,7 @@ final class GameplayViewController: UIViewController {
         touchControls.style = effectiveControlStyle
         touchControls.console = console
         touchControls.scaling = screenScaling
+        touchControls.customLayouts = playedLayouts
         touchControls.theme = controllerTheme
         touchControls.pictureOpensMenu = tapGameForMenu
         touchControls.onInputChanged = { [weak self] touchInput in
@@ -1555,7 +1567,7 @@ final class GameplayViewController: UIViewController {
 
     func controllerMenuChanged(_ pressed: Bool) {
         let action = controllerMenuButton.update(isPressed: pressed, menuIsOpen: isGameMenuOpen)
-        guard let action, !stopped, !halted, !coveredBySheet else { return }
+        guard let action, !stopped, !halted, !coveredBySheet, layoutEditor == nil else { return }
         touchControlsRevealed = false
         updateTouchControls(controllerConnected: controllerMonitor.isConnected)
         if action == .open, canResumeFromButtons {
@@ -1577,21 +1589,24 @@ final class GameplayViewController: UIViewController {
     /// Whether a button press, from a controller or the on-screen controls, may resume the game.
     private var canResumeFromButtons: Bool {
         pauseReasons.showsPausedOverlay && !pauseReasons.inactive && pauseReasons.holds == 0
-            && !coveredBySheet && !isGameMenuOpen && presentedViewController == nil
+            && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
             && !stopped && !halted
     }
 
     private func updateControlStyle() {
         guard touchControls.style != effectiveControlStyle else { return }
+        // The layout being edited is going away, as when Playtiles returns once a controller disconnects.
+        finishEditingLayout(nil)
         touchControls.cancelInput()
         touchControls.style = effectiveControlStyle
         setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
     /// With a controller connected the touch controls hide, unless Settings keeps them or a touch
-    /// brought them back. Their haptics follow them, so a controller player feels only rumble.
+    /// brought them back. Their haptics follow them, so a controller player feels only rumble. They
+    /// show while their layout is edited.
     private func updateTouchControls(controllerConnected: Bool) {
-        let shows = !controllerConnected || !hidesTouchControlsWithController || touchControlsRevealed
+        let shows = !controllerConnected || !hidesTouchControlsWithController || touchControlsRevealed || layoutEditor != nil
         touchControls.showsControls = shows
         touchControls.hapticIntensity = shows ? touchHaptics.intensity : nil
     }
@@ -1617,6 +1632,7 @@ final class GameplayViewController: UIViewController {
             placeNotices(for: layout)
         }
         placeMenuButtons(for: layout)
+        layoutEditor?.setNeedsLayout()
         // A paused game draws only when asked, so a new layout redraws the held picture in place.
         metalView.setNeedsDisplay()
     }
@@ -1811,6 +1827,65 @@ final class GameplayViewController: UIViewController {
         present(sheet, animated: true)
     }
 
+    // MARK: Layout editor
+
+    private var playedLayouts: CustomLayouts { plusGate.isLocked(true) ? .init() : customLayouts }
+
+    private func makeEditLayoutElement() -> UIMenuElement? {
+        guard onCustomLayoutsChange != nil else { return nil }
+        let canEdit = touchControls.layout.screenMultiples != nil
+        return UIAction(
+            title: plusGate.label("Edit Layout", needsPlus: true),
+            subtitle: canEdit ? nil : "Playtiles buttons stay under the tiles",
+            image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right"),
+            attributes: canEdit ? [] : .disabled
+        ) { [weak self] _ in self?.editLayout() }
+    }
+
+    /// Opens the editor over the paused game, or the Plus screen without Plus.
+    func editLayout() {
+        guard !plusGate.isLocked(true) else {
+            return openPlus(for: .layoutEditor) { [weak self] in self?.editLayout() }
+        }
+        guard layoutEditor == nil, !stopped, !halted, touchControls.layout.screenMultiples != nil else { return }
+        pauseGameplay()
+        touchControls.customLayouts = playedLayouts
+        let editor = LayoutEditorView(controls: touchControls)
+        editor.onFinish = { [weak self] in self?.finishEditingLayout($0) }
+        editor.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(editor)
+        NSLayoutConstraint.activate([
+            editor.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            editor.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            editor.topAnchor.constraint(equalTo: view.topAnchor),
+            editor.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        layoutEditor = editor
+        updateTouchControls(controllerConnected: controllerMonitor.isConnected)
+        applyPauseReasons()
+        UIAccessibility.post(notification: .screenChanged, argument: editor)
+    }
+
+    /// Saves the changed layouts, or with nil goes back to the ones before. The editor stays open when
+    /// saving fails. The game stays paused either way.
+    private func finishEditingLayout(_ layouts: CustomLayouts?) {
+        guard let editor = layoutEditor else { return }
+        if let layouts {
+            do {
+                try onCustomLayoutsChange?(layouts)
+                customLayouts = layouts
+            } catch {
+                return showTransientMessage("Couldn’t save the layout: \(error.localizedDescription)")
+            }
+        }
+        layoutEditor = nil
+        editor.removeFromSuperview()
+        touchControls.customLayouts = playedLayouts
+        updateTouchControls(controllerConnected: controllerMonitor.isConnected)
+        applyPauseReasons()
+        UIAccessibility.post(notification: .screenChanged, argument: pausedOverlay)
+    }
+
     // MARK: Rewind
 
     /// The Rewind Length setting with Plus, and Off without it.
@@ -1838,7 +1913,7 @@ final class GameplayViewController: UIViewController {
 
     private var canRewind: Bool {
         activeRewindLength != .off && !pauseReasons.inactive && pauseReasons.holds == 0
-            && !coveredBySheet && !isGameMenuOpen && presentedViewController == nil
+            && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
             && !stopped && !halted
     }
 
@@ -2051,7 +2126,7 @@ final class GameplayViewController: UIViewController {
             updateCameraCapture()
             updateScreenAwake()
         }
-        pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay
+        pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay || layoutEditor != nil
         updateRewindButton()
         if pauseReasons.shouldRun {
             guard !driver.isRunning else { return }

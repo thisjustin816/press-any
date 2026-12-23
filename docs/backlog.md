@@ -82,8 +82,7 @@ v1.0 also includes clean screenshot sharing and artwork from a game frame chosen
 The v1.1 artwork work adds automatic Libretro lookup after import and a reviewed manual
 check. The rest waits for v2.0: 7z and multi-asset import, additional artwork providers and documents with the
 manual reader, frame advance and Quick Actions,
-shaders and the layout editor,
-gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
+shaders, gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
 settled, the Community Catalog and metadata providers, crash reporting and usage counts, Developer
 Mode, editable patch stacks, the Build timeline and comparison screen, in-game Build switching,
 RTC offsets, rumble routing, Undo, core updates, and the internal registries and descriptors.
@@ -464,8 +463,8 @@ the open picture from Settings, and survive reset and state loads.
 | done | Playtiles physical fit requirement | v1.1 | Requires a 68 mm-wide screen, checked by native iPhone screen class (short edge at least 1242 pixels), independent of rotation and Display Zoom. App and scoped pickers disable it on narrower phones; saved choices use Game Boy without being rewritten. Package and app compatibility regressions pass; additional physical-device checks remain |
 | missing | Minimal / Fullscreen / one-handed presets | v2.0 |  |
 | missing | GameBaby preset; per-accessory/device calibration screen | v2.0 |  |
-| missing | Lightweight editor: screen/control position+size, opacity, hitboxes, portrait/landscape, control styles, save preset | v2.0 |  |
-| missing | Edit Layout from gameplay on a frozen frame; Save for This Game vs Update Shared Preset | v2.0 |  |
+| done | Layout editor: Edit Layout in the game menu moves the buttons and the picture and resizes the picture on the paused game, per console and orientation (Plus) | v2.0 | Package tests cover bounds, the logo, touch areas, sizes and storage; app tests cover saving, canceling and Plus |
+| not planned | Layout editor extras: control sizes, opacity, touch areas, control styles, presets and layouts per game | none | The editor stays simple |
 | missing | Native layout import/export via Files/Share | v2.0 |  |
 | not planned | Delta and Manic skin import, and skin artwork authoring | none | Layouts are built in, and the layout editor changes them |
 | missing | Optional customizable gestures (off by default) | v2.0 |  |
