@@ -90,14 +90,9 @@ extension MenuScreenshots {
             menu.tap()
             sleep(1)
             try save("\(name)-menu")
-            app.buttons["Resume"].swipeUp()
-            sleep(1)
+            scrollMenu(to: app.buttons["Close Game"], openedFrom: menu, in: app)
             try save("\(name)-menu-lower")
         }
-        let playtiles = try launchVersion2("play:gba-buttons.gba", arguments: ["-ScreenshotLayout", "playtiles"])
-        _ = playtiles.buttons["Game Menu"].waitForExistence(timeout: 10)
-        sleep(4)
-        try save("gba-playtiles")
     }
 
     func testVersion2RewindAndSlowMotion() throws {
@@ -108,10 +103,12 @@ extension MenuScreenshots {
         menu.tap()
         try openSubmenu("Slow Motion", openedFrom: menu, in: app)
         try save("menu-slow-motion")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
-        sleep(1)
+        // One tap outside closes the submenu and another the menu, which leaves the game paused.
+        for _ in 0..<3 where app.buttons["Restart"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+            sleep(1)
+        }
         let rewind = app.buttons["Rewind"].firstMatch
-        if !rewind.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
         XCTAssertTrue(rewind.waitForExistence(timeout: 5), "the Rewind button shows on the paused game")
         try save("rewind-paused")
         rewind.press(forDuration: 1.5)
@@ -174,8 +171,9 @@ extension MenuScreenshots {
         scrollTo(show, in: game)
         show.tap()
         sleep(2)
-        game.cells.firstMatch.exists ? game.cells.firstMatch.tap()
-            : game.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).tap()
+        try save("captures")
+        let recording = game.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Recording'")).firstMatch
+        recording.exists ? recording.tap() : game.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
         try expect(game.buttons["Share for Press Any"], then: "recording-capture")
 
         let shared = try launchVersion2("shared-recording:gba-buttons.gba")
@@ -207,11 +205,11 @@ extension MenuScreenshots {
 
     /// Skips unless the run seeded Game Boy Advance ROMs, which only `version2` does.
     private func launchVersion2(
-        _ scene: String, plus: Bool = true, arguments: [String] = []
+        _ scene: String, plus: Bool = true
     ) throws -> XCUIApplication {
         let rom = URL(fileURLWithPath: try settings().roms).appendingPathComponent("gba-buttons.gba")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: rom.path), "Run with SHOTS=version2.")
-        return try launch(scene, arguments: (plus ? ["-GrantPlus", "YES"] : []) + arguments)
+        return try launch(scene, arguments: plus ? ["-GrantPlus", "YES"] : [])
     }
 
     /// Taps a row whose label starts with the title, since a row's label can go on with its value.
