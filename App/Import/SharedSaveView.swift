@@ -13,6 +13,7 @@ struct SharedSaveView: View {
 
     @State private var games: [Game] = []
     @State private var gameID: UUID?
+    @State private var suggestedGameID: UUID?
     @State private var profileName = ""
     @State private var usesAsPreferred = true
     @State private var errorMessage: String?
@@ -28,13 +29,8 @@ struct SharedSaveView: View {
                     if let fixedGameID {
                         LabeledContent("Game", value: games.first { $0.id == fixedGameID }?.primaryTitle ?? "")
                     } else {
-                        Picker("Game", selection: $gameID) {
-                            Text("Choose a Game").tag(nil as UUID?)
-                            ForEach(games) { game in
-                                Text(game.primaryTitle).tag(Optional(game.id))
-                            }
-                        }
-                        .accessibilityIdentifier("sharedSave.gamePicker")
+                        GameChoiceLink(games: games, suggestedID: suggestedGameID, selection: $gameID, container: container)
+                            .accessibilityIdentifier("sharedSave.gamePicker")
                     }
                     LabeledContent("Save Profile") {
                         TextField("New profile name", text: $profileName)
@@ -67,8 +63,6 @@ struct SharedSaveView: View {
                     Button("Cancel", action: onFinished)
                 }
             }
-            .task { load() }
-            .onChange(of: gameID) { checkAlreadyImported() }
             .alert("Save Imported", isPresented: Binding(
                 get: { importedProfile != nil },
                 set: { if !$0 { importedProfile = nil } }
@@ -78,6 +72,9 @@ struct SharedSaveView: View {
                 Text("“\(profile.displayName)” is ready in \(games.first { $0.id == profile.gameID }?.primaryTitle ?? "your library").")
             }
         }
+        // On the stack, since the form disappears while the Game list covers it and would load again.
+        .task { load() }
+        .onChange(of: gameID) { checkAlreadyImported() }
         .interactiveDismissDisabled()
     }
 
@@ -106,6 +103,7 @@ struct SharedSaveView: View {
                 games: games,
                 romFilenames: romFilenames
             )
+            suggestedGameID = gameID
             checkAlreadyImported()
         } catch {
             errorMessage = error.localizedDescription

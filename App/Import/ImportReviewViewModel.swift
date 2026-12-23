@@ -65,7 +65,7 @@ final class ImportReviewViewModel: ObservableObject {
     private var previousBaseSuggestion = true
     /// A Game's Builds: a suggested name that repeats one gains the date it was added, and an
     /// existing Base decides whether the new Build should replace it.
-    private let existingBuilds: (UUID) -> [Build]
+    let existingBuilds: (UUID) -> [Build]
     /// The file behind a Game's artwork, for the destination list.
     let artworkURL: (Game) -> URL?
     /// Sets a Game's artwork. Without it, review doesn't offer artwork.
@@ -228,19 +228,6 @@ final class ImportReviewViewModel: ObservableObject {
     var otherGames: [Game] {
         let likely = Set(likelyGames.map(\.id))
         return games.filter { !likely.contains($0.id) }
-    }
-
-    /// The Games a search finds, likely ones first.
-    func games(matching query: String) -> [Game] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty ? games : games.filter { $0.matchesSearch(query) }
-    }
-
-    /// What a list shows for a Game: its Preferred Build's system, as in the library, and how many
-    /// Builds it has.
-    func listing(of game: Game) -> (system: GameSystem, buildCount: Int) {
-        let builds = existingBuilds(game.id)
-        return (builds.first { $0.id == game.preferredBuildID }?.system ?? .gameBoy, builds.count)
     }
 
     func choose(_ destination: Destination) {

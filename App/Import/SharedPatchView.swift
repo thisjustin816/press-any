@@ -11,6 +11,7 @@ struct SharedPatchView: View {
     @State private var games: [Game] = []
     @State private var builds: [Build] = []
     @State private var gameID: UUID?
+    @State private var suggestedGameID: UUID?
     @State private var buildID: UUID?
     @State private var displayName = ""
     /// The patch filename's naming, and the last suggestion shown, so choosing a Game can rename
@@ -41,13 +42,8 @@ struct SharedPatchView: View {
                 Section {
                     LabeledContent("File", value: file.originalFilename)
                     LabeledContent("Suggested Filename", value: normalizedFilename)
-                    Picker("Game", selection: $gameID) {
-                        Text("Choose a Game").tag(nil as UUID?)
-                        ForEach(games) { game in
-                            Text(game.primaryTitle).tag(Optional(game.id))
-                        }
-                    }
-                    .accessibilityIdentifier("sharedPatch.gamePicker")
+                    GameChoiceLink(games: games, suggestedID: suggestedGameID, selection: $gameID, container: container)
+                        .accessibilityIdentifier("sharedPatch.gamePicker")
                     Picker("Base Build", selection: $buildID) {
                         Text("Choose a Build").tag(nil as UUID?)
                         ForEach(builds) { build in
@@ -96,60 +92,6 @@ struct SharedPatchView: View {
                     Button("Cancel", action: onFinished)
                 }
             }
-            .task {
-                let naming = FilenameMetadataParser.parse(filename: file.originalFilename)
-                self.naming = naming
-                let metadata = BuildNaming.patchMetadata(for: naming)
-                region = metadata.region ?? ""
-                language = metadata.language ?? ""
-                revision = metadata.revision ?? ""
-                version = metadata.versionString ?? ""
-                baseTitle = metadata.baseTitle ?? ""
-                hackTitle = metadata.hackTitle ?? ""
-                author = metadata.author ?? ""
-                translation = metadata.translation ?? ""
-                status = metadata.status ?? ""
-                unknownGroups = naming.unknownGroups
-                displayName = BuildNaming.patchBuildName(for: naming)
-                suggestedBuildName = displayName
-                do {
-                    games = try container.repositories.games.fetchGames().sorted {
-                        $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending
-                    }
-                    await matchBase(naming: naming)
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
-            .onChange(of: gameID) { _, selected in
-                buildID = nil
-                builds = []
-                defer {
-                    if displayName == suggestedBuildName, let naming {
-                        suggestedBuildName = BuildNaming.distinctName(
-                            BuildNaming.patchBuildName(
-                                for: naming,
-                                gameTitle: games.first(where: { $0.id == selected })?.primaryTitle
-                            ),
-                            existing: builds.map(\.displayName),
-                            addedAt: .now
-                        )
-                        displayName = suggestedBuildName
-                    }
-                }
-                guard let selected else { return }
-                do {
-                    builds = try container.repositories.builds.fetchBuilds(gameID: selected).sorted {
-                        $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-                    }
-                    if let matchedBuildID, builds.contains(where: { $0.id == matchedBuildID }) {
-                        buildID = matchedBuildID
-                    }
-                    matchedBuildID = nil
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
             .alert("This patch expects a different ROM", isPresented: Binding(
                 get: { mismatchedBuild != nil },
                 set: { if !$0 { mismatchedBuild = nil } }
@@ -166,6 +108,61 @@ struct SharedPatchView: View {
                 Button("Done", action: onFinished)
             } message: { build in
                 Text("“\(build.displayName)” is ready in your library.")
+            }
+        }
+        // On the stack, since the form disappears while the Game list covers it and would load again.
+        .task {
+            let naming = FilenameMetadataParser.parse(filename: file.originalFilename)
+            self.naming = naming
+            let metadata = BuildNaming.patchMetadata(for: naming)
+            region = metadata.region ?? ""
+            language = metadata.language ?? ""
+            revision = metadata.revision ?? ""
+            version = metadata.versionString ?? ""
+            baseTitle = metadata.baseTitle ?? ""
+            hackTitle = metadata.hackTitle ?? ""
+            author = metadata.author ?? ""
+            translation = metadata.translation ?? ""
+            status = metadata.status ?? ""
+            unknownGroups = naming.unknownGroups
+            displayName = BuildNaming.patchBuildName(for: naming)
+            suggestedBuildName = displayName
+            do {
+                games = try container.repositories.games.fetchGames().sorted {
+                    $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending
+                }
+                await matchBase(naming: naming)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        .onChange(of: gameID) { _, selected in
+            buildID = nil
+            builds = []
+            defer {
+                if displayName == suggestedBuildName, let naming {
+                    suggestedBuildName = BuildNaming.distinctName(
+                        BuildNaming.patchBuildName(
+                            for: naming,
+                            gameTitle: games.first(where: { $0.id == selected })?.primaryTitle
+                        ),
+                        existing: builds.map(\.displayName),
+                        addedAt: .now
+                    )
+                    displayName = suggestedBuildName
+                }
+            }
+            guard let selected else { return }
+            do {
+                builds = try container.repositories.builds.fetchBuilds(gameID: selected).sorted {
+                    $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+                }
+                if let matchedBuildID, builds.contains(where: { $0.id == matchedBuildID }) {
+                    buildID = matchedBuildID
+                }
+                matchedBuildID = nil
+            } catch {
+                errorMessage = error.localizedDescription
             }
         }
         .interactiveDismissDisabled()
@@ -212,10 +209,12 @@ struct SharedPatchView: View {
            matches.allSatisfy({ $0.gameID == match.gameID }) {
             matchedBuildID = match.id
             gameID = match.gameID
+            suggestedGameID = gameID
         } else if matches.isEmpty,
                   let game = GameMatcher.matchingGameID(for: naming, headerTitle: "", in: games) {
             matchedBuildID = candidates.first { $0.build.gameID == game && $0.build.isBase }?.build.id
             gameID = game
+            suggestedGameID = gameID
         }
     }
 

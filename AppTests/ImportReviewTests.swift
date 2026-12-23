@@ -271,10 +271,9 @@ final class ImportReviewTests: XCTestCase {
         let update = try review("Moon Garden v2.0.gb", marker: 9)
         XCTAssertEqual(update.likelyGames.map(\.primaryTitle), ["Moon Garden"])
         XCTAssertEqual(update.otherGames.map(\.primaryTitle), ["Apple Orchard", "Zebra Run"])
-        XCTAssertEqual(update.games(matching: " garden ").map(\.primaryTitle), ["Moon Garden"])
-        XCTAssertEqual(update.games(matching: "fruit").map(\.primaryTitle), ["Apple Orchard"])
-        XCTAssertTrue(update.games(matching: "Nothing Here").isEmpty)
-        XCTAssertEqual(update.listing(of: orchard).buildCount, 1)
+        XCTAssertEqual(update.games.matching(" garden ").map(\.primaryTitle), ["Moon Garden"])
+        XCTAssertEqual(update.games.matching("fruit").map(\.primaryTitle), ["Apple Orchard"])
+        XCTAssertTrue(update.games.matching("Nothing Here").isEmpty)
 
         update.choose(.existing(orchard.id))
         XCTAssertEqual(update.destinationGame?.id, orchard.id)
@@ -285,7 +284,7 @@ final class ImportReviewTests: XCTestCase {
         update.choose(.existing(orchard.id))
         let result = try update.commit()
         XCTAssertEqual(result.game.id, orchard.id)
-        XCTAssertEqual(update.listing(of: orchard).buildCount, 2)
+        XCTAssertEqual(container.builds(in: orchard.id).count, 2)
     }
 
     func testANewHomebrewBuildJoinsTheMatchingGameAsBaseAndPreferred() throws {

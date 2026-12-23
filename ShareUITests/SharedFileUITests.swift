@@ -121,7 +121,8 @@ final class SharedFileUITests: XCTestCase {
 
     private func applyPatch(name: String) {
         app.buttons["sharedPatch.gamePicker"].tap()
-        app.buttons[gameTitle].firstMatch.tap()
+        app.buttons.matching(identifier: "gameChoice")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", gameTitle)).firstMatch.tap()
         app.buttons["sharedPatch.baseBuildPicker"].tap()
         app.buttons[baseBuildName].firstMatch.tap()
         replace(app.textFields["New Build name"], with: name)
