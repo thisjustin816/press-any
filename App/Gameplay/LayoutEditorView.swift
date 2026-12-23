@@ -270,6 +270,8 @@ private final class LayoutEditorPanel: UIVisualEffectView {
     ) -> UIButton {
         var configuration: UIButton.Configuration = isProminent ? .filled() : .gray()
         configuration.title = title
+        // One line each, so the panel is as wide as the words need.
+        configuration.titleLineBreakMode = .byClipping
         configuration.image = image.flatMap { UIImage(systemName: $0) }
         configuration.cornerStyle = .capsule
         if isProminent { configuration.baseBackgroundColor = AppBrand.Colors.button }

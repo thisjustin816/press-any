@@ -729,7 +729,10 @@ final class TouchControllerView: UIView {
     /// The tilt of the line from B to A, which the channel and the A and B lettering follow.
     private var buttonTilt: CGFloat {
         let layout = resolver.layout
-        return atan2(CGFloat(layout.a.center.y - layout.b.center.y), CGFloat(layout.a.center.x - layout.b.center.x))
+        guard let a = layout.drawnRect(.a)?.center, let b = layout.drawnRect(.b)?.center else { return 0 }
+        // The built-in slope, wherever the player moved the two.
+        let movedA = layout.edits[.control(.a)], movedB = layout.edits[.control(.b)]
+        return atan2(CGFloat((a.y - movedA.y) - (b.y - movedB.y)), CGFloat((a.x - movedA.x) - (b.x - movedB.x)))
     }
 
     /// How far a pressed control's face sinks, as the menu button's wordmark does.
