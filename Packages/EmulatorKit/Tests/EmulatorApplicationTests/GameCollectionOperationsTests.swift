@@ -33,6 +33,16 @@ struct GameCollectionOperationsTests {
         #expect(throws: GameCollectionError.collectionNotFound(missing)) { try operations.rename(collectionID: missing, to: "New") }
     }
 
+    @Test func explainsWhyANameCannotBeUsed() throws {
+        let operations = makeOperations([])
+        let hacks = try operations.create(name: "Hacks")
+        let all = try operations.fetchAll()
+        #expect(GameCollectionOperations.nameError("", for: nil, among: all) == .invalidName)
+        #expect(GameCollectionOperations.nameError(" hacks ", for: nil, among: all) == .nameTaken("Hacks"))
+        #expect(GameCollectionOperations.nameError("HACKS", for: hacks.id, among: all) == nil)
+        #expect(GameCollectionOperations.nameError("Hacks 2", for: nil, among: all) == nil)
+    }
+
     @Test func aGameJoinsSeveralCollectionsAndLeavesOne() throws {
         let first = makeGame("First"), second = makeGame("Second")
         let operations = makeOperations([first, second])

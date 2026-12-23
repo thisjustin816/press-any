@@ -10,11 +10,14 @@ extension View {
         selectInToolbar: Bool = true,
         share: (() -> Void)? = nil,
         accessory: AnyView? = nil,
+        removal: SelectionRemoval? = nil,
+        endsWithCancel: Bool = false,
         perform: @escaping () -> Void
     ) -> some View {
         modifier(SelectionControls(
             selection: selection, available: available, action: action, selectAll: selectAll,
-            selectInToolbar: selectInToolbar, share: share, accessory: accessory, perform: perform
+            selectInToolbar: selectInToolbar, share: share, accessory: accessory, removal: removal,
+            endsWithCancel: endsWithCancel, perform: perform
         ))
     }
 
@@ -38,6 +41,12 @@ extension View {
     }
 }
 
+/// Taking the selected items out of a group they stay in the library without.
+struct SelectionRemoval {
+    let title: String
+    let perform: () -> Void
+}
+
 private struct SelectionControls<ID: Hashable>: ViewModifier {
     @Binding var selection: ItemSelection<ID>
     let available: Set<ID>
@@ -49,6 +58,11 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
     let share: (() -> Void)?
     /// Another control for the selected items, between Select All and the action.
     let accessory: AnyView?
+    /// Offered beside the action, in a menu that asks which one the player means.
+    let removal: SelectionRemoval?
+    /// True when the screen shows its own button for the selected items, so leaving without it is a
+    /// cancellation. No bottom bar shows, since it would take the search field's place.
+    let endsWithCancel: Bool
     let perform: () -> Void
 
     func body(content: Content) -> some View {
@@ -57,11 +71,11 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
             .toolbar {
                 if selection.isSelecting || selectInToolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(selection.isSelecting ? "Done" : "Select") { selection.toggleMode() }
-                            .disabled(available.isEmpty)
+                        Button(selection.isSelecting ? (endsWithCancel ? "Cancel" : "Done") : "Select") { selection.toggleMode() }
+                            .disabled(available.isEmpty && !selection.isSelecting)
                     }
                 }
-                if selection.isSelecting {
+                if selection.isSelecting && !endsWithCancel {
                     ToolbarItemGroup(placement: .bottomBar) {
                         if selectAll {
                             Button(selection.ids == available ? "Deselect All (\(available.count))" : "Select All (\(available.count))") {
@@ -74,12 +88,26 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
                             Button("Share (\(selection.ids.count))", action: share)
                                 .disabled(selection.ids.isEmpty)
                         }
-                        Button("\(action) (\(selection.ids.count))", role: .destructive, action: perform)
+                        actionButton
                             .disabled(selection.ids.isEmpty)
                     }
                 }
             }
             .onChange(of: available) { _, ids in selection.reconcile(with: ids) }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if let removal {
+            Menu("Remove (\(selection.ids.count))") {
+                Button(removal.title, systemImage: "folder.badge.minus", action: removal.perform)
+                Button("\(action) from Library…", systemImage: "trash", role: .destructive, action: perform)
+            }
+            .menuOrder(.fixed)
+            .accessibilityIdentifier("selection.remove")
+        } else {
+            Button("\(action) (\(selection.ids.count))", role: .destructive, action: perform)
+        }
     }
 }
 

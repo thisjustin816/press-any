@@ -78,13 +78,23 @@ public struct GameCollectionOperations: Sendable {
         }
     }
 
-    /// The name without surrounding spaces, once it isn't blank and no other collection has it.
+    /// Why a collection can't have this name: it's blank, or another collection has it. Nil when it
+    /// can. `collectionID` is the collection being renamed, which may keep its own name.
+    public static func nameError(
+        _ name: String, for collectionID: UUID?, among collections: [GameCollection]
+    ) -> GameCollectionError? {
+        let trimmed = Self.trimmed(name)
+        guard !trimmed.isEmpty else { return .invalidName }
+        return collections.first { $0.id != collectionID && $0.isNamed(trimmed) }.map { .nameTaken($0.name) }
+    }
+
+    /// The name without surrounding spaces, once it's one the collection can have.
     private func availableName(_ name: String, for collectionID: UUID?) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw GameCollectionError.invalidName }
-        if let taken = try collections.fetchCollections().first(where: { $0.id != collectionID && $0.isNamed(trimmed) }) {
-            throw GameCollectionError.nameTaken(taken.name)
-        }
-        return trimmed
+        if let error = Self.nameError(name, for: collectionID, among: try collections.fetchCollections()) { throw error }
+        return Self.trimmed(name)
+    }
+
+    private static func trimmed(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
