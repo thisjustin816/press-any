@@ -79,7 +79,7 @@ struct SharedFileView: View {
                                 if file.variableMapURL != nil {
                                     Button(container.plus.gate.label("Quick Play with My Progress", needsPlus: true),
                                            systemImage: "arrow.triangle.merge") {
-                                        pendingPlus = container.plus.gated { quickPlayCarryingProgress(donor: save) }
+                                        pendingPlus = container.plus.gated(.saveMigration) { quickPlayCarryingProgress(donor: save) }
                                     }
                                 }
                             }
