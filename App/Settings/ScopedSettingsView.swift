@@ -38,7 +38,7 @@ struct ScopedSettingsView: View {
     private var isGameBoyAdvance: Bool { system == .gameBoyAdvance }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     /// The models games here run on, as the presets read them, which decide the preset values, the
     /// Screen Colors row and which Customize rows show. Read again after each change.
     @State private var hardware: [PresetHardware]?
@@ -74,7 +74,7 @@ struct ScopedSettingsView: View {
         .scrollOverflowCue()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
         .onAppear(perform: refreshModel)
         .onChange(of: plus.isUnlocked) { refreshModel() }
     }
@@ -497,14 +497,15 @@ struct ScopedSettingsView: View {
                         values: palettes.filter { group.contains($0) }.map(ScreenPaletteChoice.builtIn)
                     )
                 },
-                extraSections: { selection, effective in
-                    AnyView(CustomPaletteSections(
+                leadingSection: { selection, effective in
+                    AnyView(CustomPaletteSection(
                         selection: selection,
                         current: effective.resolved(in: customPalettes) ?? .builtIn(paletteDefault),
                         palettes: custom,
                         onChange: settingsChanged
                     ))
                 },
+                trailingSection: { selection, _ in AnyView(BootPaletteSection(selection: selection)) },
                 explanation: DMGPalette.explanation,
                 normalizeValue: { $0.selectionValue },
                 reloadToken: settingsRevision,
@@ -536,7 +537,7 @@ struct ScopedSettingsView: View {
             store: store,
             onChange: settingsChanged,
             plus: plus.gate,
-            openPlus: { showsPlus = true },
+            openPlus: { lockedFeature = $0 },
             presetHardware: defaultsHardware(for:)
         )
     }
@@ -580,7 +581,7 @@ struct InheritableSettingContext {
     let store: any SettingsStore
     var onChange: (() -> Void)?
     var plus = PlusGate(isUnlocked: true)
-    var openPlus: () -> Void = {}
+    var openPlus: (PlusRoadmap.Item) -> Void = { _ in }
     /// The model whose preset values a row for one of the preset settings shows.
     var presetHardware: (SettingKey) -> PresetHardware = { _ in PresetHardware(.gameBoyPocket) }
 
@@ -621,9 +622,10 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     var optionTitle: ((Value) -> String)?
     var optionSubtitle: ((Value) -> String?)?
     var listSections: [SettingOptionSection<Value>]?
-    /// Sections after `listSections`, given the value chosen here, which they can set, and the value
-    /// in effect.
-    var extraSections: ((Binding<Value?>, Value) -> AnyView)?
+    /// Sections before and after `listSections`, given the value chosen here, which they can set, and
+    /// the value in effect.
+    var leadingSection: ((Binding<Value?>, Value) -> AnyView)?
+    var trailingSection: ((Binding<Value?>, Value) -> AnyView)?
     var explanation: String?
     var normalizeValue: (Value) -> Value = { $0 }
     /// Values that need Plus. Without it they're marked Plus, and choosing one opens the Plus screen.
@@ -638,6 +640,17 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     @State private var inherited: ResolvedSetting?
     @State private var errorMessage: String?
     @ScaledMetric(relativeTo: .body) private var checkmarkWidth: CGFloat = 20
+
+    private var plusFeature: PlusRoadmap.Item {
+        switch key {
+        case .hardwareModel: .model
+        case .superGameBoyBorders: .borders
+        case .slowMotionAudio: .slowMotion
+        case .rewindLength: .rewind
+        case .timedStates: .timedStates
+        default: .customGameplay
+        }
+    }
 
     private var editNeedsPlus: Bool {
         GameplayPresetSettings.controlledKeys.contains(key)
@@ -715,6 +728,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     locked: context.plus.isLocked(editNeedsPlus)
                 )
             }
+            leadingSection?(chosen, effectiveValue)
             ForEach(sections.indices, id: \.self) { index in
                 Section {
                     ForEach(sections[index].values, id: \.self) { value in
@@ -737,9 +751,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     }
                 }
             }
-            if let extraSections {
-                extraSections(Binding(get: { chosenValue }, set: { choose($0.map(Choice.value) ?? .inherit) }), effectiveValue)
-            }
+            trailingSection?(chosen, effectiveValue)
             if let errorMessage {
                 Section { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -794,8 +806,11 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         normalizeValue(inherited.flatMap { try? $0.decode(Value.self) } ?? defaultValue)
     }
 
-    private var chosenValue: Value? {
-        if case .value(let value) = choice { value } else { nil }
+    private var chosen: Binding<Value?> {
+        Binding(
+            get: { if case .value(let value) = choice { value } else { nil } },
+            set: { choose($0.map(Choice.value) ?? .inherit) }
+        )
     }
 
     private var effectiveValue: Value {
@@ -819,12 +834,12 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     /// screen and saves nothing. A value that needs Plus does the same.
     private func choose(_ newChoice: Choice) {
         if context.plus.isLocked(editNeedsPlus) {
-            context.openPlus()
+            context.openPlus(plusFeature)
             return
         }
         if case .value(let value) = newChoice, !isAvailable(value) { return }
         if case .value(let value) = newChoice, context.plus.isLocked(needsPlus(value)) {
-            context.openPlus()
+            context.openPlus(plusFeature)
         } else {
             save(newChoice)
         }

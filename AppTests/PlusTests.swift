@@ -16,6 +16,7 @@ final class PlusTests: XCTestCase {
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
         let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "titles are unique")
+        XCTAssertTrue(PlusRoadmap.includedToday.contains(.rewind), "a locked option names a feature on the list")
         for item in items {
             XCTAssertFalse(item.detail.isEmpty, "\(item.title) has a description")
         }

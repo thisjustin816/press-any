@@ -179,7 +179,7 @@ struct SharedFileView: View {
     private func chooseMigrate() {
         guard let offer = migrationOffer else { return }
         migrationOffer = nil
-        pendingPlus = container.plus.gated({ migrate(offer) }, otherwise: { migrationOffer = offer })
+        pendingPlus = container.plus.gated(.saveMigration, { migrate(offer) }, otherwise: { migrationOffer = offer })
     }
 
     private func migrate(_ offer: GBStudioMigrationOffer) {

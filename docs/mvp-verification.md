@@ -193,13 +193,13 @@ Verify with a user-supplied legal ROM:
 - [ ] Note a Build's Playtime in Build Details, then play one timed minute with Fast Forward on at 4× and close the game: Playtime grows by about a minute, not four.
 - [ ] With Plus, play a minute of a GB, a GBC and a GBA game. Pause and hold Rewind beside Resume: the game goes back smoothly and silently, faster after three seconds, and the badge counts back and shows what's left. Letting go leaves the game paused, and Resume plays on from there with sound.
 - [ ] With a controller, hold the left trigger while a game runs, then while it's paused: each rewinds, and letting go plays on or stays paused. With Rewind Length off, the trigger resumes a paused game.
-- [ ] Hold Game to Rewind is off at first and holding the picture does nothing. Turn it on: holding the picture rewinds in portrait and landscape while the other thumb plays, and a short tap does nothing. A quick tap of the Rewind button says Hold to rewind. With Tap Game for Menu also on, the picture opens the menu.
+- [ ] Hold Game to Rewind is off at first and holding the picture does nothing. Turn it on: holding the picture rewinds in portrait and landscape while the other thumb plays, and a short tap does nothing. A quick tap of the Rewind button says Hold to rewind. With Tap Game for Menu on, the switch is off and says why.
 - [ ] Set Rewind Length to 5 Minutes and play six minutes of a GBA game: frames stay smooth, the phone doesn't get noticeably warmer than with it off, and the badge offers about 5 minutes.
 - [ ] Save inside a game, rewind to before the save and play on: a message names the copy, Game Details keeps the newer save under Kept Copies as "before rewinding", and closing and reopening the game continues from the rewound play.
 - [ ] Rewind a little, leave the app for a few seconds and come back: the game can still be rewound to before leaving.
 - [ ] Rewind during a screen recording and after printing: the recording plays with a cut where the rewind was, and no print comes out twice.
 - [ ] With VoiceOver, the paused screen's Rewind button is found beside Resume, and a double tap goes back about two seconds and says how far the game went and how much is left.
-- [ ] With Plus, Slow Motion in the game menu runs a game at 0.25×, 0.5× and 0.75×, and Off returns it to normal. Turning Fast Forward on ends it. Without Plus each speed opens the Plus screen, and buying there starts the speed chosen.
+- [ ] With Plus, Slow Motion in the game menu runs a game at 0.25×, 0.5× and 0.75×, and the logo shows the speed. Off returns it to normal. Turning Fast Forward on ends it. Without Plus each speed opens the Plus screen, and buying there starts the speed chosen.
 - [ ] Slow Motion Audio Muted is silent, and the sound returns at normal speed with no burst of old sound. Slowed plays without crackling at all three speeds, lower in pitch.
 - [x] Fast Forward Audio Muted is silent while Fast Forward runs, and the sound returns at normal speed with no burst of old sound. Accelerated plays the sound sped up with the game at 2× and 4×, and stays muted at 8× and Unlimited.
 - [x] On both layouts, in Classic and Dark, the D-pad, A, B, SELECT and START look raised like the menu button, lit along their top edges. A, B, SELECT and START sink when pressed; the Game Boy D-pad tips instead, its held arm shading toward the end with no hard edge, diagonals included. On Playtiles the alignment guide also looks raised, lit along its top edge with a shadow below. Pausing from the menu shows Resume centered on the game picture on both layouts, clear of the guide and controls.
@@ -551,7 +551,8 @@ Both iPhones need the same build. Use copies of your saves.
   frames or crackling, and no more heat than playing alone.
 - [ ] Open the game menu on one iPhone for a minute: the other reads Waiting… and carries on when
   that game resumes. Do the same with the first iPhone locked.
-- [ ] Unplug on one iPhone: the other says so and plays on. Turn Wi-Fi off on one, then walk out of
+- [ ] Unplug on one iPhone: the other says so and plays on, and its logo reads Unplugged until its game menu
+  has been open. Turn Wi-Fi off on one, then walk out of
   range: both say the link was lost and play on.
 - [ ] Unplug in the middle of a trade: each save opens and holds either its own Pokémon or the
   other's, the same as after pulling a real cable.
@@ -656,7 +657,7 @@ Record the phone, iOS version, commit and lighting.
   `device-display-monochromeLCD-accurate-dmg` and `-mgb` attachments of
   `testMonochromeLCDReferenceCaptures` show Accurate on a Game Boy and a Pocket in their own
   palettes.
-- [ ] In an open Game Boy game's Settings > Screen Colors, open **By Number or Game**, search 17 and
+- [ ] In an open Game Boy game's Settings > Screen Colors, open **All Game Boy Color Palettes**, search 17 and
   then Mole Mania: both choose Olive & Orange, and the game behind the sheet changes at once. Choose
   Number 10: the row reads Number 10. Make a **New Palette**: it starts from those colors, the scene
   follows each color picked, and saving selects it and recolors the game. Edit it with the pencil,

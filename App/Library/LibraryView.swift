@@ -753,9 +753,15 @@ private struct GameArtworkView: View {
             .fill(.quaternary)
             .overlay {
                 GeometryReader { proxy in
-                    CartridgeIcon(system: system, title: title)
-                        .frame(width: min(proxy.size.width, proxy.size.height) * 0.64)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group {
+                        if system == .gameBoyAdvance {
+                            AdvanceCartridgeIcon(title: title)
+                        } else {
+                            CartridgeIcon(system: system, title: title)
+                        }
+                    }
+                    .frame(width: min(proxy.size.width, proxy.size.height) * (system == .gameBoyAdvance ? 0.76 : 0.64))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .clipped()
@@ -826,6 +832,89 @@ private struct CartridgeIcon: View {
         }
         .aspectRatio(57 / 65.5, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+/// A Game Boy Advance Game Pak from the front, 57 by 35 mm: a wide body in the console's indigo with
+/// rounded shoulders, the plaque along its top, grip ridges beside it, the framed label recess, and
+/// a step at the foot where it goes into the slot. Drawn in millimeters.
+private struct AdvanceCartridgeIcon: View {
+    let title: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            let mm = proxy.size.width / 57
+            let rect = { (x: Double, y: Double, width: Double, height: Double) -> CGRect in
+                CGRect(x: x * mm, y: y * mm, width: width * mm, height: height * mm)
+            }
+            ZStack {
+                AdvanceCartridgeShape()
+                    .fill(Color(red: 0.36, green: 0.33, blue: 0.72).opacity(0.6))
+                Capsule()
+                    .path(in: rect(11, 1.6, 35, 5.8))
+                    .stroke(.background.opacity(0.3), lineWidth: max(0.5 * mm, 0.5))
+                PlaqueLettering(mm: mm * 0.72)
+                    .position(x: 28.5 * mm, y: 4.5 * mm)
+                Path { path in
+                    for x in [4.4, 48.2] {
+                        for y in [2.6, 4.4, 6.2] {
+                            path.addRoundedRect(in: rect(x, y, 4.4, 0.8), cornerSize: CGSize(width: 0.4 * mm, height: 0.4 * mm))
+                        }
+                    }
+                }
+                .fill(.background.opacity(0.3))
+                RoundedRectangle(cornerRadius: 1.5 * mm, style: .continuous)
+                    .path(in: rect(6, 9, 45, 21.5))
+                    .fill(.background.opacity(0.3))
+                RoundedRectangle(cornerRadius: 1 * mm, style: .continuous)
+                    .path(in: rect(7.2, 10.2, 42.6, 19.1))
+                    .fill(.background.opacity(0.6))
+                // Too small to read in the list's thumbnails, where the title sits beside it anyway.
+                if proxy.size.width >= 50 {
+                    Text(title)
+                        .font(.system(size: 6 * mm, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: 39 * mm, height: 17 * mm)
+                        .position(x: 28.5 * mm, y: 19.75 * mm)
+                }
+                Path { path in
+                    path.move(to: CGPoint(x: 26.5 * mm, y: 31.8 * mm))
+                    path.addLine(to: CGPoint(x: 30.5 * mm, y: 31.8 * mm))
+                    path.addLine(to: CGPoint(x: 28.5 * mm, y: 33.9 * mm))
+                    path.closeSubpath()
+                }
+                .fill(.background.opacity(0.3))
+            }
+        }
+        .aspectRatio(57 / 35, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The Game Pak's outline: rounded shoulders, and a foot narrower than the body.
+private struct AdvanceCartridgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let mm = rect.width / 57
+        let point = { (x: Double, y: Double) in CGPoint(x: rect.minX + x * mm, y: rect.minY + y * mm) }
+        var path = Path()
+        path.move(to: point(4, 0))
+        path.addLine(to: point(53, 0))
+        path.addQuadCurve(to: point(57, 4), control: point(57, 0))
+        path.addLine(to: point(57, 27))
+        path.addLine(to: point(55, 28.5))
+        path.addLine(to: point(55, 34))
+        path.addQuadCurve(to: point(54, 35), control: point(55, 35))
+        path.addLine(to: point(3, 35))
+        path.addQuadCurve(to: point(2, 34), control: point(2, 35))
+        path.addLine(to: point(2, 28.5))
+        path.addLine(to: point(0, 27))
+        path.addLine(to: point(0, 4))
+        path.addQuadCurve(to: point(4, 0), control: point(0, 0))
+        path.closeSubpath()
+        return path
     }
 }
 

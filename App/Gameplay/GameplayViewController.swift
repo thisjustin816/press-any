@@ -27,6 +27,8 @@ final class GameplayViewController: UIViewController {
     private var recordingIndicatorTimer: Timer?
     /// A stopped recording the logo shows while it saves and for a moment after, with View.
     private var savedRecording: GameMenuActivity?
+    /// The link to a nearby iPhone ended by itself, and the game menu hasn't been open since.
+    private var linkLoss: GameMenuActivity?
     private var savedRecordingTimer: Timer?
     /// The printer, the recording and brief messages, placed from the controller layout.
     private let notices = GameplayNoticeArea()
@@ -529,6 +531,11 @@ final class GameplayViewController: UIViewController {
             ) { _ in })
         }
         elements.append(makeSlowMotionMenu())
+        if plus != nil, plusGate.isLocked(true), !isLinked {
+            elements.append(UIAction(
+                title: plusGate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")
+            ) { [weak self] _ in self?.openPlus(for: .rewind) })
+        }
         if let motion = driver.tilt {
             elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
                 motion.recenter()
@@ -659,7 +666,7 @@ final class GameplayViewController: UIViewController {
         do {
             try linkedGames.unplug()
         } catch {
-            showTransientMessage("Couldn’t save \(linkedGames.secondName), so the games are still linked. Free up space on your iPhone, then unplug again.")
+            showTransientMessage("Couldn’t save \(linkedGames.secondName), so the games are still linked. Free up space on your iPhone, then unplug again.", stays: true)
             return
         }
         handOver()
@@ -732,6 +739,7 @@ final class GameplayViewController: UIViewController {
             }
             driver.recordings = nil
             nearbyLink = NearbyLink(session: session)
+            linkLoss = nil
             applyRewindLength()
             connection.watchQuiet { [weak self] quiet in
                 DispatchQueue.main.async {
@@ -762,12 +770,13 @@ final class GameplayViewController: UIViewController {
     private func nearbyLinkEnded(_ error: any Error) {
         guard nearbyLink != nil, !stopped, !halted else { return }
         holdFrames()
+        let unplugged = error as? LinkConnectionError == .unplugged
+        let message = unplugged ? "The other iPhone unplugged." : "The link to the other iPhone was lost."
+        let text = unplugged ? "Unplugged" : "Link lost"
+        linkLoss = GameMenuActivity(kind: .linkLost, text: text, shortText: text, spokenText: message)
         playAlone()
         releaseFrames()
-        showTransientMessage(
-            error as? LinkConnectionError == .unplugged
-                ? "The other iPhone unplugged." : "The link to the other iPhone was lost."
-        )
+        showTransientMessage(message, seconds: 6)
     }
 
     /// Call it with the frame loop stopped.
@@ -904,7 +913,7 @@ final class GameplayViewController: UIViewController {
                 onFailure: recordingFailureHandler()
             )
         } catch {
-            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
+            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.", stays: true)
             return
         }
         // The new recording takes the saved one's place in the logo without shrinking in between.
@@ -917,7 +926,7 @@ final class GameplayViewController: UIViewController {
     private func recordingFailureHandler() -> @Sendable () -> Void {
         { [weak self] in
             DispatchQueue.main.async {
-                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
+                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.", stays: true)
             }
         }
     }
@@ -1006,6 +1015,11 @@ final class GameplayViewController: UIViewController {
                 spokenText: nearbyLink.isQuiet ? "Waiting for the other iPhone" : "Linked to a nearby iPhone"
             ))
         }
+        if let linkLoss { activities.append(linkLoss) }
+        if let slowMotion {
+            let speed = slowMotion.displayName
+            activities.append(GameMenuActivity(kind: .slowMotion, text: "\(speed) speed", shortText: speed, spokenText: "Slow Motion, \(speed)"))
+        }
         var shown = activities.first
         shown?.others = activities.count - 1
         return shown
@@ -1019,7 +1033,7 @@ final class GameplayViewController: UIViewController {
             showCaptures()
         case .printReady: showPrinterPrints()
         case .linked: finish(.switchGames)
-        case .recordingSaving, .printing, .linkedNearby: break
+        case .recordingSaving, .printing, .linkedNearby, .linkLost, .slowMotion: break
         }
     }
 
@@ -1456,7 +1470,7 @@ final class GameplayViewController: UIViewController {
         driver.onRewindError = { [weak self] _ in
             DispatchQueue.main.async {
                 self?.showLoadedPicture()
-                self?.showTransientMessage("Couldn’t rewind, because the game’s save couldn’t be kept first. Free up space on your iPhone, then try again.")
+                self?.showTransientMessage("Couldn’t rewind, because the game’s save couldn’t be kept first. Free up space on your iPhone, then try again.", stays: true)
             }
         }
         driver.onError = { [weak self] error in
@@ -1469,7 +1483,7 @@ final class GameplayViewController: UIViewController {
         }
         driver.onSaveError = { [weak self] _ in
             DispatchQueue.main.async {
-                self?.showTransientMessage("Couldn’t save the game. Free up space on your iPhone; it will keep trying.")
+                self?.showTransientMessage("Couldn’t save the game. Free up space on your iPhone; it will keep trying.", stays: true)
             }
         }
     }
@@ -1627,7 +1641,12 @@ final class GameplayViewController: UIViewController {
             let button = GameMenuButton(menu: gameMenu)
             button.menuElements = { [weak self] in self?.prepareGameMenu() ?? [] }
             button.onMenuDismissed = { [weak self] in
-                guard let self, let exit = self.pendingExit else { return }
+                guard let self else { return }
+                if self.linkLoss != nil {
+                    self.linkLoss = nil
+                    self.updateMenuActivity()
+                }
+                guard let exit = self.pendingExit else { return }
                 self.pendingExit = nil
                 self.finish(exit)
             }
@@ -1757,16 +1776,15 @@ final class GameplayViewController: UIViewController {
         applyEmulationSpeed()
     }
 
-    /// Slows the game, or returns it to normal when `speed` is the one in use. Without Plus, the Plus
-    /// screen opens instead.
-    /// Nil is Off, which leaves Fast Forward as it is.
+    /// Slows the game, or opens the Plus screen without Plus. Nil is Off, which leaves Fast Forward
+    /// as it is.
     func chooseSlowMotion(_ speed: SlowMotionSpeed?) {
         guard let speed else {
             if slowMotion != nil { returnToNormalSpeed() }
             return
         }
         guard !plusGate.isLocked(true) else {
-            openPlus { [weak self] in self?.chooseSlowMotion(speed) }
+            openPlus(for: .slowMotion) { [weak self] in self?.chooseSlowMotion(speed) }
             return
         }
         slowMotion = speed
@@ -1781,11 +1799,11 @@ final class GameplayViewController: UIViewController {
         applyEmulationSpeed()
     }
 
-    /// Opens the Plus screen over the paused game. Buying Plus there runs `action`.
-    private func openPlus(then action: @escaping () -> Void) {
+    /// Opens the Plus screen over the paused game, on `feature`. Buying Plus there runs `action`.
+    private func openPlus(for feature: PlusRoadmap.Item, then action: @escaping () -> Void = {}) {
         guard presentedViewController == nil, let plus else { return }
         setCoveredBySheet(true)
-        let sheet = PrinterSheetController(rootView: PlusView(store: plus, inSheet: true))
+        let sheet = PrinterSheetController(rootView: PlusView(store: plus, feature: feature, inSheet: true))
         sheet.onClose = { [weak self] in
             self?.setCoveredBySheet(false)
             if plus.isUnlocked { action() }
@@ -1935,6 +1953,7 @@ final class GameplayViewController: UIViewController {
         }
         driver.setSpeed(speed)
         audio.setSpeed(speed, soundFollows: fastForward ? fastForwardAudio == .accelerated : slowMotionAudio == .slowed)
+        updateMenuActivity()
     }
 
     /// Follows this game's own scene, so another window's changes don't pause or resume it.
@@ -2317,9 +2336,9 @@ final class GameplayViewController: UIViewController {
     }
 
     /// A brief message in the notice area, replacing any brief one showing. One without an action
-    /// fades after `seconds`; one with an action stays until it is used or closed.
+    /// fades after `seconds`; one with an action, or that `stays`, does so until it is used or closed.
     private func showTransientMessage(
-        _ text: String, seconds: TimeInterval = 2, action: (title: String, image: String, run: () -> Void)? = nil
+        _ text: String, seconds: TimeInterval = 2, stays: Bool = false, action: (title: String, image: String, run: () -> Void)? = nil
     ) {
         briefNotice?.removeFromSuperview()
         let notice = GameplayBanner()
@@ -2336,6 +2355,11 @@ final class GameplayViewController: UIViewController {
                 notice?.removeFromSuperview()
                 action.run()
             }
+            notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
+            return
+        }
+        if stays {
+            notice.dismissButton.isHidden = false
             notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
             return
         }
@@ -2371,6 +2395,7 @@ final class GameplayViewController: UIViewController {
         let message = Self.recordingMessage(outcome, atLimit: atLimit)
         guard case .kept = outcome, makeCapturesView != nil else {
             clearSavedRecording()
+            if case .failed = outcome { return showTransientMessage(message, stays: true) }
             return showTransientMessage(message)
         }
         UIAccessibility.post(notification: .announcement, argument: message)

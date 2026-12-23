@@ -184,10 +184,13 @@ final class LinkCableTests: XCTestCase {
         let there = try linkNearby(gameplay, library)
         try there.stop(createAutoState: false, discardUnsaved: true)
         try wait("the cable comes out here too") {
-            !session.isLinked && (try? self.logo(of: gameplay).activity) == nil
+            !session.isLinked && (try? self.logo(of: gameplay).activity?.kind) == .linkLost
         }
         XCTAssertTrue(gameplay.isRunningFrames)
         XCTAssertNotNil(menu("Game Boy Printer", in: gameplay))
+        XCTAssertEqual(try logo(of: gameplay).activity?.kind, .linkLost, "it stays until the menu closes")
+        try logo(of: gameplay).onMenuDismissed?()
+        XCTAssertNil(try logo(of: gameplay).activity)
         gameplay.requestClose()
     }
 

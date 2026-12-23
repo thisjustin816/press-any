@@ -47,14 +47,6 @@ extension MenuScreenshots {
         try open("Game Boy", in: app)
         try open("Screen Colors", in: app)
         try save("palettes")
-        let byNumber = app.buttons["By Number or Game"].firstMatch
-        scrollTo(byNumber, in: app)
-        try save("palettes-lower")
-        byNumber.tap()
-        try step("Games", in: app, then: "palettes-by-game")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Number '")).element(boundBy: 1).tap()
-        try save("palettes-by-game-chosen")
-        back(in: app)
         try open("New Palette", in: app)
         try step("Colors", in: app, then: "palette-new")
         app.swipeUp()
@@ -65,6 +57,15 @@ extension MenuScreenshots {
         try save("palettes-custom")
         edit.tap()
         try step("Colors", in: app, then: "palette-edit")
+        app.buttons["Cancel"].tap()
+        sleep(1)
+        let allPalettes = app.buttons["All Game Boy Color Palettes"].firstMatch
+        scrollTo(allPalettes, in: app)
+        try save("palettes-lower")
+        allPalettes.tap()
+        try step("Games", in: app, then: "palettes-by-game")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Number '")).element(boundBy: 1).tap()
+        try save("palettes-by-game-chosen")
     }
 
     func testVersion2GameBoyAdvancePlay() throws {
@@ -118,6 +119,24 @@ extension MenuScreenshots {
         try save("rewind-paused")
         rewind.press(forDuration: 1.5)
         try save("rewind-after")
+        rewind.tap()
+        try save("rewind-tapped")
+        menu.tap()
+        try openSubmenu("Slow Motion", openedFrom: menu, in: app)
+        app.buttons["0.5×"].firstMatch.tap()
+        sleep(2)
+        try save("slow-motion-play")
+    }
+
+    func testVersion2RewindWithoutPlus() throws {
+        let app = try launchVersion2("play:gba-buttons.gba", plus: false)
+        let menu = app.buttons["Game Menu"]
+        _ = menu.waitForExistence(timeout: 10)
+        sleep(4)
+        menu.tap()
+        try openSubmenu("Rewind (Plus)", openedFrom: menu, in: app)
+        sleep(2)
+        try save("plus-for-rewind")
     }
 
     func testVersion2Borders() throws {

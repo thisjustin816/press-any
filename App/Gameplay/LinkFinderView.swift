@@ -17,7 +17,7 @@ struct LinkFinderView: View {
                             .accessibilityHidden(true)
                         Text("Hold the Tops of Your iPhones Together")
                             .font(.headline)
-                        Text("Open a game on both iPhones first. Each of you plays your own game, with your own save.")
+                        Text("Have a game open on the other iPhone, then hold them together and accept there. Each of you plays your own game, with your own save.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -27,6 +27,7 @@ struct LinkFinderView: View {
                 }
                 status
                 Section {
+                    LabeledContent("This iPhone", value: String(finder.greeting.code))
                     if finder.phase == .denied {
                         Text("\(AppBrand.displayName) can’t look for nearby iPhones. Allow Local Network in Settings.")
                         Button("Open Settings") {
@@ -62,7 +63,7 @@ struct LinkFinderView: View {
                 } header: {
                     Text("Find Nearby")
                 } footer: {
-                    Text("Choose Link Cable on the other iPhone too. This iPhone shows as \(String(finder.greeting.code)). Wi-Fi has to be on, but you don’t need a network.")
+                    Text("Or open Link Cable on both iPhones and tap the other one’s code. Keep Wi-Fi on. You don’t need a network.")
                 }
             }
             .navigationTitle("Link Cable")

@@ -247,6 +247,22 @@ final class RewindGameplayTests: XCTestCase {
         XCTAssertEqual(taps, 1, "a hold rewound, so it needs no hint")
     }
 
+    func testWithoutPlusTheMenuOffersRewindAsAPlusFeature() {
+        func titles(_ gameplay: GameplayViewController) -> [String] { gameplay.prepareGameMenu().map(\.title) }
+        XCTAssertTrue(titles(makeGameplay(ownsPlus: false).0).contains("Rewind (Plus)"))
+        XCTAssertFalse(titles(makeGameplay().0).contains { $0.hasPrefix("Rewind") }, "with Plus the button is on the paused game")
+    }
+
+    func testTheLogoShowsTheSlowSpeed() throws {
+        let gameplay = makeGameplay().0
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        gameplay.chooseSlowMotion(.half)
+        XCTAssertEqual(logo.activity?.kind, .slowMotion)
+        XCTAssertEqual(logo.activity?.shortText, "0.5×")
+        gameplay.chooseSlowMotion(nil)
+        XCTAssertNil(logo.activity)
+    }
+
     func testVoiceOverHearsHowFarTheGameWentBack() {
         func said(_ rewound: UInt64, _ remaining: UInt64) -> String {
             RewindBadge.announcement(RewindProgress(

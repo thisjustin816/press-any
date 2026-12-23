@@ -4,6 +4,8 @@ import SwiftUI
 /// A locked option opens it as a sheet, once per tap.
 struct PlusView: View {
     @ObservedObject var store: PlusStore
+    /// The feature whose locked option opened the screen, shown first.
+    var feature: PlusRoadmap.Item?
     /// False when App Settings pushes it as a page, which has its own navigation.
     var inSheet = false
 
@@ -27,12 +29,16 @@ struct PlusView: View {
 
     private var form: some View {
         Form {
+            if let feature, !store.isUnlocked {
+                Section("Part of \(PlusProduct.name)") { PlusItemRow(item: feature) }
+            }
+
             Section {
                 if store.isUnlocked {
                     Label("Thank you for buying \(PlusProduct.name). Everything below is yours, and so is everything on the roadmap as it arrives.", systemImage: "heart.fill")
                         .accessibilityIdentifier("plus.thanks")
                 } else {
-                    Text("One purchase that unlocks extra features, now and later. Everything that’s free stays free: playing, saves, save states, backups and exports.")
+                    Text("One purchase that unlocks extra features, now and later. Everything that’s free stays free: playing Game Boy, Game Boy Color and Game Boy Advance games, saves, save states, backups and exports.")
                 }
             }
 
@@ -127,10 +133,10 @@ struct PlusBadge: View {
 }
 
 extension View {
-    /// The Plus screen as a sheet, for a locked option's tap.
-    func plusSheet(isPresented: Binding<Bool>, store: PlusStore) -> some View {
-        sheet(isPresented: isPresented) {
-            PlusView(store: store, inSheet: true)
+    /// The Plus screen as a sheet, for a locked option's tap, with that option's feature first.
+    func plusSheet(feature: Binding<PlusRoadmap.Item?>, store: PlusStore) -> some View {
+        sheet(item: feature) {
+            PlusView(store: store, feature: $0, inSheet: true)
         }
     }
 }
@@ -140,6 +146,7 @@ extension View {
 struct PendingPlusAction: Identifiable {
     let id = UUID()
     let store: PlusStore
+    let feature: PlusRoadmap.Item
     let run: () -> Void
     let otherwise: () -> Void
 
@@ -152,12 +159,14 @@ struct PendingPlusAction: Identifiable {
 
 extension PlusStore {
     /// Runs `action` now with Plus. Without it, returns the action for `plusSheet(for:)`.
-    func gated(_ action: @escaping () -> Void, otherwise: @escaping () -> Void = {}) -> PendingPlusAction? {
+    func gated(
+        _ feature: PlusRoadmap.Item, _ action: @escaping () -> Void, otherwise: @escaping () -> Void = {}
+    ) -> PendingPlusAction? {
         guard !isUnlocked else {
             action()
             return nil
         }
-        return PendingPlusAction(store: self, run: action, otherwise: otherwise)
+        return PendingPlusAction(store: self, feature: feature, run: action, otherwise: otherwise)
     }
 }
 
@@ -178,7 +187,7 @@ private struct PlusActionSheet: ViewModifier {
             shown = nil
             action?.finish()
         }) { action in
-            PlusView(store: action.store, inSheet: true).onAppear { shown = action }
+            PlusView(store: action.store, feature: action.feature, inSheet: true).onAppear { shown = action }
         }
     }
 }

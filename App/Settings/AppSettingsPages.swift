@@ -29,7 +29,7 @@ struct ControlsSettingsPage: View {
     private let storage: AppSettingsStorage
     @ObservedObject private var plus: PlusStore
 
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     @State private var controllerLayout: TouchControlStyle
     @State private var controllerTheme: ControllerTheme
     @State private var touchHaptics: TouchHaptics
@@ -85,7 +85,7 @@ struct ControlsSettingsPage: View {
             } header: {
                 Text("Touch")
             } footer: {
-                Text("Touch Haptics is how the on-screen buttons tap back when pressed. Off also silences the taps the library gives as you select items or when something fails. Tap Game for Menu lets a tap on the game open the menu, as the \(AppBrand.displayName) button does. Hold Game to Rewind lets you hold the game to go back; with both on, the game opens the menu.")
+                Text("Touch Haptics is how the on-screen buttons tap back when pressed. Off also silences the taps the library gives as you select items or when something fails. Tap Game for Menu lets a tap on the game open the menu, as the \(AppBrand.displayName) button does. Hold Game to Rewind lets you hold the game to go back.")
             }
 
             Section {
@@ -103,7 +103,7 @@ struct ControlsSettingsPage: View {
         .scrollOverflowCue()
         .navigationTitle("Controls")
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
         .onChange(of: holdGameToRewind) { _, newValue in save(newValue, .holdGameToRewind) }
         .onChange(of: controllerLayout) { _, newValue in save(newValue, .controllerLayout) }
         .onChange(of: controllerTheme) { _, newValue in save(newValue, .controllerTheme) }
@@ -113,17 +113,27 @@ struct ControlsSettingsPage: View {
     }
 
     /// Without Plus the toggle shows off, and turning it on opens the Plus screen. The stored choice is
-    /// left alone for when Plus returns.
+    /// left alone for when Plus returns, and the same goes for Tap Game for Menu, which takes the
+    /// picture's touches.
     private var holdGameToRewindControl: some View {
-        Toggle(isOn: Binding(get: { plus.isUnlocked && holdGameToRewind }, set: { choice in
-            plus.gate.choose(choice, needsPlus: true, openPlus: { showsPlus = true }, apply: { holdGameToRewind = $0 })
+        Toggle(isOn: Binding(get: { plus.isUnlocked && holdGameToRewind && !tapGameForMenu }, set: { choice in
+            plus.gate.choose(choice, needsPlus: true, openPlus: { lockedFeature = .rewind }, apply: { holdGameToRewind = $0 })
         })) {
-            HStack(spacing: 6) {
-                Text("Hold Game to Rewind")
-                if !plus.isUnlocked { PlusBadge() }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("Hold Game to Rewind")
+                    if !plus.isUnlocked { PlusBadge() }
+                }
+                if tapGameForMenu {
+                    Text("Turn off Tap Game for Menu to use this")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
+        .disabled(tapGameForMenu)
         .accessibilityLabel("Hold Game to Rewind")
+        .accessibilityHint(tapGameForMenu ? "Turn off Tap Game for Menu to use this" : "")
     }
 
     private func save(_ value: some Encodable, _ key: SettingKey) {
@@ -137,7 +147,7 @@ struct DisplaySettingsPage: View {
     private let storage: AppSettingsStorage
     @ObservedObject private var plus: PlusStore
 
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     @State private var orientation: ScreenOrientation
     @State private var screenScaling: ScreenScaling
     @State private var superGameBoyBorders: Bool
@@ -187,7 +197,7 @@ struct DisplaySettingsPage: View {
         .scrollOverflowCue()
         .navigationTitle("Display")
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
         .onChange(of: superGameBoyBorders) { _, newValue in save(newValue, .superGameBoyBorders) }
         .onChange(of: orientation) { _, newValue in save(newValue, .orientation) }
         .onChange(of: screenScaling) { _, newValue in save(newValue, .screenScaling) }
@@ -197,7 +207,7 @@ struct DisplaySettingsPage: View {
     /// is left alone for when Plus returns.
     private var bordersControl: some View {
         Toggle(isOn: Binding(get: { plus.isUnlocked && superGameBoyBorders }, set: { choice in
-            plus.gate.choose(choice, needsPlus: true, openPlus: { showsPlus = true }, apply: { superGameBoyBorders = $0 })
+            plus.gate.choose(choice, needsPlus: true, openPlus: { lockedFeature = .borders }, apply: { superGameBoyBorders = $0 })
         })) {
             HStack(spacing: 6) {
                 Text("Super Game Boy Borders")
@@ -217,7 +227,7 @@ struct PlayingSettingsPage: View {
     private let storage: AppSettingsStorage
     @ObservedObject private var plus: PlusStore
 
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
 
     @State private var soundMode: SoundMode
     @State private var fastForwardSpeed: FastForwardSpeed
@@ -286,21 +296,21 @@ struct PlayingSettingsPage: View {
             }
 
             Section {
-                plusPicker("Audio", selection: $slowMotionAudio, shown: plus.gate.isLocked(slowMotionAudio.needsPlus) ? .muted : slowMotionAudio,
+                plusPicker("Audio", feature: .slowMotion, selection: $slowMotionAudio, shown: plus.gate.isLocked(slowMotionAudio.needsPlus) ? .muted : slowMotionAudio,
                            choices: SlowMotionAudio.allCases, needsPlus: \.needsPlus, name: \.displayName)
             } header: {
                 Text("Slow Motion")
             } footer: {
-                Text("The game menu slows a game to 0.25×, 0.5× or 0.75×. Muted is silent while it does; Slowed plays the sound slowed down with the game.")
+                Text((plus.isUnlocked ? "The" : "With \(PlusProduct.name), the") + " game menu slows a game to 0.25×, 0.5× or 0.75×. Muted is silent while it does; Slowed plays the sound slowed down with the game.")
             }
 
             Section {
-                plusPicker("Length", selection: $rewindLength, shown: plus.gate.rewindLength(rewindLength),
+                plusPicker("Length", feature: .rewind, selection: $rewindLength, shown: plus.gate.rewindLength(rewindLength),
                            choices: RewindLength.allCases, needsPlus: \.needsPlus, name: \.displayName)
             } header: {
                 Text("Rewind")
             } footer: {
-                Text("How far back a game can go. Pause and hold Rewind beside Resume, or hold the left trigger on a controller. Some games keep less than the longest lengths.")
+                Text("How far back a game can go. " + (plus.isUnlocked ? "Pause" : "With \(PlusProduct.name), pause") + " and hold Rewind beside Resume, or hold the left trigger on a controller. Some games keep less than the longest lengths.")
             }
 
             Section {
@@ -332,7 +342,7 @@ struct PlayingSettingsPage: View {
 
             Section {
                 keepCountControl(
-                    "Keep Prints", selection: $keepPrints, choices: KeepPrints.allCases, name: { $0.displayName },
+                    "Keep Prints", feature: .printHistory, selection: $keepPrints, choices: KeepPrints.allCases, name: { $0.displayName },
                     kept: plus.gate.keptPrints(keepPrints), isLocked: plus.gate.isLocked(keepPrints.needsPlus)
                 )
             } header: {
@@ -350,7 +360,7 @@ struct PlayingSettingsPage: View {
                     ForEach(KeepSaveStates.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
                 keepCountControl(
-                    "Keep Auto States", selection: $keepAutoStates, choices: KeepAutoStates.allCases, name: { $0.displayName },
+                    "Keep Auto States", feature: .autoStateHistory, selection: $keepAutoStates, choices: KeepAutoStates.allCases, name: { $0.displayName },
                     kept: plus.gate.keptAutoStates(keepAutoStates), isLocked: plus.gate.isLocked(keepAutoStates.needsPlus)
                 )
                 timedStatesControl
@@ -367,7 +377,7 @@ struct PlayingSettingsPage: View {
         .scrollOverflowCue()
         .navigationTitle("Playing")
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
         .onChange(of: saveStateSlots) { _, newValue in save(newValue, .saveStateSlots) }
         .onChange(of: nameNewStates) { _, newValue in save(newValue, .nameNewStates) }
         .onChange(of: keepSaveStates) { _, newValue in save(newValue, .keepSaveStates) }
@@ -437,7 +447,7 @@ struct PlayingSettingsPage: View {
         let selected = model == shownHardwareModel
         return Button {
             if locked {
-                showsPlus = true
+                lockedFeature = .model
             } else {
                 hardwareModel = model
             }
@@ -470,13 +480,13 @@ struct PlayingSettingsPage: View {
     /// instead, and each choice opens the Plus screen. The stored choice is left alone for when
     /// Plus returns.
     @ViewBuilder private func keepCountControl<Choice: Hashable>(
-        _ title: String, selection: Binding<Choice>, choices: [Choice], name: @escaping (Choice) -> String,
+        _ title: String, feature: PlusRoadmap.Item, selection: Binding<Choice>, choices: [Choice], name: @escaping (Choice) -> String,
         kept: Int, isLocked: Bool
     ) -> some View {
         if isLocked {
             Menu {
                 ForEach(choices, id: \.self) { choice in
-                    Button(plus.gate.label(name(choice), needsPlus: true)) { showsPlus = true }
+                    Button(plus.gate.label(name(choice), needsPlus: true)) { lockedFeature = feature }
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -498,18 +508,18 @@ struct PlayingSettingsPage: View {
     }
 
     private var timedStatesControl: some View {
-        plusPicker("Timed States", selection: $timedStates, shown: plus.gate.timedStates(timedStates),
+        plusPicker("Timed States", feature: .timedStates, selection: $timedStates, shown: plus.gate.timedStates(timedStates),
                    choices: TimedStates.allCases, needsPlus: \.needsPlus, name: \.displayName)
     }
 
     /// A setting some of whose choices need Plus. It shows what plays now, and without Plus those
     /// choices open the Plus screen and leave the stored one alone.
     private func plusPicker<Choice: Hashable>(
-        _ title: String, selection: Binding<Choice>, shown: Choice, choices: [Choice],
+        _ title: String, feature: PlusRoadmap.Item, selection: Binding<Choice>, shown: Choice, choices: [Choice],
         needsPlus: @escaping (Choice) -> Bool, name: @escaping (Choice) -> String
     ) -> some View {
         Picker(selection: Binding(get: { shown }, set: { choice in
-            plus.gate.choose(choice, needsPlus: needsPlus(choice), openPlus: { showsPlus = true },
+            plus.gate.choose(choice, needsPlus: needsPlus(choice), openPlus: { lockedFeature = feature },
                              apply: { selection.wrappedValue = $0 })
         })) {
             ForEach(choices, id: \.self) { choice in

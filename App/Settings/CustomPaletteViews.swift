@@ -3,9 +3,30 @@ import EmulatorDomain
 import SwiftUI
 import UIKit
 
-/// The Screen Colors sections after the built-in palettes: every Game Boy Color combination by its
-/// number or a game, and the player's own palettes.
-struct CustomPaletteSections: View {
+/// The Screen Colors section that leads to every Game Boy Color combination, by its number or a game.
+struct BootPaletteSection: View {
+    @Binding var selection: ScreenPaletteChoice?
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                BootPaletteList(selection: $selection)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("All Game Boy Color Palettes")
+                    if case .boot(let palette)? = selection {
+                        Text(palette.displayName).font(.subheadline).foregroundStyle(Color.secondary)
+                    }
+                }
+            }
+        } footer: {
+            Text("The colors a Game Boy Color gives each Game Boy game. Find one by the game’s name.")
+        }
+    }
+}
+
+/// The player's own palettes in Screen Colors.
+struct CustomPaletteSection: View {
     @Binding var selection: ScreenPaletteChoice?
     /// What the game shows now, which a new palette starts from.
     let current: ScreenPalette
@@ -25,22 +46,6 @@ struct CustomPaletteSections: View {
 
     var body: some View {
         Section {
-            NavigationLink {
-                BootPaletteList(selection: $selection)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("By Number or Game")
-                    if case .boot(let palette)? = selection {
-                        Text(palette.displayName).font(.subheadline).foregroundStyle(Color.secondary)
-                    }
-                }
-            }
-        } header: {
-            Text("Game Boy Color Palettes")
-        } footer: {
-            Text("The 51 palettes a Game Boy Color holds for Game Boy games, and the games it gives them to.")
-        }
-        Section {
             ForEach(palettes.all) { palette in
                 HStack(spacing: 12) {
                     PaletteRow(
@@ -52,6 +57,8 @@ struct CustomPaletteSections: View {
                         edited = EditedPalette(palette: palette, isNew: false)
                     } label: {
                         Image(systemName: "pencil")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Edit \(palette.name)")
@@ -136,7 +143,7 @@ struct BootPaletteList: View {
             if games.isEmpty, palettes.isEmpty { ContentUnavailableView.search(text: search) }
         }
         .searchable(text: $search, prompt: "Game or number")
-        .navigationTitle("By Number or Game")
+        .navigationTitle("All Game Boy Color Palettes")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -229,14 +236,16 @@ struct CustomPaletteEditor: View {
                 }
                 Section {
                     ForEach(Self.rows.indices, id: \.self) { row in
-                        LabeledContent(Self.rows[row]) {
-                            HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(Self.rows[row]).accessibilityHidden(true)
+                            HStack(spacing: 0) {
                                 ForEach(Self.shades.indices, id: \.self) { shade in
                                     ColorPicker(
                                         "\(Self.rows[row]), \(Self.shades[shade])",
                                         selection: color(row: row, shade: shade), supportsOpacity: false
                                     )
                                     .labelsHidden()
+                                    .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                             }
                         }

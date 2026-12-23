@@ -659,7 +659,7 @@ struct RootView: View {
     private func chooseMigrateCopy(for risky: RiskyLaunch) {
         riskyLaunch = nil
         guard let container = bootstrap.container else { return }
-        pendingPlus = container.plus.gated({ migrateCopy(for: risky) }, otherwise: { riskyLaunch = risky })
+        pendingPlus = container.plus.gated(.saveMigration, { migrateCopy(for: risky) }, otherwise: { riskyLaunch = risky })
     }
 
     private func migrateCopy(for risky: RiskyLaunch) {

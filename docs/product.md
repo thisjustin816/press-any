@@ -104,8 +104,9 @@ and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
-crash reporting and usage counts. Playing GBA games isn't on it, and is separate from the Game Boy
-Advance Model, which runs GB and GBC games. Before a purchase, Buy comes above the lists.
+crash reporting and usage counts. Playing GBA games is free, and is separate from the Game Boy
+Advance Model, which is Plus and runs GB and GBC games. Before a purchase, Buy comes above the lists,
+and a locked option opens the screen with that option's feature first.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
 Plus follows these rules:
@@ -1331,7 +1332,8 @@ state is sent, only what a link cable would carry.
 - A save is written only from a moment both iPhones agree on. When the cable comes out, each game
   goes back to the last such moment, at most a fraction of a second, and carries on alone.
 - **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
-  connection, and the other iPhone says which it was.
+  connection. The other iPhone says which it was, and its capsule reads **Unplugged** or **Link lost**
+  until its game menu has been open.
 - States, Auto State, Timed States, session recovery, Restart, Fast Forward, Slow Motion, rewind,
   gameplay recording and the Game Boy Printer are off while linked. The game menu keeps their items,
   disabled with the reason. A recording in progress stops and is kept. Plugging in
@@ -1573,11 +1575,11 @@ emulation is later work.
     Thumbnails use uncorrected colors. No buttons need to be held. The palettes keep separate
     background, OBJ0 and OBJ1 colors, work with Skip Boot Logo on or off, and use the resolved
     color correction setting. Game Boy Color games keep their own colors and correction choices.
-    Below them, **By Number or Game** lists all 51 palettes the Game Boy Color's boot ROM holds for
+    Below them, **All Game Boy Color Palettes** lists all 51 palettes the Game Boy Color's boot ROM holds for
     Game Boy games, by their number there (0 to 50) and by the games it gives them to, and searches
     both: 17 and Mole Mania find the same one. A number that is already a built-in palette selects
     that one.
-    **Your Palettes** holds the player's own. New Palette starts from the colors in use and sets four
+    **Your Palettes**, right after Default, holds the player's own. New Palette starts from the colors in use and sets four
     shades each for the background and the two sprite palettes over a small scene drawn with them, or
     copies a built-in palette's; the pencil edits one, and deleting one asks first. A custom palette shows exactly the
     colors picked, whatever the Color Correction, and the lightest background color while the game
@@ -1657,7 +1659,7 @@ emulation is later work.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
 - **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Off returns the game to
-  normal, and choosing Fast Forward replaces it. It ends when the game closes
+  normal, and choosing Fast Forward replaces it. The logo's capsule shows the speed. It ends when the game closes
   and isn't part of a state.
 - **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
   pitch falling. Inheritable, applied at once when changed from the game's Settings.
@@ -1668,12 +1670,14 @@ emulation is later work.
 
 - Holding any of these goes back through the game, and letting go continues from there: the left
   trigger on a controller, the **Rewind** button beside Resume on a paused game, and, with
-  Settings > Controls > **Hold Game to Rewind** on (off by default), the game picture. With Tap Game
-  for Menu also on, the picture opens the menu instead. A game that was paused stays paused.
+  Settings > Controls > **Hold Game to Rewind** on (off by default), the game picture. Tap Game for
+  Menu gives the picture to the menu, so it turns Hold Game to Rewind off while it's on. A game that was paused stays paused.
 - It goes back at twice the game's speed for the first three seconds held, then at 8×. A badge on the
   picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
   about two seconds each time, and VoiceOver says how far the game went and how much is left. A
   touch of the button too short to see says to hold it.
+- Without Plus the game menu lists **Rewind (Plus)**, which opens the Plus screen, and the paused game
+  shows no Rewind button.
 - **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
   applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
   memory can keep less than 5 minutes, and an iOS memory warning drops the older half.
@@ -1963,7 +1967,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 
 - A square box-art grid (Show Titles on by default, and one column at accessibility text sizes) and
   a compact list, with search by primary title and aliases. Cartridges without artwork take a color
-  per system and print the title on the label.
+  per system and print the title on the label; Game Boy Advance ones have their own wide shape.
 - The toolbar holds Settings, the wordmark, More and Add, as Photos and Files arrange theirs. More
   opens Select, with Reorder in the list under Manual; Grid and List as a row of icons; Sort By;
   Show Titles in the grid; and Favorites Only. Add opens Import Files and New Collection, then Quick Play ROM, Quick
@@ -2260,7 +2264,7 @@ until the print is viewed or the next one starts.
 While something is going on, the wordmark logo on the controller turns into a dark capsule that
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
-recording first, then the printer, or which of two linked games is on screen, with **+1** when both are going on; the game menu shows both.
+recording first, then the printer, or which of two linked games is on screen, then a link, a lost link and Slow Motion's speed, with **+1** when two are going on; the game menu shows both.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
 where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
@@ -2281,8 +2285,8 @@ over the game picture or its frame and never over a control. It is the free spac
 bottom of the screen's frame: the band below it on most portrait layouts, an open corner beside
 the controls in landscape. Where only a thin gap is free, the banner is compact, with its action
 shown as a symbol. With Playtiles, banners stay in what the tiles leave visible; a layout with no
-such room shows none. A banner with an action stays
-until it is used or closed; one without fades.
+such room shows none. A banner with an action, or one that asks the player to free up space, stays
+until it is used or closed; any other fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
 join the next command when it has no top margin. A command's copies stay on one slip, with its top
