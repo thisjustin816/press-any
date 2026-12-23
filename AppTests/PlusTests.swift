@@ -112,7 +112,7 @@ final class PlusTests: XCTestCase {
             XCTAssertEqual(PlusGate(isUnlocked: true).keptPrints(choice), choice.rawValue)
         }
         XCTAssertEqual(locked.label(KeepPrints.oneHundred.displayName, needsPlus: true), "100 (Plus)")
-        XCTAssertTrue(PlayingSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints."))
+        XCTAssertTrue(PlayingSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints and screenshots."))
         XCTAssertFalse(PlayingSettingsPage.printerFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
 
         let fixture = try LCDFixture(plus: .fixed(ownsPlus: false))

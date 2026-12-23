@@ -16,7 +16,7 @@ enum PlusRoadmap {
         Item(title: "Timed States", detail: "An Auto State every 1, 2, 5 or 10 minutes of play. Pausing restarts the interval."),
         Item(title: "Model", detail: "Run Game Boy and Game Boy Color games on a Game Boy, Game Boy Pocket, Super Game Boy, Game Boy Color, Game Boy Advance or Game Boy Player, with Super Game Boy colors."),
         Item(title: "Print Backgrounds", detail: "Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer prints. Transparent, Light and Dark are free."),
-        Item(title: "Print History", detail: "Keep 25, 50 or 100 prints for each Game. Without Plus, the latest 10 are kept."),
+        Item(title: "Print History", detail: "Keep 25, 50 or 100 prints and screenshots for each Game. Without Plus, the latest 10 are kept."),
         Item(title: "Longer Recordings", detail: "Record gameplay for as long as you play. Without Plus, a recording stops and is kept at one minute."),
         Item(title: "GB Studio Save Migration", detail: "Carry a GB Studio game’s progress into a new version of it. Your original save is never changed."),
     ]
@@ -30,7 +30,7 @@ enum PlusRoadmap {
         Item(title: "Rewind", detail: "Step back from a few seconds to a few minutes."),
         Item(title: "Slow Motion", detail: "Play at a quarter, half or three quarters of full speed."),
         Item(title: "Frame Advance", detail: "Move a game on one frame at a time, with a frame counter."),
-        Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and layouts."),
+        Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and touch controls."),
         Item(title: "Super Game Boy Borders", detail: "The border a Super Game Boy game draws around the picture."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
         Item(title: "Layout Editor", detail: "Move and resize the screen and controls."),
@@ -39,7 +39,7 @@ enum PlusRoadmap {
         Item(title: "Developer Mode", detail: "Memory search and editing, watches and other tools for making and testing games."),
     ]
 
-    /// Planned, but not part of what Plus promises: whether it's free or Plus isn't decided.
+    /// Planned and free, so not part of what Plus promises.
     static let alsoPlanned = [
         Item(title: "Game Boy Advance", detail: "Playing Game Boy Advance games is planned for a later version, with no date yet."),
     ]

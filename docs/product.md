@@ -82,7 +82,7 @@ In the v1.1 development build, Plus includes:
   hardware that suits each game.
 - **Print backgrounds**: Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer
   prints (see Game Boy Printer). Transparent, Light and Dark are free.
-- **Print history**: Keep Prints at 25, 50 or 100 prints per Game (see Library). Without Plus a
+- **Print history**: Keep Prints at 25, 50 or 100 prints and screenshots per Game (see Library). Without Plus a
   Game keeps its latest 10.
 - **GB Studio save migration**: Migrate a Copy, Migrate to Build… and Quick Play with My Progress,
   which carry a GB Studio game's saved variables into another Build (see Build switching and
@@ -102,7 +102,7 @@ Plus also includes everything on its roadmap and anything added later, at no ext
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
 crash reporting and usage counts. Playing GBA games isn't on it, and is separate from the Game Boy
 Advance Model, which runs GB and GBC games. The Plus screen lists GBA games under Also Planned, as
-planned for a later version, with no promise that they're free or part of Plus.
+planned for a later version and free.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
 Plus follows these rules:
