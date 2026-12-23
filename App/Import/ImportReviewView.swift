@@ -220,14 +220,16 @@ struct ImportDestinationSection: View {
             }
         } else {
             Section {
-                Picker("Import as", selection: $model.destination) {
-                    Text("New Game").tag(ImportReviewViewModel.Destination.newGame)
-                    ForEach(model.games) { game in
-                        Text("Add Build to \(game.primaryTitle)")
-                            .tag(ImportReviewViewModel.Destination.existing(game.id))
+                NavigationLink {
+                    ImportDestinationPicker(model: model)
+                } label: {
+                    if let game = model.destinationGame {
+                        LabeledContent("Add Build to", value: game.primaryTitle)
+                    } else {
+                        LabeledContent("Import as", value: "New Game")
                     }
                 }
-                .onChange(of: model.destination) { _, _ in model.destinationChanged() }
+                .accessibilityIdentifier("importReview.destination")
 
                 if let evidence = model.developmentEvidence {
                     Text(evidence).font(.footnote).foregroundStyle(.secondary)

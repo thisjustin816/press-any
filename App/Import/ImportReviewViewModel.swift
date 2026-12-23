@@ -53,6 +53,9 @@ final class ImportReviewViewModel: ObservableObject {
 
     let analysis: ROMImportAnalysis
     let games: [Game]
+    /// The Games the ROM may be another Build of, best first, which the destination list puts
+    /// above the rest of the library.
+    let likelyGames: [Game]
     let variableMapURL: URL?
 
     private let coordinator: ImportCoordinator
@@ -62,7 +65,9 @@ final class ImportReviewViewModel: ObservableObject {
     private var previousBaseSuggestion = true
     /// A Game's Builds: a suggested name that repeats one gains the date it was added, and an
     /// existing Base decides whether the new Build should replace it.
-    private let existingBuilds: (UUID) -> [Build]
+    let existingBuilds: (UUID) -> [Build]
+    /// The file behind a Game's artwork, for the destination list.
+    let artworkURL: (Game) -> URL?
     /// Sets a Game's artwork. Without it, review doesn't offer artwork.
     private let setArtwork: ((UUID, Data, String) throws -> Void)?
     private let fetchArtwork: ((Build) -> Void)?
@@ -80,6 +85,7 @@ final class ImportReviewViewModel: ObservableObject {
         games: [Game],
         coordinator: ImportCoordinator,
         existingBuilds: @escaping (UUID) -> [Build] = { _ in [] },
+        artworkURL: @escaping (Game) -> URL? = { _ in nil },
         setArtwork: ((UUID, Data, String) throws -> Void)? = nil,
         fetchArtwork: ((Build) -> Void)? = nil,
         proposeArtwork: (@MainActor (ROMImportPlan) async throws -> ImportArtworkProposal?)? = nil,
@@ -99,13 +105,15 @@ final class ImportReviewViewModel: ObservableObject {
         let games = games.filter { $0.holds(analysis.header.system) }
         let family = Set(analysis.familyGameIDs)
         let ranks = Dictionary(uniqueKeysWithValues: analysis.developmentCandidates.enumerated().map { ($0.element.gameID, $0.offset) })
-        self.games = games.sorted {
+        let sortedGames = games.sorted {
             if family.contains($0.id) != family.contains($1.id) { return family.contains($0.id) }
             if ranks[$0.id] != ranks[$1.id] { return (ranks[$0.id] ?? Int.max) < (ranks[$1.id] ?? Int.max) }
             return $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending
         }
+        self.games = sortedGames
         self.coordinator = coordinator
         self.existingBuilds = existingBuilds
+        self.artworkURL = artworkURL
         self.setArtwork = setArtwork
         self.fetchArtwork = fetchArtwork
         self.proposeArtwork = proposeArtwork
@@ -137,6 +145,9 @@ final class ImportReviewViewModel: ObservableObject {
             initialDestination = .newGame
         }
         destination = initialDestination
+        likelyGames = sortedGames.filter {
+            family.contains($0.id) || ranks[$0.id] != nil || initialDestination == .existing($0.id)
+        }
         markAsBase = Self.suggestedBase(
             for: analysis, destination: initialDestination, existingBuilds: existingBuilds, knownDumps: knownDumps
         )
@@ -212,6 +223,22 @@ final class ImportReviewViewModel: ObservableObject {
             evidence += ". Releases of this game are in \(analysis.familyGameIDs.count) Games, listed first; choose one"
         }
         return evidence
+    }
+
+    var destinationGame: Game? {
+        guard case .existing(let id) = destination else { return nil }
+        return games.first { $0.id == id }
+    }
+
+    var otherGames: [Game] {
+        let likely = Set(likelyGames.map(\.id))
+        return games.filter { !likely.contains($0.id) }
+    }
+
+    func choose(_ destination: Destination) {
+        guard destination != self.destination else { return }
+        self.destination = destination
+        destinationChanged()
     }
 
     func destinationChanged() {
@@ -427,6 +454,8 @@ final class ImportReviewViewModel: ObservableObject {
     var artworkPreview: Data? { artwork?.data ?? proposedAutomaticArtwork?.data }
 
     func loadAutomaticArtwork() async {
+        // Coming back from the destination list asks again, even when nothing changed.
+        guard automaticArtworkRequest != artworkRequest else { return }
         let token = UUID()
         artworkRequestToken = token
         let request = artworkRequest

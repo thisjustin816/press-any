@@ -57,6 +57,7 @@ final class QuickPlayPromotionViewModel: ObservableObject {
                 assetStore: container.fileStore
             ),
             existingBuilds: { container.builds(in: $0) },
+            artworkURL: { container.artworkURL(for: $0) },
             knownDumps: container.knownDumps,
             releasePreference: (try? ReleasePreferenceStore(store: container.repositories.settings).load()) ?? ReleasePreference()
         )

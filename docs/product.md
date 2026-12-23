@@ -466,6 +466,11 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Import Review
 
 - The destination and Build details come first: a new Game or an existing one.
+- **Choosing the destination.** The first row opens a list with New Game at the top, then Likely
+  Matches when there are any, then the rest of the library by title. Each Game shows its artwork,
+  system and number of Builds, and search looks through titles and aliases. Choosing one returns to
+  review, where the row reads "Add Build to" and the Game's title. Quick Play's Add to Library uses
+  the same list.
 - **Matching an existing Game.** Exact duplicates keep their existing Build. A known No-Intro dump
   joins the one Game holding its family or recorded base lineage; several Games require a choice.
   Unknown ROMs compare their filename title, header title and hack base title with Game titles and
@@ -483,7 +488,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   titles provide no header evidence. Different high-confidence toolchains or exclusively
   incompatible DMG/CGB support rule out a suggestion. High confidence requires two strong signals,
   or one strong signal with two supporting signals, and a clear lead. It preselects the Game. Medium
-  confidence keeps New Game selected and lists the candidate first for a one-tap choice. The
+  confidence keeps New Game selected and lists the candidate under Likely Matches. The
   evidence line below the destination reads "Likely another build of Moon Garden: same header title,
   87% of ROM banks shared, both GBDK" or "Possibly another build of ..." and explains the signals.
   Ranked candidates precede other Games in score order, after No-Intro family Games. Shared banks
@@ -1957,7 +1962,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Play uses it; turned off, the Game's current preferred save stays. Import Save File… on a Game's
   page opens the same Open Save with that Game fixed. When a save in the chosen Game already holds
   the same bytes, Open Save names it and its button reads Import Anyway. Existing profiles and saves
-  are never changed.
+  are never changed. Both choose the Game from the list Import Review uses, with the preselected
+  Game under Likely Matches.
 - A file shared mid-game opens over the game, which pauses as for the game menu and stays paused
   afterward. Quick Play from that sheet reads "Close Game and Quick Play": the running game closes
   the normal way, saving first, and a Quick Play session still offers Keep for Later before the new
@@ -1977,11 +1983,13 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
 - Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
   it. The bottom bar offers Select All / Deselect All, Add to Collection and Delete (n) for the
-  visible Games, and deleting asks once. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
+  visible Games, and deleting asks once. Inside a collection, Remove (n) takes Delete's place and
+  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
   the selection without opening or playing a Game.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
-  Favorites, Collections, Rename and Game Settings; then Delete Game. A list row swipes right to Play and left
-  to Delete.
+  Favorites, Collections, Rename and Game Settings; then Delete Game. Inside a collection it also
+  offers to remove the Game from that collection. A list row swipes right to Play and left to
+  Delete, or inside a collection to Remove from it.
 - Sort By remembers Title (the default), Recently Played, Recently Added, Recently Changed,
   Playtime, System, Hack Author, Version or Manual. Recent play, added, changed and playtime sort
   largest first. Recently Played uses the later of the Game's date added and last played, so new
@@ -1997,10 +2005,18 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
 - Once there is a collection, a bar above the Games names the one on screen, All Games or a
-  collection, and its menu switches between them. The menu also has New Collection, and Rename
-  Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
+  collection, and its menu switches between them. The menu also has New Collection, and Add Games,
+  Rename Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
   inside a collection, which has no order of its own. The library opens at All Games. A collection
   made without Games, from Add or the bar, is shown at once.
+- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n)
+  above them. Games the collection already has are dimmed, marked Added and can't be chosen; with none
+  left to add, a message says so instead. Search stays on screen and finds more without losing the
+  Games already chosen. Adding them or Cancel clears the search and goes back to the collection. When a Game joins the library outside the collection on screen, as
+  an import does, the library shows All Games, so the new Game isn't hidden.
+- Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
+  Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
+  name is blank. A name another collection has asks again and says so, with the text kept.
 - Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
   Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
   Collection while selecting, starts with those Games. Adding selected Games ends selecting.

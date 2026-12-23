@@ -51,6 +51,7 @@ struct LibraryView: View {
     @State private var collectionToDelete: GameCollection?
     /// Drag handles in the list, for the Manual sort.
     @State private var isReordering = false
+    @State private var isSearching = false
     /// Off hides the titles under grid tiles, for libraries whose box art carries the name.
     @AppStorage("library.showsGridTitles") private var showsGridTitles = true
     @AppStorage("library.sort") private var sort: LibrarySort = .title
@@ -98,7 +99,7 @@ struct LibraryView: View {
             withCollections(games)
             .navigationTitle(AppBrand.displayName)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $model.searchText, prompt: "Search games")
+            .searchable(text: $model.searchText, isPresented: $isSearching, prompt: "Search games")
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     WordmarkView(size: 26)
@@ -155,45 +156,16 @@ struct LibraryView: View {
                     }
                     .accessibilityIdentifier("library.viewMenu")
 
-                    Menu {
-                        Button {
-                            pendingFileAction = .importFiles
-                            showROMImporter = true
-                        } label: {
-                            Label("Import Files…", systemImage: "square.and.arrow.down")
-                        }
-                        Button("New Collection…", systemImage: "folder.badge.plus") { nameNewCollection() }
-                            .accessibilityIdentifier("library.newCollection")
-                        Section("Quick Play") {
-                            Button {
-                                pendingFileAction = .quickPlay(copiedSaveProfileID: nil, fileTypes: UTType.quickPlayFileTypes)
-                                showROMImporter = true
-                            } label: {
-                                Label("Quick Play ROM…", systemImage: "play.circle")
-                            }
-                            Button {
-                                showSaveChooser = true
-                            } label: {
-                                Label("Quick Play with a Save…", systemImage: "play.circle.fill")
-                            }
-                            Button {
-                                showQuickPlaySessions = true
-                            } label: {
-                                Label("Quick Play Sessions", systemImage: "clock.arrow.circlepath")
-                            }
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("library.addMenu")
+                    // Its New Collection would drop the Games chosen for this one.
+                    if model.addingTo == nil { addMenu }
                 }
             }
             .selectionControls(
-                selection: $model.selection, available: Set(model.visibleGames.map(\.id)),
-                selectAll: true, selectInToolbar: false, accessory: AnyView(addSelectionMenu)
-            ) {
-                model.requestSelectedDeletion()
-            }
+                selection: $model.selection, available: model.selectableIDs,
+                selectAll: true, selectInToolbar: false, accessory: AnyView(addSelectionMenu),
+                removal: selectionRemoval, endsWithCancel: model.addingTo != nil,
+                perform: model.requestSelectedDeletion
+            )
             .uiHaptic(.selection, trigger: model.selection.ids)
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Games", confirm: model.confirm)
             .onAppear {
@@ -298,6 +270,40 @@ struct LibraryView: View {
         }
     }
 
+    private var addMenu: some View {
+        Menu {
+            Button {
+                pendingFileAction = .importFiles
+                showROMImporter = true
+            } label: {
+                Label("Import Files…", systemImage: "square.and.arrow.down")
+            }
+            Button("New Collection…", systemImage: "folder.badge.plus") { nameNewCollection() }
+                .accessibilityIdentifier("library.newCollection")
+            Section("Quick Play") {
+                Button {
+                    pendingFileAction = .quickPlay(copiedSaveProfileID: nil, fileTypes: UTType.quickPlayFileTypes)
+                    showROMImporter = true
+                } label: {
+                    Label("Quick Play ROM…", systemImage: "play.circle")
+                }
+                Button {
+                    showSaveChooser = true
+                } label: {
+                    Label("Quick Play with a Save…", systemImage: "play.circle.fill")
+                }
+                Button {
+                    showQuickPlaySessions = true
+                } label: {
+                    Label("Quick Play Sessions", systemImage: "clock.arrow.circlepath")
+                }
+            }
+        } label: {
+            Label("Add", systemImage: "plus")
+        }
+        .accessibilityIdentifier("library.addMenu")
+    }
+
     @ViewBuilder
     private var games: some View {
         if model.visibleGames.isEmpty {
@@ -306,7 +312,15 @@ struct LibraryView: View {
             } description: {
                 Text(emptyMessage)
             } actions: {
-                if model.searchText.isEmpty && !model.favoritesOnly && model.currentCollection == nil {
+                if let collection = emptyCollection {
+                    Button("Add Games…") { chooseGames(for: collection) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(uiColor: AppBrand.Colors.button))
+                        .accessibilityIdentifier("library.addGames")
+                } else if !model.searchText.isEmpty && model.currentCollection != nil {
+                    Button("Search All Games") { model.collectionID = nil }
+                        .buttonStyle(.bordered)
+                } else if model.games.isEmpty && model.searchText.isEmpty && !model.favoritesOnly {
                     Button("Import Files…") {
                         pendingFileAction = .importFiles
                         showROMImporter = true
@@ -334,12 +348,20 @@ struct LibraryView: View {
         }
     }
 
+    /// The collection on screen when it holds no Games, so there are some to add.
+    private var emptyCollection: GameCollection? {
+        guard !model.games.isEmpty, let collection = model.currentCollection, collection.gameIDs.isEmpty else { return nil }
+        return collection
+    }
+
+    /// The first reason that applies, so an empty collection isn't blamed on a filter.
     private var emptyMessage: String {
-        if model.favoritesOnly { return "No favorite games match this view." }
-        if !model.searchText.isEmpty { return "No games match your search." }
-        if model.currentCollection != nil {
-            return "This collection is empty. In All Games, touch and hold a Game, then choose Collections to add it."
+        if let collection = emptyCollection { return "\(collection.name) is empty." }
+        let place = model.currentCollection.map { " in \($0.name)" } ?? ""
+        if model.favoritesOnly {
+            return model.searchText.isEmpty ? "No favorite games\(place)." : "No favorite games\(place) match your search."
         }
+        if !model.searchText.isEmpty { return "No games\(place) match your search." }
         return "\(AppBrand.displayName) comes with no games. Import a Game Boy, Game Boy Color or Game Boy Advance ROM to get started."
     }
 
@@ -347,7 +369,10 @@ struct LibraryView: View {
     private func withCollections(_ content: some View) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) { collectionBar }
-            .collectionNameAlert(naming: $collectionNaming, name: $collectionName) { purpose, name in
+            .libraryNotice($model.notice)
+            .collectionNameAlert(
+                naming: $collectionNaming, name: $collectionName, collections: model.collections
+            ) { purpose, name in
                 switch purpose {
                 case .new(let gameIDs): model.createCollection(named: name, gameIDs: gameIDs)
                 case .rename(let collection): model.renameCollection(collection, to: name)
@@ -364,10 +389,27 @@ struct LibraryView: View {
             }
     }
 
-    /// Names the collection on screen and switches between them. Hidden until there is a collection.
+    /// Names the collection on screen and switches between them, or names the one Add Games is
+    /// filling. Hidden until there is a collection.
     @ViewBuilder
     private var collectionBar: some View {
-        if !model.collections.isEmpty {
+        if let collection = model.addingTo {
+            // Side by side while both fit. The button is here so that search keeps the bottom bar.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    addGamesTitle(collection).lineLimit(1)
+                    Spacer()
+                    addGamesButton(collection)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    // At the largest text the keyboard leaves little room for the Games found.
+                    if !isSearching { addGamesTitle(collection).lineLimit(2) }
+                    addGamesButton(collection)
+                }
+            }
+            .collectionBarRow()
+            .background(.bar)
+        } else if !model.collections.isEmpty {
             let name = model.currentCollection?.name ?? "All Games"
             Menu {
                 Picker("Collection", selection: $model.collectionID) {
@@ -377,6 +419,7 @@ struct LibraryView: View {
                 Section {
                     Button("New Collection…", systemImage: "plus") { nameNewCollection() }
                     if let collection = model.currentCollection {
+                        Button("Add Games…", systemImage: "plus.square.on.square") { chooseGames(for: collection) }
                         Button("Rename Collection…", systemImage: "pencil") {
                             collectionName = collection.name
                             collectionNaming = .rename(collection)
@@ -389,21 +432,47 @@ struct LibraryView: View {
                     Text(name).font(.headline).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.caption)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .collectionBarRow()
             }
             .accessibilityLabel("Collection")
             .accessibilityValue(name)
             .accessibilityIdentifier("library.collectionMenu")
-            .padding(.horizontal)
-            .padding(.vertical, 10)
             .background(.bar)
         }
+    }
+
+    private func addGamesTitle(_ collection: GameCollection) -> some View {
+        Text("Add to \(collection.name)")
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func addGamesButton(_ collection: GameCollection) -> some View {
+        Button("Add (\(model.selection.ids.count))") {
+            isSearching = false
+            model.addSelection(to: collection)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color(uiColor: AppBrand.Colors.button))
+        .disabled(model.selection.ids.isEmpty)
+        .accessibilityIdentifier("library.addChosenGames")
+    }
+
+    private func chooseGames(for collection: GameCollection) {
+        isReordering = false
+        isSearching = false
+        model.chooseGames(for: collection)
     }
 
     private func nameNewCollection(gameIDs: Set<UUID> = []) {
         collectionName = ""
         collectionNaming = .new(gameIDs: gameIDs)
+    }
+
+    /// Inside a collection, taking Games out of it is offered along with deleting them.
+    private var selectionRemoval: SelectionRemoval? {
+        guard let collection = model.currentCollection else { return nil }
+        return SelectionRemoval(title: "Remove from \(collection.name)") { model.removeSelection(from: collection) }
     }
 
     /// Adds the selected Games to a collection.
@@ -418,6 +487,8 @@ struct LibraryView: View {
         } label: {
             Label("Add to Collection", systemImage: "folder.badge.plus")
         }
+        // Opening upward, the menu would otherwise list the collections in reverse.
+        .menuOrder(.fixed)
         .disabled(model.selection.ids.isEmpty)
         .accessibilityIdentifier("library.addSelectionToCollection")
     }
@@ -430,7 +501,14 @@ struct LibraryView: View {
                 : [GridItem(.adaptive(minimum: 145), spacing: 16, alignment: .top)]
             LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(model.visibleGames) { game in
-                    if model.selection.isSelecting {
+                    if model.isAlreadyAdded(game) {
+                        gameTile(game)
+                            .opacity(0.5)
+                            .overlay(alignment: .topLeading) { alreadyAddedLabel.padding(8) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(game.primaryTitle)
+                            .accessibilityValue("Already added")
+                    } else if model.selection.isSelecting {
                         Button { model.selection.toggle(game.id) } label: {
                             gameTile(game)
                                 .overlay(alignment: .bottomTrailing) {
@@ -459,15 +537,34 @@ struct LibraryView: View {
         .scrollOverflowCue()
     }
 
+    /// Marks a Game the collection being filled already has, which can't be chosen.
+    private var alreadyAddedLabel: some View {
+        Text("Added")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
+    }
+
     private func gameTile(_ game: Game) -> some View {
         GameLibraryTile(game: game, system: model.system(of: game), artworkURL: container.artworkURL(for: game), showsTitle: showsGridTitles)
     }
 
     private var gameList: some View {
-        List(selection: model.selection.isSelecting ? $model.selection.ids : nil) {
+        List(selection: model.selection.isSelecting ? $model.listSelection : nil) {
             ForEach(model.visibleGames) { game in
                 Group {
-                    if model.selection.isSelecting || isReordering {
+                    if model.isAlreadyAdded(game) {
+                        HStack {
+                            gameListLabel(game).opacity(0.5)
+                            Spacer()
+                            alreadyAddedLabel
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(game.primaryTitle)
+                        .accessibilityValue("Already added")
+                    } else if model.selection.isSelecting || isReordering {
                         gameListLabel(game)
                     } else {
                         NavigationLink {
@@ -476,11 +573,20 @@ struct LibraryView: View {
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button("Play") { launch(game) }.tint(.accentColor)
                         }
-                        .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: game) } }
+                        .swipeActions(edge: .trailing) {
+                            if let collection = model.currentCollection {
+                                Button("Remove") { model.setMembership(of: game.id, in: collection, false) }
+                                    .tint(.orange)
+                                    .accessibilityLabel("Remove from \(collection.name)")
+                            } else {
+                                SwipeDeleteButton { model.requestDeletion(of: game) }
+                            }
+                        }
                         .contextMenu { gameActions(game) }
                     }
                 }
                 .tag(game.id)
+                .selectionDisabled(model.isAlreadyAdded(game))
             }
             .onMove(perform: moveAction)
         }
@@ -501,24 +607,10 @@ struct LibraryView: View {
     }
 
     private func gameListLabel(_ game: Game) -> some View {
-        HStack(spacing: 12) {
-            GameArtworkView(url: container.artworkURL(for: game), system: model.system(of: game), title: game.primaryTitle)
-                .frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(game.primaryTitle).font(.headline)
-                    if game.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.caption)
-                            .foregroundStyle(.yellow)
-                            .accessibilityLabel("Favorite")
-                    }
-                }
-                Text(listSubtitle(for: game))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
+        GameListRow(
+            game: game, system: model.system(of: game), artworkURL: container.artworkURL(for: game),
+            subtitle: listSubtitle(for: game)
+        )
     }
 
     private func listSubtitle(for game: Game) -> String {
@@ -560,6 +652,12 @@ struct LibraryView: View {
                 setMembership: { model.setMembership(of: game.id, in: $0, $1) },
                 createCollection: { nameNewCollection(gameIDs: [game.id]) }
             )
+            if let collection = model.currentCollection {
+                Button("Remove from \(collection.name)", systemImage: "folder.badge.minus") {
+                    model.setMembership(of: game.id, in: collection, false)
+                }
+                .accessibilityIdentifier("library.removeFromCollection")
+            }
             Button("Rename…", systemImage: "pencil") {
                 renameTitle = game.primaryTitle
                 gameToRename = game
@@ -655,6 +753,7 @@ struct LibraryView: View {
                 games: model.games,
                 coordinator: importCoordinator,
                 existingBuilds: { container.builds(in: $0) },
+                artworkURL: { container.artworkURL(for: $0) },
                 setArtwork: { _ = try container.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
                 fetchArtwork: container.fetchArtworkAfterImport,
                 proposeArtwork: container.proposeImportArtwork,
@@ -666,6 +765,16 @@ struct LibraryView: View {
         } catch {
             model.report("Couldn’t read \(url.lastPathComponent): \(error.localizedDescription)")
         }
+    }
+}
+
+private extension View {
+    /// The collection bar's row, tappable across its whole width and height.
+    func collectionBarRow() -> some View {
+        padding(.horizontal)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }
 
@@ -726,7 +835,7 @@ private struct GameLibraryTile: View {
 }
 
 /// The Game's assigned artwork, or a cartridge for its system with its title on the label.
-private struct GameArtworkView: View {
+struct GameArtworkView: View {
     let url: URL?
     let system: GameSystem
     let title: String

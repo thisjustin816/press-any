@@ -10,8 +10,10 @@ set -euo pipefail
 # ROMS is `hero` (the default), `all`, or a comma-separated list of manifest tags and filenames.
 # Optional environment: SHOTS (`listing`, the default: the ten App Store screenshots, numbered in
 # listing order; `summary`: one of each screen and every menu, for review; `every-rom`: summary
-# plus each ROM's game, Technical Info and gameplay; `version2`: Game Boy Advance play, rewind, slow
-# motion, palettes, borders, the link cable and shared recordings, with the ROMs they need), DEVICE (simulator name), APPEARANCE (light or dark),
+# plus each ROM's game, Technical Info and gameplay; `collections`: each step of making, filling and
+# deleting a collection; `import`: choosing where an import goes in a large library;
+# `version2`: Game Boy Advance play, rewind, slow motion, palettes, borders, the link cable and shared
+# recordings, with the ROMs they need), DEVICE (simulator name), APPEARANCE (light or dark),
 # TEXT_SIZE (`default`, or a `simctl ui content_size` value such as
 # accessibility-extra-extra-extra-large), IMPORT_ROM (the file the import review opens, which is
 # never seeded), and GAME_URL with GAME_SHA256 (and optionally GAME_NAME): a real game for the
@@ -182,6 +184,18 @@ if shots == "version2":
     lines += [f"only\tPressAnyScreenshotTests/MenuScreenshots/{test}" for test in tests]
     print("\n".join(lines))
     sys.exit()
+if shots == "collections":
+    # One launch seeds the library; the UI test takes every shot of the walkthrough.
+    shot("library", 8, "library")
+    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testCollections")
+    print("\n".join(lines))
+    sys.exit()
+if shots == "import":
+    # Seeding the large library takes longer.
+    shot("library", 30, "library")
+    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testImportDestination")
+    print("\n".join(lines))
+    sys.exit()
 # The first launch seeds the library, so it waits longest.
 shot("library", 8, "library")
 shot("settings", 4, "settings")
@@ -198,7 +212,7 @@ elif shots == "summary":
         if f := first(lambda r: r["system"] == system):
             shot(f"play:{f}", 10, f"play-{system.lower()}")
 else:
-    sys.exit(f"SHOTS must be listing, summary, every-rom or version2, not {shots!r}")
+    sys.exit(f"SHOTS must be listing, summary, every-rom, collections, import or version2, not {shots!r}")
 # Every display filter (DisplayFilter's raw values), on a GB and a GBC game, or on the game given,
 # after its button script and the play shot's wait when there is one.
 filters = ("off", "lcd1x", "lcd3x", "monochromeLCD", "authenticGBC", "gbaLCD", "sp101LCD", "scanlines",
@@ -282,6 +296,9 @@ for attempt in 1 2 3 4 5 6; do
   sleep 10
 done
 xcrun simctl terminate "$udid" com.apple.Preferences 2>/dev/null || true
+# A new simulator covers the keyboard with a tip about sliding to type until this says it was shown.
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true
 xcrun simctl ui "$udid" appearance "$appearance"
 if [ "$text_size" != default ]; then
   xcrun simctl ui "$udid" content_size "$text_size"
@@ -319,6 +336,33 @@ path, entry = sys.argv[1], json.loads(sys.argv[2])
 manifest = json.load(open(path))
 manifest["roms"].append(entry)
 json.dump(manifest, open(path, "w"), indent=2)
+PY
+fi
+if [[ $shots == import ]]; then
+  # A large library, from copies of the test ROMs that differ in their last bytes. One is a copy of
+  # the ROM to import, so the review has a likely match.
+  python3 - "$staging" "$import_rom" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+staging, import_rom = Path(sys.argv[1]), sys.argv[2]
+titles = """Acorn Alley|Attic Lantern|Balloon Courier|Bramble Knight|Brick Harbor|Cactus Post|Cavern Keys
+Clockwork Pond|Comet Laundry|Dune Ferry|Echo Tower|Ember Trail|Fern and Thistle|Fog Signal|Garden of Gears
+Glass Beetle|Goblin Bakery|Hollow Hill|Ice Lighthouse|Ink River|Jelly Express|Kite Season|Lantern Moth
+Marble Mines|Midnight Garden|Mossy Vault|Night Tram|Orbit Orchard|Paper Pirates|Pebble Golf|Pocket Observatory
+Quiet Harbor|Raccoon Detective Agency: The Case of the Missing Moon|Rain Collector|Rust Rover|Salt Marsh
+Signal Fox|Snow Plow Panic|Sprout Garden DX|Tiny Trawler|Turnip Racer|Umbrella Falls|Velvet Dungeon
+Whale Radio|Windmill Wars|Yarn Quest|Zeppelin Mail""".replace("\n", "|").split("|")
+sources = ["rgbds-dmg.gb", "gbdk450-gbc.gbc", "gbdk450-dmg.gb"]
+path = staging / "manifest.json"
+manifest = json.loads(path.read_text())
+for index, title in enumerate([*titles, "Zoo Keeper"]):
+    source = import_rom if title == "Zoo Keeper" else sources[index % len(sources)]
+    data = bytearray(Path("TestROMs/roms", source).read_bytes())
+    data[-2:] = bytes([0xA5, index + 1])
+    name = f"library-{index:02}{Path(source).suffix}"
+    (staging / name).write_bytes(data)
+    manifest["roms"].append({"filename": name, "name": title, "sha256": hashlib.sha256(data).hexdigest()})
+path.write_text(json.dumps(manifest))
 PY
 fi
 # Kept out of the seeded folder so the review shows a new ROM rather than a duplicate.
