@@ -14,6 +14,7 @@ final class PlusTests: XCTestCase {
         XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Rewind", "Slow Motion", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "Super Game Boy Borders", "GB Studio Save Migration"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
+        XCTAssertFalse(PlusRoadmap.upcoming.contains { ($0.title + $0.detail).localizedCaseInsensitiveContains("skin") }, "skins aren't planned")
         let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "titles are unique")
         XCTAssertTrue(PlusRoadmap.includedToday.contains(.rewind), "a locked option names a feature on the list")

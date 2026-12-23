@@ -22,8 +22,13 @@ struct ItemSelection<ID: Hashable> {
         }
     }
 
+    func holdsAll(_ available: Set<ID>) -> Bool {
+        !available.isEmpty && ids.isSuperset(of: available)
+    }
+
+    /// Chooses all of these items or, once they are all chosen, none of them. Others stay as they are.
     mutating func toggleAll(_ available: Set<ID>) {
         guard isSelecting else { return }
-        ids = ids == available ? [] : available
+        if holdsAll(available) { ids.subtract(available) } else { ids.formUnion(available) }
     }
 }

@@ -1,7 +1,7 @@
 # App Store listing
 
 App Store ID: [6819330326](https://apps.apple.com/us/app/press-any-retro-game-emulator/id6819330326).
-App information comes from the published 1.0 listing. Version text is for 1.2.
+App information comes from the published 1.0 listing. Version text is for 2.0.
 
 ## App Information
 
@@ -34,13 +34,13 @@ developer. Optional artwork lookups use Libretro's thumbnail server and its GitH
 
 ## Keywords
 
-`emulator,retro,homebrew,ROM,GB,GBC,patches,IPS,BPS,saves,controller,8bit,pixel,offline`
+`emulator,retro,homebrew,ROM,GB,GBC,GBA,patches,IPS,BPS,saves,controller,link,rewind,pixel,offline`
 
 ## Promotional text
 
-Play Game Boy and Game Boy Color games on your iPhone, with Camera and Printer support. Keep
-game versions and saves together, or jump into Quick Play.
+Play Game Boy, Game Boy Color and Game Boy Advance games on your iPhone, and link two iPhones to
+trade and battle. Keep every version and save of a game together.
 
 ## Description
 
-[description.txt](description.txt), the 1.2 text. Earlier versions' text is in its history.
+[description.txt](description.txt), the 2.0 text. Earlier versions' text is in its history.

@@ -1,12 +1,13 @@
 import SwiftUI
 
 extension View {
-    func scrollOverflowCue() -> some View {
-        modifier(ScrollOverflowCue())
+    func scrollOverflowCue(showsArrow: Bool = true) -> some View {
+        modifier(ScrollOverflowCue(showsArrow: showsArrow))
     }
 }
 
 private struct ScrollOverflowCue: ViewModifier {
+    let showsArrow: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hasMoreBelow = false
 
@@ -25,7 +26,7 @@ private struct ScrollOverflowCue: ViewModifier {
                 }
             }
             .overlay(alignment: .bottom) {
-                if hasMoreBelow {
+                if hasMoreBelow && showsArrow {
                     Image(systemName: "chevron.down")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)

@@ -52,7 +52,7 @@ palettes, Super Game Boy borders, rewind and slow motion. The larger roadmap
 tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
-Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
+Actions, curated shaders, the layout editor, gameplay notes, external displays,
 crash reporting and usage counts, and Developer Mode. The Plus screen's roadmap lists these
 features, so change it with this paragraph (see Pricing).
 
@@ -104,8 +104,8 @@ and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
-crash reporting and usage counts. Playing GBA games is free, and is separate from the Game Boy
-Advance Model, which is Plus and runs GB and GBC games. Before a purchase, Buy comes above the lists,
+crash reporting and usage counts, and without link play, which is free. Playing GBA games is free
+too, and is separate from the Game Boy Advance Model, which is Plus and runs GB and GBC games. Before a purchase, Buy comes above the lists,
 and a locked option opens the screen with that option's feature first.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
@@ -548,7 +548,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 - 7z through libarchive, as a temporary container that isn't kept, with the same limits as zip.
   RAR is tentative.
 - Multi-asset review that groups ROMs, patches, saves, artwork, documents, READMEs, changelogs,
-  variable maps and skins, attaches several ROMs to one Game in one flow, and compares existing,
+  and variable maps, attaches several ROMs to one Game in one flow, and compares existing,
   fetched and packaged artwork visually.
 - Importing while a game plays shows New Build Ready with Switch Now or Later; Developer Mode adds
   Restart into New Build. ROM bytes are never swapped in a running core.
@@ -1063,7 +1063,7 @@ fresh build.
   header from that buffer, writes the sandbox copy, hashes the same buffer, and boots the core past
   the boot logo: the boot ROM still runs, unthrottled and undrawn with its chime dropped, and GBC
   uses SameBoy's `cgb_boot_fast`. A session resumed from its autosave doesn't boot at all. Nothing
-  optional (shaders, skins, artwork, metadata, toolchain detection) runs before the first frame;
+  optional (shaders, artwork, metadata, toolchain detection) runs before the first frame;
   detection runs only when Technical Info or Add to Library opens. Library launches show the boot
   logo unless Settings > Skip Boot Logo is on.
 - A Quick Play session lives in a temporary workspace and never writes a library save. Using an
@@ -1211,12 +1211,12 @@ App Store name, keywords and icon carry no Nintendo trademarks.
 v2.0: a lightweight layout editor (screen and control position and size,
 opacity, touch areas, separate portrait and landscape, a few control styles, saved presets),
 opened from the game with the frame frozen for alignment and offering Save for This Game or Update
-Shared Preset; Minimal, Fullscreen and one-handed presets; Delta and Manic skin import into the
-native model, keeping the original package, previewing and reporting what isn't supported and
-never mis-mapping a control; layout sharing through Files; per-device calibration for passive
+Shared Preset; Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
 accessories such as Playtiles and GameBaby, which are chosen by hand (an identifiable accessory
 may suggest a preset, never switch to it); optional gestures, off by default; optional Turbo A
 and B, not in the default layout.
+
+Skins, such as Delta's and Manic's, aren't imported or planned.
 
 v2.0: when the chosen layout fits a physical controller over the bottom of the screen, as Playtiles
 does (and any later layout like it), the whole app moves into the top part of the screen that
@@ -1305,7 +1305,7 @@ fingers reach them over the top while the thumbs stay on the tiles.
 ### Link cable
 
 **Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
-another game on the same one.
+another game on the same one. Link play is free, infrared included.
 
 #### Nearby iPhone
 
@@ -1752,10 +1752,10 @@ fast the iPhone turns like a steering wheel, with nothing to recenter. The motio
 
 ### Quick Actions (v2.0)
 
-One action registry powers the in-game menu, controller hotkeys and skin buttons: save and load
+One action registry powers the in-game menu, controller hotkeys and layout buttons: save and load
 state, rewind, Fast Forward, slow motion, screenshot, note, manual, cheats, shader, Build and
 profile switching, Build info, watches, frame advance, layout editing. It's reorderable, with
-favorites. No separate command paths for menus, controllers and skins.
+favorites. No separate command paths for menus, controllers and layouts.
 
 ## Settings
 
@@ -1981,11 +1981,15 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   at large text sizes.
 - The wordmark uses rounded Corporatus artwork with a pink A and navy lettering in Light Mode,
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
-- Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
-  it. The bottom bar offers Select All / Deselect All, Add to Collection and Delete (n) for the
-  visible Games, and deleting asks once. Inside a collection, Remove (n) takes Delete's place and
-  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
-  the selection without opening or playing a Game.
+- Select adds checkboxes in the list and checkmark circles on the artwork in the grid. Done takes
+  Add's place in the toolbar and ends it, and stays there during a search. Tapping while selecting changes the selection without opening or playing a Game. A bar above
+  the search field says how many Games are chosen and offers Select All / Deselect All for the
+  visible Games, Collections and Delete, which asks once. Search stays available, and chosen Games
+  stay chosen when a search, Favorites Only or another collection hides them: the bar says how many
+  aren't on screen, and so does the question before deleting, which names up to three. Inside a collection, Remove takes Delete's place and
+  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not
+  selected to VoiceOver. The bar's labels stop growing at the largest standard text size and
+  enlarge on touch and hold.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
   Favorites, Collections, Rename and Game Settings; then Delete Game. Inside a collection it also
   offers to remove the Game from that collection. A list row swipes right to Play and left to
@@ -2000,26 +2004,33 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   System and Manual, relative last played under Recently Played, the relative last change under
   Recently Changed, playtime under Playtime, the date added under Recently Added, the author under
   Hack Author and the version under Version. Grid tiles keep their usual appearance.
-- Manual is the player's own order. In the list, Reorder shows drag handles and Done ends it; the
+- Manual is the player's own order. In the list, Reorder shows drag handles and Done, in place of Add, ends it; the
   grid shows the same order. Games hidden by a collection, search or Favorites Only keep their places
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
 - Once there is a collection, a bar above the Games names the one on screen, All Games or a
-  collection, and its menu switches between them. The menu also has New Collection, and Add Games,
-  Rename Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
-  inside a collection, which has no order of its own. The library opens at All Games. A collection
-  made without Games, from Add or the bar, is shown at once.
-- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n)
-  above them. Games the collection already has are dimmed, marked Added and can't be chosen; with none
-  left to add, a message says so instead. Search stays on screen and finds more without losing the
-  Games already chosen. Adding them or Cancel clears the search and goes back to the collection. When a Game joins the library outside the collection on screen, as
-  an import does, the library shows All Games, so the new Game isn't hidden.
-- Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
-  Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
-  name is blank. A name another collection has asks again and says so, with the text kept.
-- Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
-  Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
-  Collection while selecting, starts with those Games. Adding selected Games ends selecting.
+  collection. Tapping it opens a sheet that lists them with how many Games each holds, New Collection
+  first, and a search once there are more than eight. Beside the name, a collection's own menu has Add
+  Games, Rename Collection and Delete Collection. Search, Sort By and Favorites Only apply inside a
+  collection, which has no order of its own. The library opens at the collection last on screen, or
+  All Games if it's gone. The bar adds Favorites to the name while Favorites Only is on, and when that
+  leaves no Games, a button turns it off. A collection made without Games, from Add or the bar, is shown at once.
+- Add Games, also a button on an empty collection, opens a list of the whole library in the library's
+  order, with its own search. Several Games can be chosen, one search after another, and Add (n)
+  adds them. Games the collection already has come last under their own heading, with dimmed artwork; with none
+  left to add, a message says so instead. The library's own search and Favorites Only don't change.
+- When a Game joins the library where a collection, search or Favorites Only would hide it, as an
+  import can, the library clears what hides it.
+- Adding Games with Add Games, or taking Games out of a collection, shows a brief message, such as
+  "Added 2 Games to Homebrew", with a tap, and VoiceOver speaks it. After a removal it offers Undo and
+  stays longer, longest with VoiceOver on.
+- A collection is named in a sheet. Create and Save stay off while the name is blank. A name another
+  collection has stays in the field with the reason below it.
+- Collections, in a Game's long-press menu, Game Details' More menu and the bar while selecting, opens
+  a sheet that checks each collection the Games are in, or marks one that holds only some of them.
+  Tapping one adds the Games or takes them out, and a marked one comes back to the Games it held on
+  the third tap. The sheet names the Game or how many are chosen, and stays open until Done. New Collection
+  there starts with those Games. Changing the selected Games' collections ends selecting.
 - Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
   preferred save. Builds list the Base first, then newest first: higher versions, then Builds
   without a version, most recently added first. The toolbar has a Favorite star, Select and More (Game Settings, Rename Game,
@@ -2649,7 +2660,7 @@ silently. The default shader must hold full speed on the slowest supported devic
   and memory tools (above), with states recording their cheat configuration and offering to
   restore it; the app's screens fitting above a controller that covers the bottom of the screen, as
   with Playtiles, and navigable with its buttons; link cable between nearby devices (not built on Multipeer Connectivity), GB Studio
-  save migration, RAR, skin authoring beyond the editor, video and GIF
+  save migration, RAR, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.
 - **Later:** network link play, RetroAchievements, a full debugger,

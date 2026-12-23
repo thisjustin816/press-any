@@ -1,7 +1,7 @@
 import Foundation
 
 /// Features on the Plus screen. The roadmap follows docs/product.md,
-/// excluding crash reporting and usage counts.
+/// excluding crash reporting, usage counts and link play, which is free.
 enum PlusRoadmap {
     struct Item: Identifiable, Equatable {
         let title: String
@@ -31,9 +31,9 @@ enum PlusRoadmap {
         Item(title: "More Imports", detail: "7z archives, and a game with its saves, patches, artwork and manuals in one step."),
         Item(title: "Artwork and Documents", detail: "Multiple artwork images, regional covers, and manuals and guides that open over a paused game."),
         Item(title: "Frame Advance", detail: "Move a game on one frame at a time, with a frame counter."),
-        Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and skins."),
+        Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and layouts."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
-        Item(title: "Layout Editor and Skins", detail: "Move and resize the screen and controls, and import Delta and Manic skins."),
+        Item(title: "Layout Editor", detail: "Move and resize the screen and controls."),
         Item(title: "Gameplay Notes", detail: "Timestamped notes kept with each Build."),
         Item(title: "External Displays", detail: "Play on an AirPlay or wired display, with the phone as the controller."),
         Item(title: "Developer Mode", detail: "Memory search and editing, watches and other tools for making and testing games."),

@@ -32,7 +32,7 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **Later 1.x:** minor features before v2.0.
 - **v2.0:** Game Boy Advance games, custom Game Boy palettes (#236), local link cable play between two emulated systems (#222),
   rewind (#221), slow motion (#234), infrared between linked Game Boy Color games (#223), Super Game Boy borders (#195), recordings shared to watch or play on from (#261), a way for games to detect the app (#197), and the larger unfinished roadmap, including save migration, broader multi-asset
-  import, documents, skins, sync and catalog services. Partial rows describe what
+  import, documents, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
 
 The v1.1 fixes cover import names and matching after restore, exported-name round trips,
@@ -82,7 +82,7 @@ v1.0 also includes clean screenshot sharing and artwork from a game frame chosen
 The v1.1 artwork work adds automatic Libretro lookup after import and a reviewed manual
 check. The rest waits for v2.0: 7z and multi-asset import, additional artwork providers and documents with the
 manual reader, frame advance and Quick Actions,
-shaders and the layout editor with skin import,
+shaders and the layout editor,
 gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
 settled, the Community Catalog and metadata providers, crash reporting and usage counts, Developer
 Mode, editable patch stacks, the Build timeline and comparison screen, in-game Build switching,
@@ -254,7 +254,7 @@ altering a ROM.
 |---|---|---|---|
 | done | Files default-open handling with another emulator installed | v1.0 | Owner/Viewer declarations for .gb/.gbc/.ips/.bps; cited Delta, Provenance, SameBoy and RetroArch ROM identifiers accepted (see product.md, Shared files); hosted app test covers rank, role, extensions and identifiers; the Files tap and Share > Press Any checks passed on device alongside another emulator; iOS chooses the default between claiming apps |
 | partial | ZIP + 7z with archive safety (size limits, traversal, password detect) | v2.0 | shared zips open each ROM, patch and save inside, read in memory with the system zlib (stored and deflate, per-kind size limits, CRC checked, encrypted and Zip64 refused; other entries and links skipped); 7z remains |
-| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps, skins) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
+| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
 | partial | Duplicate ROM still inspects new saves/art/manuals/patches | v2.0 | duplicate path repairs the blob and can attach a matching ZIP globals file; other companions remain |
 | partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal in its second section; packaged comparison remains |
 | missing | Import while playing -> "New Build Ready" Switch Now/Later; Developer "Restart into New Build" | v2.0 |  |
@@ -455,7 +455,7 @@ Game Boy Color Color Correction (a preset setting under Customize) Balanced / Mo
 Original. Both inherit App -> System -> Game -> Build, with the lists from System down, update
 the open picture from Settings, and survive reset and state loads.
 
-### Layouts, skins, touch
+### Layouts and touch
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
@@ -466,12 +466,12 @@ the open picture from Settings, and survive reset and state loads.
 | missing | Lightweight editor: screen/control position+size, opacity, hitboxes, portrait/landscape, control styles, save preset | v2.0 |  |
 | missing | Edit Layout from gameplay on a frozen frame; Save for This Game vs Update Shared Preset | v2.0 |  |
 | missing | Native layout import/export via Files/Share | v2.0 |  |
-| missing | Delta + Manic skin import adapters, source package kept, unsupported-element report, no silent mis-map | v2.0 |  |
+| not planned | Delta and Manic skin import, and skin artwork authoring | none | Layouts are built in, and the layout editor changes them |
 | missing | Optional customizable gestures (off by default) | v2.0 |  |
 | missing | Turbo A / Turbo B actions (not in default layout) | v2.0 |  |
 | missing | Suggest (never force) a preset for identifiable accessories | v2.0 |  |
 | missing | Controller-covered layouts (Playtiles and any later one): the app's screens fit the visible top of the screen and are navigable with the controller's buttons | v2.0 | today only gameplay knows the controller covers the bottom; the library and sheets use the whole screen |
-| missing | Full skin artwork authoring; community layout gallery | v2.0 / later |  |
+| missing | Community layout gallery | v2.0 / later |  |
 
 Done: Built-in "Game Boy" layout measured from DMG-01, default, inheritable; Built-in "Playtiles"
 from the Delta skin frames, portrait START/SELECT swapped, alignment guide, and two sideways tiles
@@ -507,7 +507,7 @@ passed and remain as regression coverage in mvp-verification.md.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | One shared action registry for menu, controller hotkeys and skin buttons | v2.0 |  |
+| missing | One shared action registry for menu, controller hotkeys and layout buttons | v2.0 |  |
 | missing | Reorderable/customizable Quick Actions with favorites | v2.0 |  |
 | missing | Remaining actions: rewind, slow-mo, screenshot, note, manual, cheats, shader, Build/Profile switch, Build info, watches, frame advance, layout edit | v2.0 |  |
 
@@ -712,12 +712,11 @@ build/tests).
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| partial | Link cable between two nearby iPhones, each with its own game; also two games on one iPhone | v2.0 (#222) | Nearby: `RemoteCable` runs one console ahead of the other's data and replays it when that differs, over `RemoteLinkCapability` in both cores; `LinkFinder` and `LinkConnection` use Bonjour and TCP with peer-to-peer Wi-Fi, and `LinkCableActivity` is the bump (SharePlay over AirDrop). Checked on Linux with simulated delay: Pokémon Emerald and Pokémon Polished Crystal trades and battles, Chessmaster, Pokémon Pinball and original test ROMs, each side with only its own game; the connection is tested within one device. No two iPhones yet. One iPhone: `LinkCableCapability` and `LinkedGames`. Missing: both games on screen with a controller for the second player, and whether link play is Plus |
+| partial | Link cable between two nearby iPhones, each with its own game; also two games on one iPhone | v2.0 (#222) | Nearby: `RemoteCable` runs one console ahead of the other's data and replays it when that differs, over `RemoteLinkCapability` in both cores; `LinkFinder` and `LinkConnection` use Bonjour and TCP with peer-to-peer Wi-Fi, and `LinkCableActivity` is the bump (SharePlay over AirDrop). Checked on Linux with simulated delay: Pokémon Emerald and Pokémon Polished Crystal trades and battles, Chessmaster, Pokémon Pinball and original test ROMs, each side with only its own game; the connection is tested within one device. No two iPhones yet. One iPhone: `LinkCableCapability` and `LinkedGames`. Free, infrared included. Missing: both games on screen with a controller for the second player |
 | partial | Infrared between linked games: Mystery Gift in Pokémon Gold, Silver and Crystal, Card Pop in Pokémon TCG | v2.0 (#223) | Between iPhones `RemoteLight` runs both consoles on one clock, each replaying from the moment the other's light turns out different, and `RemoteConnection` turns between it and `RemoteCable`. A game that waits for an answer to every byte would run slowly, since each answer takes a trip between the iPhones. On one iPhone each core's light goes straight to the other's `GB_set_infrared_input`. SameBoy's sensor model is unchanged. Checked with an original ROM that trades blocks in both directions, over simulated delays; no commercial game has been tried |
 | partial | GB Studio save migration with old/new variable maps | v1.2 (#251) | see the Save system row |
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |
 | missing | RAR import (tentative) | v2.0 |  |
-| missing | Visual skin/layout authoring beyond the lightweight editor | v2.0 |  |
 | done | Screen recording from the game menu, with the last 10 seconds, kept in a Game's Captures; plain video export | v1.2 (#257) | A recording keeps frames, buttons, sound and states, starts from the game menu with or without the last 10 seconds, lives in Captures, and exports as an MP4 at 4×. Exports with shaders, button overlays and memory readouts are later work on the same recordings |
 | done | A recording shared as one file, to watch or to play on from | v2.0 (#261) | Share for Press Any writes a `.parec` file: the recording with the game's title and ROM hash. Opening one plays its movie with no ROM, or starts Quick Play from a state at the chosen point with the player's own copy. No ROM is included, homebrew's neither |
 | done | A game can tell it's running in Press Any | v2.0 (#197) | A game that writes `KNOCK` to 0xFF64 reads back `PRESS ANY`, a format number and the app's version (`docs/app-detection.md`). `SBSetKnockAnswer` uses the pinned core's memory callbacks, so SameBoy isn't patched, and the read callback is set only during an exchange. A game can then write `COLOR` and two colors for the on-screen buttons (`SBGetControllerColors`, `TouchControllerView.wear`), which `RememberedControllerColors` keeps by ROM for launches that resume from a state. The app gives the answer through `SameBoyCoreFactory`. GB and GBC only |
