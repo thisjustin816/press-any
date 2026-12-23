@@ -7,14 +7,19 @@ struct GameListRow: View {
     let system: GameSystem
     let artworkURL: URL?
     let subtitle: String
+    /// For a Game that can't be chosen. The text stays dark enough to read.
+    var isDimmed = false
 
     var body: some View {
         HStack(spacing: 12) {
             GameArtworkView(url: artworkURL, system: system, title: game.primaryTitle)
                 .frame(width: 56, height: 56)
+                .opacity(isDimmed ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(game.primaryTitle).font(.headline)
+                    Text(game.primaryTitle)
+                        .font(.headline)
+                        .foregroundStyle(isDimmed ? .secondary : .primary)
                     if game.isFavorite {
                         Image(systemName: "star.fill")
                             .font(.caption)

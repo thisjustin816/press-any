@@ -55,8 +55,7 @@ struct GameDetailView: View {
     @State private var showRenameGame = false
     @State private var showGameExport = false
     @State private var gameTitle = ""
-    @State private var collectionNaming: CollectionNaming?
-    @State private var collectionName = ""
+    @State private var showCollections = false
 
     private struct SettingsTarget: Identifiable {
         let id = UUID()
@@ -116,11 +115,12 @@ struct GameDetailView: View {
                 model.requestSelectedDeletion()
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
-            .libraryNotice($model.notice)
-            .collectionNameAlert(
-                naming: $collectionNaming, name: $collectionName, collections: model.collections
-            ) { _, name in
-                model.createCollection(named: name)
+            .sheet(isPresented: $showCollections) {
+                GameCollectionsSheet(
+                    subject: model.game?.primaryTitle ?? "Game", gameIDs: [model.gameID], collections: model.collections,
+                    setMembership: { try model.setMembership(in: $0, $1.isMember) },
+                    create: { try model.createCollection(named: $0) }
+                )
             }
             .task { model.reload() }
             .onReceive(NotificationCenter.default.publisher(for: .libraryDidChange)) { _ in model.reload() }
@@ -305,14 +305,8 @@ struct GameDetailView: View {
                         gameTitle = model.game?.primaryTitle ?? ""
                         showRenameGame = true
                     }
-                    GameCollectionsMenu(
-                        gameID: model.gameID, collections: model.collections,
-                        setMembership: { model.setMembership(in: $0, $1) },
-                        createCollection: {
-                            collectionName = ""
-                            collectionNaming = .new(gameIDs: [model.gameID])
-                        }
-                    )
+                    Button("Collections…", systemImage: "folder") { showCollections = true }
+                        .accessibilityIdentifier("game.collections")
                     artworkMenu
                     Button("Export Game...", systemImage: "square.and.arrow.up") {
                         showGameExport = true
