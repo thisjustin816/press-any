@@ -58,6 +58,9 @@ int main(int argc, char **argv)
         printf("fail: the bridge didn't load the ROM\n");
         return 1;
     }
+    // The app always gives an answer, which must not change what a test ROM sees.
+    static const uint8_t knock_answer[] = "PRESS ANY";
+    SBSetKnockAnswer(instance, knock_answer, sizeof(knock_answer));
     SBCaptureSerial(instance, blargg || line);
 
     char serial[8192] = {0};

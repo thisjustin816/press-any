@@ -2145,6 +2145,13 @@ imported ROM belongs to.
 
 Detection never names or groups a Game and never proves two saves compatible.
 
+## App detection
+
+A GB or GBC game can ask whether it's running in Press Any and which version, by writing a fixed
+sequence to an address no console uses. [App detection](app-detection.md) has the exchange for game
+makers. A game that doesn't ask runs exactly as it would without it, and there is no setting. GBA games
+can't ask.
+
 ## Planned areas
 
 Areas marked v2.0 are tentative roadmap work. The backlog records which existing features

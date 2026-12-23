@@ -354,7 +354,10 @@ final class AppContainer {
             recordings: recordingCaptures,
             screenshots: screenshotCaptures
         )
-        coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory(), MGBACoreFactory()])
+        coreRegistry = CoreRegistry(factories: [
+            SameBoyCoreFactory(knockAnswer: KnockAnswer(name: AppBrand.nameForGames, version: AppBrand.version)),
+            MGBACoreFactory(),
+        ])
         let bootSaveProbe = ProbeBootSave(
             images: launchImageResolver,
             cores: ResolveCoreForBuild(builds: repositories.builds, registry: coreRegistry)

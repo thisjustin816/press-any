@@ -16,6 +16,7 @@ public enum SameBoyAdapterError: Error, Equatable {
     case frameRefreshFailed
     case printerQueueOverflow
     case cheatCodeRefused
+    case knockAnswerRefused
     case linkCableFailed
     case unavailableWhileLinked
 }
@@ -56,7 +57,12 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     public private(set) var cheatCodes: [String] = []
     public private(set) var cheatsEnabled = true
 
-    public init() {}
+    private let knockAnswer: KnockAnswer?
+
+    /// `knockAnswer` is what a game that asks what it's running on is told.
+    public init(knockAnswer: KnockAnswer? = nil) {
+        self.knockAnswer = knockAnswer
+    }
 
     public private(set) var printerConnected = false
     public private(set) var buttonBounce = true
@@ -260,6 +266,10 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
             SBSetPrinterConnected(created, printerConnected)
             SBSetJoypadBouncing(created, buttonBounce)
             SBSetHighpassFilter(created, Self.highpassFilter(audioFilter))
+            if let knockAnswer {
+                let accepted = knockAnswer.bytes.withUnsafeBufferPointer { SBSetKnockAnswer(created, $0.baseAddress, $0.count) }
+                guard accepted else { throw SameBoyAdapterError.knockAnswerRefused }
+            }
             return created
         } catch {
             SBDestroy(created)

@@ -258,6 +258,12 @@ typedef struct {
 } SBPrinterEvent;
 bool SBPopPrinterEvent(SBInstance *instance, SBPrinterEvent *event);
 
+/// Sets what a game reads after knocking at 0xFF64, one byte per read; docs/app-detection.md has the
+/// exchange. An empty answer turns it off, which is how an instance starts. Returns false when the
+/// answer is too long.
+#define SB_KNOCK_ANSWER_MAX 64u
+bool SBSetKnockAnswer(SBInstance *instance, const uint8_t *bytes, size_t size);
+
 void SBReset(SBInstance *instance);
 
 /// Whether SameBoy reads code as a Game Genie (XXX-XXX or XXX-XXX-XXX) or GameShark (01VVAAAA)

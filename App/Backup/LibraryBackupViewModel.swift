@@ -10,7 +10,7 @@ struct LibraryBackupAppInfo: Sendable {
     @MainActor
     static var current: Self {
         Self(displayName: AppBrand.displayName,
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            version: AppBrand.version,
             build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")
     }
 }

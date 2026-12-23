@@ -29,6 +29,9 @@
 // The serial port's registers, within the I/O page.
 #define SB_IO_SB 0x01u
 #define SB_IO_SC 0x02u
+// Where a game knocks to learn what it is running on, as docs/app-detection.md describes. No console
+// has a register here: writes do nothing and reads give 0xFF.
+#define SB_IO_KNOCK 0xff64u
 // SameBoy's boot ROMs hand off within a few seconds; 20 emulated seconds (in 8 MHz ticks) is a backstop.
 #define SB_BOOT_SKIP_TICK_LIMIT (20ull * 8388608ull)
 // Larger than any battery trailer SameBoy reads after the cartridge RAM (48 bytes at most).
@@ -52,6 +55,8 @@ typedef struct {
     uint8_t height, top_margin, bottom_margin, exposure;
     bool follows_copy;
 } SBPrinterBuffer;
+
+static const uint8_t sb_knock[] = {'K', 'N', 'O', 'C', 'K'};
 
 struct SBInstance {
     GB_gameboy_t *gb;
@@ -103,6 +108,10 @@ struct SBInstance {
     uint64_t ticks;
     struct SBCable *cable;
     struct SBRemoteCable *remote;
+    uint8_t knock_answer[SB_KNOCK_ANSWER_MAX];
+    size_t knock_answer_size;
+    // The bytes of the knock heard so far, then of the answer given.
+    size_t knock_progress;
 };
 
 // The cable to a console on another device.
@@ -126,6 +135,7 @@ struct SBRemoteCable {
 struct SBSnapshot {
     struct SBRemoteLine line;
     uint64_t ticks;
+    size_t knock_progress;
     size_t size;
     uint8_t console[];
 };
@@ -568,6 +578,50 @@ static void sb_vblank_callback(GB_gameboy_t *gb, GB_vblank_type_t type)
     (void)type;
     SBInstance *instance = GB_get_user_data(gb);
     if (instance) instance->vblank = true;
+}
+
+static uint8_t sb_knock_read(GB_gameboy_t *gb, uint16_t address, uint8_t data);
+
+// The core calls back for every read while this is set, so it is only set during an exchange.
+static void sb_set_knock_progress(SBInstance *instance, size_t progress)
+{
+    instance->knock_progress = progress;
+    GB_set_read_memory_callback(instance->gb, progress ? sb_knock_read : NULL);
+}
+
+static bool sb_knock_write(GB_gameboy_t *gb, uint16_t address, uint8_t value)
+{
+    if (address != SB_IO_KNOCK) return true;
+    SBInstance *instance = GB_get_user_data(gb);
+    size_t heard = instance->knock_progress;
+    if (heard < sizeof(sb_knock) && value == sb_knock[heard]) heard++;
+    else heard = value == sb_knock[0];
+    sb_set_knock_progress(instance, heard);
+    return true;
+}
+
+static uint8_t sb_knock_read(GB_gameboy_t *gb, uint16_t address, uint8_t data)
+{
+    if (address != SB_IO_KNOCK) return data;
+    SBInstance *instance = GB_get_user_data(gb);
+    size_t progress = instance->knock_progress;
+    if (progress < sizeof(sb_knock)) {
+        sb_set_knock_progress(instance, 0);
+        return data;
+    }
+    size_t given = progress - sizeof(sb_knock);
+    sb_set_knock_progress(instance, given + 1 < instance->knock_answer_size ? progress + 1 : 0);
+    return instance->knock_answer[given];
+}
+
+bool SBSetKnockAnswer(SBInstance *instance, const uint8_t *bytes, size_t size)
+{
+    if (!instance || !instance->gb || size > SB_KNOCK_ANSWER_MAX || (size > 0 && !bytes)) return false;
+    if (size > 0) memcpy(instance->knock_answer, bytes, size);
+    instance->knock_answer_size = size;
+    sb_set_knock_progress(instance, 0);
+    GB_set_write_memory_callback(instance->gb, size > 0 ? sb_knock_write : NULL);
+    return true;
 }
 
 static uint64_t sb_ticks_to_nanoseconds(GB_gameboy_t *gb, uint64_t ticks)
@@ -1200,6 +1254,7 @@ SBSnapshot *SBTakeSnapshot(SBInstance *instance, SBSnapshot *snapshot)
     if (!SBSaveState(instance, snapshot->console, snapshot->size)) return NULL;
     snapshot->line = instance->remote->line;
     snapshot->ticks = instance->ticks;
+    snapshot->knock_progress = instance->knock_progress;
     return snapshot;
 }
 
@@ -1210,6 +1265,7 @@ bool SBRestoreSnapshot(SBInstance *instance, const SBSnapshot *snapshot)
     instance->remote->line = snapshot->line;
     if (instance->remote->light.change) GB_set_infrared_input(instance->gb, snapshot->line.light_changes & 1);
     instance->ticks = snapshot->ticks;
+    sb_set_knock_progress(instance, snapshot->knock_progress);
     return true;
 }
 
@@ -1274,6 +1330,7 @@ bool SBRefreshFrame(SBInstance *instance, SBFrameView *frame)
     // The printer's state is outside the core's too.
     SBGameBoyPrinter printer = instance->printer;
     uint64_t ticks = instance->ticks;
+    size_t knock_progress = instance->knock_progress;
     instance->previewing = true;
     *frame = SBRunFrame(instance);
     bool restored = SBLoadState(instance, state, size);
@@ -1281,6 +1338,7 @@ bool SBRefreshFrame(SBInstance *instance, SBFrameView *frame)
     instance->camera = camera;
     instance->printer = printer;
     instance->ticks = ticks;
+    sb_set_knock_progress(instance, knock_progress);
     instance->has_run = has_run;
     free(state);
     frame->emulated_nanoseconds = 0;
@@ -1376,6 +1434,7 @@ bool SBLoadState(SBInstance *instance, const uint8_t *bytes, size_t size)
     // way comes out once, and prints not yet collected stay queued. The serial callbacks that
     // connect it sit outside SameBoy's state and stay attached.
     instance->camera.next_channel = 0;
+    sb_set_knock_progress(instance, 0);
     sb_apply_dmg_palette(instance);
     return true;
 }
@@ -1435,6 +1494,7 @@ void SBReset(SBInstance *instance)
     GB_reset(instance->gb);
     SBSetPrinterConnected(instance, instance->printer_connected);
     instance->camera.next_channel = 0;
+    sb_set_knock_progress(instance, 0);
     sb_apply_dmg_palette(instance);
     instance->has_run = false;
 }

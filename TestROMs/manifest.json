@@ -250,6 +250,29 @@
       ]
     },
     {
+      "filename": "knock.gbc",
+      "name": "App detection knock",
+      "system": "GBC",
+      "sdk": "RGBDS",
+      "sdk_version": "1.0.4",
+      "mapper": "ROM ONLY",
+      "cartridge_type": "0x00",
+      "cgb_flag": "0x80",
+      "sgb_flag": "0x00",
+      "old_licensee": "0x00",
+      "new_licensee": "0000",
+      "sha256": "b2eda23297d03bf2ef1eca7277b038ced5ec0aa07b86d74373bc1d2f0451b9d5",
+      "size": 32768,
+      "header_checksum_ok": true,
+      "hero": false,
+      "tags": [
+        "rgbds",
+        "gbc",
+        "dual-mode",
+        "knock"
+      ]
+    },
+    {
       "filename": "rgbds-gbc.gbc",
       "name": "RGBDS GBC-only",
       "system": "GBC",
