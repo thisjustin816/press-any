@@ -53,7 +53,7 @@ final class LibraryDeletionFlowTests: XCTestCase {
         XCTAssertFalse(model.gameRemoved)
     }
 
-    func testLibrarySelectionUsesVisibleGamesAndDoneClearsIt() throws {
+    func testLibrarySelectionKeepsHiddenGamesAndDoneClearsIt() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
@@ -77,8 +77,13 @@ final class LibraryDeletionFlowTests: XCTestCase {
         model.selection.toggle(first.gameID)
         model.selection.toggle(second.gameID)
         model.searchText = "Beta"
-        XCTAssertEqual(model.selection.ids, [second.gameID])
+        XCTAssertEqual(model.selection.ids, [first.gameID, second.gameID])
         model.requestSelectedDeletion()
+        XCTAssertEqual(model.pendingBatchDeletion?.items.count, 2)
+        XCTAssertEqual(model.deletionNote, "Includes Alpha, not on screen.")
+        model.selection.toggle(first.gameID)
+        model.requestSelectedDeletion()
+        XCTAssertNil(model.deletionNote)
         let batch = try XCTUnwrap(model.pendingBatchDeletion)
         XCTAssertEqual(batch.items.map { $0.target.id }, [second.gameID])
         model.selection.toggleMode()
@@ -87,7 +92,7 @@ final class LibraryDeletionFlowTests: XCTestCase {
         model.selection.toggleMode()
         model.selection.toggle(second.gameID)
         model.confirm(batch)
-        XCTAssertFalse(model.selection.isSelecting, "empty filtered list exits selection")
+        XCTAssertTrue(model.selection.ids.isEmpty)
         XCTAssertEqual(try container.repositories.games.fetchGames().map(\.id), [first.gameID])
     }
 
