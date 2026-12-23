@@ -182,6 +182,8 @@ final class LibraryViewModel: ObservableObject {
 
     func addGames(_ gameIDs: Set<UUID>, to collection: GameCollection) throws {
         try setMembership(of: gameIDs, in: collection, true)
+        // A search from before would hide the Games that the message says were added.
+        if !gameIDs.isSubset(of: games.matching(searchText).map(\.id)) { searchText = "" }
         notice = .added(gameIDs.count, to: collection.name)
     }
 

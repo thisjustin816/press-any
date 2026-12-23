@@ -17,11 +17,13 @@ struct LibrarySelectionBar: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(status)
+            // Two lines would cover the one title that fits above them at the largest sizes.
+            Text(typeSize.isAccessibilitySize ? shortStatus : status)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .accessibilityLabel(status)
                 .accessibilityIdentifier("library.selectionStatus")
             HStack(alignment: .top, spacing: 0) {
                 Button { selection.toggleAll(visible) } label: {
@@ -46,10 +48,15 @@ struct LibrarySelectionBar: View {
         .background(.bar)
     }
 
+    private var hidden: Int { selection.ids.subtracting(visible).count }
+
+    private var shortStatus: String {
+        hidden == 0 ? status : "\(selection.ids.count) chosen, \(hidden) hidden"
+    }
+
     private var status: String {
         let count = selection.ids.count
         guard count > 0 else { return "Choose Games" }
-        let hidden = selection.ids.subtracting(visible).count
         return "\(count == 1 ? "1 Game" : "\(count) Games") chosen" + (hidden == 0 ? "" : ", \(hidden) not on screen")
     }
 

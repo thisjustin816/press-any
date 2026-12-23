@@ -328,51 +328,59 @@ struct LibraryView: View {
     @ViewBuilder
     private var games: some View {
         if model.visibleGames.isEmpty {
-            ContentUnavailableView {
-                Label("No Games", systemImage: "gamecontroller")
-            } description: {
-                Text(emptyMessage)
-            } actions: {
-                if let collection = emptyCollection {
-                    Button("Add Games…") { chooseGames(for: collection) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(uiColor: AppBrand.Colors.button))
-                        .accessibilityIdentifier("library.addGames")
-                } else if model.favoritesOnly || (!model.searchText.isEmpty && model.currentCollection != nil) {
-                    if model.favoritesOnly {
-                        Button("Turn Off Favorites Only") { model.favoritesOnly = false }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("library.showAllFavorites")
-                    }
-                    if !model.searchText.isEmpty && model.currentCollection != nil {
-                        Button("Search All Games") { model.collectionID = nil }
-                            .buttonStyle(.bordered)
-                    }
-                } else if model.games.isEmpty && model.searchText.isEmpty {
-                    Button("Import Files…") {
-                        pendingFileAction = .importFiles
-                        showROMImporter = true
-                    }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(uiColor: AppBrand.Colors.button))
-                    VStack(spacing: 8) {
-                        Text("Need something to play?")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Link("Free Games on Homebrew Hub", destination: HomebrewSources.homebrewHub)
-                            .accessibilityHint("Opens in your browser")
-                        Link("Game Boy Games on itch.io", destination: HomebrewSources.itch)
-                            .accessibilityHint("Opens in your browser")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .padding(.top, 12)
-                }
+            // At the largest text the message and its buttons can be taller than the screen.
+            ViewThatFits(in: .vertical) {
+                emptyLibrary
+                ScrollView { emptyLibrary }.scrollOverflowCue()
             }
         } else if displayMode == .grid {
             gameGrid
         } else {
             gameList
+        }
+    }
+
+    private var emptyLibrary: some View {
+        ContentUnavailableView {
+            Label("No Games", systemImage: "gamecontroller")
+        } description: {
+            Text(emptyMessage)
+        } actions: {
+            if let collection = emptyCollection {
+                Button("Add Games…") { chooseGames(for: collection) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(uiColor: AppBrand.Colors.button))
+                    .accessibilityIdentifier("library.addGames")
+            } else if model.favoritesOnly || (!model.searchText.isEmpty && model.currentCollection != nil) {
+                if model.favoritesOnly {
+                    Button("Turn Off Favorites Only") { model.favoritesOnly = false }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("library.showAllFavorites")
+                }
+                if !model.searchText.isEmpty && model.currentCollection != nil {
+                    Button("Search All Games") { model.collectionID = nil }
+                        .buttonStyle(.bordered)
+                }
+            } else if model.games.isEmpty && model.searchText.isEmpty {
+                Button("Import Files…") {
+                    pendingFileAction = .importFiles
+                    showROMImporter = true
+                }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(uiColor: AppBrand.Colors.button))
+                VStack(spacing: 8) {
+                    Text("Need something to play?")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Link("Free Games on Homebrew Hub", destination: HomebrewSources.homebrewHub)
+                        .accessibilityHint("Opens in your browser")
+                    Link("Game Boy Games on itch.io", destination: HomebrewSources.itch)
+                        .accessibilityHint("Opens in your browser")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .padding(.top, 12)
+            }
         }
     }
 
@@ -458,12 +466,14 @@ struct LibraryView: View {
     private var collectionBar: some View {
         let isCrowded = typeSize.isAccessibilitySize && model.selection.isSelecting && isSearching
         if !model.collections.isEmpty && !isCrowded {
-            let name = (model.currentCollection?.name ?? "All Games") + (model.favoritesOnly ? " · Favorites" : "")
+            let name = model.currentCollection?.name ?? "All Games"
             HStack(spacing: 0) {
                 Button { collectionSheet = .switcher } label: {
                     HStack(spacing: 6) {
                         Text(name).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                             .multilineTextAlignment(.leading)
+                        // A star beside the name, because a word after a long name would be cut.
+                        if model.favoritesOnly { Image(systemName: "star.fill").font(.caption) }
                         Image(systemName: "chevron.up.chevron.down").font(.caption)
                     }
                     .padding(.horizontal)
@@ -472,7 +482,7 @@ struct LibraryView: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Collection")
-                .accessibilityValue(name)
+                .accessibilityValue(model.favoritesOnly ? "\(name), Favorites Only" : name)
                 .accessibilityIdentifier("library.collection")
                 if let collection = model.currentCollection { actionsMenu(for: collection) }
             }
