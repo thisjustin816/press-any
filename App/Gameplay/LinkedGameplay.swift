@@ -75,6 +75,7 @@ final class LinkedGameplayRuntime: GameplayRuntime {
 
     func drainAudio(maxFrames: Int) throws -> [StereoSample] { try session.drainAudio(maxFrames: maxFrames) }
     func consumeRumbleAmplitude() throws -> Double { try session.consumeRumbleAmplitude() }
+    func controllerColors() throws -> ControllerColors? { try session.controllerColors() }
     func serializedState() throws -> Data { throw EmulationSessionError.unavailableWhileLinked }
     func setButtonBounce(_ enabled: Bool) throws { try session.setButtonBounce(enabled) }
     func setAudioFilter(_ filter: AudioFilter) throws { try session.setAudioFilter(filter) }

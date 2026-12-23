@@ -636,8 +636,8 @@ isn't stored.
   "Pac-Man" keeps its title.
 - In a name joined by hyphens or underscores, a "v5" or "v1.2" word mid-name becomes the version
   and the words after it the status: "Moon-Garden-Coop-v5-Stability" is "Moon Garden Coop",
-  version 5, status Stability. A dotted number needs no "v": "match-land-live-0.3.0+live1" is
-  "Match Land Live", version 0.3.0+live1, with an all-lowercase name capitalized and words such as
+  version 5, status Stability. A dotted number needs no "v": "pixel-pond-live-0.3.0+live1" is
+  "Pixel Pond Live", version 0.3.0+live1, with an all-lowercase name capitalized and words such as
   DX and SGB kept in capitals. Underscored or hyphenated numbers after a "v" word are its dotted
   parts: "mole_mania_dx_v1_3" is "Mole Mania DX", version 1.3. A lone "v2" is never the whole
   title.
@@ -646,12 +646,12 @@ isn't stored.
   words after it become the status. No-Intro's date group, "(2000-02-21)", counts the same way.
   Only a valid eight-digit or hyphenated date counts, and never as the whole title. A dash left
   before a stamp is dropped: "Brainrot Port - 2026-10-14" is "Brainrot Port".
-- A status ending a name with no version, as in "Match-Land-GBC-alpha.21", "game_beta2" or
+- A status ending a name with no version, as in "Pixel-Pond-GBC-alpha.21", "game_beta2" or
   "game-rc1", becomes the status: "Alpha 21", "Beta 2", "RC 1". "alpha" and "beta" count on their
   own; "demo", "preview", "proto" and "rc" need a number, since they could end a title. A name
   with a version reads the status the same way: "…-0.4.0-alpha.21" is "v0.4.0 · Alpha 21".
-- A system, region and language ending a joined name are tags, not title: "Match_Land_GBC_World_
-  En_Rev_0.4.0-alpha.19" is "Match Land", region World, language En, version 0.4.0, status Alpha
+- A system, region and language ending a joined name are tags, not title: "Pixel_Pond_GBC_World_
+  En_Rev_0.4.0-alpha.19" is "Pixel Pond", region World, language En, version 0.4.0, status Alpha
   19. A "Rev" or "Version" word before a version belongs to it. The run is only read when it names a
   system ("GB", "GBC", "DMG", "CGB") or holds both a region and a language, so "Super_Mario_World"
   keeps its title.
@@ -887,7 +887,7 @@ no Plus.
 - Only the named variables move. The new Build's first-boot save supplies the signature, the size
   field and header, and every runtime record (scene, scene stack, script contexts, actors, music), so
   the player resumes from the new Build's boot state with the old variables in place. A game whose
-  title routes Continue from its variables, such as Jack & Milo's Toy Shop checkpoint, resumes
+  title routes Continue from its variables, such as a fixed story checkpoint, resumes
   there with the story progress kept. Resuming the exact place isn't built; `docs/gb-studio-builds.md`
   says why and what a game can do instead.
 - A Build is migrated from a save once. A migrated profile keeps a link to the profile it came from
@@ -2181,6 +2181,21 @@ difference between two GBA Builds' tools doesn't warn about their saves or decid
 imported ROM belongs to.
 
 Detection never names or groups a Game and never proves two saves compatible.
+
+## App detection
+
+A GB or GBC game can ask whether it's running in Press Any and which version, by writing a fixed
+sequence to an address no console uses. [App detection](app-detection.md) has the exchange for game
+makers. A game that doesn't ask runs exactly as it would without it, and there is no setting. GBA games
+can't ask.
+
+A game that found the app can color the on-screen controller: one color for A and B, and one for the
+D-pad, START and SELECT. The body and its lettering stay in the Controller Theme, and text on a button
+turns dark or light to stay readable. When the game opens, its colors fade in under a glint of light
+that crosses the buttons, with one tap at the Touch Haptics strength. Reduce Motion leaves the glint
+out. While a game controller hides the on-screen buttons, there is no glint or tap. The colors last until
+the game closes, and Press Any remembers them for each ROM so a resumed game has them too. This is
+free, for any game that sends colors.
 
 ## Planned areas
 

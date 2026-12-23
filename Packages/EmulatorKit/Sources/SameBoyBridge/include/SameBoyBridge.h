@@ -258,6 +258,17 @@ typedef struct {
 } SBPrinterEvent;
 bool SBPopPrinterEvent(SBInstance *instance, SBPrinterEvent *event);
 
+/// Sets what a game reads after knocking at 0xFF64, one byte per read; docs/app-detection.md has the
+/// exchange. An empty answer turns it off, which is how an instance starts. Returns false when the
+/// answer is too long.
+#define SB_KNOCK_ANSWER_MAX 64u
+bool SBSetKnockAnswer(SBInstance *instance, const uint8_t *bytes, size_t size);
+
+/// The colors the game last gave the on-screen controller at 0xFF64, or false when it hasn't.
+/// Games are only heard while an answer to their knock is set. State loads and resets keep them.
+#define SB_CONTROLLER_COLORS_SIZE 6u
+bool SBGetControllerColors(const SBInstance *instance, uint8_t colors[SB_CONTROLLER_COLORS_SIZE]);
+
 void SBReset(SBInstance *instance);
 
 /// Whether SameBoy reads code as a Game Genie (XXX-XXX or XXX-XXX-XXX) or GameShark (01VVAAAA)

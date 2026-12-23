@@ -1,3 +1,5 @@
+import EmulationCore
+import SameBoyAdapter
 import XCTest
 import UIKit
 @testable import PressAny
@@ -6,6 +8,27 @@ final class PressAnyAppTests: XCTestCase {
     /// The tests run hosted in the app, so this reads the app's own Info.plist.
     func testDisplayNameComesFromTheBundle() {
         XCTAssertEqual(AppBrand.displayName, "Press Any")
+    }
+
+    /// `TestROMs/roms/knock.gbc` draws the answer it gets.
+    @MainActor
+    func testAGameThatKnocksIsToldTheAppAndItsVersion() throws {
+        XCTAssertNotNil(AppBrand.version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), AppBrand.version)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "knock", withExtension: "gbc"))
+        let rom = try Data(contentsOf: url)
+        func picture(_ factory: any EmulatorCoreFactory) throws -> Data {
+            let core = try factory.makeCore()
+            try core.loadImage(rom, system: .gameBoyColor)
+            _ = try (core as? any BootSkippingCapability)?.skipBootAnimation()
+            for _ in 0..<20 { _ = try core.runFrame(input: .init()) }
+            return try core.runFrame(input: .init()).bgra8888
+        }
+        let shown = try picture(AppContainer(rootURL: root).coreRegistry.latestFactory(system: .gameBoyColor))
+        let answer = KnockAnswer(name: "PRESS ANY", version: AppBrand.version)
+        XCTAssertEqual(shown, try picture(SameBoyCoreFactory(knockAnswer: answer)))
+        XCTAssertNotEqual(shown, try picture(SameBoyCoreFactory()))
     }
 
     func testThirdPartyLicensesShipWithTheApp() throws {

@@ -125,7 +125,7 @@ Verify with a user-supplied legal ROM:
 - [ ] Back Up Library without ROMs, the default, then Replace Library from that backup without relaunching: import a new build of one of its homebrew Games (same header title, a changed ROM). Import Review offers the restored Game as "Likely another build of" it, not a new Game. Repeat with a backup that includes ROMs.
 - [ ] Import a homebrew ROM named like "Brainrot Port 2026-10-03.gb", type a different title such as "Steal a Brainrot" in Import Review, and import it. Import "Brainrot Port 2026-10-14.gb", a new build with a changed header: Import Review offers Steal a Brainrot as another build of it. In a library from before this change, where the typed title kept no alias, it offers the Game too, citing the same filename title as a Build.
 - [ ] With an empty library, the Library says Press Any comes with no games and shows Import Files, then "Need something to play?" with Free Games on Homebrew Hub and Game Boy Games on itch.io. Each opens its page in Safari. After importing a game the links are gone, and a search with no match shows neither the links nor Import Files.
-- [ ] Import a homebrew ROM named like `Match-Land-GBC-alpha.21.gbc`, with no version number: the Build is named "Alpha 21", not "Original". Do the same from Quick Play, Add to Library.
+- [ ] Import a homebrew ROM named like `Pixel-Pond-GBC-alpha.21.gbc`, with no version number: the Build is named "Alpha 21", not "Original". Do the same from Quick Play, Add to Library.
 - [ ] Import a ROM that is not in the No-Intro data and has no version tag in its filename, into a new Game: the Build is named "Original", not a date. Import a second untagged file into the same Game, or into a Game that already has Builds with version names: its Build is named for the day it was added, not "Original". Do the same from Quick Play, Add to Library.
 - [x] A GBDK or GB Studio homebrew imported before v1.1.1 with Revision 1: after launching v1.1.1, Build Details shows no Revision and Export ROM has no "(Rev 1)" in its name. A newly imported GBDK ROM has no Revision either.
 - [x] Export ROM from a hack moved into a Game of its own, titled as the hack: the file is named for that Game with its version, "Pokemon PureGreen (v2.7.8).gbc". A hack still in its base game's Game keeps the base dump's name with the hack in brackets.
@@ -670,3 +670,6 @@ Record the phone, iOS version, commit and lighting.
 - [ ] Link two copies of `ir-link.gbc` on one iPhone and press A: both screens turn green, seen with
   Switch. Unplug and press A again: red. With two games that have Mystery Gift, start it in one,
   Switch, start it in the other, and both receive a gift.
+- [ ] Open `knock.gbc`: A and B turn green, and the D-pad, START and SELECT turn indigo, under one glint of light with one
+  tap. Close it and resume: the colors come back the same way. Turn on Reduce Motion: they fade in without the
+  glint. In Light and Dark and in every Controller Layout, the names on and beside the buttons are easy to read.

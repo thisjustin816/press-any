@@ -37,6 +37,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var linkCable: GameplayLinkCable?
     var linkInvitations: LinkInvitations?
     var startsInFastForward = false
+    var rememberedColors: RememberedControllerColors?
     var plus: PlusStore?
 
     func makeUIViewController(context: Context) -> GameplayViewController {
@@ -89,6 +90,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.linkCable = linkCable
         controller.linkInvitations = linkInvitations
         controller.startsInFastForward = startsInFastForward
+        controller.rememberedColors = rememberedColors
         controller.plus = plus
         return controller
     }

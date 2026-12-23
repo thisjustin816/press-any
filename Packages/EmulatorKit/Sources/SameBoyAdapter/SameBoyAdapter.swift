@@ -16,13 +16,14 @@ public enum SameBoyAdapterError: Error, Equatable {
     case frameRefreshFailed
     case printerQueueOverflow
     case cheatCodeRefused
+    case knockAnswerRefused
     case linkCableFailed
     case unavailableWhileLinked
 }
 
 public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
     CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
-    LinkCableCapability, RemoteLightCapability, SuperGameBoyBorderCapability {
+    LinkCableCapability, RemoteLightCapability, SuperGameBoyBorderCapability, ControllerColorsCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -56,7 +57,12 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     public private(set) var cheatCodes: [String] = []
     public private(set) var cheatsEnabled = true
 
-    public init() {}
+    private let knockAnswer: KnockAnswer?
+
+    /// `knockAnswer` is what a game that asks what it's running on is told.
+    public init(knockAnswer: KnockAnswer? = nil) {
+        self.knockAnswer = knockAnswer
+    }
 
     public private(set) var printerConnected = false
     public private(set) var buttonBounce = true
@@ -260,6 +266,10 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
             SBSetPrinterConnected(created, printerConnected)
             SBSetJoypadBouncing(created, buttonBounce)
             SBSetHighpassFilter(created, Self.highpassFilter(audioFilter))
+            if let knockAnswer {
+                let accepted = knockAnswer.bytes.withUnsafeBufferPointer { SBSetKnockAnswer(created, $0.baseAddress, $0.count) }
+                guard accepted else { throw SameBoyAdapterError.knockAnswerRefused }
+            }
             return created
         } catch {
             SBDestroy(created)
@@ -649,6 +659,12 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
         return fastBootROM.withUnsafeBytes { bytes in
             SBSkipBootROM(instance, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
+    }
+
+    public var controllerColors: ControllerColors? {
+        var bytes = [UInt8](repeating: 0, count: Int(SB_CONTROLLER_COLORS_SIZE))
+        guard let instance, SBGetControllerColors(instance, &bytes) else { return nil }
+        return ControllerColors(bytes: bytes)
     }
 
     public func consumeRumbleAmplitude() -> Double {

@@ -44,6 +44,7 @@ everything in `roms/` and `patches/` (`sha256sum -c SHA256SUMS` from this direct
 | `gbdk450-link.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades the D-pad with a linked console |
 | `gbdk450-trade.gbc` | GBC | GBDK-2020 4.5.0 | ROM ONLY | dual-mode (0x80), trades blocks of data with a linked console |
 | `ir-link.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | GBC-only, trades blocks of data with another console by infrared |
+| `knock.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | dual-mode (0x80), knocks at 0xFF64 to learn whether it runs in the app |
 | `rgbds-gbc.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | GBC-only (`rgbfix -C`) |
 | `header-sgb-cgb.gbc` | GBC | RGBDS 1.0.4 | ROM ONLY | dual-mode (0x80) with the SGB flag and licensee 0x33 |
 | `gbstudio-gbc.gbc` | GBC | GB Studio 4.3.2 | MBC5+RUMBLE+RAM+BATTERY | color mode, hero |
@@ -143,6 +144,11 @@ and then a short flash per bit with a short gap for 0 and a long one for 1, and 
 answers with a block of its own. The screen is blue at first, green after a good block and red after a
 broken one or no answer. The report at 0xDE00 has the good and the bad blocks as 16-bit numbers, the
 D-pad held on the other console, whether the sensor sees light, and a mix of every byte received.
+
+`knock.gbc` follows [docs/app-detection.md](../docs/app-detection.md). It reads 0xFF64 16 times,
+knocks there and reads 16 more, shows both sets in hexadecimal, and ends with the name it was given or
+`NO ANSWER`. The bytes are at 0xDE00 and 0xDE10. After an answer it gives the controller green and
+indigo buttons. On a console every one is FF.
 
 `gba-link.gba` runs on two to four linked consoles in the serial port's multiplayer mode. Player 1
 starts eight transfers a frame, and each console sends its held buttons and a five-bit count of the

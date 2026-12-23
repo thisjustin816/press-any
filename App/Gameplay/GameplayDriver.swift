@@ -1,5 +1,6 @@
 import EmulationCore
 import EmulationSession
+import EmulatorDomain
 import Foundation
 import QuartzCore
 
@@ -58,6 +59,9 @@ final class GameplayDriver: @unchecked Sendable {
     var onFrame: FrameHandler?
     var onAudio: AudioHandler?
     var onRumble: RumbleHandler?
+    /// The game gave the on-screen controller new colors.
+    var onControllerColors: (@Sendable (ControllerColors) -> Void)?
+    private var lastControllerColors: ControllerColors?
     /// The game is about to rewind, so sound already on its way should stop.
     var onRewindStarted: (@Sendable () -> Void)?
     /// Called for each refresh that rewinds, with where the game is now.
@@ -277,6 +281,10 @@ final class GameplayDriver: @unchecked Sendable {
         if !samples.isEmpty { onAudio?(samples) }
         recordings?.append(RecordedFrame(video: frame, input: buttons, samples: samples, state: state))
         if rumble > 0 { onRumble?(rumble) }
+        if let colors = try runtime.controllerColors(), colors != lastControllerColors {
+            lastControllerColors = colors
+            onControllerColors?(colors)
+        }
         return frame
     }
 

@@ -40,7 +40,14 @@ final class TouchControllerView: UIView {
             setNeedsDisplay()
         }
     }
-    private var palette: ControllerPalette { .resolve(theme, for: traitCollection) }
+    /// The colors the game gave the controller, over the theme's.
+    private(set) var gameColors: ControllerColors? {
+        didSet { setNeedsDisplay() }
+    }
+    private var palette: ControllerPalette {
+        let palette = ControllerPalette.resolve(theme, for: traitCollection)
+        return gameColors.map(palette.wearing) ?? palette
+    }
     var layout: TouchControlLayout { resolver.layout }
 
     // Replaced with a layout for the real bounds in layoutSubviews, before any touch arrives.
@@ -210,6 +217,84 @@ final class TouchControllerView: UIView {
             || (!previous.a && next.a) || (!previous.b && next.b)
             || (!previous.start && next.start) || (!previous.select && next.select)
             || (!previous.l && next.l) || (!previous.r && next.r)
+    }
+
+    /// Puts the controller in the game's colors. The first time they fade in under a glint of light,
+    /// with a tap back when touch haptics are on.
+    func wear(_ colors: ControllerColors) {
+        guard colors != gameColors else { return }
+        guard gameColors == nil, showsControls, window != nil else {
+            gameColors = colors
+            return
+        }
+        UIView.transition(with: self, duration: 0.35, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.gameColors = colors
+            self.layer.displayIfNeeded()
+        }
+        if !UIAccessibility.isReduceMotionEnabled { glint() }
+        if let hapticIntensity { feedback.impactOccurred(intensity: hapticIntensity) }
+    }
+
+    /// Sweeps a band of light across the buttons, and nowhere else.
+    private func glint() {
+        let buttons = CAShapeLayer()
+        buttons.path = controlsPath.cgPath
+        let width = bounds.width * 0.35
+        let band = CAGradientLayer()
+        band.colors = [0, 0.65, 0].map { UIColor.white.withAlphaComponent($0).cgColor }
+        band.startPoint = CGPoint(x: 0, y: 0.45)
+        band.endPoint = CGPoint(x: 1, y: 0.55)
+        band.frame = CGRect(x: -width, y: 0, width: width, height: bounds.height)
+        let light = CALayer()
+        light.frame = bounds
+        light.mask = buttons
+        light.addSublayer(band)
+        layer.addSublayer(light)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { light.removeFromSuperlayer() }
+        let sweep = CABasicAnimation(keyPath: "position.x")
+        sweep.fromValue = -width / 2
+        sweep.toValue = bounds.width + width / 2
+        sweep.duration = 0.9
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        band.add(sweep, forKey: "glint")
+        CATransaction.commit()
+    }
+
+    /// The outline of every control on a Game Boy game's layouts.
+    private var controlsPath: UIBezierPath {
+        let layout = resolver.layout
+        let isPlaytiles = layout.panel == .playtiles
+        let roundNames = !layout.labelPlates.isEmpty || (isPlaytiles && bounds.width > bounds.height)
+        let path = UIBezierPath()
+        for control in [TouchControl.a, .b] {
+            if let rect = layout.drawnRect(control) { path.append(UIBezierPath(ovalIn: cgRect(rect))) }
+        }
+        for control in [TouchControl.start, .select] {
+            guard let rect = layout.drawnRect(control).map(cgRect) else { continue }
+            guard !roundNames else {
+                path.append(UIBezierPath(ovalIn: rect))
+                continue
+            }
+            let pill = UIBezierPath(
+                roundedRect: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height),
+                cornerRadius: min(rect.width, rect.height) / 2
+            )
+            if !isPlaytiles { pill.apply(CGAffineTransform(rotationAngle: CGFloat(layout.selectStartTilt))) }
+            pill.apply(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+            path.append(pill)
+        }
+        if let dpad = layout.drawnRect(.dpad).map(cgRect) {
+            if isPlaytiles {
+                for circle in dpadCircles(in: dpad) { path.append(UIBezierPath(ovalIn: circle)) }
+            } else {
+                path.append(crossPath(in: dpad))
+            }
+        }
+        if isPlaytiles {
+            for button in layout.additionalButtons { path.append(UIBezierPath(ovalIn: cgRect(button.artwork))) }
+        }
+        return path
     }
 
     /// The controller's body, everywhere but the game picture, which shows through from below.
@@ -407,11 +492,8 @@ final class TouchControllerView: UIView {
     private func drawCrossDPad(_ touchRect: TouchRect, face: UIColor, input: EmulatorInputState, palette: ControllerPalette, in context: CGContext) {
         let rect = cgRect(touchRect)
         let arm = rect.width / 3
-        let corner = arm * 0.18
         let center = CGPoint(x: rect.midX, y: rect.midY)
-        // One outline, so the rim follows the cross's edge and not the two bars inside it.
-        let path = UIBezierPath(cgPath: UIBezierPath(roundedRect: rect.insetBy(dx: 0, dy: arm), cornerRadius: corner).cgPath
-            .union(UIBezierPath(roundedRect: rect.insetBy(dx: arm, dy: 0), cornerRadius: corner).cgPath))
+        let path = crossPath(in: rect)
         drawRaised(path, top: lighter(face), bottom: face, pressedFace: face, pressed: false, palette: palette, in: context)
 
         let dimpleColor = face == palette.dpad ? palette.dpadDimple : darker(face, by: 0.2)
@@ -471,19 +553,30 @@ final class TouchControllerView: UIView {
         context.fillPath()
     }
 
+    /// One outline, so the rim follows the cross's edge and not the two bars inside it.
+    private func crossPath(in rect: CGRect) -> UIBezierPath {
+        let arm = rect.width / 3
+        let corner = arm * 0.18
+        return UIBezierPath(cgPath: UIBezierPath(roundedRect: rect.insetBy(dx: 0, dy: arm), cornerRadius: corner).cgPath
+            .union(UIBezierPath(roundedRect: rect.insetBy(dx: arm, dy: 0), cornerRadius: corner).cgPath))
+    }
+
+    /// Up, down, left and right on the Playtiles D-pad.
+    private func dpadCircles(in rect: CGRect) -> [CGRect] {
+        let diameter = min(rect.width, rect.height) * 121 / 347
+        return [
+            CGPoint(x: rect.midX - diameter / 2, y: rect.minY),
+            CGPoint(x: rect.midX - diameter / 2, y: rect.maxY - diameter),
+            CGPoint(x: rect.minX, y: rect.midY - diameter / 2),
+            CGPoint(x: rect.maxX - diameter, y: rect.midY - diameter / 2),
+        ].map { CGRect(origin: $0, size: CGSize(width: diameter, height: diameter)) }
+    }
+
     /// The Playtiles D-pad: four circles, each about a third of the pad across.
     private func drawCircleDPad(_ touchRect: TouchRect, input: EmulatorInputState, palette: ControllerPalette, in context: CGContext) {
-        let rect = cgRect(touchRect)
-        let diameter = min(rect.width, rect.height) * 121 / 347
-        let centers: [(CGPoint, Bool)] = [
-            (CGPoint(x: rect.midX, y: rect.minY + diameter / 2), input.up),
-            (CGPoint(x: rect.midX, y: rect.maxY - diameter / 2), input.down),
-            (CGPoint(x: rect.minX + diameter / 2, y: rect.midY), input.left),
-            (CGPoint(x: rect.maxX - diameter / 2, y: rect.midY), input.right),
-        ]
-        for (center, pressed) in centers {
-            let circle = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-                .offsetBy(dx: 0, dy: pressed ? Self.pressDepth : 0)
+        let pressedSides = [input.up, input.down, input.left, input.right]
+        for (circle, pressed) in zip(dpadCircles(in: cgRect(touchRect)), pressedSides) {
+            let circle = circle.offsetBy(dx: 0, dy: pressed ? Self.pressDepth : 0)
             drawRaised(UIBezierPath(ovalIn: circle), top: lighter(palette.dpad), bottom: palette.dpad, pressedFace: palette.dpadPressed, pressed: pressed, palette: palette, in: context)
         }
     }
@@ -508,7 +601,7 @@ final class TouchControllerView: UIView {
                    pressed: active, palette: palette, in: context)
         let text = NSAttributedString(string: label, attributes: [
             .font: UIFont.systemFont(ofSize: min(14, face.width / CGFloat(label.count + 1)), weight: .bold),
-            .foregroundColor: palette.pillText,
+            .foregroundColor: isFaceButton ? palette.buttonText ?? palette.pillText : palette.pillText,
         ])
         let size = text.size()
         text.draw(at: CGPoint(x: face.midX - size.width / 2, y: face.midY - size.height / 2))
@@ -709,16 +802,12 @@ final class TouchControllerView: UIView {
 
     /// The shaded bottom of a face: `color` moved `amount` of the way toward black.
     private func darker(_ color: UIColor, by amount: CGFloat) -> UIColor {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        return UIColor(red: red * (1 - amount), green: green * (1 - amount), blue: blue * (1 - amount), alpha: alpha)
+        color.darker(by: amount)
     }
 
     /// The lit top of a face: `color` moved `amount` of the way toward white.
     private func lighter(_ color: UIColor, by amount: CGFloat = 0.12) -> UIColor {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        return UIColor(red: red + (1 - red) * amount, green: green + (1 - green) * amount, blue: blue + (1 - blue) * amount, alpha: alpha)
+        color.lighter(by: amount)
     }
 
     private func fillVerticalGradient(_ rect: CGRect, from top: UIColor, to bottom: UIColor, in context: CGContext) {

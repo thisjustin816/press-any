@@ -314,6 +314,12 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         }
     }
 
+    /// See `EmulationSession.controllerColors()`.
+    public func controllerColors() throws -> ControllerColors? {
+        let worker = try activeWorker(requireRunning: false)
+        return try worker.perform { ($0 as? any ControllerColorsCapability)?.controllerColors }
+    }
+
     /// See `EmulationSession.setRewindLength(seconds:)`.
     public func setRewindLength(seconds: Int) throws {
         let worker = try activeWorker(requireRunning: false)

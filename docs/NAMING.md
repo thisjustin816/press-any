@@ -77,6 +77,10 @@ carry a brand. Renaming the product must not change them:
 - Content digests (SHA-256) and anything derived from file bytes.
 - Runtime labels such as dispatch queue labels, Metal function names and thread-dictionary keys.
 
+One value is compared and carries the brand on purpose: games that check for the app read `PRESS ANY`
+([App detection](app-detection.md)). Released games hold a copy, so `AppBrand.nameForGames` keeps that
+text through a rename.
+
 ## Public identifiers still awaiting approval
 
 These are not registered or reserved. Each needs an explicit decision before it is created:

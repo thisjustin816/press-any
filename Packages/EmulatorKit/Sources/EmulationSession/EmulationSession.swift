@@ -760,6 +760,12 @@ public final class EmulationSession: @unchecked Sendable {
         }
     }
 
+    /// The colors the game gave the on-screen controller since it started.
+    public func controllerColors() throws -> ControllerColors? {
+        let (worker, _, _) = try snapshotActive()
+        return try worker.perform { ($0 as? any ControllerColorsCapability)?.controllerColors }
+    }
+
     /// How far back the game can be rewound, zero to keep nothing. Less is kept where the game's
     /// recent states don't fit in memory.
     public func setRewindLength(seconds: Int) throws {

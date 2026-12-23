@@ -110,7 +110,7 @@ until one brings a state. The file stays one recording with one header.
 
 ## Size and cost
 
-Measured on 60 seconds of Jack & Milo Christmas Connection with a release build on Linux:
+Measured on 60 seconds of a GB Studio game with a release build on Linux:
 
 | Track | Bytes per second |
 |---|---|

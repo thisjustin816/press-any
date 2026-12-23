@@ -6,9 +6,13 @@ public struct SameBoyCoreFactory: EmulatorCoreFactory {
     public let replacedDescriptors = SameBoyAdapter.replacedCoreDescriptors
     public let supportedSystems: Set<GameSystem> = [.gameBoy, .gameBoyColor]
 
-    public init() {}
+    private let knockAnswer: KnockAnswer?
+
+    public init(knockAnswer: KnockAnswer? = nil) {
+        self.knockAnswer = knockAnswer
+    }
 
     public func makeCore() throws -> any EmulatorCore {
-        SameBoyAdapter()
+        SameBoyAdapter(knockAnswer: knockAnswer)
     }
 }

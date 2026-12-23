@@ -356,8 +356,8 @@ final class FilenameMetadataParserTests: XCTestCase {
     }
 
     func testADottedRevIsTheHomebrewVersionWithItsBuildSuffix() {
-        let parsed = FilenameMetadataParser.parse(filename: "Match%20Land%20%28World%29%20%28En%29%20%28Rev%200.2.0%2Bdeferred6%29.gb")
-        XCTAssertEqual(parsed.suggestedTitle, "Match Land")
+        let parsed = FilenameMetadataParser.parse(filename: "Pixel%20Pond%20%28World%29%20%28En%29%20%28Rev%200.2.0%2Bdeferred6%29.gb")
+        XCTAssertEqual(parsed.suggestedTitle, "Pixel Pond")
         XCTAssertEqual(parsed.buildMetadata, BuildImportMetadata(region: "World", language: "En", versionString: "0.2.0+deferred6"))
         XCTAssertEqual(parsed.unknownGroups, [])
         XCTAssertEqual(parsed.suggestedBuildName, "v0.2.0+deferred6")
@@ -421,8 +421,8 @@ final class FilenameMetadataParserTests: XCTestCase {
         XCTAssertEqual(hyphenated.suggestedBuildName, "v5 · Stability")
         XCTAssertEqual(hyphenated.releaseKind, .development)
 
-        let underscored = FilenameMetadataParser.parse(filename: "Match_Land_v1.2_beta.gb")
-        XCTAssertEqual(underscored.suggestedTitle, "Match Land")
+        let underscored = FilenameMetadataParser.parse(filename: "Pixel_Pond_v1.2_beta.gb")
+        XCTAssertEqual(underscored.suggestedTitle, "Pixel Pond")
         XCTAssertEqual(underscored.buildMetadata.versionString, "1.2")
         XCTAssertEqual(underscored.buildMetadata.status, "Beta")
 
@@ -436,8 +436,8 @@ final class FilenameMetadataParserTests: XCTestCase {
         XCTAssertEqual(FilenameMetadataParser.parse(filename: "gbdk450-rev-v1.0.gb").suggestedBuildName, "v1.0")
 
         // A dotted version needs no "v"; an all-lowercase name is capitalized.
-        let bare = FilenameMetadataParser.parse(filename: "match-land-live-0.3.0+live1.gb")
-        XCTAssertEqual(bare.suggestedTitle, "Match Land Live")
+        let bare = FilenameMetadataParser.parse(filename: "pixel-pond-live-0.3.0+live1.gb")
+        XCTAssertEqual(bare.suggestedTitle, "Pixel Pond Live")
         XCTAssertEqual(bare.buildMetadata.versionString, "0.3.0+live1")
         XCTAssertNil(bare.buildMetadata.status)
         XCTAssertEqual(bare.suggestedBuildName, "v0.3.0+live1")
@@ -450,20 +450,20 @@ final class FilenameMetadataParserTests: XCTestCase {
 
     func testAStatusEndingAJoinedNameBecomesTheStatus() {
         for (filename, status) in [
-            ("Match-Land-GBC-alpha.21.gbc", "Alpha 21"),
-            ("Match-Land-GBC-alpha-21.gbc", "Alpha 21"),
-            ("Match_Land_GBC_alpha21.gbc", "Alpha 21"),
-            ("match-land-gbc-alpha.21.gbc", "Alpha 21"),
-            ("Match Land GBC alpha.21.gbc", "Alpha 21"),
-            ("Match-Land-GBC-beta.2.gbc", "Beta 2"),
-            ("Match-Land-GBC-rc1.gbc", "RC 1"),
-            ("Match-Land-GBC-demo.2.gbc", "Demo 2"),
-            ("Match-Land-GBC-proto-3.gbc", "Prototype 3"),
-            ("Match-Land-GBC-alpha.gbc", "Alpha"),
-            ("Match-Land-GBC-Beta.gbc", "Beta"),
+            ("Pixel-Pond-GBC-alpha.21.gbc", "Alpha 21"),
+            ("Pixel-Pond-GBC-alpha-21.gbc", "Alpha 21"),
+            ("Pixel_Pond_GBC_alpha21.gbc", "Alpha 21"),
+            ("pixel-pond-gbc-alpha.21.gbc", "Alpha 21"),
+            ("Pixel Pond GBC alpha.21.gbc", "Alpha 21"),
+            ("Pixel-Pond-GBC-beta.2.gbc", "Beta 2"),
+            ("Pixel-Pond-GBC-rc1.gbc", "RC 1"),
+            ("Pixel-Pond-GBC-demo.2.gbc", "Demo 2"),
+            ("Pixel-Pond-GBC-proto-3.gbc", "Prototype 3"),
+            ("Pixel-Pond-GBC-alpha.gbc", "Alpha"),
+            ("Pixel-Pond-GBC-Beta.gbc", "Beta"),
         ] {
             let parsed = FilenameMetadataParser.parse(filename: filename)
-            XCTAssertEqual(parsed.suggestedTitle, "Match Land", filename)
+            XCTAssertEqual(parsed.suggestedTitle, "Pixel Pond", filename)
             XCTAssertEqual(parsed.buildMetadata, BuildImportMetadata(status: status), filename)
             XCTAssertEqual(parsed.suggestedBuildName, status, filename)
             XCTAssertEqual(parsed.releaseKind, .development, filename)
@@ -472,28 +472,28 @@ final class FilenameMetadataParserTests: XCTestCase {
     }
 
     func testAStatusWordThatCouldBelongToATitleNeedsANumber() {
-        for filename in ["Match-Land-Demo.gbc", "Match-Land-Preview.gbc", "Match-Land-RC.gbc", "Alpha.gbc", "Alpha-Wave.gbc", "Beta-Test-Land.gbc"] {
+        for filename in ["Pixel-Pond-Demo.gbc", "Pixel-Pond-Preview.gbc", "Pixel-Pond-RC.gbc", "Alpha.gbc", "Alpha-Wave.gbc", "Beta-Test-Land.gbc"] {
             let parsed = FilenameMetadataParser.parse(filename: filename)
             XCTAssertNil(parsed.buildMetadata.status, filename)
             XCTAssertEqual(parsed.suggestedBuildName, "Original", filename)
         }
         // A version already names the Build, and the words after it stay the variant.
-        let versioned = FilenameMetadataParser.parse(filename: "Match-Land-GBC-0.4.0-alpha.21.gbc")
+        let versioned = FilenameMetadataParser.parse(filename: "Pixel-Pond-GBC-0.4.0-alpha.21.gbc")
         XCTAssertEqual(versioned.buildMetadata.versionString, "0.4.0")
         XCTAssertEqual(versioned.suggestedBuildName, "v0.4.0 · Alpha 21")
     }
 
     func testASystemRegionAndLanguageEndingAJoinedNameAreTagsNotTitle() {
-        let name = FilenameMetadataParser.parse(filename: "Match_Land_GBC_World_En_Rev_0.4.0-alpha.19.gbc")
-        XCTAssertEqual(name.suggestedTitle, "Match Land")
+        let name = FilenameMetadataParser.parse(filename: "Pixel_Pond_GBC_World_En_Rev_0.4.0-alpha.19.gbc")
+        XCTAssertEqual(name.suggestedTitle, "Pixel Pond")
         XCTAssertEqual(name.buildMetadata.region, "World")
         XCTAssertEqual(name.buildMetadata.language, "En")
         XCTAssertEqual(name.buildMetadata.versionString, "0.4.0")
         XCTAssertEqual(name.buildMetadata.status, "Alpha 19")
         XCTAssertEqual(name.suggestedBuildName, "v0.4.0 · Alpha 19")
 
-        let hyphenated = FilenameMetadataParser.parse(filename: "match-land-gbc-world-en.gbc")
-        XCTAssertEqual(hyphenated.suggestedTitle, "Match Land")
+        let hyphenated = FilenameMetadataParser.parse(filename: "pixel-pond-gbc-world-en.gbc")
+        XCTAssertEqual(hyphenated.suggestedTitle, "Pixel Pond")
         XCTAssertEqual(hyphenated.buildMetadata.region, "World")
         XCTAssertEqual(hyphenated.buildMetadata.language, "En")
 
