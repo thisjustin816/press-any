@@ -1773,11 +1773,13 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
 - Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
   it. The bottom bar offers Select All / Deselect All, Add to Collection and Delete (n) for the
-  visible Games, and deleting asks once. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
+  visible Games, and deleting asks once. Inside a collection, Remove (n) takes Delete's place and
+  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
   the selection without opening or playing a Game.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
-  Favorites, Collections, Rename and Game Settings; then Delete Game. A list row swipes right to Play and left
-  to Delete.
+  Favorites, Collections, Rename and Game Settings; then Delete Game. Inside a collection it also
+  offers to remove the Game from that collection. A list row swipes right to Play and left to
+  Delete, or inside a collection to Remove from it.
 - Sort By remembers Title (the default), Recently Played, Recently Added, Recently Changed,
   Playtime, System, Hack Author, Version or Manual. Recent play, added, changed and playtime sort
   largest first. Recently Played uses the later of the Game's date added and last played, so new
@@ -1793,10 +1795,18 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
 - Once there is a collection, a bar above the Games names the one on screen, All Games or a
-  collection, and its menu switches between them. The menu also has New Collection, and Rename
-  Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
+  collection, and its menu switches between them. The menu also has New Collection, and Add Games,
+  Rename Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
   inside a collection, which has no order of its own. The library opens at All Games. A collection
   made without Games, from Add or the bar, is shown at once.
+- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n)
+  above them. Games the collection already has are dimmed, marked Added and can't be chosen; with none
+  left to add, a message says so instead. Search stays on screen and finds more without losing the
+  Games already chosen. Adding them or Cancel clears the search and goes back to the collection. When a Game joins the library outside the collection on screen, as
+  an import does, the library shows All Games, so the new Game isn't hidden.
+- Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
+  Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
+  name is blank. A name another collection has asks again and says so, with the text kept.
 - Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
   Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
   Collection while selecting, starts with those Games. Adding selected Games ends selecting.

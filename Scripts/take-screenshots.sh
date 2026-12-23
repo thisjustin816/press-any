@@ -10,7 +10,8 @@ set -euo pipefail
 # ROMS is `hero` (the default), `all`, or a comma-separated list of manifest tags and filenames.
 # Optional environment: SHOTS (`listing`, the default: the ten App Store screenshots, numbered in
 # listing order; `summary`: one of each screen and every menu, for review; `every-rom`: summary
-# plus each ROM's game, Technical Info and gameplay), DEVICE (simulator name), APPEARANCE (light or dark),
+# plus each ROM's game, Technical Info and gameplay; `collections`: each step of making, filling and
+# deleting a collection), DEVICE (simulator name), APPEARANCE (light or dark),
 # TEXT_SIZE (`default`, or a `simctl ui content_size` value such as
 # accessibility-extra-extra-extra-large), IMPORT_ROM (the file the import review opens, which is
 # never seeded), and GAME_URL with GAME_SHA256 (and optionally GAME_NAME): a real game for the
@@ -166,6 +167,12 @@ if shots == "listing":
         "import-review", "play-lcd", "build-info", "quick-play", "play-landscape-gamepad"]))
     print("\n".join(lines))
     sys.exit()
+if shots == "collections":
+    # One launch seeds the library; the UI test takes every shot of the walkthrough.
+    shot("library", 8, "library")
+    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testCollections")
+    print("\n".join(lines))
+    sys.exit()
 # The first launch seeds the library, so it waits longest.
 shot("library", 8, "library")
 shot("settings", 4, "settings")
@@ -182,7 +189,7 @@ elif shots == "summary":
         if f := first(lambda r: r["system"] == system):
             shot(f"play:{f}", 10, f"play-{system.lower()}")
 else:
-    sys.exit(f"SHOTS must be listing, summary or every-rom, not {shots!r}")
+    sys.exit(f"SHOTS must be listing, summary, every-rom or collections, not {shots!r}")
 # Every display filter (DisplayFilter's raw values), on a GB and a GBC game, or on the game given,
 # after its button script and the play shot's wait when there is one.
 filters = ("off", "lcd1x", "lcd3x", "monochromeLCD", "authenticGBC", "gbaLCD", "sp101LCD", "scanlines",
@@ -266,6 +273,9 @@ for attempt in 1 2 3 4 5 6; do
   sleep 10
 done
 xcrun simctl terminate "$udid" com.apple.Preferences 2>/dev/null || true
+# A new simulator covers the keyboard with a tip about sliding to type until this says it was shown.
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true
 xcrun simctl ui "$udid" appearance "$appearance"
 if [ "$text_size" != default ]; then
   xcrun simctl ui "$udid" content_size "$text_size"
