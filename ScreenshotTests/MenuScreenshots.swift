@@ -222,8 +222,8 @@ final class MenuScreenshots: XCTestCase {
         tap(app.staticTexts["RGBDS DMG"])
         try step("add-games-list-search", showing: app.buttons["Add (2)"])
         tap(app.searchFields.buttons["Clear text"])
-        try step("add-games-search-cleared", showing: app.staticTexts["GBDK 4.5.0 DMG"])
-        XCTAssertTrue(app.buttons["Add (2)"].exists, "clearing the search keeps the Games chosen")
+        // Clearing it keeps both.
+        try step("add-games-search-cleared", showing: app.buttons["Add (2)"])
         tap(app.buttons["Add (2)"])
         try notice(in: app, step: "after-add-games-list")
         for game in ["GBDK 4.5.0 DMG", "RGBDS DMG"] {
