@@ -255,7 +255,7 @@ final class MenuScreenshots: XCTestCase {
     /// a row until it scrolls into view, so the row may not exist until after a swipe.
     func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 5)
-        for _ in 0..<6 where !(element.exists && element.isHittable) {
+        for _ in 0..<16 where !(element.exists && element.isHittable) {
             app.swipeUp()
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) is on screen")

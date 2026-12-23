@@ -90,7 +90,12 @@ extension MenuScreenshots {
             menu.tap()
             sleep(1)
             try save("\(name)-menu")
-            scrollMenu(to: app.buttons["Close Game"], openedFrom: menu, in: app)
+            // At large text sizes the menu scrolls; at the default size it shows every row at once.
+            for _ in 0..<2 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+                sleep(1)
+            }
             try save("\(name)-menu-lower")
         }
     }
@@ -104,7 +109,7 @@ extension MenuScreenshots {
         try openSubmenu("Slow Motion", openedFrom: menu, in: app)
         try save("menu-slow-motion")
         // One tap outside closes the submenu and another the menu, which leaves the game paused.
-        for _ in 0..<3 where app.buttons["Restart"].exists {
+        for _ in 0..<3 where app.buttons["Slow Motion"].exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
             sleep(1)
         }
@@ -180,6 +185,7 @@ extension MenuScreenshots {
         XCTAssertTrue(shared.navigationBars["Shared Recording"].waitForExistence(timeout: 15))
         sleep(2)
         try save("shared-recording")
+        scrollTo(shared.sliders.firstMatch, in: shared)
         shared.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.6)
         sleep(1)
         try save("shared-recording-later")
