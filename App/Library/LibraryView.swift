@@ -328,10 +328,11 @@ struct LibraryView: View {
     @ViewBuilder
     private var games: some View {
         if model.visibleGames.isEmpty {
-            // At the largest text the message and its buttons can be taller than the screen.
+            // At the largest text the icon gives way to the buttons, which can still need to scroll.
             ViewThatFits(in: .vertical) {
-                emptyLibrary
-                ScrollView { emptyLibrary }.scrollOverflowCue()
+                emptyLibrary(showsIcon: true)
+                emptyLibrary(showsIcon: false)
+                ScrollView { emptyLibrary(showsIcon: false) }.scrollOverflowCue()
             }
         } else if displayMode == .grid {
             gameGrid
@@ -340,9 +341,13 @@ struct LibraryView: View {
         }
     }
 
-    private var emptyLibrary: some View {
+    private func emptyLibrary(showsIcon: Bool) -> some View {
         ContentUnavailableView {
-            Label("No Games", systemImage: "gamecontroller")
+            if showsIcon {
+                Label("No Games", systemImage: "gamecontroller")
+            } else {
+                Text("No Games")
+            }
         } description: {
             Text(emptyMessage)
         } actions: {
@@ -473,8 +478,13 @@ struct LibraryView: View {
                         Text(name).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                             .multilineTextAlignment(.leading)
                         // A star beside the name, because a word after a long name would be cut.
-                        if model.favoritesOnly { Image(systemName: "star.fill").font(.caption) }
-                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                        // Both stop growing before they crowd the name.
+                        Group {
+                            if model.favoritesOnly { Image(systemName: "star.fill") }
+                            Image(systemName: "chevron.up.chevron.down")
+                        }
+                        .font(.caption)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 10)
