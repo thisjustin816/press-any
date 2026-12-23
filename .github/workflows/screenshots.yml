@@ -17,9 +17,9 @@ on:
         default: hero
         required: true
       shots:
-        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections
+        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections; import chooses where an import goes in a large library
         type: choice
-        options: [listing, summary, every-rom, collections]
+        options: [listing, summary, every-rom, collections, import]
         default: listing
       appearance:
         description: Simulator appearance; both runs a light and a dark job side by side

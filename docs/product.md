@@ -462,6 +462,11 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Import Review
 
 - The destination and Build details come first: a new Game or an existing one.
+- **Choosing the destination.** The first row opens a list with New Game at the top, then Likely
+  Matches when there are any, then the rest of the library by title. Each Game shows its artwork,
+  system and number of Builds, and search looks through titles and aliases. Choosing one returns to
+  review, where the row reads "Add Build to" and the Game's title. Quick Play's Add to Library uses
+  the same list.
 - **Matching an existing Game.** Exact duplicates keep their existing Build. A known No-Intro dump
   joins the one Game holding its family or recorded base lineage; several Games require a choice.
   Unknown ROMs compare their filename title, header title and hack base title with Game titles and
@@ -479,7 +484,7 @@ changes the library; review shows what will happen; commit is all or nothing.
   titles provide no header evidence. Different high-confidence toolchains or exclusively
   incompatible DMG/CGB support rule out a suggestion. High confidence requires two strong signals,
   or one strong signal with two supporting signals, and a clear lead. It preselects the Game. Medium
-  confidence keeps New Game selected and lists the candidate first for a one-tap choice. The
+  confidence keeps New Game selected and lists the candidate under Likely Matches. The
   evidence line below the destination reads "Likely another build of Moon Garden: same header title,
   87% of ROM banks shared, both GBDK" or "Possibly another build of ..." and explains the signals.
   Ranked candidates precede other Games in score order, after No-Intro family Games. Shared banks
@@ -1753,7 +1758,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Play uses it; turned off, the Game's current preferred save stays. Import Save File… on a Game's
   page opens the same Open Save with that Game fixed. When a save in the chosen Game already holds
   the same bytes, Open Save names it and its button reads Import Anyway. Existing profiles and saves
-  are never changed.
+  are never changed. Both choose the Game from the list Import Review uses, with the preselected
+  Game under Likely Matches.
 - A file shared mid-game opens over the game, which pauses as for the game menu and stays paused
   afterward. Quick Play from that sheet reads "Close Game and Quick Play": the running game closes
   the normal way, saving first, and a Quick Play session still offers Keep for Later before the new

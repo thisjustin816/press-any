@@ -24,8 +24,9 @@ final class MenuScreenshots: XCTestCase {
         }
     }
 
-    /// The screenshots `step` has taken.
+    /// The screenshots `step` has taken, and what their names start with.
     private var steps = 0
+    private var walkthrough = "collections"
 
     func test1AddMenu() throws {
         let app = try launch("library")
@@ -318,11 +319,49 @@ final class MenuScreenshots: XCTestCase {
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the bar goes with the last collection")
     }
 
+    /// Chooses where an import goes in a large library: the list with its likely match, a search with
+    /// and without results, then an existing Game and a new one. It starts from the file the script
+    /// keeps out of the library.
+    func testImportDestination() throws {
+        continueAfterFailure = true
+        walkthrough = "import"
+        let folder = URL(fileURLWithPath: try settings().roms).appendingPathComponent("unimported")
+        let rom = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+        let app = try launch("import:unimported/\(rom)")
+        let destination = app.descendants(matching: .any)["importReview.destination"]
+        try step("review", showing: destination)
+        tap(destination)
+        try step("list", showing: app.staticTexts["Likely Matches"])
+        app.swipeUp()
+        try step("list-scrolled")
+
+        search("qqq", in: app)
+        try step("search-without-results")
+        tap(app.buttons["Clear text"])
+        search("garden", in: app)
+        let game = tile("Midnight Garden", in: app)
+        try step("search", showing: game)
+        tap(game)
+        try step("existing-game-chosen", showing: destination)
+        assertRow(destination, reads: ["Add Build to", "Midnight Garden"])
+
+        tap(destination)
+        tap(app.buttons["importDestination.newGame"])
+        try step("new-game-chosen", showing: destination)
+        assertRow(destination, reads: ["Import as", "New Game"])
+    }
+
+    /// Checks a row whose title and value VoiceOver reads as one element.
+    private func assertRow(_ row: XCUIElement, reads parts: [String]) {
+        let text = "\(row.label) \(row.value as? String ?? "")"
+        for part in parts { XCTAssertTrue(text.contains(part), "\(text) shows \(part)") }
+    }
+
     /// Saves the message a change shows, which leaves by itself after a few seconds.
     private func notice(in app: XCUIApplication, step name: String) throws {
         let message = app.staticTexts["library.notice"]
         steps += 1
-        try expect(message, then: String(format: "collections-%02d-%@", steps, name))
+        try expect(message, then: String(format: "%@-%02d-%@", walkthrough, steps, name))
         _ = message.waitForNonExistence(timeout: 10)
     }
 
@@ -360,11 +399,13 @@ final class MenuScreenshots: XCTestCase {
     }
 
     private func search(_ text: String, in app: XCUIApplication) {
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "search is on screen")
-        guard field.exists else { return }
+        let first = app.searchFields.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "search is on screen")
+        guard first.exists else { return }
+        // A sheet's search field comes after the library's, which it covers.
+        let field = app.searchFields.allElementsBoundByIndex.last(where: \.isHittable) ?? first
         field.tap()
-        field.typeText(text)
+        app.typeText(text)
     }
 
     /// Taps an element once it can be, or records that it never appeared. At large text sizes a
@@ -401,7 +442,7 @@ final class MenuScreenshots: XCTestCase {
         if let item { _ = item.firstMatch.waitForExistence(timeout: 5) }
         Thread.sleep(forTimeInterval: 1.5)
         steps += 1
-        try expect(item?.firstMatch ?? XCUIApplication(), then: String(format: "collections-%02d-%@", steps, name))
+        try expect(item?.firstMatch ?? XCUIApplication(), then: String(format: "%@-%02d-%@", walkthrough, steps, name))
     }
 
     /// In landscape the game menu is taller than the screen, and a row below its bottom edge isn't

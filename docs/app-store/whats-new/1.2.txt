@@ -17,6 +17,7 @@ Safety copies
 Press Any keeps a copy of your save before a step that changes it, such as loading an older state, importing over it or switching Builds. Loading another state now updates the same copy, so the list doesn't fill up. In Game Details, copies are folded under their save as Kept Copies, and Put Back returns the save to that copy.
 
 Also new
+- Choosing a Game for an imported ROM, patch or save now has a searchable list, with likely matches first
 - Game Details shows when each save was made, the Build that saved it and the save it was copied from
 - Import Save File on a Game's page asks for a name and says when the Game already has the same save
 - A copy made for another Build is named after the save it started from

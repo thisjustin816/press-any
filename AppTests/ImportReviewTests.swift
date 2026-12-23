@@ -238,6 +238,55 @@ final class ImportReviewTests: XCTestCase {
         XCTAssertEqual(result.game.primaryTitle, "Example")
     }
 
+    func testDestinationListPutsLikelyGamesFirstAndSearchesTitlesAndAliases() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let coordinator = ImportCoordinator(
+            analyzer: container.importAnalyzer,
+            committer: container.importCommitter,
+            assetStore: container.fileStore
+        )
+        func review(_ filename: String, marker: UInt8) throws -> ImportReviewViewModel {
+            var bytes = Data(repeating: 0, count: 0x8000)
+            bytes[0x200] = marker
+            let file = root.appendingPathComponent(filename)
+            try bytes.write(to: file)
+            return ImportReviewViewModel(
+                analysis: try coordinator.analyzeROM(at: file),
+                games: try container.repositories.games.fetchGames(),
+                coordinator: coordinator,
+                existingBuilds: { container.builds(in: $0) }
+            )
+        }
+        for (index, title) in ["Apple Orchard", "Moon Garden", "Zebra Run"].enumerated() {
+            let new = try review("\(title) v1.0.gb", marker: UInt8(index + 1))
+            new.choose(.newGame)
+            _ = try new.commit()
+        }
+        var orchard = try XCTUnwrap(container.repositories.games.fetchGames().first { $0.primaryTitle == "Apple Orchard" })
+        orchard.aliases = ["Fruit Farm"]
+        try container.repositories.games.updateGame(orchard)
+
+        let update = try review("Moon Garden v2.0.gb", marker: 9)
+        XCTAssertEqual(update.likelyGames.map(\.primaryTitle), ["Moon Garden"])
+        XCTAssertEqual(update.otherGames.map(\.primaryTitle), ["Apple Orchard", "Zebra Run"])
+        XCTAssertEqual(update.games.matching(" garden ").map(\.primaryTitle), ["Moon Garden"])
+        XCTAssertEqual(update.games.matching("fruit").map(\.primaryTitle), ["Apple Orchard"])
+        XCTAssertTrue(update.games.matching("Nothing Here").isEmpty)
+
+        update.choose(.existing(orchard.id))
+        XCTAssertEqual(update.destinationGame?.id, orchard.id)
+        update.buildDisplayName = "Mine"
+        update.choose(.newGame)
+        XCTAssertNil(update.destinationGame)
+        XCTAssertEqual(update.buildDisplayName, "Mine", "a name the player typed stays")
+        update.choose(.existing(orchard.id))
+        let result = try update.commit()
+        XCTAssertEqual(result.game.id, orchard.id)
+        XCTAssertEqual(container.builds(in: orchard.id).count, 2)
+    }
+
     func testANewHomebrewBuildJoinsTheMatchingGameAsBaseAndPreferred() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

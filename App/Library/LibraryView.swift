@@ -600,24 +600,10 @@ struct LibraryView: View {
     }
 
     private func gameListLabel(_ game: Game) -> some View {
-        HStack(spacing: 12) {
-            GameArtworkView(url: container.artworkURL(for: game), system: model.system(of: game), title: game.primaryTitle)
-                .frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(game.primaryTitle).font(.headline)
-                    if game.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.caption)
-                            .foregroundStyle(.yellow)
-                            .accessibilityLabel("Favorite")
-                    }
-                }
-                Text(listSubtitle(for: game))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
+        GameListRow(
+            game: game, system: model.system(of: game), artworkURL: container.artworkURL(for: game),
+            subtitle: listSubtitle(for: game)
+        )
     }
 
     private func listSubtitle(for game: Game) -> String {
@@ -752,6 +738,7 @@ struct LibraryView: View {
                 games: model.games,
                 coordinator: importCoordinator,
                 existingBuilds: { container.builds(in: $0) },
+                artworkURL: { container.artworkURL(for: $0) },
                 setArtwork: { _ = try container.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
                 fetchArtwork: container.fetchArtworkAfterImport,
                 proposeArtwork: container.proposeImportArtwork,
@@ -833,7 +820,7 @@ private struct GameLibraryTile: View {
 }
 
 /// The Game's assigned artwork, or a cartridge for its system with its title on the label.
-private struct GameArtworkView: View {
+struct GameArtworkView: View {
     let url: URL?
     let system: GameSystem
     let title: String

@@ -212,6 +212,7 @@ struct SharedFileView: View {
                 games: games,
                 coordinator: coordinator,
                 existingBuilds: { container.builds(in: $0) },
+                artworkURL: { container.artworkURL(for: $0) },
                 setArtwork: { _ = try container.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
                 fetchArtwork: container.fetchArtworkAfterImport,
                 proposeArtwork: container.proposeImportArtwork,
