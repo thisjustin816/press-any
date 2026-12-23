@@ -337,7 +337,7 @@ final class MenuScreenshots: XCTestCase {
 
         search("qqq", in: app)
         try step("search-without-results")
-        tap(app.searchFields.firstMatch.buttons["Clear text"])
+        tap(app.buttons["Clear text"])
         search("garden", in: app)
         let game = tile("Midnight Garden", in: app)
         try step("search", showing: game)
@@ -392,11 +392,13 @@ final class MenuScreenshots: XCTestCase {
     }
 
     private func search(_ text: String, in app: XCUIApplication) {
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "search is on screen")
-        guard field.exists else { return }
+        let first = app.searchFields.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "search is on screen")
+        guard first.exists else { return }
+        // A sheet's search field comes after the library's, which it covers.
+        let field = app.searchFields.allElementsBoundByIndex.last(where: \.isHittable) ?? first
         field.tap()
-        field.typeText(text)
+        app.typeText(text)
     }
 
     /// Taps an element once it can be, or records that it never appeared. At large text sizes a
