@@ -1778,10 +1778,14 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - The wordmark uses rounded Corporatus artwork with a pink A and navy lettering in Light Mode,
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
 - Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
-  it. The bottom bar offers Select All / Deselect All, Add to Collection and Delete (n) for the
-  visible Games, and deleting asks once. Inside a collection, Remove (n) takes Delete's place and
-  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not selected to VoiceOver. Tapping while selecting changes
-  the selection without opening or playing a Game.
+  it. Tapping while selecting changes the selection without opening or playing a Game. A bar above
+  the search field says how many Games are chosen and offers Select All / Deselect All for the
+  visible Games, Collections and Delete, which asks once. Search stays available, and chosen Games
+  stay chosen when a search, Favorites Only or another collection hides them: the bar says how many
+  aren't on screen, and so does the question before deleting, which names up to three. Inside a collection, Remove takes Delete's place and
+  opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not
+  selected to VoiceOver. The bar's labels stop growing at the largest standard text size and
+  enlarge on touch and hold.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
   Favorites, Collections, Rename and Game Settings; then Delete Game. Inside a collection it also
   offers to remove the Game from that collection. A list row swipes right to Play and left to
@@ -1801,21 +1805,26 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
 - Once there is a collection, a bar above the Games names the one on screen, All Games or a
-  collection, and its menu switches between them. The menu also has New Collection, and Add Games,
-  Rename Collection and Delete Collection for the one on screen. Search, Sort By and Favorites Only apply
-  inside a collection, which has no order of its own. The library opens at All Games. A collection
-  made without Games, from Add or the bar, is shown at once.
-- Add Games, also a button on an empty collection, shows All Games with selecting on and Add (n)
-  above them. Games the collection already has are dimmed, marked Added and can't be chosen; with none
-  left to add, a message says so instead. Search stays on screen and finds more without losing the
-  Games already chosen. Adding them or Cancel clears the search and goes back to the collection. When a Game joins the library outside the collection on screen, as
-  an import does, the library shows All Games, so the new Game isn't hidden.
-- Adding Games to a collection or removing them shows a brief message, such as "Added 2 Games to
-  Homebrew", with a tap, and VoiceOver speaks it. Create and Rename stay off while a collection's
-  name is blank. A name another collection has asks again and says so, with the text kept.
-- Collections, in a Game's long-press menu and Game Details' More menu, checks each collection the
-  Game is in; tapping one adds the Game or takes it out. New Collection there, and under Add to
-  Collection while selecting, starts with those Games. Adding selected Games ends selecting.
+  collection. Tapping it opens a sheet that lists them with how many Games each holds, New Collection
+  first, and a search once there are more than eight. Beside the name, a collection's own menu has Add
+  Games, Rename Collection and Delete Collection. Search, Sort By and Favorites Only apply inside a
+  collection, which has no order of its own. The library opens at the collection last on screen, or
+  All Games if it's gone. A collection made without Games, from Add or the bar, is shown at once.
+- Add Games, also a button on an empty collection, opens a list of the whole library in the library's
+  order, with its own search. Several Games can be chosen, one search after another, and Add (n)
+  adds them. Games the collection already has come last, dimmed, under their own heading; with none
+  left to add, a message says so instead. The library's own search and Favorites Only don't change.
+- When a Game joins the library where a collection, search or Favorites Only would hide it, as an
+  import can, the library clears what hides it.
+- Adding Games with Add Games, or taking Games out of a collection, shows a brief message, such as
+  "Added 2 Games to Homebrew", with a tap, and VoiceOver speaks it. After a removal it offers Undo and
+  stays longer, longest with VoiceOver on.
+- A collection is named in a sheet. Create and Rename stay off while the name is blank. A name another
+  collection has stays in the field with the reason below it.
+- Collections, in a Game's long-press menu, Game Details' More menu and the bar while selecting, opens
+  a sheet that checks each collection the Games are in, or marks one that holds only some of them.
+  Tapping one adds the Games or takes them out, and the sheet stays open until Done. New Collection
+  there starts with those Games. Changing the selected Games' collections ends selecting.
 - Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
   preferred save. Builds list the Base first, then newest first: higher versions, then Builds
   without a version, most recently added first. The toolbar has a Favorite star, Select and More (Game Settings, Rename Game,

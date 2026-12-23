@@ -96,11 +96,7 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         let library = libraryModel(container)
         library.reload()
 
-        // Selecting several Games adds them all to a new collection and ends selecting.
-        library.selection.toggleMode()
-        library.selection.ids = [alpha, gamma]
-        library.createCollection(named: "Hacks", gameIDs: library.selection.ids)
-        XCTAssertFalse(library.selection.isSelecting)
+        try library.createCollection(named: "Hacks", gameIDs: [alpha, gamma])
         XCTAssertNil(library.collectionID, "adding Games leaves the library where it was")
         let hacks = try XCTUnwrap(library.collections.first)
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta, gamma])
@@ -123,19 +119,36 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha])
         library.favoritesOnly = false
 
-        // A selected Game that leaves the collection on screen is no longer selected.
+        // Chosen Games stay chosen while a search or another collection hides them, or after leaving
+        // the collection on screen.
         library.selection.toggleMode()
         library.selection.ids = [alpha, gamma]
-        library.setMembership(of: alpha, in: hacks, false)
-        XCTAssertEqual(library.selection.ids, [gamma])
+        library.searchText = "Nothing"
+        library.collectionID = nil
+        library.selection.toggle(beta)
+        library.searchText = ""
+        library.collectionID = hacks.id
+        try library.setMembership(of: [alpha], in: hacks, false)
+        XCTAssertEqual(library.selection.ids, [alpha, beta, gamma])
         XCTAssertEqual(library.visibleGames.map(\.id), [gamma])
+        // A list reports only its own rows.
+        library.listSelection = []
+        XCTAssertEqual(library.selection.ids, [alpha, beta], "a list keeps what isn't among its rows")
+        library.selection.toggleAll([gamma])
+        XCTAssertEqual(library.selection.ids, [alpha, beta, gamma])
+        library.selection.toggleAll([gamma])
+        XCTAssertEqual(library.selection.ids, [alpha, beta])
+        library.requestSelectedDeletion()
+        XCTAssertEqual(library.pendingBatchDeletion?.items.count, 2)
+        XCTAssertEqual(library.deletionNote, "Includes Alpha and Beta, not on screen.")
+        library.pendingBatchDeletion = nil
 
         library.deleteCollection(hacks)
         XCTAssertNil(library.collectionID, "deleting the collection on screen shows All Games")
         XCTAssertEqual(library.visibleGames.count, 3)
     }
 
-    func testAddGamesFillsACollectionAndRemovingKeepsTheGames() throws {
+    func testAddGamesFillsACollectionAndRemovingCanBeUndone() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
@@ -144,90 +157,89 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
         let library = libraryModel(container)
         library.reload()
-        library.createCollection(named: "Hacks")
+        try library.createCollection(named: "Hacks")
         let hacks = try XCTUnwrap(library.currentCollection)
         library.favoritesOnly = true
-
-        library.chooseGames(for: hacks)
-        XCTAssertEqual(library.addingTo?.id, hacks.id)
-        XCTAssertTrue(library.selection.isSelecting)
-        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta, gamma], "Add Games chooses from every Game")
-        // Searching for one Game after another keeps those already chosen, even past a search with no match.
-        library.selection.toggle(alpha)
-        library.searchText = "Beta"
-        library.selection.toggle(beta)
-        library.searchText = "Nothing"
-        XCTAssertEqual(library.selection.ids, [alpha, beta])
-        library.addSelection(to: hacks)
-        XCTAssertFalse(library.selection.isSelecting)
-        XCTAssertNil(library.addingTo)
-        XCTAssertEqual(library.collectionID, hacks.id, "adding returns to the collection")
+        library.searchText = "Gamma"
+        XCTAssertEqual(library.sortedGames.map(\.id), [alpha, beta, gamma], "Add Games chooses from every Game")
+        XCTAssertTrue(library.canAddGames(to: hacks))
+        XCTAssertNil(library.notice)
+        try library.addGames([alpha, beta], to: hacks)
         XCTAssertEqual(library.notice?.text, "Added 2 Games to Hacks")
-        XCTAssertEqual(library.searchText, "", "the last search doesn't hide what was added")
-        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
-
-        // Games already there can't be chosen, and canceling returns without a change.
-        library.chooseGames(for: try XCTUnwrap(library.currentCollection))
-        XCTAssertEqual(library.visibleGames.map { library.isAlreadyAdded($0) }, [true, true, false])
-        XCTAssertEqual(library.selectableIDs, [gamma])
-        library.selection.toggle(gamma)
-        // A list reports only the rows a search leaves on screen.
-        library.searchText = "Alpha"
-        library.listSelection = []
-        XCTAssertEqual(library.selection.ids, [gamma], "a list keeps what the search hides")
+        XCTAssertNil(library.notice?.removal)
+        XCTAssertTrue(library.favoritesOnly, "adding Games leaves the library's own filters alone")
+        library.favoritesOnly = false
         library.searchText = ""
-        library.listSelection = []
-        XCTAssertTrue(library.selection.ids.isEmpty, "a list can still clear what it shows")
-        library.selection.toggle(gamma)
-        library.selection.toggleMode()
-        XCTAssertNil(library.addingTo)
-        XCTAssertEqual(library.collectionID, hacks.id)
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
 
-        library.setMembership(of: gamma, in: hacks, true)
-        library.chooseGames(for: try XCTUnwrap(library.currentCollection))
-        XCTAssertNil(library.addingTo, "there is nothing left to choose")
+        try library.addGames([gamma], to: hacks)
+        XCTAssertFalse(library.canAddGames(to: try XCTUnwrap(library.currentCollection)))
         XCTAssertEqual(library.notice?.text, "Hacks already has every Game")
-        library.setMembership(of: gamma, in: hacks, false)
+        try library.setMembership(of: [gamma], in: hacks, false)
 
+        // Only Games in the collection leave it, and Undo puts back only those.
         library.selection.toggleMode()
-        library.selection.ids = [alpha, beta]
-        library.removeSelection(from: hacks)
+        library.selection.ids = [alpha, beta, gamma]
+        library.remove(library.selection.ids, from: try XCTUnwrap(library.currentCollection))
         XCTAssertFalse(library.selection.isSelecting)
         XCTAssertEqual(library.notice?.text, "Removed 2 Games from Hacks")
         XCTAssertTrue(library.visibleGames.isEmpty)
         XCTAssertEqual(library.games.count, 3, "the Games stay in the library")
+        let removal = try XCTUnwrap(library.notice?.removal)
+        try container.libraryDeletion.delete(container.libraryDeletion.planGameDeletion(gameID: beta))
+        library.reload()
+        library.undo(removal)
+        XCTAssertNil(library.errorMessage)
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha], "a Game deleted since isn't put back")
     }
 
-    func testANewGameOutsideTheCollectionShowsAllGames() throws {
+    func testANewGameIsNeverHidden() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
         let alpha = try importROM(into: container, root: root, title: "Alpha").gameID
         let library = libraryModel(container)
         library.reload()
-        library.createCollection(named: "Hacks", gameIDs: [alpha])
-        XCTAssertEqual(library.notice?.text, "Added to Hacks")
+        try library.createCollection(named: "Hacks", gameIDs: [alpha])
         let hacks = try XCTUnwrap(library.collections.first)
         library.collectionID = hacks.id
+        library.searchText = "Alpha"
         library.reload()
         XCTAssertEqual(library.collectionID, hacks.id, "a change that adds no Game stays in the collection")
+        XCTAssertEqual(library.searchText, "Alpha")
 
         let beta = try importROM(into: container, root: root, title: "Beta", byte: 1).gameID
         library.reload()
         XCTAssertNil(library.collectionID)
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
 
-        // A Game that arrives already in the collection is on screen, so the view stays.
+        // A Game that arrives already in the collection needs only the filters cleared.
         library.collectionID = hacks.id
+        library.favoritesOnly = true
         let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
         try container.collections.add([gamma], to: hacks.id)
         library.reload()
         XCTAssertEqual(library.collectionID, hacks.id)
-        library.selection.toggleMode()
-        library.selection.ids = [alpha]
-        library.addSelection(to: try XCTUnwrap(library.currentCollection))
-        XCTAssertEqual(library.notice?.text, "Already in Hacks")
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, gamma])
+    }
+
+    func testTheLibraryOpensAtTheLastCollectionIfItStillExists() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        _ = try importROM(into: container, root: root, title: "Alpha")
+        let hacks = try container.collections.create(name: "Hacks")
+        let library = libraryModel(container)
+        library.collectionID = hacks.id
+        library.reload()
+        XCTAssertEqual(library.currentCollection?.id, hacks.id)
+
+        try container.collections.delete(collectionID: hacks.id)
+        let reopened = libraryModel(container)
+        reopened.collectionID = hacks.id
+        reopened.reload()
+        XCTAssertNil(reopened.collectionID)
+        XCTAssertEqual(reopened.visibleGames.count, 1)
     }
 
     func testGameDetailsChangesCollectionsAndNamesMustBeUnique() throws {
@@ -237,30 +249,30 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         let gameID = try importROM(into: container, root: root, title: "Alpha").gameID
         let library = libraryModel(container)
         library.reload()
-        library.createCollection(named: "In progress")
+        try library.createCollection(named: "In progress")
         let empty = try XCTUnwrap(library.currentCollection, "a new empty collection is shown at once")
         XCTAssertTrue(library.visibleGames.isEmpty)
 
         let details = detailModel(container, gameID: gameID)
         details.reload()
-        details.setMembership(in: empty, true)
-        XCTAssertEqual(details.notice?.text, "Added to In progress")
-        details.createCollection(named: "Hacks")
+        try details.setMembership(in: empty, true)
+        try details.createCollection(named: "Hacks")
         XCTAssertEqual(details.collections.map(\.name), ["Hacks", "In progress"])
         XCTAssertEqual(details.collections.map(\.gameIDs), [[gameID], [gameID]])
         library.reload()
         XCTAssertEqual(library.visibleGames.map(\.id), [gameID])
-        details.setMembership(in: empty, false)
-        XCTAssertEqual(details.notice?.text, "Removed from In progress")
+        try details.setMembership(in: empty, false)
         library.reload()
         XCTAssertTrue(library.visibleGames.isEmpty)
 
-        library.renameCollection(empty, to: "hacks")
-        XCTAssertEqual(library.errorMessage, "You already have a collection named Hacks.")
-        library.renameCollection(empty, to: " Done ")
+        XCTAssertThrowsError(try library.renameCollection(empty, to: "hacks")) {
+            XCTAssertEqual($0.localizedDescription, "You already have a collection named Hacks.")
+        }
+        try library.renameCollection(empty, to: " Done ")
         XCTAssertEqual(library.currentCollection?.name, "Done")
-        details.createCollection(named: " ")
-        XCTAssertEqual(details.errorMessage, "A collection name can't be blank.")
+        XCTAssertThrowsError(try details.createCollection(named: " ")) {
+            XCTAssertEqual($0.localizedDescription, "A collection name can't be blank.")
+        }
         let reopened = try AppContainer(rootURL: root)
         XCTAssertEqual(try reopened.collections.fetchAll().map(\.name), ["Done", "Hacks"])
     }
