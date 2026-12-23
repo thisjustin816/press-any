@@ -235,6 +235,11 @@ final class MenuScreenshots: XCTestCase {
         try step("after-undo")
         choose(layout: "Grid", in: app)
 
+        tap(app.buttons["library.viewMenu"])
+        pick(app.descendants(matching: .any)["library.favoritesOnly"])
+        try step("no-favorites", showing: app.buttons["Turn Off Favorites Only"])
+        tap(app.buttons["Turn Off Favorites Only"])
+
         tap(bar)
         try step("switcher", showing: row("collectionChoice", "All Games", in: app))
         tap(row("collectionChoice", "All Games", in: app))
@@ -265,10 +270,17 @@ final class MenuScreenshots: XCTestCase {
         search("RGBDS", in: app)
         tap(tile("RGBDS DMG", in: app))
         try step("select-search", showing: app.staticTexts["library.selectionStatus"])
+        XCTAssertTrue(app.buttons["Done"].exists, "Select can end during a search")
         tap(app.searchFields.buttons["Clear text"])
         try step("select", showing: app.staticTexts["2 Games chosen"])
         tap(app.buttons["library.selectionCollections"])
         try step("select-collections", showing: row("collectionMembership", "Homebrew", in: app))
+        tap(row("collectionMembership", "Homebrew", in: app))
+        // All, none, then the one it started with.
+        tap(row("collectionMembership", "Homebrew", in: app))
+        tap(row("collectionMembership", "Homebrew", in: app))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 of 2 Games")).firstMatch
+            .waitForExistence(timeout: 5), "a third tap brings back the Game it held")
         tap(row("collectionMembership", "Homebrew", in: app))
         try step("select-collections-checked", showing: app.buttons["collections.done"])
         tap(app.buttons["collections.done"])

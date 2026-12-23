@@ -156,6 +156,8 @@ final class LibraryViewModel: ObservableObject {
     func deleteCollection(_ collection: GameCollection) {
         do {
             try collectionOperations.delete(collectionID: collection.id)
+            // Undo would have nowhere to put the Games back.
+            if notice?.removal?.collectionID == collection.id { notice = nil }
             collectionsChanged()
         } catch {
             report(error.localizedDescription)

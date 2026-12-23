@@ -117,8 +117,8 @@ struct GameDetailView: View {
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
             .sheet(isPresented: $showCollections) {
                 GameCollectionsSheet(
-                    title: "Collections", gameIDs: [model.gameID], collections: model.collections,
-                    setMembership: { try model.setMembership(in: $0, $1) },
+                    subject: model.game?.primaryTitle ?? "Game", gameIDs: [model.gameID], collections: model.collections,
+                    setMembership: { try model.setMembership(in: $0, $1.isMember) },
                     create: { try model.createCollection(named: $0) }
                 )
             }

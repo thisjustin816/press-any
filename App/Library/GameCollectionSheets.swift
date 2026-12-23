@@ -40,17 +40,33 @@ struct CollectionSwitcherSheet: View {
     }
 }
 
+/// What choosing a collection changes for the chosen Games. One that holds only some of them goes
+/// from all to none and back to those it started with.
+struct CollectionMembershipChange: Equatable {
+    let gameIDs: Set<UUID>
+    let isMember: Bool
+
+    static func next(for gameIDs: Set<UUID>, held: Set<UUID>, original: Set<UUID>?) -> CollectionMembershipChange {
+        if held == gameIDs { return CollectionMembershipChange(gameIDs: gameIDs, isMember: false) }
+        if held.isEmpty, let original { return CollectionMembershipChange(gameIDs: original, isMember: true) }
+        return CollectionMembershipChange(gameIDs: gameIDs, isMember: true)
+    }
+}
+
 /// Checks the collections that hold these Games. Choosing one adds the Games or takes them out, and
 /// the sheet stays open, so a Game can join several.
 struct GameCollectionsSheet: View {
-    let title: String
+    /// The Game's title, or how many Games.
+    let subject: String
     let gameIDs: Set<UUID>
     let collections: [GameCollection]
-    let setMembership: (GameCollection, Bool) throws -> Void
+    let setMembership: (GameCollection, CollectionMembershipChange) throws -> Void
     let create: (String) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var errorMessage: String?
+    /// The chosen Games each partly checked collection held before it was first changed here.
+    @State private var originals: [UUID: Set<UUID>] = [:]
 
     var body: some View {
         NavigationStack {
@@ -59,8 +75,9 @@ struct GameCollectionsSheet: View {
             } row: { collection in
                 row(collection)
             }
-            .navigationTitle(title)
+            .navigationTitle("Collections for \(subject)")
             .toolbar {
+                ToolbarItem(placement: .principal) { SheetTitle(caption: "Collections for", name: subject) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("collections.done")
                 }
@@ -72,12 +89,15 @@ struct GameCollectionsSheet: View {
     }
 
     private func row(_ collection: GameCollection) -> some View {
-        let held = gameIDs.intersection(collection.gameIDs).count
-        let holdsAll = held == gameIDs.count
-        let partial = held == 0 || holdsAll ? nil : "\(held) of \(gameIDs.count) Games"
+        let held = gameIDs.intersection(collection.gameIDs)
+        let holdsAll = held == gameIDs
+        let partial = held.isEmpty || holdsAll ? nil : "\(held.count) of \(gameIDs.count) Games"
         return Button {
+            if partial != nil, originals[collection.id] == nil { originals[collection.id] = held }
             do {
-                try setMembership(collection, !holdsAll)
+                try setMembership(
+                    collection, .next(for: gameIDs, held: held, original: originals[collection.id])
+                )
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -87,7 +107,7 @@ struct GameCollectionsSheet: View {
                 Spacer(minLength: 8)
                 Image(systemName: holdsAll ? "checkmark.circle.fill" : partial == nil ? "circle" : "minus.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(held == 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+                    .foregroundStyle(held.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
@@ -248,6 +268,21 @@ private struct CollectionSearch: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// A sheet's title on two lines, which leaves a long name more room between the buttons.
+struct SheetTitle: View {
+    let caption: String
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+            Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

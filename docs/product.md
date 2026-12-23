@@ -1777,8 +1777,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   at large text sizes.
 - The wordmark uses rounded Corporatus artwork with a pink A and navy lettering in Light Mode,
   and lighter pink and lettering in Dark Mode. The welcome screen and controller menu button share it.
-- Select adds checkboxes in the list and checkmark circles on tiles, and Done in the toolbar ends
-  it. Tapping while selecting changes the selection without opening or playing a Game. A bar above
+- Select adds checkboxes in the list and checkmark circles on the artwork in the grid. Done takes
+  Add's place in the toolbar and ends it, and stays there during a search. Tapping while selecting changes the selection without opening or playing a Game. A bar above
   the search field says how many Games are chosen and offers Select All / Deselect All for the
   visible Games, Collections and Delete, which asks once. Search stays available, and chosen Games
   stay chosen when a search, Favorites Only or another collection hides them: the bar says how many
@@ -1800,7 +1800,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   System and Manual, relative last played under Recently Played, the relative last change under
   Recently Changed, playtime under Playtime, the date added under Recently Added, the author under
   Hack Author and the version under Version. Grid tiles keep their usual appearance.
-- Manual is the player's own order. In the list, Reorder shows drag handles and Done ends it; the
+- Manual is the player's own order. In the list, Reorder shows drag handles and Done, in place of Add, ends it; the
   grid shows the same order. Games hidden by a collection, search or Favorites Only keep their places
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
@@ -1809,10 +1809,11 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   first, and a search once there are more than eight. Beside the name, a collection's own menu has Add
   Games, Rename Collection and Delete Collection. Search, Sort By and Favorites Only apply inside a
   collection, which has no order of its own. The library opens at the collection last on screen, or
-  All Games if it's gone. A collection made without Games, from Add or the bar, is shown at once.
+  All Games if it's gone. The bar adds Favorites to the name while Favorites Only is on, and when that
+  leaves no Games, a button turns it off. A collection made without Games, from Add or the bar, is shown at once.
 - Add Games, also a button on an empty collection, opens a list of the whole library in the library's
   order, with its own search. Several Games can be chosen, one search after another, and Add (n)
-  adds them. Games the collection already has come last, dimmed, under their own heading; with none
+  adds them. Games the collection already has come last under their own heading, with dimmed artwork; with none
   left to add, a message says so instead. The library's own search and Favorites Only don't change.
 - When a Game joins the library where a collection, search or Favorites Only would hide it, as an
   import can, the library clears what hides it.
@@ -1823,7 +1824,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   collection has stays in the field with the reason below it.
 - Collections, in a Game's long-press menu, Game Details' More menu and the bar while selecting, opens
   a sheet that checks each collection the Games are in, or marks one that holds only some of them.
-  Tapping one adds the Games or takes them out, and the sheet stays open until Done. New Collection
+  Tapping one adds the Games or takes them out, and a marked one comes back to the Games it held on
+  the third tap. The sheet names the Game or how many are chosen, and stays open until Done. New Collection
   there starts with those Games. Changing the selected Games' collections ends selecting.
 - Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
   preferred save. Builds list the Base first, then newest first: higher versions, then Builds

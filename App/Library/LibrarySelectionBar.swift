@@ -13,6 +13,8 @@ struct LibrarySelectionBar: View {
     let onRemove: (GameCollection) -> Void
     let onDelete: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(spacing: 6) {
             Text(status)
@@ -37,7 +39,9 @@ struct LibrarySelectionBar: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        // The search field grows toward the labels at the largest sizes.
+        .padding(.bottom, typeSize.isAccessibilitySize ? 16 : 8)
         .frame(maxWidth: .infinity)
         .background(.bar)
     }

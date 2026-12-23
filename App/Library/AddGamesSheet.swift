@@ -25,7 +25,7 @@ struct AddGamesSheet: View {
                 if !added.isEmpty {
                     Section("Already in \(collection.name)") {
                         ForEach(added) { game in
-                            row(game).opacity(0.5).accessibilityElement(children: .combine)
+                            row(game, isDimmed: true).accessibilityElement(children: .combine)
                         }
                     }
                 }
@@ -43,15 +43,7 @@ struct AddGamesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .principal) {
-                    // On two lines, a long name has more room between the buttons.
-                    VStack(spacing: 0) {
-                        Text("Add to").font(.caption).foregroundStyle(.secondary)
-                        Text(collection.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                }
+                ToolbarItem(placement: .principal) { SheetTitle(caption: "Add to", name: collection.name) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(chosen.isEmpty ? "Add" : "Add (\(chosen.count))", action: addChosen)
                         .disabled(chosen.isEmpty)
@@ -85,9 +77,11 @@ struct AddGamesSheet: View {
         .accessibilityIdentifier("addGames.game")
     }
 
-    private func row(_ game: Game) -> some View {
+    private func row(_ game: Game, isDimmed: Bool = false) -> some View {
         let system = system(game)
-        return GameListRow(game: game, system: system, artworkURL: artworkURL(game), subtitle: system.displayName)
+        return GameListRow(
+            game: game, system: system, artworkURL: artworkURL(game), subtitle: system.displayName, isDimmed: isDimmed
+        )
     }
 
     private func addChosen() {

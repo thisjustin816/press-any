@@ -191,6 +191,23 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         library.undo(removal)
         XCTAssertNil(library.errorMessage)
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha], "a Game deleted since isn't put back")
+
+        library.remove([alpha], from: try XCTUnwrap(library.currentCollection))
+        XCTAssertNotNil(library.notice?.removal)
+        library.deleteCollection(try XCTUnwrap(library.currentCollection))
+        XCTAssertNil(library.notice, "Undo goes with its collection")
+    }
+
+    func testChoosingAPartlyCheckedCollectionComesBackToItsOwnGames() {
+        let kept = UUID()
+        let chosen: Set<UUID> = [kept, UUID()]
+        func next(held: Set<UUID>, original: Set<UUID>?) -> CollectionMembershipChange {
+            .next(for: chosen, held: held, original: original)
+        }
+        XCTAssertEqual(next(held: [kept], original: [kept]), .init(gameIDs: chosen, isMember: true))
+        XCTAssertEqual(next(held: chosen, original: [kept]), .init(gameIDs: chosen, isMember: false))
+        XCTAssertEqual(next(held: [], original: [kept]), .init(gameIDs: [kept], isMember: true))
+        XCTAssertEqual(next(held: [], original: nil), .init(gameIDs: chosen, isMember: true))
     }
 
     func testANewGameIsNeverHidden() throws {
