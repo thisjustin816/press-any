@@ -110,7 +110,7 @@ public final class EmulationSession: @unchecked Sendable {
     }
 
     /// The cable to a game on another device, while one is plugged in. It is used on the worker.
-    private var remoteCable: RemoteCable?
+    private var remoteCable: RemoteConnection?
     private var remoteLine: (line: any RemoteCableLine, onEnd: @Sendable (any Error) -> Void)?
 
     public init(
@@ -567,7 +567,7 @@ public final class EmulationSession: @unchecked Sendable {
         try saveAutoState()
         let cable = try worker.perform { core in
             guard let core = core as? any RemoteLinkCapability else { throw EmulationSessionError.cannotLink }
-            return try RemoteCable(core: core, player: player)
+            return try RemoteConnection(core: core, player: player)
         }
         lock.withLock { remoteCable = cable }
     }
@@ -576,11 +576,11 @@ public final class EmulationSession: @unchecked Sendable {
         /// Nil when this device let the other one catch up, and the last picture stays.
         public let frame: EmulatorVideoFrame?
         /// For the other device, which needs every one, in order.
-        public let packet: RemoteCablePacket
+        public let packet: RemotePacket
     }
 
     /// Takes in what the other device sent since the last frame and runs the next one.
-    public func stepRemoteFrame(input: EmulatorInputState, received: [RemoteCablePacket]) throws -> RemoteStep {
+    public func stepRemoteFrame(input: EmulatorInputState, received: [RemotePacket]) throws -> RemoteStep {
         guard let cable = lock.withLock({ remoteCable }) else { throw EmulationSessionError.cannotLink }
         let (worker, context, running) = try snapshotActive()
         guard running else { throw EmulationSessionError.sessionNotRunning }

@@ -148,6 +148,22 @@ typedef struct SBRemotePort {
 /// Connects a console to another device's, taking the place of its printer. It still runs through
 /// SBRunFrame.
 bool SBPlugRemoteCable(SBInstance *instance, SBRemotePort port);
+/// The infrared light between a console and one on another device, whose clocks run together.
+typedef struct SBRemoteLightPort {
+    void *context;
+    /// This console's light goes on or out, starting from dark.
+    void (*changed)(void *context, uint64_t time);
+    /// When the other console's light next changes, from the one after `count` changes on, or
+    /// UINT64_MAX if no change is known. It starts out dark.
+    uint64_t (*change)(void *context, uint64_t count);
+    /// This console's game sends a byte, which goes nowhere.
+    void (*sent)(void *context);
+} SBRemoteLightPort;
+/// Points a console at another device's, in place of a cable, with SBRemoteTime at 0.
+bool SBFaceRemoteConsole(SBInstance *instance, SBRemoteLightPort port);
+/// Whether the game has its infrared sensor on.
+bool SBSensesInfrared(SBInstance *instance);
+/// Takes out the cable or ends SBFaceRemoteConsole.
 void SBUnplugRemoteCable(SBInstance *instance);
 bool SBHasRemoteCable(SBInstance *instance);
 uint64_t SBRemoteTime(SBInstance *instance);

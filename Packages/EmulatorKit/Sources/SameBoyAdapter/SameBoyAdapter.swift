@@ -22,7 +22,7 @@ public enum SameBoyAdapterError: Error, Equatable {
 
 public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
     CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
-    LinkCableCapability, RemoteLinkCapability, SuperGameBoyBorderCapability {
+    LinkCableCapability, RemoteLightCapability, SuperGameBoyBorderCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -46,6 +46,7 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     private weak var linkedConsole: SameBoyAdapter?
     private var isFirstLinkedConsole = false
     private var remotePort: (any RemoteLinkPort)?
+    private var lightPort: (any RemoteLightPort)?
     public private(set) var hardwareModel: HardwareModel = .automatic
     /// The hardware the loaded game runs on.
     public private(set) var runningModel: HardwareModel?
@@ -380,6 +381,29 @@ public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapabil
     public func disconnectRemoteCable() {
         if let instance { SBUnplugRemoteCable(instance) }
         remotePort = nil
+        lightPort = nil
+    }
+
+    public var sensesInfrared: Bool { SBSensesInfrared(instance) }
+
+    public func faceRemoteConsole(port: any RemoteLightPort) throws {
+        let bridge = SBRemoteLightPort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            changed: { context, time in SameBoyAdapter.lightPort(context)?.lightChanged(at: time) },
+            change: { context, count in SameBoyAdapter.lightPort(context)?.otherLightChange(Int(count)) ?? .max },
+            sent: { context in SameBoyAdapter.lightPort(context)?.sentWithoutCable() }
+        )
+        // A light that is already on reports to the port as this begins.
+        guard let instance, !SBHasRemoteCable(instance) else { throw SameBoyAdapterError.linkCableFailed }
+        lightPort = port
+        guard SBFaceRemoteConsole(instance, bridge) else {
+            lightPort = nil
+            throw SameBoyAdapterError.linkCableFailed
+        }
+    }
+
+    private static func lightPort(_ context: UnsafeMutableRawPointer?) -> (any RemoteLightPort)? {
+        context.flatMap { Unmanaged<SameBoyAdapter>.fromOpaque($0).takeUnretainedValue().lightPort }
     }
 
     public var linkTime: UInt64 { instance.map { SBRemoteTime($0) } ?? 0 }

@@ -18,7 +18,7 @@ final class RemoteSessionTests: XCTestCase {
         try link.play(frames: 10)
         link.core.batteryWrittenAtFrame = (link.core.framesRun + 1, Data([1]))
         // The other device hears nothing from here on, so it can't agree.
-        var unheard: [RemoteCablePacket] = []
+        var unheard: [RemotePacket] = []
         for _ in 0..<3 { unheard.append(try link.here.stepRemoteFrame(input: .init(), received: []).packet) }
         try link.here.flushBattery()
         XCTAssertNotEqual(try harness.batteryData(of: harness.profile), Data([1]))
@@ -110,7 +110,7 @@ final class RemoteSessionTests: XCTestCase {
     private final class Link {
         let here, there: EmulationSession
         let core: FakeEmulatorCore
-        var toHere: [RemoteCablePacket] = [], toThere: [RemoteCablePacket] = []
+        var toHere: [RemotePacket] = [], toThere: [RemotePacket] = []
 
         init(here: EmulationSession, there: EmulationSession, core: FakeEmulatorCore) {
             (self.here, self.there, self.core) = (here, there, core)

@@ -100,7 +100,7 @@ final class RemoteCableAgreementTests: XCTestCase {
         let pair = try Pair(seed: 9, delay: 3)
         var most = 0
         try pair.run(ticks: 300) { packet in
-            XCTAssertEqual(try? RemoteCablePacket(decoding: packet.encoded), packet)
+            XCTAssertEqual(try? RemotePacket(decoding: self.encoded(packet)).content, .cable(packet))
             most = max(most, packet.transfers.count)
         }
         XCTAssertGreaterThan(most, 1)
@@ -112,22 +112,24 @@ final class RemoteCableAgreementTests: XCTestCase {
             .init(transfer: LinkTransfer(value: .max, mode: -1, time: .max), received: 5),
             .init(transfer: LinkTransfer(value: 0, mode: 3, time: 0), received: 0),
         ]
-        XCTAssertEqual(try RemoteCablePacket(decoding: extremes.encoded), extremes)
+        XCTAssertEqual(try RemotePacket(decoding: encoded(extremes)).content, .cable(extremes))
     }
 
     func testDamagedPacketsAreRefused() throws {
         let pair = try Pair(seed: 2, delay: 2)
         var packets: [RemoteCablePacket] = []
         try pair.run(ticks: 60) { packets.append($0) }
-        let bytes = try XCTUnwrap(packets.last { $0.transfers.count > 1 }).encoded
+        let bytes = encoded(try XCTUnwrap(packets.last { $0.transfers.count > 1 }))
         for length in 0..<bytes.count {
-            XCTAssertThrowsError(try RemoteCablePacket(decoding: bytes.prefix(length)))
+            XCTAssertThrowsError(try RemotePacket(decoding: bytes.prefix(length)))
         }
-        XCTAssertThrowsError(try RemoteCablePacket(decoding: bytes + [0]))
-        XCTAssertThrowsError(try RemoteCablePacket(decoding: Data(repeating: 0xff, count: 40)))
+        XCTAssertThrowsError(try RemotePacket(decoding: bytes + [0]))
+        XCTAssertThrowsError(try RemotePacket(decoding: Data(repeating: 0xff, count: 40)))
         // A count no device could need.
-        XCTAssertThrowsError(try RemoteCablePacket(decoding: Data(repeating: 0, count: 10) + [0xff, 0xff, 0xff, 0x7f]))
+        XCTAssertThrowsError(try RemotePacket(decoding: Data(repeating: 0, count: 12) + [0xff, 0xff, 0xff, 0x7f]))
     }
+
+    private func encoded(_ packet: RemoteCablePacket) -> Data { RemotePacket(content: .cable(packet)).encoded }
 
     /// Anyone near enough to connect can send anything.
     func testMadeUpPacketsNeverStopTheApp() throws {
@@ -265,17 +267,6 @@ final class RemoteCableAgreementTests: XCTestCase {
         func deserializeState(_ data: Data) throws {}
     }
 
-    private struct SplitMix {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9e37_79b9_7f4a_7c15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xbf58_476d_1ce4_e5b9
-            z = (z ^ (z >> 27)) &* 0x94d0_49bb_1331_11eb
-            return z ^ (z >> 31)
-        }
-    }
-
     private final class Pair {
         let consoles: [Console]
         let cables: [RemoteCable]
@@ -323,5 +314,16 @@ final class RemoteCableAgreementTests: XCTestCase {
             }
             return shared
         }
+    }
+}
+
+struct SplitMix {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9e37_79b9_7f4a_7c15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xbf58_476d_1ce4_e5b9
+        z = (z ^ (z >> 27)) &* 0x94d0_49bb_1331_11eb
+        return z ^ (z >> 31)
     }
 }

@@ -27,6 +27,18 @@ public protocol RemoteLinkPort: AnyObject {
     func arrived(answer: UInt32) -> UInt32
 }
 
+/// The other console's infrared light, while two devices' consoles face each other with their clocks
+/// running together. Called while the core runs a frame.
+public protocol RemoteLightPort: AnyObject {
+    /// This console's light goes on or out.
+    func lightChanged(at time: UInt64)
+    /// When the other console's light changes for the time numbered `index`, or nil when no such
+    /// change is known. It starts out dark, so an even one puts it on.
+    func otherLightChange(_ index: Int) -> UInt64?
+    /// The game sends a byte through its link port, which nothing receives.
+    func sentWithoutCable()
+}
+
 /// A core's own copy of a linked console, made and put back many times a second.
 public protocol LinkSnapshot: AnyObject {}
 
@@ -45,4 +57,13 @@ public protocol RemoteLinkCapability: EmulatorCore {
     /// Copies the console, its save and its cable. Reuses `old`, a snapshot this core made.
     func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot
     func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws
+}
+
+/// A core whose console can also see one on another device through its infrared port.
+public protocol RemoteLightCapability: RemoteLinkCapability {
+    /// Whether the game has its infrared sensor on.
+    var sensesInfrared: Bool { get }
+    /// Points this console at the other one in place of a cable, with `linkTime` at 0.
+    /// `disconnectRemoteCable` ends it.
+    func faceRemoteConsole(port: any RemoteLightPort) throws
 }

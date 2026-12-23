@@ -26,7 +26,7 @@ final class LinkConnection: RemoteCableLine, @unchecked Sendable {
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "Link.Connection", qos: .userInteractive)
     private let lock = NSLock()
-    private var packets: [RemoteCablePacket] = []
+    private var packets: [RemotePacket] = []
     private var unsent = 0
     private var ending: LinkConnectionError?
     private var lastHeard = ContinuousClock.now
@@ -86,8 +86,8 @@ final class LinkConnection: RemoteCableLine, @unchecked Sendable {
 
     // MARK: RemoteCableLine
 
-    func receive() throws -> [RemoteCablePacket] {
-        let (received, reason, change) = lock.withLock { () -> ([RemoteCablePacket], LinkConnectionError?, (() -> Void)?) in
+    func receive() throws -> [RemotePacket] {
+        let (received, reason, change) = lock.withLock { () -> ([RemotePacket], LinkConnectionError?, (() -> Void)?) in
             defer { packets = [] }
             if !packets.isEmpty { lastHeard = .now }
             let quiet = ContinuousClock.now - lastHeard > Self.quietTime
@@ -101,7 +101,7 @@ final class LinkConnection: RemoteCableLine, @unchecked Sendable {
         return received
     }
 
-    func send(_ packet: RemoteCablePacket) throws {
+    func send(_ packet: RemotePacket) throws {
         if lock.withLock({ unsent }) > Self.mostUnsent { throw LinkConnectionError.lost }
         send(.packet(packet))
     }

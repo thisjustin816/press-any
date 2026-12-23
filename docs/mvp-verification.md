@@ -553,6 +553,10 @@ Both iPhones need the same build. Use copies of your saves.
 - [ ] Unplug in the middle of a trade: each save opens and holds either its own Pokémon or the
   other's, the same as after pulling a real cable.
 
+- [ ] Link two copies of `ir-link.gbc` and press A on each in turn, 20 times: both screens turn green
+  every time. With a game that has Mystery Gift on each iPhone, start it on both, and each receives a
+  gift. Leave Mystery Gift, then trade over the cable without linking again.
+
 ### Link cable on one iPhone
 
 - [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable > Another Game on This iPhone…

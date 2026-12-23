@@ -130,16 +130,20 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
     /// Frames that a word still on its way could change.
     public var provisionalFrames: Int { frames.count }
 
-    /// The save as it stood at the last moment both devices agree on.
-    public func settledSave() throws -> Data {
-        guard let first = frames.first else { return try core.persistentSaveData() }
-        let now = try core.takeLinkSnapshot(reusing: spareSnapshots.popLast())
-        defer { spareSnapshots.append(now) }
-        try core.restoreLinkSnapshot(first.snapshot)
-        let save = Result { try core.persistentSaveData() }
-        try core.restoreLinkSnapshot(now)
-        return try save.get()
+    /// The transfers either console has started.
+    var transfers: Int { started.count + arrivals.count }
+
+    /// Whether both runs agree on every transfer started so far. Once neither device plays on, that's
+    /// for good.
+    var isSettled: Bool {
+        rewindTo == nil && !hasUnplayedTransfers && agreed == position && latest.heard == revision
+            && latest.agreed == Position(own: position.others, others: position.own)
     }
+
+    private var hasUnplayedTransfers: Bool { position.others < arrivals.count || position.own < started.count }
+
+    /// The save as it stood at the last moment both devices agree on.
+    public func settledSave() throws -> Data { try core.save(at: frames.first?.snapshot, spares: &spareSnapshots) }
 
     /// Takes the cable out. The console goes back to the last moment both devices agree on, or one
     /// could keep a trade that the other never finished.
@@ -212,8 +216,9 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
             && packet.transfers.allSatisfy { $0.transfer.time < lastMoment }
     }
 
-    /// Runs the next frame, or returns nil when this device has to let the other one catch up.
-    public func runFrame(input: EmulatorInputState) throws -> (frame: EmulatorVideoFrame?, packet: RemoteCablePacket) {
+    /// Runs the next frame, or returns nil when this device has to let the other one catch up. While
+    /// `isHolding` it plays on only to finish the transfers already started.
+    public func runFrame(input: EmulatorInputState, isHolding: Bool = false) throws -> (frame: EmulatorVideoFrame?, packet: RemoteCablePacket) {
         if let first = rewindTo { try replay(from: first) }
         rewindTo = nil
         settle()
@@ -221,7 +226,7 @@ public final class RemoteCable: RemoteLinkPort, @unchecked Sendable {
         // When the other device has waited, this one waits as long, unless that would keep the other
         // from the answers it is waiting for.
         let isAhead = latest.waits > statistics.waits || clockOffset != nil && core.linkTime > toOwnTime(latest.time) + 3 * core.linkCyclesPerFrame
-        if frames.count < longestRewind, !isAhead || position.others < arrivals.count {
+        if frames.count < longestRewind, isHolding ? hasUnplayedTransfers : !isAhead || position.others < arrivals.count {
             picture = try play(input: input, otherMode: latest.mode)
             statistics.frames += 1
             settle()

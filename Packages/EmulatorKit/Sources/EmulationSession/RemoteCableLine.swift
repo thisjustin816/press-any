@@ -4,15 +4,15 @@ import Foundation
 public protocol RemoteCableLine: AnyObject, Sendable {
     /// The packets that arrived since the last call. Throws once the line has ended and every
     /// packet that came before that has been handed over.
-    func receive() throws -> [RemoteCablePacket]
-    func send(_ packet: RemoteCablePacket) throws
+    func receive() throws -> [RemotePacket]
+    func send(_ packet: RemotePacket) throws
     /// Tells the other device that the cable came out here.
     func close()
 }
 
 /// How a device introduces itself before the cable goes in.
 public struct RemoteCableGreeting: Codable, Equatable, Sendable {
-    /// `RemoteCablePacket.version` of the app that sent it.
+    /// `RemotePacket.version` of the app that sent it.
     public var version: Int
     /// `GameSystem.family` of the open game. Only games of one family link.
     public var family: String
@@ -26,7 +26,7 @@ public struct RemoteCableGreeting: Codable, Equatable, Sendable {
     public static let codes = 1000...9999
 
     public init(
-        version: Int = RemoteCablePacket.version, family: String, device: UUID = UUID(),
+        version: Int = RemotePacket.version, family: String, device: UUID = UUID(),
         code: Int = .random(in: codes), invitation: UUID? = nil
     ) {
         self.version = version
@@ -49,7 +49,7 @@ public enum RemoteCableMessage: Equatable, Sendable {
     /// The called device's agreement. Its own cable is going in.
     case welcome(RemoteCableGreeting)
     case refused(RemoteCableRefusal)
-    case packet(RemoteCablePacket)
+    case packet(RemotePacket)
     case unplugged
 
     /// The message as it travels: its length, its kind and its content.
@@ -74,7 +74,7 @@ public enum RemoteCableMessage: Equatable, Sendable {
                 throw RemoteCableError.unreadablePacket
             }
             self = .refused(refusal)
-        case 4: self = .packet(try RemoteCablePacket(decoding: content))
+        case 4: self = .packet(try RemotePacket(decoding: content))
         case 5 where content.isEmpty: self = .unplugged
         default: throw RemoteCableError.unreadablePacket
         }

@@ -107,7 +107,9 @@ struct SBInstance {
 
 // The cable to a console on another device.
 struct SBRemoteCable {
+    // One of these is empty.
     SBRemotePort port;
+    SBRemoteLightPort light;
     struct SBRemoteLine {
         // The console's ticks since the cable went in.
         uint64_t ticks;
@@ -115,6 +117,9 @@ struct SBRemoteCable {
         uint8_t incoming, bits;
         // The console has started a bit and not finished it.
         bool is_shifting;
+        // This console's light, and how many times the other one's has changed.
+        bool is_lit;
+        uint64_t light_changes;
     } line;
 };
 
@@ -1040,6 +1045,8 @@ static uint64_t sb_remote_now(SBInstance *instance)
 
 static uint64_t sb_next_arrival(SBInstance *instance)
 {
+    const SBRemoteLightPort *light = &instance->remote->light;
+    if (light->change) return light->change(light->context, instance->remote->line.light_changes);
     const SBRemotePort *port = &instance->remote->port;
     uint64_t time;
     return port->next(port->context, sb_remote_now(instance), &time) ? time : UINT64_MAX;
@@ -1049,6 +1056,11 @@ static unsigned sb_run_remote(SBInstance *instance, uint64_t *arrival)
 {
     GB_gameboy_t *gb = instance->gb;
     while (sb_remote_now(instance) >= *arrival) {
+        if (instance->remote->light.change) {
+            GB_set_infrared_input(gb, ++instance->remote->line.light_changes & 1);
+            *arrival = sb_next_arrival(instance);
+            continue;
+        }
         const uint8_t *io = GB_get_direct_access(gb, GB_DIRECT_ACCESS_IO, NULL, NULL);
         bool is_waiting = (io[SB_IO_SC] & 0x81) == 0x80;
         // With its port off a console sends zeros, and one that drives the clock itself can't be driven.
@@ -1085,24 +1097,82 @@ static bool sb_remote_bit_end(GB_gameboy_t *gb)
     return line->incoming >> --line->bits & 1;
 }
 
-bool SBPlugRemoteCable(SBInstance *instance, SBRemotePort port)
+static struct SBRemoteCable *sb_plug_remote(SBInstance *instance)
 {
-    if (!instance || !instance->gb || instance->cable || instance->remote) return false;
+    if (!instance || !instance->gb || instance->cable || instance->remote) return NULL;
     struct SBRemoteCable *cable = calloc(1, sizeof(*cable));
-    if (!cable) return false;
+    if (!cable) return NULL;
     bool printer_connected = instance->printer_connected;
     SBSetPrinterConnected(instance, false);
     instance->printer_connected = printer_connected;
-    cable->port = port;
     instance->remote = cable;
+    return cable;
+}
+
+bool SBPlugRemoteCable(SBInstance *instance, SBRemotePort port)
+{
+    struct SBRemoteCable *cable = sb_plug_remote(instance);
+    if (!cable) return false;
+    cable->port = port;
     GB_set_serial_transfer_bit_start_callback(instance->gb, sb_remote_bit_start);
     GB_set_serial_transfer_bit_end_callback(instance->gb, sb_remote_bit_end);
     return true;
 }
 
+static void sb_remote_light_changed(GB_gameboy_t *gb, bool is_lit)
+{
+    SBInstance *instance = GB_get_user_data(gb);
+    struct SBRemoteCable *remote = instance->remote;
+    if (instance->previewing || remote->line.is_lit == is_lit) return;
+    remote->line.is_lit = is_lit;
+    remote->light.changed(remote->light.context, sb_remote_now(instance));
+}
+
+// With no cable in, a game that sends a byte gets all ones.
+static void sb_unheard_bit_start(GB_gameboy_t *gb, bool bit)
+{
+    (void)bit;
+    SBInstance *instance = GB_get_user_data(gb);
+    if (!instance->previewing) instance->remote->light.sent(instance->remote->light.context);
+}
+
+static bool sb_unheard_bit_end(GB_gameboy_t *gb)
+{
+    (void)gb;
+    return true;
+}
+
+bool SBFaceRemoteConsole(SBInstance *instance, SBRemoteLightPort port)
+{
+    struct SBRemoteCable *remote = sb_plug_remote(instance);
+    if (!remote) return false;
+    remote->light = port;
+    GB_gameboy_t *gb = instance->gb;
+    GB_set_infrared_input(gb, false);
+    GB_set_infrared_callback(gb, sb_remote_light_changed);
+    GB_set_serial_transfer_bit_start_callback(gb, sb_unheard_bit_start);
+    GB_set_serial_transfer_bit_end_callback(gb, sb_unheard_bit_end);
+    sb_remote_light_changed(gb, (gb->io_registers[GB_IO_RP] & 1) || gb->cart_ir);
+    return true;
+}
+
+bool SBSensesInfrared(SBInstance *instance)
+{
+    if (!instance || !instance->gb) return false;
+    // The same conditions as the core's ir_run.
+    GB_gameboy_t *gb = instance->gb;
+    if (gb->cartridge_type->mbc_type == GB_HUC1 && gb->huc1.ir_mode) return true;
+    if (gb->cartridge_type->mbc_type == GB_HUC3 && gb->huc3.mode == 0xE) return true;
+    return gb->model <= GB_MODEL_CGB_E && gb->cgb_mode && (gb->io_registers[GB_IO_RP] & 0xC0) == 0xC0;
+}
+
 void SBUnplugRemoteCable(SBInstance *instance)
 {
     if (!instance || !instance->remote) return;
+    if (instance->remote->light.change) {
+        GB_set_infrared_callback(instance->gb, NULL);
+        GB_set_infrared_input(instance->gb, false);
+    }
     free(instance->remote);
     instance->remote = NULL;
     SBSetPrinterConnected(instance, instance->printer_connected);
@@ -1138,6 +1208,7 @@ bool SBRestoreSnapshot(SBInstance *instance, const SBSnapshot *snapshot)
     if (!SBHasRemoteCable(instance) || !snapshot) return false;
     if (!SBLoadState(instance, snapshot->console, snapshot->size)) return false;
     instance->remote->line = snapshot->line;
+    if (instance->remote->light.change) GB_set_infrared_input(instance->gb, snapshot->line.light_changes & 1);
     instance->ticks = snapshot->ticks;
     return true;
 }

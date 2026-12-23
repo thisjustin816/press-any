@@ -1322,6 +1322,11 @@ state is sent, only what a link cable would carry.
 - Each iPhone runs ahead of what the other has sent and corrects its own game when that differs, so
   the delay between them doesn't slow play. When one iPhone falls quiet or its game pauses, the other
   game waits, and the logo's capsule reads **Waiting…** instead of **Linked**.
+- Games that trade by infrared, such as Mystery Gift in Pokémon Gold, Silver and Crystal, use the
+  same link. Once both games switch on their infrared sensors the two consoles face each other, and
+  when one switches it off for two seconds or uses its link port they are back on the cable. The
+  picture can stand still for a moment as they turn. Both games have to run on a Game Boy Color,
+  unless the cartridge has an infrared port of its own.
 - A save is written only from a moment both iPhones agree on. When the cable comes out, each game
   goes back to the last such moment, at most a fraction of a second, and carries on alone.
 - **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
@@ -1345,8 +1350,6 @@ Boy Advance game. The same Game can be on both sides, with a different Save Prof
   for games that trade that way, such as Mystery Gift in Pokémon Gold, Silver and Crystal. Start it in
   one game, Switch, and start it in the other. It needs both games to run on a Game Boy Color, since a
   Game Boy Advance has no infrared port, unless the cartridge has one of its own.
-  Games on two iPhones can't use it: infrared is timed in microseconds and has no bytes to
-  wait for.
 - Fast Forward, pausing and going to the background cover both games, and Fast Forward stays as it
   was through Switch. Restart restarts the game on screen, leaves the cable in and keeps no Auto
   State.

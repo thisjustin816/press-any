@@ -14,7 +14,7 @@ final class RemoteCableLineTests: XCTestCase {
     func testMessagesSurviveArrivingInPieces() throws {
         var invited = caller
         invited.invitation = UUID()
-        let packet = try RemoteCablePacket(decoding: Data(repeating: 0, count: 12))
+        let packet = try RemotePacket(decoding: Data(repeating: 0, count: 14))
         let messages: [RemoteCableMessage] = [
             .hello(invited), .welcome(answerer), .refused(.otherFamily), .packet(packet), .unplugged,
         ]
@@ -134,7 +134,7 @@ final class RemoteCableLineTests: XCTestCase {
     private final class Line: RemoteCableLine, @unchecked Sendable {
         struct Ended: Error, Equatable {}
         private let lock = NSLock()
-        private var arrived: [RemoteCablePacket] = []
+        private var arrived: [RemotePacket] = []
         private weak var other: Line?
         private(set) var isClosed = false
         private(set) var sent = 0
@@ -145,7 +145,7 @@ final class RemoteCableLineTests: XCTestCase {
             return (a, b)
         }
 
-        func receive() throws -> [RemoteCablePacket] {
+        func receive() throws -> [RemotePacket] {
             try lock.withLock {
                 if arrived.isEmpty, isClosed { throw Ended() }
                 defer { arrived = [] }
@@ -153,7 +153,7 @@ final class RemoteCableLineTests: XCTestCase {
             }
         }
 
-        func send(_ packet: RemoteCablePacket) throws {
+        func send(_ packet: RemotePacket) throws {
             sent += 1
             other?.lock.withLock { other?.arrived.append(packet) }
         }
