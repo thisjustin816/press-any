@@ -199,7 +199,7 @@ final class MenuScreenshots: XCTestCase {
 
         app.buttons["library.addMenu"].tap()
         try step("add-menu", showing: app.buttons["New Collection…"])
-        tap(app.buttons["New Collection…"])
+        pick(app.buttons["New Collection…"])
         try nameCollection("Homebrew", in: app, step: "new-collection")
         try step("empty-collection", showing: app.buttons["library.addGames"])
         tap(app.buttons["library.addGames"])
@@ -211,31 +211,33 @@ final class MenuScreenshots: XCTestCase {
         tap(app.buttons["Add (2)"])
         try notice(in: app, step: "after-add-games")
 
-        // Again in the list, where choosing works differently: the first two can't be chosen, and
-        // a search keeps the Game chosen before it.
-        tap(app.buttons["library.viewMenu"])
-        tap(app.buttons["List"])
+        // Again, now that two Games are in and can't be chosen, and then in the list, where choosing
+        // works differently: a search keeps the Game chosen before it.
         tap(bar)
-        tap(app.buttons["Add Games…"])
+        pick(app.buttons["Add Games…"])
+        try step("add-games-again", showing: app.buttons["library.addChosenGames"])
+        choose(layout: "List", in: app)
         tap(app.staticTexts["GBDK 4.5.0 DMG"])
         try step("add-games-list", showing: app.buttons["Add (1)"])
         search("RGBDS", in: app)
         tap(app.staticTexts["RGBDS DMG"])
         try step("add-games-list-search", showing: app.buttons["Add (2)"])
+        tap(app.searchFields.buttons["Clear text"])
+        try step("add-games-search-cleared", showing: app.staticTexts["GBDK 4.5.0 DMG"])
+        XCTAssertTrue(app.buttons["Add (2)"].exists, "clearing the search keeps the Games chosen")
         tap(app.buttons["Add (2)"])
         try notice(in: app, step: "after-add-games-list")
         for game in ["GBDK 4.5.0 DMG", "RGBDS DMG"] {
-            XCTAssertTrue(app.staticTexts[game].waitForExistence(timeout: 5), "\(game) joined the collection")
+            scrollTo(app.staticTexts[game].firstMatch, in: app)
         }
         app.staticTexts["RGBDS DMG"].firstMatch.swipeLeft()
         try step("list-swipe", showing: app.buttons["Remove from Homebrew"])
         tap(app.buttons["Remove from Homebrew"])
         _ = app.staticTexts["library.notice"].waitForExistence(timeout: 5)
-        tap(app.buttons["library.viewMenu"])
-        tap(app.buttons["Grid"])
+        choose(layout: "Grid", in: app)
         tap(bar)
         try step("collection-menu", showing: app.buttons["All Games"])
-        tap(app.buttons["All Games"])
+        pick(app.buttons["All Games"])
         try step("all-games-with-bar", showing: bar)
 
         openCollections(ofGame: "GBDK 4.5.0 dual-mode", in: app)
@@ -244,7 +246,7 @@ final class MenuScreenshots: XCTestCase {
         try notice(in: app, step: "after-long-press-add")
         openCollections(ofGame: "GBDK 4.5.0 dual-mode", in: app)
         try step("long-press-collections-checked", showing: app.buttons["Homebrew"])
-        tap(app.buttons["New Collection…"])
+        pick(app.buttons["New Collection…"])
         try nameCollection("In Progress", in: app)
         try notice(in: app, step: "after-new-from-long-press")
 
@@ -258,7 +260,7 @@ final class MenuScreenshots: XCTestCase {
         tap(app.navigationBars.buttons.firstMatch)
 
         tap(app.buttons["library.viewMenu"])
-        tap(app.buttons["Select"])
+        pick(app.buttons["Select"])
         for game in ["MBC5 battery save counter", "RGBDS DMG"] { tap(tile(game, in: app)) }
         let addSelection = app.buttons["library.addSelectionToCollection"]
         try step("select", showing: addSelection)
@@ -276,7 +278,7 @@ final class MenuScreenshots: XCTestCase {
         tap(app.buttons["Remove from Homebrew"])
         try notice(in: app, step: "after-remove")
         tap(app.buttons["library.viewMenu"])
-        tap(app.buttons["Select"])
+        pick(app.buttons["Select"])
         tap(tile("GBDK 4.5.0 dual-mode", in: app))
         try step("select-in-collection", showing: app.buttons["Remove (1)"])
         tap(app.buttons["Remove (1)"])
@@ -285,12 +287,12 @@ final class MenuScreenshots: XCTestCase {
         try notice(in: app, step: "after-select-remove")
 
         tap(bar)
-        tap(app.buttons["Rename Collection…"])
+        pick(app.buttons["Rename Collection…"])
         XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
         try step("rename-collection")
         app.alerts.buttons["Cancel"].tap()
         tap(bar)
-        tap(app.buttons["New Collection…"])
+        pick(app.buttons["New Collection…"])
         XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.alerts.buttons["Create"].isEnabled, "a blank name can't be created")
         app.alerts.textFields.firstMatch.typeText("homebrew")
@@ -308,7 +310,7 @@ final class MenuScreenshots: XCTestCase {
             tap(bar)
             tap(app.buttons[name])
             tap(bar)
-            tap(app.buttons["Delete Collection…"])
+            pick(app.buttons["Delete Collection…"])
             let confirm = app.alerts.buttons["Delete Collection"]
             if index == 0 { try step("delete-collection", showing: confirm) }
             tap(confirm)
@@ -406,6 +408,26 @@ final class MenuScreenshots: XCTestCase {
         target.tap()
     }
 
+    /// Chooses a menu row and lets the menu close, because a tap during its animation is lost. The
+    /// row still being there means that a slow simulator missed the tap, so this taps it again.
+    private func pick(_ row: XCUIElement) {
+        tap(row)
+        if !row.firstMatch.waitForNonExistence(timeout: 5), row.firstMatch.isHittable { row.firstMatch.tap() }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Switches to the grid or the list. The View menu stays open after that, so this closes it by
+    /// tapping below it.
+    private func choose(layout: String, in app: XCUIApplication) {
+        tap(app.buttons["library.viewMenu"])
+        let row = app.buttons[layout]
+        tap(row)
+        Thread.sleep(forTimeInterval: 1)
+        if row.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap() }
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "the View menu closes")
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     /// Lets the screen settle, then saves it, numbered in the order the walkthrough took it.
     private func step(_ name: String, showing item: XCUIElement? = nil) throws {
         if let item { _ = item.firstMatch.waitForExistence(timeout: 5) }
@@ -483,11 +505,15 @@ final class MenuScreenshots: XCTestCase {
     }
 
     /// At large text sizes the save profiles start below the screen, and the list doesn't create
-    /// a row until it scrolls into view, so the row may not exist until after a swipe.
+    /// a row until it scrolls into view, so the row may not exist until after a swipe. It can also be
+    /// above, when the list was left scrolled down.
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 5)
         for _ in 0..<6 where !(element.exists && element.isHittable) {
             app.swipeUp()
+        }
+        for _ in 0..<10 where !(element.exists && element.isHittable) {
+            app.swipeDown()
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) is on screen")
     }
