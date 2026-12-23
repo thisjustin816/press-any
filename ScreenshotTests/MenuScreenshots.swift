@@ -316,11 +316,11 @@ final class MenuScreenshots: XCTestCase {
         let field = app.textFields["collection.name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["collection.saveName"].isEnabled, "a blank name can't be created")
-        field.typeText("homebrew")
+        enter("homebrew", into: field)
         app.buttons["collection.saveName"].tap()
         try step("name-already-used", showing: text(containing: "You already have a collection named Homebrew.", in: app))
         XCTAssertEqual(field.value as? String, "homebrew", "the refused name stays")
-        field.typeText(" games to finish before the end of the year")
+        enter(" games to finish before the end of the year", into: field)
         app.buttons["collection.saveName"].tap()
         try step("long-name", showing: bar)
         tap(app.buttons["library.viewMenu"])
@@ -465,11 +465,21 @@ final class MenuScreenshots: XCTestCase {
         let field = app.textFields["collection.name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection's name is asked for")
         guard field.exists else { return }
-        field.typeText(name)
+        enter(name, into: field)
         if let step { try self.step(step) }
         app.buttons["collection.saveName"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "\(name) is created")
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Types and waits for the text to arrive. A slow simulator can show it late, and until then the
+    /// button that uses it is off and loses a tap.
+    private func enter(_ text: String, into field: XCUIElement) {
+        field.typeText(text)
+        let arrived = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value ENDSWITH %@", text), object: field
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [arrived], timeout: 15), .completed, "\(text) is typed")
     }
 
     private func search(_ text: String, in app: XCUIApplication) {
