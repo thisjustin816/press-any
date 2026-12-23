@@ -395,7 +395,8 @@ struct LibraryView: View {
                     addGamesButton(collection)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    addGamesTitle(collection).lineLimit(2)
+                    // At the largest text the keyboard leaves little room for the Games found.
+                    if !isSearching { addGamesTitle(collection).lineLimit(2) }
                     addGamesButton(collection)
                 }
             }
@@ -496,7 +497,7 @@ struct LibraryView: View {
                     if model.isAlreadyAdded(game) {
                         gameTile(game)
                             .opacity(0.5)
-                            .overlay(alignment: .bottomTrailing) { alreadyAddedLabel }
+                            .overlay(alignment: .topTrailing) { alreadyAddedLabel.padding(8) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(game.primaryTitle)
                             .accessibilityValue("Already added")

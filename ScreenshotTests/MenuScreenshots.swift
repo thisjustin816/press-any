@@ -221,12 +221,14 @@ final class MenuScreenshots: XCTestCase {
         search("RGBDS", in: app)
         tap(app.staticTexts["RGBDS DMG"])
         try step("add-games-list-search", showing: app.buttons["Add (2)"])
+        tap(app.searchFields.buttons["Clear text"])
+        try step("add-games-search-cleared", showing: app.staticTexts["GBDK 4.5.0 DMG"])
+        XCTAssertTrue(app.buttons["Add (2)"].exists, "clearing the search keeps the Games chosen")
         tap(app.buttons["Add (2)"])
         try notice(in: app, step: "after-add-games-list")
         for game in ["GBDK 4.5.0 DMG", "RGBDS DMG"] {
-            XCTAssertTrue(app.staticTexts[game].waitForExistence(timeout: 5), "\(game) joined the collection")
+            scrollTo(app.staticTexts[game].firstMatch, in: app)
         }
-        scrollTo(app.staticTexts["RGBDS DMG"].firstMatch, in: app)
         app.staticTexts["RGBDS DMG"].firstMatch.swipeLeft()
         try step("list-swipe", showing: app.buttons["Remove from Homebrew"])
         tap(app.buttons["Remove from Homebrew"])
@@ -471,11 +473,15 @@ final class MenuScreenshots: XCTestCase {
     }
 
     /// At large text sizes the save profiles start below the screen, and the list doesn't create
-    /// a row until it scrolls into view, so the row may not exist until after a swipe.
+    /// a row until it scrolls into view, so the row may not exist until after a swipe. It can also be
+    /// above, when the list was left scrolled down.
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 5)
         for _ in 0..<6 where !(element.exists && element.isHittable) {
             app.swipeUp()
+        }
+        for _ in 0..<10 where !(element.exists && element.isHittable) {
+            app.swipeDown()
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) is on screen")
     }
