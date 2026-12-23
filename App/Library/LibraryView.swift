@@ -497,7 +497,7 @@ struct LibraryView: View {
                     if model.isAlreadyAdded(game) {
                         gameTile(game)
                             .opacity(0.5)
-                            .overlay(alignment: .topTrailing) { alreadyAddedLabel.padding(8) }
+                            .overlay(alignment: .topLeading) { alreadyAddedLabel.padding(8) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(game.primaryTitle)
                             .accessibilityValue("Already added")
