@@ -445,7 +445,7 @@ final class GameplayViewController: UIViewController {
         rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
         rewindButton.onTapped = { [weak self] in self?.showRewindHint() }
         // Side by side, the two still fit the narrowest iPhone at this size.
-        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .accessibilityLarge }
+        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .accessibilityMedium }
         view.addSubview(rewindButton)
         rewindBadge.translatesAutoresizingMaskIntoConstraints = false
         rewindBadge.isHidden = true
