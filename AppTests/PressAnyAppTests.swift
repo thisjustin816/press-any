@@ -11,6 +11,7 @@ final class PressAnyAppTests: XCTestCase {
     }
 
     /// `TestROMs/roms/knock.gbc` draws the answer it gets.
+    @MainActor
     func testAGameThatKnocksIsToldTheAppAndItsVersion() throws {
         XCTAssertNotNil(AppBrand.version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), AppBrand.version)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
