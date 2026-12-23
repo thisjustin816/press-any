@@ -342,12 +342,19 @@ final class MenuScreenshots: XCTestCase {
         let game = tile("Midnight Garden", in: app)
         try step("search", showing: game)
         tap(game)
-        try step("existing-game-chosen", showing: app.staticTexts["Midnight Garden"])
-        XCTAssertTrue(app.staticTexts["Add Build to"].exists, "review shows the Game chosen")
+        try step("existing-game-chosen", showing: destination)
+        assertRow(destination, reads: ["Add Build to", "Midnight Garden"])
 
         tap(destination)
         tap(app.buttons["importDestination.newGame"])
-        try step("new-game-chosen", showing: app.staticTexts["New Game"])
+        try step("new-game-chosen", showing: destination)
+        assertRow(destination, reads: ["Import as", "New Game"])
+    }
+
+    /// Checks a row whose title and value VoiceOver reads as one element.
+    private func assertRow(_ row: XCUIElement, reads parts: [String]) {
+        let text = "\(row.label) \(row.value as? String ?? "")"
+        for part in parts { XCTAssertTrue(text.contains(part), "\(text) shows \(part)") }
     }
 
     /// Saves the message a change shows, which leaves by itself after a few seconds.
