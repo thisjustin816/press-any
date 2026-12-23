@@ -26,7 +26,9 @@ Features:
 • Collections for grouping games in your library
 • ROM and save export through the share sheet
 • IPS, BPS and UPS patching while preserving your original files
-• Fast Forward
+• Fast Forward and rumble
+• Cheat codes, kept with each version of a game
+• Library backup and restore
 • Import review, duplicate detection and artwork lookup
 • Technical information and homebrew toolchain detection
 • Offline play with your library stored on your device

@@ -541,9 +541,9 @@ struct PlayingSettingsPage: View {
     }
 
     static func printerFooter(_ gate: PlusGate) -> String {
-        let cleanup = "Keep Prints is how many prints each Game keeps in its Captures. After the next print, older ones go to Recently Deleted. Pinned prints are never cleaned up."
+        let cleanup = "Keep Prints is how many prints and screenshots, counted together, each Game keeps in its Captures. After the next one, older ones go to Recently Deleted. Pinned ones are never cleaned up."
         guard gate.isLocked(KeepPrints.defaultValue.needsPlus) else { return cleanup }
-        return "Without Plus, each Game keeps its latest \(KeepPrints.withoutHistory) prints. " + cleanup
+        return "Without Plus, each Game keeps its latest \(KeepPrints.withoutHistory) prints and screenshots. " + cleanup
     }
 
     private func save(_ value: some Encodable, _ key: SettingKey) {
