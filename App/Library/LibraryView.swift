@@ -340,7 +340,7 @@ struct LibraryView: View {
         if model.currentCollection != nil {
             return "This collection is empty. In All Games, touch and hold a Game, then choose Collections to add it."
         }
-        return "\(AppBrand.displayName) comes with no games. Import a Game Boy or Game Boy Color ROM to get started."
+        return "\(AppBrand.displayName) comes with no games. Import a Game Boy, Game Boy Color or Game Boy Advance ROM to get started."
     }
 
     /// The collection bar and the alerts its menus open.

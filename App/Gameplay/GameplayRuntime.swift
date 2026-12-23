@@ -37,7 +37,8 @@ protocol GameplayRuntime: AnyObject {
     /// Between these two calls, `rewind(by:)` goes back through the game, running or paused, and no
     /// frame is stepped.
     func beginRewind() throws
-    func endRewind() throws
+    /// Returns the name of the copy that keeps the game's newer save, when going back passed one.
+    func endRewind() throws -> String?
     func rewind(by nanoseconds: UInt64) throws -> RewindProgress
     var supportsPrinter: Bool { get }
     func setPrinterConnected(_ connected: Bool) throws
@@ -90,7 +91,7 @@ extension GameplayRuntime {
     func setRewindLength(seconds: Int) throws {}
     func shrinkRewindHistory() throws {}
     func beginRewind() throws {}
-    func endRewind() throws {}
+    func endRewind() throws -> String? { nil }
     func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
         RewindProgress(frame: nil, rewoundNanoseconds: 0, remainingNanoseconds: 0)
     }

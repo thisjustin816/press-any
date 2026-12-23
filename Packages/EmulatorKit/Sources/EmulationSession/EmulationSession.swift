@@ -818,19 +818,21 @@ public final class EmulationSession: @unchecked Sendable {
 
     /// Ends rewinding, and the game goes on from where it was brought. Going back past an in-game
     /// save takes the game's save back too, so the newer one is kept first in the profile's "<name>
-    /// before rewinding" copy. When the copy can't be kept, the game returns to where rewinding began.
-    public func endRewind() throws {
-        guard lock.withLock({ rewindStart != nil }) else { return }
+    /// before rewinding" copy, whose name this returns. When the copy can't be kept, the game returns
+    /// to where rewinding began.
+    @discardableResult
+    public func endRewind() throws -> String? {
+        guard lock.withLock({ rewindStart != nil }) else { return nil }
         let (worker, context, _) = try snapshotActive()
-        try batteryLock.withLock {
-            guard let start = lock.withLock({ rewindStart }) else { return }
+        return try batteryLock.withLock {
+            guard let start = lock.withLock({ rewindStart }) else { return nil }
             defer { lock.withLock { rewindStart = nil } }
-            guard try batteryIsDirty(worker: worker) else { return }
+            guard try batteryIsDirty(worker: worker) else { return nil }
             do {
                 guard let profile = try profiles.fetchSaveProfile(id: context.saveProfileID) else {
                     throw EmulationSessionError.saveProfileNotFound(context.saveProfileID)
                 }
-                _ = try safetyCopies.execute(of: profile, kind: .beforeRewinding)
+                return try safetyCopies.execute(of: profile, kind: .beforeRewinding)?.profile.displayName
             } catch {
                 try worker.perform { [rewind] core in
                     rewind.removeAll()
@@ -1173,7 +1175,7 @@ public final class EmulationSession: @unchecked Sendable {
         try pause()
         let (_, context, _) = try snapshotActive()
         try SessionSaveError.attempting([
-            { try rewindEnd.get() },
+            { _ = try rewindEnd.get() },
             { _ = try self.flushBattery() },
             { try self.recordPlaytime() },
             {
@@ -1213,7 +1215,7 @@ public final class EmulationSession: @unchecked Sendable {
         try unplugCable()
         if !discardUnsaved {
             var steps: [() throws -> Void] = [
-                { try rewindEnd.get() },
+                { _ = try rewindEnd.get() },
                 { _ = try self.flushBattery() },
                 { try self.recordPlaytime() },
             ]

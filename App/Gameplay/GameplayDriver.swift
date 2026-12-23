@@ -64,6 +64,8 @@ final class GameplayDriver: @unchecked Sendable {
     var onRewind: (@Sendable (RewindProgress) -> Void)?
     /// Rewinding ended somewhere before where it started, and the game goes on from there.
     var onRewound: (@Sendable () -> Void)?
+    /// Rewinding went back past an in-game save, and the copy with this name keeps the newer one.
+    var onRewindKeptSave: (@Sendable (String) -> Void)?
     /// Rewinding couldn't start, or couldn't keep the game's newer save and so went back to where
     /// it started. Play can go on.
     var onRewindError: ErrorHandler?
@@ -231,7 +233,7 @@ final class GameplayDriver: @unchecked Sendable {
         guard let pace = rewindPace else { return }
         rewindPace = nil
         scheduler = FrameScheduler()
-        do { try runtime.endRewind() }
+        do { if let copy = try runtime.endRewind() { onRewindKeptSave?(copy) } }
         catch { onRewindError?(error) }
         _ = try? runtime.drainAudio(maxFrames: 1 << 16)
         _ = try? runtime.consumeRumbleAmplitude()

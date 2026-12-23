@@ -4,8 +4,13 @@ import UIKit
 /// Rewinds for as long as it's held. VoiceOver, whose double tap can't hold, rewinds for a moment.
 final class RewindButton: UIButton {
     static let activationSeconds: TimeInterval = 1
+    /// A shorter touch goes back too little to see.
+    static let tapSeconds: TimeInterval = 0.3
 
     var onHoldChanged: ((Bool) -> Void)?
+    /// Called after a touch too short to rewind visibly.
+    var onTapped: (() -> Void)?
+    private var touchedAt: Date?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -16,8 +21,15 @@ final class RewindButton: UIButton {
         self.configuration = configuration
         accessibilityLabel = "Rewind"
         accessibilityHint = "Goes back a little. Hold to keep going back."
-        addAction(UIAction { [weak self] _ in self?.onHoldChanged?(true) }, for: .touchDown)
+        addAction(UIAction { [weak self] _ in
+            self?.touchedAt = Date()
+            self?.onHoldChanged?(true)
+        }, for: .touchDown)
         addAction(UIAction { [weak self] _ in self?.onHoldChanged?(false) }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        addAction(UIAction { [weak self] _ in
+            guard let self, let touchedAt = self.touchedAt, Date().timeIntervalSince(touchedAt) < Self.tapSeconds else { return }
+            onTapped?()
+        }, for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) {
@@ -33,7 +45,7 @@ final class RewindButton: UIButton {
     }
 }
 
-/// Shows how far back the game has gone, and how much further it can go.
+/// Shows how far back the game has gone, and how much further it can go, or that Rewind has to be held.
 final class RewindBadge: UIView {
     private let label = UILabel()
     var text: String? { label.text }
@@ -43,7 +55,10 @@ final class RewindBadge: UIView {
         backgroundColor = UIColor.black.withAlphaComponent(0.7)
         isUserInteractionEnabled = false
         label.textColor = .white
-        label.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+        label.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+            for: .monospacedDigitSystemFont(ofSize: 15, weight: .semibold), maximumPointSize: 26
+        )
+        label.adjustsFontForContentSizeCategory = true
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
@@ -65,6 +80,21 @@ final class RewindBadge: UIView {
 
     func show(_ progress: RewindProgress) {
         label.text = Self.text(progress)
+    }
+
+    func showHint() {
+        label.text = "Hold to rewind"
+    }
+
+    /// What VoiceOver says once a rewind ends.
+    static func announcement(_ progress: RewindProgress) -> String {
+        func spoken(_ nanoseconds: UInt64) -> String {
+            let seconds = Duration.seconds(Int64((Double(nanoseconds) / 1_000_000_000).rounded()))
+            return seconds.formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        }
+        let back = "Went back \(spoken(progress.rewoundNanoseconds))."
+        return progress.remainingNanoseconds == 0
+            ? "\(back) That’s as far as Rewind goes." : "\(back) \(spoken(progress.remainingNanoseconds)) left."
     }
 
     static func text(_ progress: RewindProgress) -> String {

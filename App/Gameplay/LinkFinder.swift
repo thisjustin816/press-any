@@ -8,6 +8,8 @@ struct NearbyPhone: Identifiable, Equatable {
     let id: UUID
     let code: Int
     let endpoint: NWEndpoint
+    /// False when it plays a game of the other kind, which this one can't link to.
+    var canLink = true
 }
 
 /// Finds another iPhone and agrees with it to link. Lives as long as the Link Cable sheet.
@@ -19,12 +21,17 @@ final class LinkFinder: ObservableObject {
         /// The iPhone showing this code wants to link.
         case asked(code: Int)
         case failed(String)
+        /// Local Network is off for the app, so nothing can be found.
+        case denied
     }
 
     static let serviceType = "_pressany-link._tcp"
 
     @Published private(set) var phase = Phase.looking
     @Published private(set) var phones: [NearbyPhone] = []
+    /// Nobody has been found for a while.
+    @Published private(set) var searchIsSlow = false
+    static let slowSearchSeconds: TimeInterval = 15
     let greeting: RemoteCableGreeting
     /// What the bump hands the other iPhone, so it finds this one and needs no question here.
     let invitation: LinkInvitation
@@ -37,6 +44,7 @@ final class LinkFinder: ObservableObject {
     private var call: Call?
     private var question: Call?
     private var callTimeout: Task<Void, Never>?
+    private var slowSearch: Task<Void, Never>?
 
     /// Calls that came in and haven't said who they are, or aren't being answered.
     private var incoming: [Call] = []
@@ -96,6 +104,11 @@ final class LinkFinder: ObservableObject {
             default: nil
             }
             if let error { Task { @MainActor in self?.searchFailed(error) } }
+            if case .ready = state { Task { @MainActor in self?.searchAllowed() } }
+        }
+        slowSearch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.slowSearchSeconds))
+            if !Task.isCancelled { self?.searchIsSlow = true }
         }
         self.browser = browser
         browser.start(queue: .main)
@@ -113,6 +126,7 @@ final class LinkFinder: ObservableObject {
 
     private func stopSearching() {
         callTimeout?.cancel()
+        slowSearch?.cancel()
         listener?.cancel()
         browser?.cancel()
         listener = nil
@@ -137,9 +151,21 @@ final class LinkFinder: ObservableObject {
     }
 
     private func found(_ all: [(phone: NearbyPhone, family: String)]) {
-        phones = all.filter { $0.phone.id != greeting.device && $0.family == greeting.family }
-            .map(\.phone).sorted { $0.code < $1.code }
+        phones = Self.listed(all, besides: greeting.device, family: greeting.family)
         callAwaited()
+    }
+
+    /// Every other iPhone, those it can link with first.
+    nonisolated static func listed(
+        _ all: [(phone: NearbyPhone, family: String)], besides device: UUID, family: String
+    ) -> [NearbyPhone] {
+        all.filter { $0.phone.id != device }
+            .map { found in
+                var phone = found.phone
+                phone.canLink = found.family == family
+                return phone
+            }
+            .sorted { $0.canLink == $1.canLink ? $0.code < $1.code : $0.canLink }
     }
 
     private nonisolated static func phone(_ result: NWBrowser.Result) -> (phone: NearbyPhone, family: String)? {
@@ -152,8 +178,12 @@ final class LinkFinder: ObservableObject {
     private func searchFailed(_ error: NWError) {
         // kDNSServiceErr_PolicyDenied
         if case .dns(-65570) = error {
-            phase = .failed("Turn on Local Network for \(AppBrand.displayName) in the Settings app under Privacy & Security, then try again.")
+            phase = .denied
         }
+    }
+
+    private func searchAllowed() {
+        if phase == .denied { phase = .looking }
     }
 
     // MARK: Calling

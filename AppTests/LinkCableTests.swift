@@ -139,8 +139,9 @@ final class LinkCableTests: XCTestCase {
         XCTAssertTrue(session.isLinked)
         XCTAssertTrue(gameplay.isRunningFrames)
         XCTAssertNil(menu("Game Boy Printer", in: gameplay))
-        XCTAssertNil(action("Start Recording", in: gameplay))
-        for title in ["States", "Fast Forward", "Slow Motion", "Quick Save", "Restart"] {
+        for title in [
+            "States", "Fast Forward", "Slow Motion", "Quick Save", "Restart", "Start Recording", "Game Boy Printer",
+        ] {
             XCTAssertTrue(try XCTUnwrap(action(title, in: gameplay)).attributes.contains(.disabled), title)
         }
         XCTAssertNil(gameplay.holdRewindButton)
@@ -152,7 +153,7 @@ final class LinkCableTests: XCTestCase {
         try choose("Resume", in: gameplay)
         try wait("the game can go back again") { (try? session.rewindableNanoseconds()) ?? 0 > 0 }
         XCTAssertNil(try logo(of: gameplay).activity)
-        XCTAssertNotNil(action("Start Recording", in: gameplay))
+        XCTAssertFalse(try XCTUnwrap(action("Start Recording", in: gameplay)).attributes.contains(.disabled))
         try wait("the other iPhone hears of it") {
             _ = try? there.stepFrame()
             return !there.isLinked
@@ -160,6 +161,18 @@ final class LinkCableTests: XCTestCase {
         try there.stop(createAutoState: false, discardUnsaved: true)
         try choose("Close Game", in: gameplay)
         try wait("the game closes") { library.container.activeSession == nil }
+    }
+
+    func testIPhonesPlayingTheOtherKindOfGameAreListedButCannotLink() {
+        func phone(_ code: Int) -> NearbyPhone {
+            NearbyPhone(id: UUID(), code: code, endpoint: .hostPort(host: "127.0.0.1", port: 1))
+        }
+        let this = phone(1000), other = phone(2000), same = phone(3000)
+        let listed = LinkFinder.listed(
+            [(this, "gb"), (other, "gba"), (same, "gb")], besides: this.id, family: "gb"
+        )
+        XCTAssertEqual(listed.map(\.code), [3000, 2000])
+        XCTAssertEqual(listed.map(\.canLink), [true, false])
     }
 
     func testTheGameCarriesOnWhenTheOtherIPhoneUnplugs() throws {

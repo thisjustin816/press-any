@@ -4,6 +4,7 @@ import SwiftUI
 struct LinkFinderView: View {
     @ObservedObject var finder: LinkFinder
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -26,18 +27,37 @@ struct LinkFinderView: View {
                 }
                 status
                 Section {
-                    if finder.phones.isEmpty {
+                    if finder.phase == .denied {
+                        Text("\(AppBrand.displayName) can’t look for nearby iPhones. Allow Local Network in Settings.")
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                    } else if finder.phones.isEmpty {
                         HStack {
                             Text("Looking for iPhones…").foregroundStyle(.secondary)
                             Spacer()
                             ProgressView()
                         }
+                        if finder.searchIsSlow {
+                            Text("Still looking. Check that Link Cable is open on the other iPhone and that Wi-Fi is on for both.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     ForEach(finder.phones) { phone in
                         Button { finder.call(phone) } label: {
-                            Label("iPhone \(String(phone.code))", systemImage: "iphone")
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("iPhone \(String(phone.code))")
+                                    if !phone.canLink {
+                                        Text("Playing a different kind of game. Game Boy Advance games only link to each other.")
+                                            .font(.subheadline)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "iphone")
+                            }
                         }
-                        .disabled(!canCall)
+                        .disabled(!canCall || !phone.canLink)
                     }
                 } header: {
                     Text("Find Nearby")
@@ -59,7 +79,7 @@ struct LinkFinderView: View {
 
     @ViewBuilder private var status: some View {
         switch finder.phase {
-        case .looking, .asked: EmptyView()
+        case .looking, .asked, .denied: EmptyView()
         case .calling(let code):
             Section {
                 HStack {
@@ -77,7 +97,7 @@ struct LinkFinderView: View {
     private var canCall: Bool {
         switch finder.phase {
         case .looking, .failed: true
-        case .calling, .asked: false
+        case .calling, .asked, .denied: false
         }
     }
 

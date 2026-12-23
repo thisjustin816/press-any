@@ -155,7 +155,7 @@ struct SessionRewindTests {
         #expect(try core.persistentSaveData() == Data([1]))
         #expect(try !session.flushBatteryIfChanged())
         #expect(try harness.batteryData(of: harness.profile) == Data([9]), "not written while rewinding")
-        try session.endRewind()
+        #expect(try session.endRewind() == "Main before rewinding")
 
         let copy = try #require(harness.profiles.fetchSaveProfiles(gameID: harness.game.id)
             .first { $0.safetyCopyKind == .beforeRewinding })
@@ -173,7 +173,7 @@ struct SessionRewindTests {
         try play(session, frames: 50)
         try session.beginRewind()
         _ = try session.rewind(by: 20 * Self.frame)
-        try session.endRewind()
+        #expect(try session.endRewind() == nil)
         #expect(try harness.profiles.fetchSaveProfiles(gameID: harness.game.id).count == 1)
         try session.stop()
         #expect(try harness.batteryData(of: harness.profile) == Data([9]))

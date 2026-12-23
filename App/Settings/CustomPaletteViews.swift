@@ -14,6 +14,7 @@ struct CustomPaletteSections: View {
     let onChange: () -> Void
 
     @State private var edited: EditedPalette?
+    @State private var deleting: CustomPalette?
     @State private var errorMessage: String?
 
     private struct EditedPalette: Identifiable {
@@ -56,7 +57,7 @@ struct CustomPaletteSections: View {
                     .accessibilityLabel("Edit \(palette.name)")
                 }
                 .swipeActions {
-                    Button("Delete", role: .destructive) { delete(palette.id) }
+                    SwipeDeleteButton { deleting = palette }
                 }
             }
             Button("New Palette", systemImage: "plus", action: startNewPalette)
@@ -71,6 +72,7 @@ struct CustomPaletteSections: View {
                         delete: { delete(edited.palette.id) }
                     )
                 }
+                .confirmsDeletion(of: $deleting) { delete($0.id) }
         } header: {
             Text("Your Palettes")
         } footer: {
@@ -204,6 +206,7 @@ struct CustomPaletteEditor: View {
     let delete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var deleting: CustomPalette?
     @State private var errorMessage: String?
 
     private static let rows = ["Background", "Sprites 1", "Sprites 2"]
@@ -253,10 +256,11 @@ struct CustomPaletteEditor: View {
                 }
                 if !isNew {
                     Section {
-                        Button("Delete Palette", role: .destructive) {
-                            delete()
-                            dismiss()
-                        }
+                        Button("Delete Palette", role: .destructive) { deleting = palette }
+                            .confirmsDeletion(of: $deleting) { _ in
+                                delete()
+                                dismiss()
+                            }
                     }
                 }
             }
@@ -288,6 +292,22 @@ struct CustomPaletteEditor: View {
             dismiss()
         } catch {
             errorMessage = "Could not save the palette: \(error.localizedDescription)"
+        }
+    }
+}
+
+private extension View {
+    /// Asks before deleting a palette, since games can be using it and nothing brings it back.
+    func confirmsDeletion(of palette: Binding<CustomPalette?>, delete: @escaping (CustomPalette) -> Void) -> some View {
+        alert(
+            "Delete “\(palette.wrappedValue.map { $0.name.isEmpty ? "Custom Palette" : $0.name } ?? "")”?",
+            isPresented: Binding(get: { palette.wrappedValue != nil }, set: { if !$0 { palette.wrappedValue = nil } }),
+            presenting: palette.wrappedValue
+        ) { palette in
+            Button("Delete Palette", role: .destructive) { delete(palette) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Games that use it go back to their default colors. This can’t be undone.")
         }
     }
 }

@@ -147,44 +147,45 @@ struct RecordingCaptureView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                RecordingPicture(export: export, thumbnail: recording.thumbnail) { export.play(recording) }
-                    .frame(maxWidth: .infinity, maxHeight: 360)
-                    .background(Color.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                VStack(spacing: 4) {
-                    Text(recording.durationText).font(.title2.monospacedDigit().weight(.semibold))
-                    Text(recording.capture.createdAt.formatted(date: .abbreviated, time: .shortened))
-                        .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 16) {
+                    RecordingPicture(export: export, thumbnail: recording.thumbnail) { export.play(recording) }
+                        .frame(maxWidth: 400)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(spacing: 4) {
+                        Text(recording.durationText).font(.title2.monospacedDigit().weight(.semibold))
+                        Text(recording.capture.createdAt.formatted(date: .abbreviated, time: .shortened))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    if let progress = export.progress {
+                        ProgressView(value: progress) {
+                            Text(export.purpose == .play ? "Preparing Video…" : "Exporting Video…")
+                        }
+                        Button("Cancel", role: .cancel) { export.cancel() }
+                    } else {
+                        Button { export.share(recording, gameName: gameName) } label: {
+                            Label("Export Video", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        Button { shareRecording() } label: {
+                            Label("Share for \(AppBrand.displayName)", systemImage: "gamecontroller")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(preparesRecording)
+                        note("Includes this game’s save and any name you entered. Doesn’t include the game.")
+                    }
+                    note("Export Video makes an MP4 at four times the game’s size, the one Play shows. Save Video adds it to Photos.\n\nAnyone can watch a file from Share for \(AppBrand.displayName) in \(AppBrand.displayName), and play on from it if they have the same game.")
                 }
-                .accessibilityElement(children: .combine)
-                if let progress = export.progress {
-                    ProgressView(value: progress) {
-                        Text(export.purpose == .play ? "Preparing Video…" : "Exporting Video…")
-                    }
-                    Button("Cancel", role: .cancel) { export.cancel() }
-                } else {
-                    Button { export.share(recording, gameName: gameName) } label: {
-                        Label("Export Video", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    Button { shareRecording() } label: {
-                        Label("Share for \(AppBrand.displayName)", systemImage: "gamecontroller")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(preparesRecording)
-                }
-                Text("Play shows the video Export Video shares: an MP4 at four times the game’s size that plays at the game’s own speed. Save Video adds it to Photos.\n\nShare for \(AppBrand.displayName) sends a file anyone can watch in \(AppBrand.displayName), and play on from if they have the same game. The game’s save goes with it, including any name you entered. The game itself doesn’t.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Spacer(minLength: 0)
+                .padding()
             }
-            .padding()
+            .scrollOverflowCue()
             .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -213,6 +214,14 @@ struct RecordingCaptureView: View {
             }
             .makesRecordingMovies(export)
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Copying the recording takes a moment for a long one, so it's done off the main thread.

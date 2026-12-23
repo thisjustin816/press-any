@@ -346,7 +346,9 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         return progress
     }
 
-    public func endRewind() throws {}
+    /// Quick Play keeps no copies, so there is never one to name.
+    @discardableResult
+    public func endRewind() throws -> String? { nil }
 
     public func pause() throws {
         _ = try activeWorker(requireRunning: false)

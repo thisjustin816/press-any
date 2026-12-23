@@ -108,6 +108,9 @@ final class GameplayViewController: UIViewController {
     private var rewindHolds: Set<RewindHold> = []
     /// The rewind under way began with the game paused, so it stays paused afterwards.
     private var rewindsWhilePaused = false
+    /// Where the rewind under way has brought the game.
+    private var lastRewind: RewindProgress?
+    private var rewindHintTimer: Timer?
     private var plusChanges: AnyCancellable?
     // Appended only on the main actor and read only in deinit, which runs once nothing else can
     // reach the controller, so the nonisolated deinit can remove the observers without a hop.
@@ -440,6 +443,9 @@ final class GameplayViewController: UIViewController {
         rewindButton.translatesAutoresizingMaskIntoConstraints = false
         rewindButton.isHidden = true
         rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
+        rewindButton.onTapped = { [weak self] in self?.showRewindHint() }
+        // Side by side, the two still fit the narrowest iPhone at this size.
+        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .accessibilityLarge }
         view.addSubview(rewindButton)
         rewindBadge.translatesAutoresizingMaskIntoConstraints = false
         rewindBadge.isHidden = true
@@ -532,7 +538,12 @@ final class GameplayViewController: UIViewController {
         if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
         elements.append(makeCaptureMenu())
         if runtime.hasCamera { elements.append(makeCameraMenu()) }
-        if runtime.supportsPrinter, nearbyLink == nil { elements.append(makePrinterMenu()) }
+        if runtime.supportsPrinter {
+            elements.append(nearbyLink == nil ? makePrinterMenu() : UIAction(
+                title: "Game Boy Printer", subtitle: "Unplug the link cable to use the printer",
+                image: UIImage(systemName: "printer"), attributes: .disabled
+            ) { _ in })
+        }
         if let linkElement = makeLinkCableElement() { elements.append(linkElement) }
         elements.append(UIMenu(
             title: "Sound",
@@ -587,7 +598,7 @@ final class GameplayViewController: UIViewController {
             let unplug = UIAction(title: "Unplug", image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
                 self?.unplugNearbyLink()
             }
-            return UIMenu(title: title, subtitle: "Linked to a nearby iPhone", image: image, children: [unplug])
+            return UIMenu(title: title, subtitle: "Linked. Speed, states and rewind are off.", image: image, children: [unplug])
         }
         switch linkCable {
         case .unplugged(let unplugged):
@@ -854,7 +865,13 @@ final class GameplayViewController: UIViewController {
     }
 
     private func makeRecordingActions() -> [UIMenuElement] {
-        guard let recordings, nearbyLink == nil else { return [] }
+        guard let recordings else { return [] }
+        guard nearbyLink == nil else {
+            return [UIAction(
+                title: "Start Recording", subtitle: "Unplug the link cable to record",
+                image: UIImage(systemName: "record.circle"), attributes: .disabled
+            ) { _ in }]
+        }
         if let recorded = recordings.recordedNanoseconds {
             return [UIAction(
                 title: "Stop Recording", subtitle: Self.recordingTime(recorded),
@@ -1209,7 +1226,6 @@ final class GameplayViewController: UIViewController {
         return row
     }
 
-    /// Choosing the speed in use returns the game to normal.
     private func makeSlowMotionMenu() -> UIMenuElement {
         guard !isLinked else {
             return UIAction(
@@ -1221,11 +1237,12 @@ final class GameplayViewController: UIViewController {
         return UIMenu(
             title: "Slow Motion", subtitle: slowMotion?.displayName,
             image: UIImage(systemName: "tortoise.fill"),
-            children: SlowMotionSpeed.allCases.map { speed in
-                UIAction(
-                    title: gate.label(speed.displayName, needsPlus: true), state: speed == slowMotion ? .on : .off
-                ) { [weak self] _ in self?.chooseSlowMotion(speed) }
-            }
+            children: [UIAction(title: "Off", state: slowMotion == nil ? .on : .off) { [weak self] _ in self?.chooseSlowMotion(nil) }]
+                + SlowMotionSpeed.allCases.map { speed in
+                    UIAction(
+                        title: gate.label(speed.displayName, needsPlus: true), state: speed == slowMotion ? .on : .off
+                    ) { [weak self] _ in self?.chooseSlowMotion(speed) }
+                }
         )
     }
 
@@ -1430,6 +1447,11 @@ final class GameplayViewController: UIViewController {
         driver.onRewound = { feed.endRoll() }
         driver.onRewind = { [weak self] progress in
             DispatchQueue.main.async { self?.showRewind(progress) }
+        }
+        driver.onRewindKeptSave = { [weak self] name in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("You went back past a save. The newer one is kept on the game’s page as “\(name)”.", seconds: 6)
+            }
         }
         driver.onRewindError = { [weak self] _ in
             DispatchQueue.main.async {
@@ -1737,12 +1759,17 @@ final class GameplayViewController: UIViewController {
 
     /// Slows the game, or returns it to normal when `speed` is the one in use. Without Plus, the Plus
     /// screen opens instead.
-    func chooseSlowMotion(_ speed: SlowMotionSpeed) {
+    /// Nil is Off, which leaves Fast Forward as it is.
+    func chooseSlowMotion(_ speed: SlowMotionSpeed?) {
+        guard let speed else {
+            if slowMotion != nil { returnToNormalSpeed() }
+            return
+        }
         guard !plusGate.isLocked(true) else {
             openPlus { [weak self] in self?.chooseSlowMotion(speed) }
             return
         }
-        slowMotion = slowMotion == speed ? nil : speed
+        slowMotion = speed
         fastForward = false
         applyEmulationSpeed()
     }
@@ -1782,6 +1809,7 @@ final class GameplayViewController: UIViewController {
 
     private func updateRewindButton() {
         rewindButton.isHidden = pausedOverlay.isHidden || activeRewindLength == .off
+        if rewindButton.isHidden, rewindHolds.isEmpty { hideRewindBadge() }
     }
 
     override func didReceiveMemoryWarning() {
@@ -1805,6 +1833,8 @@ final class GameplayViewController: UIViewController {
         let starts = rewindHolds.isEmpty
         rewindHolds.insert(hold)
         guard starts else { return }
+        lastRewind = nil
+        hideRewindBadge()
         pausedOverlay.alpha = 0
         rewindsWhilePaused = !driver.isRunning
         driver.setRewinding(true)
@@ -1822,12 +1852,33 @@ final class GameplayViewController: UIViewController {
     private func stopRewinding() {
         if rewindsWhilePaused { driver.stop() } else { driver.setRewinding(false) }
         pausedOverlay.alpha = 1
+        hideRewindBadge()
+        if let lastRewind {
+            UIAccessibility.post(notification: .announcement, argument: RewindBadge.announcement(lastRewind))
+        }
+    }
+
+    private func hideRewindBadge() {
+        rewindHintTimer?.invalidate()
+        rewindHintTimer = nil
         rewindBadge.isHidden = true
+    }
+
+    /// Says for a moment that Rewind has to be held.
+    func showRewindHint() {
+        guard rewindHolds.isEmpty, !rewindButton.isHidden else { return }
+        rewindBadge.showHint()
+        rewindBadge.isHidden = false
+        rewindHintTimer?.invalidate()
+        rewindHintTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hideRewindBadge() }
+        }
     }
 
     private func showRewind(_ progress: RewindProgress) {
         if let frame = progress.frame { renderer?.submit(frame, to: metalView, replacesHistory: true) }
         guard !rewindHolds.isEmpty else { return }
+        lastRewind = progress
         rewindBadge.show(progress)
         rewindBadge.isHidden = false
     }
@@ -2266,8 +2317,10 @@ final class GameplayViewController: UIViewController {
     }
 
     /// A brief message in the notice area, replacing any brief one showing. One without an action
-    /// fades after a moment; one with an action stays until it is used or closed.
-    private func showTransientMessage(_ text: String, action: (title: String, image: String, run: () -> Void)? = nil) {
+    /// fades after `seconds`; one with an action stays until it is used or closed.
+    private func showTransientMessage(
+        _ text: String, seconds: TimeInterval = 2, action: (title: String, image: String, run: () -> Void)? = nil
+    ) {
         briefNotice?.removeFromSuperview()
         let notice = GameplayBanner()
         notice.isCompact = noticesAreCompact
@@ -2286,7 +2339,7 @@ final class GameplayViewController: UIViewController {
             notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
             return
         }
-        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
+        UIView.animate(withDuration: 0.25, delay: seconds, options: []) {
             notice.alpha = 0
         } completion: { _ in
             notice.removeFromSuperview()

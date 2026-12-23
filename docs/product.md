@@ -105,8 +105,7 @@ and the Printer Log.
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
 crash reporting and usage counts. Playing GBA games isn't on it, and is separate from the Game Boy
-Advance Model, which runs GB and GBC games. The Plus screen lists GBA games under Also Planned, as
-in testing, with no promise that they're free or part of Plus.
+Advance Model, which runs GB and GBC games. Before a purchase, Buy comes above the lists.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
 Plus follows these rules:
@@ -1312,8 +1311,10 @@ state is sent, only what a link cable would carry.
   no game open there, the app asks for one and links when it opens; an invitation lasts 5 minutes.
   SharePlay delivers only the invitation.
 - Without the bump, both people open the sheet. Each sheet shows its own four-digit code and lists
-  the other iPhones looking for the same kind of game. Choosing one asks the person holding it, and
-  two people who choose each other link at once.
+  the other iPhones that are looking. Choosing one asks the person holding it, and two people who
+  choose each other link at once. An iPhone playing the other kind of game is listed, says so and
+  can't be chosen. After 15 seconds with nobody found the sheet says what to check, and with Local
+  Network off for the app it says so and offers **Open Settings**.
 - The iPhones connect to each other directly, on their Wi-Fi network or without one, never over the
   internet or cellular. Both need a version of the app that speaks the same link format; otherwise
   the sheet says to update.
@@ -1332,7 +1333,8 @@ state is sent, only what a link cable would carry.
 - **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
   connection, and the other iPhone says which it was.
 - States, Auto State, Timed States, session recovery, Restart, Fast Forward, Slow Motion, rewind,
-  gameplay recording and the Game Boy Printer are off while linked. A recording in progress stops and is kept. Plugging in
+  gameplay recording and the Game Boy Printer are off while linked. The game menu keeps their items,
+  disabled with the reason. A recording in progress stops and is kept. Plugging in
   keeps an Auto State first. A changed Model waits for the game's next start.
 
 #### Two games on one iPhone
@@ -1577,7 +1579,7 @@ emulation is later work.
     that one.
     **Your Palettes** holds the player's own. New Palette starts from the colors in use and sets four
     shades each for the background and the two sprite palettes over a small scene drawn with them, or
-    copies a built-in palette's; the pencil edits or deletes one. A custom palette shows exactly the
+    copies a built-in palette's; the pencil edits one, and deleting one asks first. A custom palette shows exactly the
     colors picked, whatever the Color Correction, and the lightest background color while the game
     has the screen off. Palettes are kept once for the whole library and chosen by reference, so
     editing one changes every game that uses it, and where a deleted one was chosen the setting
@@ -1654,8 +1656,8 @@ emulation is later work.
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
-- **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Choosing the speed in use
-  returns the game to normal, and choosing Fast Forward replaces it. It ends when the game closes
+- **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Off returns the game to
+  normal, and choosing Fast Forward replaces it. It ends when the game closes
   and isn't part of a state.
 - **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
   pitch falling. Inheritable, applied at once when changed from the game's Settings.
@@ -1670,7 +1672,8 @@ emulation is later work.
   for Menu also on, the picture opens the menu instead. A game that was paused stays paused.
 - It goes back at twice the game's speed for the first three seconds held, then at 8×. A badge on the
   picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
-  about two seconds each time.
+  about two seconds each time, and VoiceOver says how far the game went and how much is left. A
+  touch of the button too short to see says to hold it.
 - **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
   applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
   memory can keep less than 5 minutes, and an iOS memory warning drops the older half.
@@ -1681,7 +1684,7 @@ emulation is later work.
   clear it, and it is never saved.
 - The game's save is written before rewinding starts and isn't written again until it ends. Going
   back past an in-game save takes the save back too, so the newer one is kept as "<profile> before
-  rewinding", one copy that each such rewind refreshes. When the save or the copy can't be written,
+  rewinding", one copy that each such rewind refreshes, and a message names it. When the save or the copy can't be written,
   the game stays where it was and says so. Quick Play keeps no copy.
 - Linked games can't rewind (see Link cable), and an unplugged one can't go back past the link.
 - A recording keeps nothing while the game rewinds and carries on from where it lands. A print in

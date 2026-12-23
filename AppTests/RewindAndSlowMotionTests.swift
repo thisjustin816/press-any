@@ -88,6 +88,19 @@ final class RewindDriverTests: XCTestCase {
         driver.stop()
     }
 
+    func testGoingBackPastASaveNamesTheCopyThatKeepsIt() {
+        let runtime = RewindRuntime()
+        runtime.keptSave = "Main before rewinding"
+        let (driver, refreshes) = makeDriver(runtime)
+        let copies = Count()
+        driver.onRewindKeptSave = { if $0 == "Main before rewinding" { copies.add() } }
+        driver.setRewinding(true)
+        driver.start()
+        XCTAssertTrue(refreshes.send(until: { runtime.rewinds > 3 }))
+        driver.stop()
+        XCTAssertEqual(copies.value, 1)
+    }
+
     func testARefusedRewindReportsOnceAndPlaysOnAfterLettingGo() {
         let runtime = RewindRuntime()
         runtime.refusesRewind = true
@@ -209,13 +222,65 @@ final class RewindGameplayTests: XCTestCase {
         )
     }
 
-    func testChoosingASlowSpeedAgainReturnsToNormalAndFastForwardTakesOver() throws {
+    func testATapOnRewindSaysToHoldIt() throws {
+        let (gameplay, _) = makeGameplay()
+        gameplay.showRewindHint()
+        XCTAssertNil(gameplay.rewindBadgeText, "there is no Rewind button while the game runs")
+        _ = gameplay.prepareGameMenu()
+        gameplay.showRewindHint()
+        XCTAssertEqual(gameplay.rewindBadgeText, "Hold to rewind")
+        let hold = try XCTUnwrap(gameplay.holdRewindButton)
+        hold(true)
+        XCTAssertTrue(wait(until: { gameplay.rewindBadgeText?.contains("left") == true }))
+        hold(false)
+        XCTAssertNil(gameplay.rewindBadgeText)
+
+        let button = RewindButton(frame: .zero)
+        var taps = 0
+        button.onTapped = { taps += 1 }
+        button.sendActions(for: .touchDown)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(taps, 1)
+        button.sendActions(for: .touchDown)
+        Thread.sleep(forTimeInterval: RewindButton.tapSeconds + 0.1)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(taps, 1, "a hold rewound, so it needs no hint")
+    }
+
+    func testVoiceOverHearsHowFarTheGameWentBack() {
+        func said(_ rewound: UInt64, _ remaining: UInt64) -> String {
+            RewindBadge.announcement(RewindProgress(
+                frame: nil, rewoundNanoseconds: rewound * 1_000_000_000, remainingNanoseconds: remaining * 1_000_000_000
+            ))
+        }
+        XCTAssertEqual(said(2, 28), "Went back 2 seconds. 28 seconds left.")
+        XCTAssertEqual(said(5, 0), "Went back 5 seconds. That’s as far as Rewind goes.")
+    }
+
+    func testRewindStaysOnTheNarrowestScreenAtTheLargestTextSize() throws {
+        let gameplay = makeGameplay().0
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 693))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        window.rootViewController = gameplay
+        window.isHidden = false
+        defer { window.isHidden = true }
+        _ = gameplay.prepareGameMenu()
+        window.layoutIfNeeded()
+        let button = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? RewindButton }.first)
+        XCTAssertFalse(button.isHidden)
+        XCTAssertGreaterThan(button.frame.width, 0)
+        XCTAssertGreaterThanOrEqual(button.frame.minX, 0)
+    }
+
+    func testAChosenSlowSpeedStaysUntilOffOrFastForward() throws {
         let (gameplay, runtime) = makeGameplay()
         gameplay.chooseSlowMotion(.half)
         XCTAssertTrue(wait(until: { runtime.speeds.last == .multiplier(0.5) }))
         gameplay.chooseSlowMotion(.quarter)
         XCTAssertEqual(gameplay.slowMotionSpeed, .quarter)
         gameplay.chooseSlowMotion(.quarter)
+        XCTAssertEqual(gameplay.slowMotionSpeed, .quarter)
+        gameplay.chooseSlowMotion(nil)
         XCTAssertNil(gameplay.slowMotionSpeed)
         XCTAssertTrue(wait(until: { runtime.speeds.last == .normal }))
 
@@ -236,12 +301,12 @@ final class RewindGameplayTests: XCTestCase {
         gameplay.chooseSlowMotion(.half)
         let menu = try XCTUnwrap(gameplay.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Slow Motion" })
         XCTAssertEqual(menu.subtitle, "0.5×")
-        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.title }, ["0.25×", "0.5×", "0.75×"])
-        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.state }, [.off, .on, .off])
+        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.title }, ["Off", "0.25×", "0.5×", "0.75×"])
+        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.state }, [.off, .off, .on, .off])
 
         let (locked, runtime) = makeGameplay(ownsPlus: false)
         let lockedMenu = try XCTUnwrap(locked.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Slow Motion" })
-        XCTAssertEqual(lockedMenu.children.compactMap { ($0 as? UIAction)?.title }, ["0.25× (Plus)", "0.5× (Plus)", "0.75× (Plus)"])
+        XCTAssertEqual(lockedMenu.children.compactMap { ($0 as? UIAction)?.title }, ["Off", "0.25× (Plus)", "0.5× (Plus)", "0.75× (Plus)"])
         locked.chooseSlowMotion(.half)
         XCTAssertNil(locked.slowMotionSpeed)
         XCTAssertEqual(runtime.speeds, [])
@@ -288,6 +353,7 @@ private final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
     private var speedLog: [EmulationSpeed] = []
     private var lengthLog: [Int] = []
     var refusesRewind = false
+    var keptSave: String?
 
     var frames: Int { lock.withLock { frameCount } }
     var rewinds: Int { lock.withLock { rewindCount } }
@@ -321,7 +387,10 @@ private final class RewindRuntime: GameplayRuntime, @unchecked Sendable {
         if refusesRewind { throw Refused() }
         lock.withLock { log.append("begin") }
     }
-    func endRewind() throws { lock.withLock { log.append("end") } }
+    func endRewind() throws -> String? {
+        lock.withLock { log.append("end") }
+        return keptSave
+    }
     func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
         let count = lock.withLock { () -> Int in
             rewindCount += 1
