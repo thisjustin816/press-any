@@ -47,7 +47,7 @@ final class BuildNamingTests: XCTestCase {
         let games = InMemoryGameRepository()
         let builds = InMemoryBuildRepository()
         let assets = InMemoryAssetRepository()
-        let game = Game(id: UUID(), primaryTitle: "Match Land", systemFamily: "gb", createdAt: october6, modifiedAt: october6)
+        let game = Game(id: UUID(), primaryTitle: "Pixel Pond", systemFamily: "gb", createdAt: october6, modifiedAt: october6)
         try games.insertGame(game)
 
         func add(_ name: String, filename: String?, daysAfter days: Double) throws -> Build {
@@ -66,13 +66,13 @@ final class BuildNamingTests: XCTestCase {
         }
 
         let escaped = try add(
-            "Match%20Land%20%28World%29%20%28Rev%200.2.0%29",
-            filename: "Match%20Land%20%28World%29%20%28Rev%200.2.0%29.gb",
+            "Pixel%20Pond%20%28World%29%20%28Rev%200.2.0%29",
+            filename: "Pixel%20Pond%20%28World%29%20%28Rev%200.2.0%29.gb",
             daysAfter: 0
         )
-        let untagged = try add("Original", filename: "match-land.gb", daysAfter: 1)
-        let duplicate = try add("Original", filename: "match_land_final.gb", daysAfter: 2)
-        _ = try add("My favorite", filename: "match-land-v2.gb", daysAfter: 3)
+        let untagged = try add("Original", filename: "pixel-pond.gb", daysAfter: 1)
+        let duplicate = try add("Original", filename: "pixel_pond_final.gb", daysAfter: 2)
+        _ = try add("My favorite", filename: "pixel-pond-v2.gb", daysAfter: 3)
 
         let suggestions = try BuildNameSuggester(games: games, builds: builds, assets: assets)
             .suggestions(locale: locale, timeZone: utc)
@@ -88,11 +88,11 @@ final class BuildNamingTests: XCTestCase {
         let games = InMemoryGameRepository()
         let builds = InMemoryBuildRepository()
         let assets = InMemoryAssetRepository()
-        let game = Game(id: UUID(), primaryTitle: "Match Land", systemFamily: "gb", createdAt: october6, modifiedAt: october6)
+        let game = Game(id: UUID(), primaryTitle: "Pixel Pond", systemFamily: "gb", createdAt: october6, modifiedAt: october6)
         try games.insertGame(game)
         let asset = ManagedAsset(
             id: UUID(), kind: .sourceImage, storageClass: .source, contentSHA256: UUID().uuidString,
-            byteLength: 1, relativePath: UUID().uuidString, originalFilename: "match-land.gb", createdAt: october6
+            byteLength: 1, relativePath: UUID().uuidString, originalFilename: "pixel-pond.gb", createdAt: october6
         )
         try assets.insertAsset(asset)
         try builds.insertBuild(Build(
@@ -187,11 +187,11 @@ final class GameMatcherTests: XCTestCase {
     }
 
     func testSimilarFilenamesMatchTheExistingGame() {
-        let matchLand = game("Match Land")
-        let games = [game("Tetris"), matchLand]
-        for filename in ["match-land.gb", "Match_Land.gbc", "Match%20Land%20%28World%29%20%28Rev%200.2.0%29.gb"] {
+        let pixelPond = game("Pixel Pond")
+        let games = [game("Tetris"), pixelPond]
+        for filename in ["pixel-pond.gb", "Pixel_Pond.gbc", "Pixel%20Pond%20%28World%29%20%28Rev%200.2.0%29.gb"] {
             let naming = FilenameMetadataParser.parse(filename: filename)
-            XCTAssertEqual(GameMatcher.matchingGameID(for: naming, headerTitle: "", in: games), matchLand.id, filename)
+            XCTAssertEqual(GameMatcher.matchingGameID(for: naming, headerTitle: "", in: games), pixelPond.id, filename)
         }
     }
 
@@ -214,9 +214,9 @@ final class GameMatcherTests: XCTestCase {
     }
 
     func testNoMatchOrSeveralMatchesSuggestNothing() {
-        let naming = FilenameMetadataParser.parse(filename: "Match Land.gb")
+        let naming = FilenameMetadataParser.parse(filename: "Pixel Pond.gb")
         XCTAssertNil(GameMatcher.matchingGameID(for: naming, headerTitle: "", in: [game("Tetris")]))
-        XCTAssertNil(GameMatcher.matchingGameID(for: naming, headerTitle: "", in: [game("Match Land"), game("match-land")]))
+        XCTAssertNil(GameMatcher.matchingGameID(for: naming, headerTitle: "", in: [game("Pixel Pond"), game("pixel-pond")]))
         // Whole titles only: a sequel isn't the original.
         let sequel = FilenameMetadataParser.parse(filename: "Mega Man 2 (USA).gb")
         XCTAssertNil(GameMatcher.matchingGameID(for: sequel, headerTitle: "", in: [game("Mega Man")]))

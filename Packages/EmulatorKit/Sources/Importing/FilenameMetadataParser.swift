@@ -246,7 +246,7 @@ public enum FilenameMetadataParser {
             cleanTitle = title
         }
         // A version word mid-name, as in "Moon-Garden-Coop-v5-Stability" or
-        // "match-land-live-0.3.0+live1": the words after it describe the variant.
+        // "pixel-pond-live-0.3.0+live1": the words after it describe the variant.
         if version == nil, let stamp = versionStamp(in: cleanTitle) {
             version = stamp.version
             status = status ?? stamp.variant.map { canonicalStatus($0) ?? $0 }
@@ -260,12 +260,12 @@ public enum FilenameMetadataParser {
             status = status ?? stamp.variant
             cleanTitle = stamp.title
         }
-        // A status ends a joined name with no version, as in "Match-Land-GBC-alpha.21".
+        // A status ends a joined name with no version, as in "Pixel-Pond-GBC-alpha.21".
         if version == nil, status == nil, let stamp = statusStamp(in: cleanTitle) {
             status = stamp.status
             cleanTitle = stamp.title
         }
-        // Region, language and system words end a joined name, as in "Match_Land_GBC_World_En".
+        // Region, language and system words end a joined name, as in "Pixel_Pond_GBC_World_En".
         if let tail = tagTail(in: cleanTitle, regions: regions, languages: languages) {
             region = region ?? tail.region
             language = language ?? tail.language
@@ -392,7 +392,7 @@ public enum FilenameMetadataParser {
         return title.split(whereSeparator: { $0 == " " || $0 == "_" || (splitsHyphens && $0 == "-") }).map(String.init)
     }
 
-    /// An all-lowercase name's words capitalized, as "match-land" reads "Match Land".
+    /// An all-lowercase name's words capitalized, as "pixel-pond" reads "Pixel Pond".
     private static func capitalizedIfLowercase(_ words: [String], in title: String) -> [String] {
         title.allSatisfy({ !$0.isUppercase }) ? words.map(capitalized) : words
     }
@@ -410,7 +410,7 @@ public enum FilenameMetadataParser {
                 ?? captures(in: words[index], pattern: bareVersion).first
             else { continue }
             var titleWords = Array(words[..<index])
-            // "Rev" or "Version" naming the version isn't part of the title: "Match_Land_Rev_0.4.0".
+            // "Rev" or "Version" naming the version isn't part of the title: "Pixel_Pond_Rev_0.4.0".
             if titleWords.count >= 2, ["rev", "revision", "version", "ver"].contains(titleWords[titleWords.count - 1].lowercased()) {
                 titleWords.removeLast()
             }
@@ -458,7 +458,7 @@ public enum FilenameMetadataParser {
     }
 
     /// The words that end a joined name with a system, region or language, as in
-    /// "Match_Land_GBC_World_En", which are tags and not part of the title. They are only read when
+    /// "Pixel_Pond_GBC_World_En", which are tags and not part of the title. They are only read when
     /// the run names a system, or both a region and a language: a lone "World", "It" or "No" could be
     /// part of a title, as in "Super Mario World".
     private static func tagTail(
