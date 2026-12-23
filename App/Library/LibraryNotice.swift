@@ -43,6 +43,7 @@ private struct LibraryNoticeModifier: ViewModifier {
     let undo: (LibraryNotice.Removal) -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
         content
@@ -74,10 +75,9 @@ private struct LibraryNoticeModifier: ViewModifier {
 
     /// In reversed colors, so it stands apart from the Games in light and dark.
     private func message(_ notice: LibraryNotice) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) { parts(notice) }
-            VStack(spacing: 4) { parts(notice) }
-        }
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout { parts(notice) }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Color(uiColor: .systemBackground))
         .padding(.horizontal, 16)

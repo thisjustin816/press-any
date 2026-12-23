@@ -156,11 +156,11 @@ struct CollectionNameForm: View {
                 }
             }
         }
-        .navigationTitle(purpose == .new ? "New Collection" : "Rename Collection")
+        .navigationTitle(purpose == .new ? "New Collection" : "Rename")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(purpose == .new ? "Create" : "Rename", action: submit)
+                Button(purpose == .new ? "Create" : "Save", action: submit)
                     .disabled(isBlank)
                     .accessibilityIdentifier("collection.saveName")
             }
@@ -204,9 +204,17 @@ private struct CollectionList<Leading: View, Row: View>: View {
         List {
             if !isSearching {
                 Section {
-                    Button("New Collection…", systemImage: "plus") { isNaming = true }
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityIdentifier("collections.new")
+                    Button { isNaming = true } label: {
+                        // A label would wrap its text under the icon at the largest sizes.
+                        HStack(spacing: 12) {
+                            Image(systemName: "plus").accessibilityHidden(true)
+                            Text("New Collection…")
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityIdentifier("collections.new")
                 }
             }
             Section {
@@ -236,6 +244,7 @@ private struct CollectionSearch: ViewModifier {
             content.searchable(
                 text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search collections"
             )
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
         } else {
             content
         }

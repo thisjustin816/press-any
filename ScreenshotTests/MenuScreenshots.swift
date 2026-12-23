@@ -261,7 +261,7 @@ final class MenuScreenshots: XCTestCase {
         tap(app.buttons["library.viewMenu"])
         pick(app.buttons["Select"])
         try step("select-none-chosen", showing: app.buttons["library.selectAll"])
-        tap(tile("GB Studio DMG", in: app))
+        choose(game: "GB Studio DMG", in: app)
         search("RGBDS", in: app)
         tap(tile("RGBDS DMG", in: app))
         try step("select-search", showing: app.staticTexts["library.selectionStatus"])
@@ -283,7 +283,7 @@ final class MenuScreenshots: XCTestCase {
         try notice(in: app, step: "after-remove")
         tap(app.buttons["library.viewMenu"])
         pick(app.buttons["Select"])
-        tap(tile("GBDK 4.5.0 dual-mode", in: app))
+        choose(game: "GBDK 4.5.0 dual-mode", in: app)
         try step("select-in-collection", showing: app.buttons["library.removeSelection"])
         tap(app.buttons["library.removeSelection"])
         try step("select-remove-menu", showing: app.buttons["Remove from Homebrew"])
@@ -392,6 +392,17 @@ final class MenuScreenshots: XCTestCase {
 
     private func tile(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    /// Chooses a tile while selecting. At the largest text its middle can start under the bar, where
+    /// a tap misses it.
+    private func choose(game title: String, in app: XCUIApplication) {
+        let game = tile(title, in: app)
+        for _ in 0..<6 where !game.exists || game.frame.midY > app.frame.height * 0.6 {
+            app.swipeUp(velocity: .slow)
+        }
+        tap(game)
+        XCTAssertEqual(game.value as? String, "Selected", "\(title) is chosen")
     }
 
     /// A row of a list, by its identifier and part of its label.

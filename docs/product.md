@@ -1819,7 +1819,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - Adding Games with Add Games, or taking Games out of a collection, shows a brief message, such as
   "Added 2 Games to Homebrew", with a tap, and VoiceOver speaks it. After a removal it offers Undo and
   stays longer, longest with VoiceOver on.
-- A collection is named in a sheet. Create and Rename stay off while the name is blank. A name another
+- A collection is named in a sheet. Create and Save stay off while the name is blank. A name another
   collection has stays in the field with the reason below it.
 - Collections, in a Game's long-press menu, Game Details' More menu and the bar while selecting, opens
   a sheet that checks each collection the Games are in, or marks one that holds only some of them.

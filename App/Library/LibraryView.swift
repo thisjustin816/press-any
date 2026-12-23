@@ -125,11 +125,15 @@ struct LibraryView: View {
                         Label("Settings", systemImage: "gearshape")
                     }
                 }
+                // Apart from the menus below, so the wordmark takes its room back when this goes.
+                if model.selection.isSelecting {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { model.selection.toggleMode() }
+                    }
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if isReordering {
                         Button("Done") { isReordering = false }
-                    } else if model.selection.isSelecting {
-                        Button("Done") { model.selection.toggleMode() }
                     }
                     // Select and the view options live in this menu, as in Photos and Files: more
                     // toolbar buttons left the wordmark no room at larger text sizes.
