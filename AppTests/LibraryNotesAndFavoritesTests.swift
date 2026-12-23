@@ -167,12 +167,16 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         try library.addGames([alpha, beta], to: hacks)
         XCTAssertEqual(library.notice?.text, "Added 2 Games to Hacks")
         XCTAssertNil(library.notice?.removal)
-        XCTAssertTrue(library.favoritesOnly, "adding Games leaves the library's own filters alone")
+        XCTAssertTrue(library.favoritesOnly, "adding Games leaves Favorites Only alone")
+        XCTAssertEqual(library.searchText, "", "a search that would hide the added Games is cleared")
         library.favoritesOnly = false
         library.searchText = ""
         XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
 
+        library.searchText = "Gam"
         try library.addGames([gamma], to: hacks)
+        XCTAssertEqual(library.searchText, "Gam", "a search that shows the added Game stays")
+        library.searchText = ""
         XCTAssertFalse(library.canAddGames(to: try XCTUnwrap(library.currentCollection)))
         XCTAssertEqual(library.notice?.text, "Hacks already has every Game")
         try library.setMembership(of: [gamma], in: hacks, false)

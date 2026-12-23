@@ -238,7 +238,12 @@ final class MenuScreenshots: XCTestCase {
         tap(app.buttons["library.viewMenu"])
         pick(app.descendants(matching: .any)["library.favoritesOnly"])
         try step("no-favorites", showing: app.buttons["Turn Off Favorites Only"])
+        search("qqq", in: app)
+        try step("no-favorites-search", showing: app.buttons["Search All Games"])
         tap(app.buttons["Turn Off Favorites Only"])
+        XCTAssertTrue(app.buttons["Turn Off Favorites Only"].waitForNonExistence(timeout: 5))
+        tap(app.searchFields.buttons["Clear text"])
+        leaveSearch(in: app)
 
         tap(bar)
         try step("switcher", showing: row("collectionChoice", "All Games", in: app))
@@ -311,13 +316,19 @@ final class MenuScreenshots: XCTestCase {
         let field = app.textFields["collection.name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["collection.saveName"].isEnabled, "a blank name can't be created")
-        field.typeText("homebrew")
+        enter("homebrew", into: field)
         app.buttons["collection.saveName"].tap()
         try step("name-already-used", showing: text(containing: "You already have a collection named Homebrew.", in: app))
         XCTAssertEqual(field.value as? String, "homebrew", "the refused name stays")
-        field.typeText(" games to finish before the end of the year")
+        enter(" games to finish before the end of the year", into: field)
         app.buttons["collection.saveName"].tap()
         try step("long-name", showing: bar)
+        tap(app.buttons["library.viewMenu"])
+        pick(app.descendants(matching: .any)["library.favoritesOnly"])
+        try step("long-name-favorites", showing: bar)
+        XCTAssertTrue((bar.value as? String ?? "").hasSuffix("Favorites Only"), "VoiceOver reads the filter")
+        tap(app.buttons["library.viewMenu"])
+        pick(app.descendants(matching: .any)["library.favoritesOnly"])
         tap(app.buttons["library.collectionOptions"])
         pick(app.buttons["Add Games…"])
         try step("add-games-long-name", showing: app.navigationBars.buttons["Cancel"])
@@ -454,11 +465,21 @@ final class MenuScreenshots: XCTestCase {
         let field = app.textFields["collection.name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection's name is asked for")
         guard field.exists else { return }
-        field.typeText(name)
+        enter(name, into: field)
         if let step { try self.step(step) }
         app.buttons["collection.saveName"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "\(name) is created")
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Types and waits for the text to arrive. A slow simulator can show it late, and until then the
+    /// button that uses it is off and loses a tap.
+    private func enter(_ text: String, into field: XCUIElement) {
+        field.typeText(text)
+        let arrived = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value ENDSWITH %@", text), object: field
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [arrived], timeout: 15), .completed, "\(text) is typed")
     }
 
     private func search(_ text: String, in app: XCUIApplication) {
