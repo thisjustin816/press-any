@@ -293,6 +293,8 @@ appear in search results.
 
 **summary** takes every screen and menu for checking layouts, and **every-rom** adds each ROM's
 own screens. `gbdk450-badsum.gb` as the import ROM shows Import Review's checksum warning.
+**version2** walks through Game Boy Advance play, rewind, slow motion, palettes, borders, the link
+cable and shared recordings.
 
 By default the test ROMs from `TestROMs/` play, so no commercial game appears. To show a real
 game in the gameplay shots, fill in `game_url`, `game_sha256` and, if you like, `game_name` when

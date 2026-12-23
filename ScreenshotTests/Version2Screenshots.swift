@@ -1,0 +1,248 @@
+import UIKit
+import XCTest
+
+/// Walks through Game Boy Advance play and the screens around it: settings, palettes, borders,
+/// rewind, slow motion, the link cable and shared recordings. `SHOTS=version2` seeds the ROMs these
+/// need and runs only them; any other run skips them.
+extension MenuScreenshots {
+    func testVersion2Settings() throws {
+        let app = try launchVersion2("settings")
+        try open("Game Boy Advance", in: app)
+        try step("Gameplay", in: app, then: "settings-gba")
+        app.swipeUp()
+        try save("settings-gba-lower")
+        back(in: app)
+        try open("Display", in: app)
+        let borders = app.switches["Super Game Boy Borders"].firstMatch
+        scrollTo(borders, in: app)
+        if borders.value as? String == "0" { borders.switches.firstMatch.tap() }
+        try save("settings-display-borders")
+        back(in: app)
+        try open("Controls", in: app)
+        scrollTo(app.switches["Hold Game to Rewind"].firstMatch, in: app)
+        try save("settings-controls-rewind")
+        back(in: app)
+        try open("Playing", in: app)
+        scrollTo(app.staticTexts["Rewind"].firstMatch, in: app)
+        try save("settings-playing")
+        back(in: app)
+        try open("Press Any Plus", in: app)
+        try save("plus")
+    }
+
+    func testVersion2SettingsWithoutPlus() throws {
+        let app = try launchVersion2("settings", plus: false)
+        try open("Playing", in: app)
+        scrollTo(app.staticTexts["Rewind"].firstMatch, in: app)
+        try save("settings-playing-without-plus")
+        back(in: app)
+        try open("Press Any Plus", in: app)
+        try save("plus-locked")
+        app.swipeUp()
+        try save("plus-locked-lower")
+    }
+
+    func testVersion2Palettes() throws {
+        let app = try launchVersion2("settings")
+        try open("Game Boy", in: app)
+        try open("Screen Colors", in: app)
+        try save("palettes")
+        let byNumber = app.buttons["By Number or Game"].firstMatch
+        scrollTo(byNumber, in: app)
+        try save("palettes-lower")
+        byNumber.tap()
+        try step("Games", in: app, then: "palettes-by-game")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Number '")).element(boundBy: 1).tap()
+        try save("palettes-by-game-chosen")
+        back(in: app)
+        try open("New Palette", in: app)
+        try step("Colors", in: app, then: "palette-new")
+        app.swipeUp()
+        try save("palette-new-lower")
+        app.buttons["Save"].tap()
+        let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit '")).firstMatch
+        scrollTo(edit, in: app)
+        try save("palettes-custom")
+        edit.tap()
+        try step("Colors", in: app, then: "palette-edit")
+    }
+
+    func testVersion2GameBoyAdvancePlay() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (rom, name) in [("gba-buttons.gba", "gba"), ("gba-light.gba", "gba-light")] {
+            let app = try launchVersion2("play:\(rom)")
+            let menu = app.buttons["Game Menu"]
+            _ = menu.waitForExistence(timeout: 10)
+            sleep(4)
+            try save("\(name)-play")
+            guard rom == "gba-buttons.gba" else {
+                menu.tap()
+                try openSubmenu("Sunlight", openedFrom: menu, in: app)
+                try save("\(name)-menu-sunlight")
+                continue
+            }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            waitForOrientation(in: app, landscape: true)
+            sleep(1)
+            try save("\(name)-play-landscape")
+            XCUIDevice.shared.orientation = .portrait
+            waitForOrientation(in: app, landscape: false)
+            menu.tap()
+            sleep(1)
+            try save("\(name)-menu")
+            app.buttons["Resume"].swipeUp()
+            sleep(1)
+            try save("\(name)-menu-lower")
+        }
+        let playtiles = try launchVersion2("play:gba-buttons.gba", arguments: ["-ScreenshotLayout", "playtiles"])
+        _ = playtiles.buttons["Game Menu"].waitForExistence(timeout: 10)
+        sleep(4)
+        try save("gba-playtiles")
+    }
+
+    func testVersion2RewindAndSlowMotion() throws {
+        let app = try launchVersion2("play:gba-buttons.gba")
+        let menu = app.buttons["Game Menu"]
+        _ = menu.waitForExistence(timeout: 10)
+        sleep(8)
+        menu.tap()
+        try openSubmenu("Slow Motion", openedFrom: menu, in: app)
+        try save("menu-slow-motion")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        sleep(1)
+        let rewind = app.buttons["Rewind"].firstMatch
+        if !rewind.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
+        XCTAssertTrue(rewind.waitForExistence(timeout: 5), "the Rewind button shows on the paused game")
+        try save("rewind-paused")
+        rewind.press(forDuration: 1.5)
+        try save("rewind-after")
+    }
+
+    func testVersion2Borders() throws {
+        let settings = try launchVersion2("settings")
+        try open("Display", in: settings)
+        let borders = settings.switches["Super Game Boy Borders"].firstMatch
+        scrollTo(borders, in: settings)
+        if borders.value as? String == "0" { borders.switches.firstMatch.tap() }
+        let app = try launchVersion2("play:sgb-packets.gb")
+        _ = app.buttons["Game Menu"].waitForExistence(timeout: 10)
+        sleep(12)
+        try save("border-play")
+    }
+
+    func testVersion2LinkCable() throws {
+        let app = try launchVersion2("play:gbdk450-link.gbc")
+        let menu = app.buttons["Game Menu"]
+        _ = menu.waitForExistence(timeout: 10)
+        sleep(4)
+        menu.tap()
+        try openSubmenu("Link Cable", openedFrom: menu, in: app)
+        try save("menu-link-cable")
+        app.buttons["Nearby iPhone…"].firstMatch.tap()
+        // The first search asks for the local network, over the sheet that says why.
+        sleep(4)
+        try save("link-finder-first")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) {
+            allow.tap()
+            sleep(1)
+            try save("link-finder")
+        }
+    }
+
+    func testVersion2SharedRecording() throws {
+        let app = try launchVersion2("play:gba-buttons.gba")
+        let menu = app.buttons["Game Menu"]
+        _ = menu.waitForExistence(timeout: 10)
+        sleep(2)
+        menu.tap()
+        try openSubmenu("Capture", openedFrom: menu, in: app)
+        try save("menu-capture")
+        app.buttons["Start Recording"].firstMatch.tap()
+        sleep(1)
+        if app.buttons["Resume Game"].exists { app.buttons["Resume Game"].tap() }
+        sleep(8)
+        try save("recording")
+        menu.tap()
+        try openSubmenu("Capture", openedFrom: menu, in: app)
+        app.buttons["Stop Recording"].firstMatch.tap()
+        sleep(3)
+
+        let game = try launchVersion2("game:gba-buttons.gba")
+        let show = game.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show '")).firstMatch
+        _ = game.buttons["game.moreMenu"].waitForExistence(timeout: 10)
+        scrollTo(show, in: game)
+        show.tap()
+        sleep(2)
+        game.cells.firstMatch.exists ? game.cells.firstMatch.tap()
+            : game.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).tap()
+        try expect(game.buttons["Share for Press Any"], then: "recording-capture")
+
+        let shared = try launchVersion2("shared-recording:gba-buttons.gba")
+        XCTAssertTrue(shared.navigationBars["Shared Recording"].waitForExistence(timeout: 15))
+        sleep(2)
+        try save("shared-recording")
+        shared.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.6)
+        sleep(1)
+        try save("shared-recording-later")
+    }
+
+    func testVersion2Library() throws {
+        let library = try launchVersion2("library")
+        _ = library.buttons["library.addMenu"].waitForExistence(timeout: 10)
+        try save("library")
+        let game = try launchVersion2("game:gba-buttons.gba")
+        try expect(game.buttons["game.moreMenu"], then: "game-gba")
+        let info = try launchVersion2("build-info:gba-buttons.gba")
+        sleep(4)
+        try save("build-info-gba")
+        info.swipeUp()
+        try save("build-info-gba-lower")
+        _ = try launchVersion2("import:unimported/gba-clock.gba")
+        sleep(4)
+        try save("import-review-gba")
+    }
+
+    // MARK: - Steps
+
+    /// Skips unless the run seeded Game Boy Advance ROMs, which only `version2` does.
+    private func launchVersion2(
+        _ scene: String, plus: Bool = true, arguments: [String] = []
+    ) throws -> XCUIApplication {
+        let rom = URL(fileURLWithPath: try settings().roms).appendingPathComponent("gba-buttons.gba")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: rom.path), "Run with SHOTS=version2.")
+        return try launch(scene, arguments: (plus ? ["-GrantPlus", "YES"] : []) + arguments)
+    }
+
+    /// Taps a row whose label starts with the title, since a row's label can go on with its value.
+    private func open(_ title: String, in app: XCUIApplication) throws {
+        let exact = app.buttons[title].firstMatch
+        let row = exact.waitForExistence(timeout: 5)
+            ? exact : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        scrollTo(row, in: app)
+        row.tap()
+        sleep(1)
+    }
+
+    private func back(in app: XCUIApplication) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        sleep(1)
+    }
+
+    /// Opens a submenu of the game menu, scrolling to it at large text sizes.
+    private func openSubmenu(_ title: String, openedFrom menu: XCUIElement, in app: XCUIApplication) throws {
+        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        scrollMenu(to: item, openedFrom: menu, in: app)
+        item.tap()
+        sleep(1)
+    }
+
+    /// Section headers can be shown in capitals, so this matches without case.
+    private func step(_ text: String, in app: XCUIApplication, then name: String) throws {
+        try expect(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", text)).firstMatch, then: name)
+    }
+
+    private func save(_ name: String) throws {
+        try expect(XCUIApplication(), then: name)
+    }
+}

@@ -10,7 +10,8 @@ set -euo pipefail
 # ROMS is `hero` (the default), `all`, or a comma-separated list of manifest tags and filenames.
 # Optional environment: SHOTS (`listing`, the default: the ten App Store screenshots, numbered in
 # listing order; `summary`: one of each screen and every menu, for review; `every-rom`: summary
-# plus each ROM's game, Technical Info and gameplay), DEVICE (simulator name), APPEARANCE (light or dark),
+# plus each ROM's game, Technical Info and gameplay; `version2`: Game Boy Advance play, rewind, slow
+# motion, palettes, borders, the link cable and shared recordings, with the ROMs they need), DEVICE (simulator name), APPEARANCE (light or dark),
 # TEXT_SIZE (`default`, or a `simctl ui content_size` value such as
 # accessibility-extra-extra-extra-large), IMPORT_ROM (the file the import review opens, which is
 # never seeded), and GAME_URL with GAME_SHA256 (and optionally GAME_NAME): a real game for the
@@ -32,6 +33,8 @@ appearance="${APPEARANCE:-light}"
 text_size="${TEXT_SIZE:-default}"
 import_rom="${IMPORT_ROM:-zgb-dmg.gb}"
 shots="${SHOTS:-listing}"
+# Its import review shows a Game Boy Advance ROM.
+[[ $shots != version2 ]] || import_rom=gba-clock.gba
 derived_data="build/screenshots/DerivedData"
 app="$derived_data/Build/Products/Debug-iphonesimulator/PressAny.app"
 
@@ -92,7 +95,7 @@ fi
 plan_file="build/screenshots/plan.tsv"
 mkdir -p "$(dirname "$plan_file")"
 python3 - "$roms" "$shots" "$import_rom" "$game_entry" "${GAME_INPUT:-}" >"$plan_file" <<'PY'
-import json, sys
+import json, re, sys
 wanted_arg, shots, import_rom, game_entry, game_input = sys.argv[1:]
 game = json.loads(game_entry) if game_entry else None
 script, _, wait_text = game_input.partition("|")
@@ -112,6 +115,12 @@ if waits and not script:
 if script and not game:
     sys.exit("GAME_INPUT needs GAME_URL: the script is for that game.")
 manifest = json.load(open("TestROMs/manifest.json"))
+if shots == "version2":
+    # The Game Boy Advance ROMs are listed apart, and gba-clock.gba is left for the import review.
+    for r in manifest["gba_roms"]:
+        if r["filename"] != "gba-clock.gba":
+            manifest["roms"].append({**r, "hero": True})
+    wanted_arg += ",sgb-packets.gb,gbdk450-link.gbc"
 wanted = {w.strip() for w in wanted_arg.split(",") if w.strip()}
 def chosen(entry):
     if "all" in wanted:
@@ -166,6 +175,13 @@ if shots == "listing":
         "import-review", "play-lcd", "build-info", "quick-play", "play-landscape-gamepad"]))
     print("\n".join(lines))
     sys.exit()
+if shots == "version2":
+    # One launch seeds the library; the UI tests take every other shot.
+    shot("library", 8, "library")
+    tests = re.findall(r"func (testVersion2\w*)", open("ScreenshotTests/Version2Screenshots.swift").read())
+    lines += [f"only\tPressAnyScreenshotTests/MenuScreenshots/{test}" for test in tests]
+    print("\n".join(lines))
+    sys.exit()
 # The first launch seeds the library, so it waits longest.
 shot("library", 8, "library")
 shot("settings", 4, "settings")
@@ -182,7 +198,7 @@ elif shots == "summary":
         if f := first(lambda r: r["system"] == system):
             shot(f"play:{f}", 10, f"play-{system.lower()}")
 else:
-    sys.exit(f"SHOTS must be listing, summary or every-rom, not {shots!r}")
+    sys.exit(f"SHOTS must be listing, summary, every-rom or version2, not {shots!r}")
 # Every display filter (DisplayFilter's raw values), on a GB and a GBC game, or on the game given,
 # after its button script and the play shot's wait when there is one.
 filters = ("off", "lcd1x", "lcd3x", "monochromeLCD", "authenticGBC", "gbaLCD", "sp101LCD", "scanlines",
@@ -279,7 +295,13 @@ xcrun simctl install "$udid" "$app"
 staging="$PWD/build/screenshots/fixtures"
 rm -rf "$staging"
 mkdir -p "$staging/unimported"
-cp TestROMs/manifest.json "$staging/"
+# The app seeds what is under "roms", so the chosen Game Boy Advance ROMs join it there.
+python3 - "$staging/manifest.json" "${files[@]}" <<'PY'
+import json, sys
+manifest = json.load(open("TestROMs/manifest.json"))
+manifest["roms"] += [r for r in manifest["gba_roms"] if r["filename"] in sys.argv[2:]]
+json.dump(manifest, open(sys.argv[1], "w"), indent=2)
+PY
 for file in "${files[@]}"; do
   if [[ -f "TestROMs/roms/$file" ]]; then
     cp "TestROMs/roms/$file" "$staging/"

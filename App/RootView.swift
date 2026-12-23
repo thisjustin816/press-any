@@ -1,3 +1,4 @@
+import EmulationCore
 import EmulationSession
 import EmulatorApplication
 import EmulatorDomain
@@ -597,6 +598,22 @@ struct RootView: View {
                 endedQuickPlay = try container.quickPlayWorkspace.start(romURL: ScreenshotScene.romURL(file))
             } catch {
                 errorMessage = "Couldn’t start Quick Play: \(error.localizedDescription)"
+            }
+        case .sharedRecording(let file):
+            do {
+                guard let build = ScreenshotScene.build(romFile: file, in: container),
+                      let capture = try container.printCaptures.captures(gameID: build.gameID)
+                          .first(where: { $0.kind == .recording }) else {
+                    errorMessage = "\(file) has no recording."
+                    return
+                }
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("Recording.\(SharedRecording.fileExtension)")
+                try? FileManager.default.removeItem(at: url)
+                try container.shareRecording.write(capture, to: url)
+                receiveSharedFile(url)
+            } catch {
+                errorMessage = "Couldn’t share the recording: \(error.localizedDescription)"
             }
         case .quickPlay(let file):
             quickPlay(

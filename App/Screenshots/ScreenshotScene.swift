@@ -19,6 +19,8 @@ enum ScreenshotScene: Equatable {
     case play(romFile: String)
     case quickPlay(romFile: String)
     case quickPlayInfo(romFile: String)
+    /// The newest recording in the Game's Captures, shared and opened as a received file.
+    case sharedRecording(romFile: String)
 
     static let current: ScreenshotScene? = {
         #if DEBUG
@@ -142,6 +144,7 @@ enum ScreenshotScene: Equatable {
         case ("play", let file?): self = .play(romFile: file)
         case ("quick-play", let file?): self = .quickPlay(romFile: file)
         case ("quick-play-info", let file?): self = .quickPlayInfo(romFile: file)
+        case ("shared-recording", let file?): self = .sharedRecording(romFile: file)
         default: return nil
         }
     }
