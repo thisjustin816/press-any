@@ -1,7 +1,7 @@
 import Foundation
 
 /// Features on the Plus screen. The roadmap follows docs/product.md,
-/// excluding crash reporting and usage counts.
+/// excluding crash reporting, usage counts and link play, which is free.
 enum PlusRoadmap {
     struct Item: Identifiable, Equatable {
         let title: String

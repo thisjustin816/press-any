@@ -104,8 +104,8 @@ and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
-crash reporting and usage counts. Playing GBA games is free, and is separate from the Game Boy
-Advance Model, which is Plus and runs GB and GBC games. Before a purchase, Buy comes above the lists,
+crash reporting and usage counts, and without link play, which is free. Playing GBA games is free
+too, and is separate from the Game Boy Advance Model, which is Plus and runs GB and GBC games. Before a purchase, Buy comes above the lists,
 and a locked option opens the screen with that option's feature first.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
@@ -1305,7 +1305,7 @@ fingers reach them over the top while the thumbs stay on the tiles.
 ### Link cable
 
 **Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
-another game on the same one.
+another game on the same one. Link play is free, infrared included.
 
 #### Nearby iPhone
 
