@@ -41,9 +41,9 @@ first-boot save, byte for byte: the signature, the size field and header, and ev
 That is why the new build accepts the result.
 
 The player therefore resumes wherever the new build starts from its boot state, with the old
-story variables in place. Make the title screen route Continue from variables, as Jack & Milo does:
-when the story has started, it sends the player to the Toy Shop with all progress kept. Don't rely on
-the scene stored in the save, which is the new build's title.
+story variables in place. Make the title screen route Continue from variables: when the story has
+started, send the player to a fixed scene with all progress kept. Don't rely on the scene stored in
+the save, which is the new build's title.
 
 ## Keeping the player's place
 
@@ -52,9 +52,8 @@ and tile in variables named `VAR_CHECKPOINT` (scene number), with any position v
 gets them carried like any other variable, and its own load code sends the player there. When both
 builds name `VAR_CHECKPOINT`, the migration summary says the game should put the player back. When
 either lacks it, the summary says the place wasn't kept and the game starts from its restart point
-with progress intact. The game should clear its own transient variables on load. Jack & Milo
-Christmas Connection does this from build f5c0672; a headless check of a real save from an older build
-landed in the Factory Service Hall on both editions.
+with progress intact. The game should clear its own transient variables on load. A headless
+check of one game's real save from an older build put the player back in the right scene.
 
 Resuming the player's exact place without game help isn't built. It would mean translating scene structs, the scene
 stack, script contexts (bytecode addresses in the middle of a script), actors and music pointers

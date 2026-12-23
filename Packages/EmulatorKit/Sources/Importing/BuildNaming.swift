@@ -207,7 +207,7 @@ public struct BuildNameSuggester: Sendable {
 }
 
 /// Finds the Game an imported file probably belongs to, from its title. Titles compare without case,
-/// punctuation or spacing, so "match-land.gb" matches "Match Land". A hack also tries its base
+/// punctuation or spacing, so "pixel-pond.gb" matches "Pixel Pond". A hack also tries its base
 /// title. More than one matching Game is no match, so the player chooses.
 public enum GameMatcher {
     public static func matchingGameID(for naming: FilenameMetadata, headerTitle: String, in games: [Game]) -> UUID? {

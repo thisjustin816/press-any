@@ -299,7 +299,7 @@ final class ImportReviewTests: XCTestCase {
 
         var firstBytes = Data(repeating: 0, count: 0x8000)
         firstBytes[0x200] = 1
-        let firstFile = root.appendingPathComponent("match-land.gb")
+        let firstFile = root.appendingPathComponent("pixel-pond.gb")
         try firstBytes.write(to: firstFile)
         let first = try ImportReviewViewModel(
             analysis: coordinator.analyzeROM(at: firstFile),
@@ -309,7 +309,7 @@ final class ImportReviewTests: XCTestCase {
 
         var updateBytes = firstBytes
         updateBytes[0x201] = 2
-        let updateFile = root.appendingPathComponent("Match Land (World) (Rev 0.2.0).gb")
+        let updateFile = root.appendingPathComponent("Pixel Pond (World) (Rev 0.2.0).gb")
         try updateBytes.write(to: updateFile)
         let update = ImportReviewViewModel(
             analysis: try coordinator.analyzeROM(at: updateFile),
