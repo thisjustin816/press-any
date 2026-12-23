@@ -147,7 +147,8 @@ D-pad held on the other console, whether the sensor sees light, and a mix of eve
 
 `knock.gbc` follows [docs/app-detection.md](../docs/app-detection.md). It reads 0xFF64 16 times,
 knocks there and reads 16 more, shows both sets in hexadecimal, and ends with the name it was given or
-`NO ANSWER`. The bytes are at 0xDE00 and 0xDE10. On a console every one is FF.
+`NO ANSWER`. The bytes are at 0xDE00 and 0xDE10. After an answer it gives the controller green and
+indigo buttons. On a console every one is FF.
 
 `gba-link.gba` runs on two to four linked consoles in the serial port's multiplayer mode. Player 1
 starts eight transfers a frame, and each console sends its held buttons and a five-bit count of the

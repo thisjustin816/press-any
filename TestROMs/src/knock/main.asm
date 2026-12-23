@@ -1,7 +1,7 @@
 ; MIT License, see LICENSE.
 ; Reads $FF64 before and after knocking there, as docs/app-detection.md describes, and shows both:
 ; 16 bytes in hexadecimal each time, then the name in the answer, or NO ANSWER. The bytes are also
-; at $DE00 and $DE10. A Game Boy Color runs it in color.
+; at $DE00 and $DE10. A Game Boy Color runs it in color. After the answer it gives the controller colors.
 DEF rLCDC EQU $FF40
 DEF rLY EQU $FF44
 DEF rBGP EQU $FF47
@@ -78,6 +78,7 @@ Start:
     call IsPressAny
     ld de, NoAnswerText
     jr nz, .result
+    call GiveColors
     ld de, Name
 .result
     call DrawText
@@ -87,13 +88,21 @@ Start:
     jr .forever
 
 Knock:
-    ld hl, KnockBytes
+    ld de, KnockBytes
     ld b, KnockBytes.end - KnockBytes
-.byte
-    ld a, [hli]
+    jr SendBytes
+
+GiveColors:
+    ld de, ColorBytes
+    ld b, ColorBytes.end - ColorBytes
+
+; Writes the B bytes at DE to the address. Keeps HL.
+SendBytes:
+    ld a, [de]
+    inc de
     ldh [rKNOCK], a
     dec b
-    jr nz, .byte
+    jr nz, SendBytes
     ret
 
 ; Reads 16 bytes to HL.
@@ -173,6 +182,9 @@ DrawBytes:
     ret
 
 KnockBytes: db "KNOCK"
+.end
+; Green for A and B, and indigo for the D-pad, START and SELECT.
+ColorBytes: db "COLOR", 46, 160, 120, 70, 60, 130
 .end
 BeforeText: db "BEFORE THE KNOCK", 0
 AfterText: db "AFTER THE KNOCK", 0

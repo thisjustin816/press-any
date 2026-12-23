@@ -668,3 +668,6 @@ Record the phone, iOS version, commit and lighting.
 - [ ] Link two copies of `ir-link.gbc` on one iPhone and press A: both screens turn green, seen with
   Switch. Unplug and press A again: red. With two games that have Mystery Gift, start it in one,
   Switch, start it in the other, and both receive a gift.
+- [ ] Open `knock.gbc`: A and B turn green, and the D-pad, START and SELECT turn indigo, under one glint of light with one
+  tap. Close it and resume: the colors come back the same way. Turn on Reduce Motion: they fade in without the
+  glint. In Light and Dark and in every Controller Layout, the names on and beside the buttons are easy to read.

@@ -166,6 +166,8 @@ final class GameplayViewController: UIViewController {
     private var nearbyLink: NearbyLink?
     /// Fast Forward was on in the game this screen takes over from. Set before the view loads.
     var startsInFastForward = false
+    /// The colors the game gave the controller before, for a launch that resumes past its start.
+    var rememberedColors: RememberedControllerColors?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
     var plus: PlusStore?
 
@@ -390,8 +392,11 @@ final class GameplayViewController: UIViewController {
     /// The controller layout drawn, for tests.
     var touchControlStyle: TouchControlStyle { touchControls.style }
 
+    var controllerColors: ControllerColors? { touchControls.gameColors }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if let colors = rememberedColors?.colors, touchControls.gameColors == nil { touchControls.wear(colors) }
         answerLinkInvitation()
     }
 
@@ -1455,6 +1460,12 @@ final class GameplayViewController: UIViewController {
         }
         driver.onRumble = { [weak self] amplitude in
             DispatchQueue.main.async { self?.rumble.route(amplitude: amplitude) }
+        }
+        driver.onControllerColors = { [weak self] colors in
+            DispatchQueue.main.async {
+                self?.touchControls.wear(colors)
+                self?.rememberedColors?.remember(colors)
+            }
         }
         driver.onRewindStarted = { [audio] in audio.clearBuffer() }
         let feed = printerFeed

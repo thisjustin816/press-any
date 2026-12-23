@@ -30,6 +30,8 @@ protocol GameplayRuntime: AnyObject {
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
     func consumeRumbleAmplitude() throws -> Double
+    /// The colors the game gave the on-screen controller since it started.
+    func controllerColors() throws -> ControllerColors?
     /// How many seconds of play to keep for rewinding, zero for none.
     func setRewindLength(seconds: Int) throws
     /// Frees part of what rewinding keeps, when the device runs short of memory.
@@ -75,6 +77,7 @@ protocol GameplayRuntime: AnyObject {
 }
 
 extension GameplayRuntime {
+    func controllerColors() throws -> ControllerColors? { nil }
     var supportsPrinter: Bool { false }
     func setPrinterConnected(_ connected: Bool) throws {}
     func drainPrinterOutput() throws -> [PrinterOutput] { [] }

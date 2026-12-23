@@ -1,7 +1,7 @@
 # App detection
 
-A Game Boy or Game Boy Color game can ask whether it's running in Press Any, and show something special
-there. The game knocks at an address that no console uses and reads the answer. Anywhere else the
+A Game Boy or Game Boy Color game can ask whether it's running in Press Any, show something special
+there, and give the on-screen controller its own colors. The game knocks at an address that no console uses and reads the answer. Anywhere else the
 same code reads 0xFF and finds nothing. Game Boy Advance games can't ask.
 
 ## The exchange
@@ -23,6 +23,28 @@ read and written in between, and interrupts can stay on.
 Compare all nine letters. Don't treat a single byte as proof, and don't require a particular format:
 later formats only add bytes after these, and the ones here keep their places and meanings. A version
 number above 254 reads as 254.
+
+## Colors for the controller
+
+After it finds the app, a game can write the five bytes `COLOR` (`43 4F 4C 4F 52`) to 0xFF64 and then
+six more:
+
+| Write | Value |
+|---|---|
+| 6 to 8 | Red, green and blue for A and B, each 0 to 255 |
+| 9 to 11 | Red, green and blue for the D-pad, START and SELECT |
+
+The on-screen buttons change to those colors, with a glint of light and a tap the player can feel, and
+keep them until the game closes. The body and the lettering printed on it stay in the player's Light or
+Dark theme, so pick colors that show up on both. The glint is left out with Reduce Motion on, and the
+tap follows the Touch Haptics setting.
+
+- A message that's cut short or has a wrong letter changes nothing.
+- Sending different colors later changes them again. The glint and the tap come once each time the
+  game is opened.
+- Press Any remembers the last colors for each ROM, so a game that resumes from a save state, past the
+  point where it sends them, still gets them.
+- Send them only after finding the app.
 
 ## Where it's safe
 
@@ -66,8 +88,20 @@ uint8_t is_press_any(void) {
 }
 ```
 
+To color the controller, call this once it returns 1:
+
+```c
+void color_controller(void) {
+    // Green for A and B, and indigo for the D-pad, START and SELECT.
+    static const uint8_t message[] = {'C', 'O', 'L', 'O', 'R', 46, 160, 120, 70, 60, 130};
+    uint8_t i;
+
+    for (i = 0; i < sizeof(message); i++) KNOCK_REG = message[i];
+}
+```
+
 ## In assembly
 
 [`TestROMs/src/knock`](../TestROMs/src/knock/main.asm) is a complete RGBDS program that shows what it
-reads. Its built ROM is `TestROMs/roms/knock.gbc`: in Press Any it ends with `PRESS ANY`, and elsewhere
+reads and colors the controller. Its built ROM is `TestROMs/roms/knock.gbc`: in Press Any it ends with `PRESS ANY`, and elsewhere
 with `NO ANSWER`.

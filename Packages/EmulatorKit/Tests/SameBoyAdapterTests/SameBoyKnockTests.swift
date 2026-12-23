@@ -66,6 +66,88 @@ final class SameBoyKnockTests: XCTestCase {
         }
     }
 
+    func testTheTestROMGivesItsColorsOnEveryModel() throws {
+        for model in Self.models {
+            let core = try makeCore(TestROMFixtures.rom("knock.gbc"), model: model)
+            XCTAssertNil(core.controllerColors, "\(model) before the game runs")
+            try run(core, frames: 10)
+            XCTAssertEqual(core.controllerColors, ControllerColors(bytes: [46, 160, 120, 70, 60, 130]), "\(model)")
+        }
+        let unanswered = try makeCore(TestROMFixtures.rom("knock.gbc"), answer: nil)
+        try run(unanswered, frames: 10)
+        XCTAssertNil(unanswered.controllerColors)
+    }
+
+    func testOnlyAWholeColorMessageSetsColors() throws {
+        // The colors hold the first letters of both words, which mean nothing there.
+        let colors: [UInt8] = [0x43, 0x4b, 0xff, 0, 0x4b, 0x43], other: [UInt8] = [1, 2, 3, 4, 5, 6]
+        let cases: [(String, [Step], [UInt8]?)] = [
+            ("whole", [.write("COLOR"), .send(colors)], colors),
+            ("without knocking first, twice", [.write("COLOR"), .send(colors), .write("COLOR"), .send(other)], other),
+            ("cut short", [.write("COLOR"), .send(Array(colors.dropLast()))], nil),
+            ("cut short after a whole one", [.write("COLOR"), .send(colors), .write("COLOR"), .send([1])], colors),
+            ("a wrong letter", [.write("COLOUR"), .send(colors)], nil),
+            ("a false start", [.write("COCOLOR"), .send(colors)], colors),
+            ("read in the middle", [.write("COL"), .read(1), .write("OR"), .send(colors)], colors),
+            ("after part of a knock", [.write("KNCOLOR"), .send(colors)], colors),
+            ("in the middle of the answer", [.write("KNOCK"), .read(2), .write("COLOR"), .send(colors)], colors),
+        ]
+        for (name, steps, expected) in cases {
+            let core = try makeCore(rom(steps))
+            try run(core, frames: 10)
+            XCTAssertEqual(core.controllerColors?.bytes, expected, name)
+        }
+    }
+
+    func testKnocksAndColorsDontMixUp() throws {
+        let colors: [UInt8] = [0x4b, 0x4e, 0x4f, 0x43, 0x4b, 0]
+        for (name, steps, answer) in [
+            ("colors that spell a knock", [.write("COLOR"), .send(colors), .read(2)], [0xff, 0xff]),
+            ("a knock after colors", [.write("COLOR"), .send(colors), .write("KNOCK"), .read(2)], [0x50, 0x52]),
+            ("a knock after part of a color message", [.write("COLKNOCK"), .read(2)], [0x50, 0x52]),
+            ("an answer cut off by colors", [.write("KNOCK"), .read(1), .write("C"), .read(1)], [0x50, 0xff]),
+        ] as [(String, [Step], [UInt8])] {
+            let core = try makeCore(rom(steps))
+            try run(core, frames: 10)
+            XCTAssertEqual(read(core, 0xc000, 2), answer, name)
+        }
+    }
+
+    func testAColorMessageSurvivesRedrawingAndLinkReplaysButNotAState() throws {
+        let colors: [UInt8] = [1, 2, 3, 4, 5, 6]
+        let steps: [Step] = [.write("COLOR"), .send([1, 2, 3]), .wait, .send([4, 5, 6])]
+        for (name, action, expected) in [
+            ("redrawing", { _ = try $0.pictureOfLoadedState() }, colors),
+            ("a state", { try $0.deserializeState($0.serializeState()) }, nil),
+        ] as [(String, (SameBoyAdapter) throws -> Void, [UInt8]?)] {
+            let core = try makeCore(rom(steps))
+            try run(core, frames: 10)
+            XCTAssertNil(core.controllerColors, "\(name): stopped in the middle")
+            try action(core)
+            try run(core, frames: 60)
+            XCTAssertEqual(core.controllerColors?.bytes, expected, name)
+        }
+
+        let linked = try makeCore(rom(steps + [.wait, .write("COLOR"), .send([9, 9, 9])]))
+        try linked.connectRemoteCable(player: 0, port: SilentPort())
+        try run(linked, frames: 10)
+        let snapshot = try linked.takeLinkSnapshot(reusing: nil)
+        try run(linked, frames: 120)
+        try linked.restoreLinkSnapshot(snapshot)
+        try run(linked, frames: 25)
+        XCTAssertEqual(linked.controllerColors?.bytes, colors, "a replay goes on from the snapshot's place in the message")
+    }
+
+    func testAResetAndALoadedStateKeepTheColors() throws {
+        let core = try makeCore(TestROMFixtures.rom("knock.gbc"))
+        try run(core, frames: 10)
+        let colors = try XCTUnwrap(core.controllerColors)
+        try core.deserializeState(core.serializeState())
+        XCTAssertEqual(core.controllerColors, colors)
+        try core.reset()
+        XCTAssertEqual(core.controllerColors, colors)
+    }
+
     /// The program stops for half a second after two bytes, and something happens to the console.
     func testRedrawingAndLinkReplaysKeepTheExchangeWhileAStateOrAResetEndsIt() throws {
         let steps: [Step] = [.write("KNOCK"), .read(2), .wait, .read(2)]
@@ -123,16 +205,22 @@ final class SameBoyKnockTests: XCTestCase {
     private enum Step {
         /// Writes each character to 0xFF64.
         case write(String)
+        case send([UInt8])
         /// Reads 0xFF64 this many times into the next bytes from 0xC000.
         case read(Int)
         /// Lets 30 frames go by.
         case wait
     }
 
+    private static func sending(_ bytes: [UInt8]) -> [UInt8] {
+        bytes.flatMap { [0x3e, $0, 0xe0, 0x64] } // ld a, n; ldh [$64], a
+    }
+
     private func rom(_ steps: [Step]) -> Data {
         let body = steps.flatMap { step -> [UInt8] in
             switch step {
-            case .write(let text): text.utf8.flatMap { [0x3e, $0, 0xe0, 0x64] } // ld a, n; ldh [$64], a
+            case .write(let text): Self.sending(Array(text.utf8))
+            case .send(let bytes): Self.sending(bytes)
             case .read(let count): (0..<count).flatMap { _ in [0xf0, 0x64, 0x22] } // ldh a, [$64]; ld [hl+], a
             case .wait: [
                 0x06, 30,                       // ld b, 30

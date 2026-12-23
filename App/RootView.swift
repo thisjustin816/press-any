@@ -200,6 +200,7 @@ struct RootView: View {
                 linkCable: linkCable(for: presentation),
                 linkInvitations: linkInvitations,
                 startsInFastForward: presentation.startsInFastForward,
+                rememberedColors: presentation.imageSHA256.map { RememberedControllerColors(imageSHA256: $0) },
                 plus: bootstrap.container?.plus
             )
             // Linking, Switch and Unplug each bring a new runtime and a screen of its own.
@@ -777,6 +778,7 @@ struct RootView: View {
             screenshots: .library(captures: container.screenshotCaptures, context: context),
             gameName: (try? container.repositories.games.fetchGame(id: context.gameID))?.primaryTitle,
             context: context,
+            imageSHA256: (try? container.repositories.builds.fetchBuild(id: context.buildID))?.imageSHA256,
             display: GameplayDisplaySettings(
                 controlStyle: container.controllerStyle(for: context),
                 console: container.console(for: context),
@@ -962,6 +964,7 @@ struct RootView: View {
             recordings: .quickPlay(session: session, files: container.fileStore),
             screenshots: .quickPlay(session: session, files: container.fileStore),
             gameName: (session.originalFilename as NSString).deletingPathExtension,
+            imageSHA256: session.imageSHA256,
             display: display
         )
     }
@@ -1062,6 +1065,8 @@ private struct GameplayPresentation: Identifiable {
     let gameName: String?
     /// The library game on screen. Nil for Quick Play.
     var context: LaunchContext?
+    /// The ROM on screen.
+    let imageSHA256: String?
     var link: GameplayLink?
     var startsInFastForward = false
     /// Updated as the settings sheet changes them.

@@ -2152,6 +2152,14 @@ sequence to an address no console uses. [App detection](app-detection.md) has th
 makers. A game that doesn't ask runs exactly as it would without it, and there is no setting. GBA games
 can't ask.
 
+A game that found the app can color the on-screen controller: one color for A and B, and one for the
+D-pad, START and SELECT. The body and its lettering stay in the Controller Theme, and text on a button
+turns dark or light to stay readable. When the game opens, its colors fade in under a glint of light
+that crosses the buttons, with one tap at the Touch Haptics strength. Reduce Motion leaves the glint
+out. While a game controller hides the on-screen buttons, there is no glint or tap. The colors last until
+the game closes, and Press Any remembers them for each ROM so a resumed game has them too. This is
+free, for any game that sends colors.
+
 ## Planned areas
 
 Areas marked v2.0 are tentative roadmap work. The backlog records which existing features

@@ -27,6 +27,11 @@ public protocol RumbleCapability: AnyObject {
     func consumeRumbleAmplitude() -> Double
 }
 
+public protocol ControllerColorsCapability: AnyObject {
+    /// The colors the game last gave the on-screen controller, or nil when it hasn't.
+    var controllerColors: ControllerColors? { get }
+}
+
 public protocol DisplaySettingsCapability: AnyObject {
     /// Applies the display settings and returns a refreshed picture without advancing gameplay.
     /// Before the first frame, there is no picture to refresh.

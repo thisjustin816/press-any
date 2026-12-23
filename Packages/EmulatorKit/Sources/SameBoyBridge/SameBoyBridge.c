@@ -57,6 +57,14 @@ typedef struct {
 } SBPrinterBuffer;
 
 static const uint8_t sb_knock[] = {'K', 'N', 'O', 'C', 'K'};
+// Followed by SB_CONTROLLER_COLORS_SIZE bytes of color.
+static const uint8_t sb_color[] = {'C', 'O', 'L', 'O', 'R'};
+
+typedef struct {
+    // The bytes of the color message heard so far.
+    size_t progress;
+    uint8_t bytes[SB_CONTROLLER_COLORS_SIZE];
+} SBColorExchange;
 
 struct SBInstance {
     GB_gameboy_t *gb;
@@ -112,6 +120,9 @@ struct SBInstance {
     size_t knock_answer_size;
     // The bytes of the knock heard so far, then of the answer given.
     size_t knock_progress;
+    SBColorExchange color;
+    uint8_t controller_colors[SB_CONTROLLER_COLORS_SIZE];
+    bool has_controller_colors;
 };
 
 // The cable to a console on another device.
@@ -136,6 +147,7 @@ struct SBSnapshot {
     struct SBRemoteLine line;
     uint64_t ticks;
     size_t knock_progress;
+    SBColorExchange color;
     size_t size;
     uint8_t console[];
 };
@@ -589,12 +601,36 @@ static void sb_set_knock_progress(SBInstance *instance, size_t progress)
     GB_set_read_memory_callback(instance->gb, progress ? sb_knock_read : NULL);
 }
 
+// Returns whether the byte belongs to a color message.
+static bool sb_color_write(SBInstance *instance, uint8_t value)
+{
+    SBColorExchange *color = &instance->color;
+    if (color->progress < sizeof(sb_color)) {
+        if (value == sb_color[color->progress]) color->progress++;
+        else color->progress = value == sb_color[0];
+        return color->progress > 0;
+    }
+    size_t given = color->progress - sizeof(sb_color);
+    color->bytes[given] = value;
+    if (given + 1 < sizeof(color->bytes)) {
+        color->progress++;
+        return true;
+    }
+    memcpy(instance->controller_colors, color->bytes, sizeof(color->bytes));
+    instance->has_controller_colors = true;
+    color->progress = 0;
+    return true;
+}
+
 static bool sb_knock_write(GB_gameboy_t *gb, uint16_t address, uint8_t value)
 {
     if (address != SB_IO_KNOCK) return true;
     SBInstance *instance = GB_get_user_data(gb);
     size_t heard = instance->knock_progress;
-    if (heard < sizeof(sb_knock) && value == sb_knock[heard]) heard++;
+    // The C in KNOCK doesn't start a color.
+    bool is_knocking = heard > 0 && heard < sizeof(sb_knock) && value == sb_knock[heard];
+    if (!is_knocking && sb_color_write(instance, value)) heard = 0;
+    else if (heard < sizeof(sb_knock) && value == sb_knock[heard]) heard++;
     else heard = value == sb_knock[0];
     sb_set_knock_progress(instance, heard);
     return true;
@@ -621,6 +657,13 @@ bool SBSetKnockAnswer(SBInstance *instance, const uint8_t *bytes, size_t size)
     instance->knock_answer_size = size;
     sb_set_knock_progress(instance, 0);
     GB_set_write_memory_callback(instance->gb, size > 0 ? sb_knock_write : NULL);
+    return true;
+}
+
+bool SBGetControllerColors(const SBInstance *instance, uint8_t colors[SB_CONTROLLER_COLORS_SIZE])
+{
+    if (!instance || !instance->has_controller_colors) return false;
+    memcpy(colors, instance->controller_colors, SB_CONTROLLER_COLORS_SIZE);
     return true;
 }
 
@@ -1255,6 +1298,7 @@ SBSnapshot *SBTakeSnapshot(SBInstance *instance, SBSnapshot *snapshot)
     snapshot->line = instance->remote->line;
     snapshot->ticks = instance->ticks;
     snapshot->knock_progress = instance->knock_progress;
+    snapshot->color = instance->color;
     return snapshot;
 }
 
@@ -1266,6 +1310,7 @@ bool SBRestoreSnapshot(SBInstance *instance, const SBSnapshot *snapshot)
     if (instance->remote->light.change) GB_set_infrared_input(instance->gb, snapshot->line.light_changes & 1);
     instance->ticks = snapshot->ticks;
     sb_set_knock_progress(instance, snapshot->knock_progress);
+    instance->color = snapshot->color;
     return true;
 }
 
@@ -1331,6 +1376,7 @@ bool SBRefreshFrame(SBInstance *instance, SBFrameView *frame)
     SBGameBoyPrinter printer = instance->printer;
     uint64_t ticks = instance->ticks;
     size_t knock_progress = instance->knock_progress;
+    SBColorExchange color = instance->color;
     instance->previewing = true;
     *frame = SBRunFrame(instance);
     bool restored = SBLoadState(instance, state, size);
@@ -1339,6 +1385,7 @@ bool SBRefreshFrame(SBInstance *instance, SBFrameView *frame)
     instance->printer = printer;
     instance->ticks = ticks;
     sb_set_knock_progress(instance, knock_progress);
+    instance->color = color;
     instance->has_run = has_run;
     free(state);
     frame->emulated_nanoseconds = 0;
@@ -1435,6 +1482,7 @@ bool SBLoadState(SBInstance *instance, const uint8_t *bytes, size_t size)
     // connect it sit outside SameBoy's state and stay attached.
     instance->camera.next_channel = 0;
     sb_set_knock_progress(instance, 0);
+    instance->color.progress = 0;
     sb_apply_dmg_palette(instance);
     return true;
 }
@@ -1495,6 +1543,7 @@ void SBReset(SBInstance *instance)
     SBSetPrinterConnected(instance, instance->printer_connected);
     instance->camera.next_channel = 0;
     sb_set_knock_progress(instance, 0);
+    instance->color.progress = 0;
     sb_apply_dmg_palette(instance);
     instance->has_run = false;
 }
