@@ -15,6 +15,7 @@ final class PlusTests: XCTestCase {
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
         XCTAssertEqual(PlusRoadmap.alsoPlanned.map(\.title), ["Game Boy Advance"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
+        XCTAssertFalse(PlusRoadmap.upcoming.contains { ($0.title + $0.detail).localizedCaseInsensitiveContains("skin") }, "skins aren't planned")
         let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming + PlusRoadmap.alsoPlanned
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "titles are unique")
         for item in items {

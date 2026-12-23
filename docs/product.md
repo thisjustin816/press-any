@@ -51,7 +51,7 @@ rewind and slow motion, local link cable play and infrared between linked games,
 and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
-Actions, curated shaders, the layout editor and skin import, gameplay notes, external displays,
+Actions, curated shaders, the layout editor, gameplay notes, external displays,
 crash reporting and usage counts, and Developer Mode. The Plus screen's roadmap lists these
 features, so change it with this paragraph (see Pricing).
 
@@ -544,7 +544,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 - 7z through libarchive, as a temporary container that isn't kept, with the same limits as zip.
   RAR is tentative.
 - Multi-asset review that groups ROMs, patches, saves, artwork, documents, READMEs, changelogs,
-  variable maps and skins, attaches several ROMs to one Game in one flow, and compares existing,
+  and variable maps, attaches several ROMs to one Game in one flow, and compares existing,
   fetched and packaged artwork visually.
 - Importing while a game plays shows New Build Ready with Switch Now or Later; Developer Mode adds
   Restart into New Build. ROM bytes are never swapped in a running core.
@@ -1055,7 +1055,7 @@ fresh build.
   header from that buffer, writes the sandbox copy, hashes the same buffer, and boots the core past
   the boot logo: the boot ROM still runs, unthrottled and undrawn with its chime dropped, and GBC
   uses SameBoy's `cgb_boot_fast`. A session resumed from its autosave doesn't boot at all. Nothing
-  optional (shaders, skins, artwork, metadata, toolchain detection) runs before the first frame;
+  optional (shaders, artwork, metadata, toolchain detection) runs before the first frame;
   detection runs only when Technical Info or Add to Library opens. Library launches show the boot
   logo unless Settings > Skip Boot Logo is on.
 - A Quick Play session lives in a temporary workspace and never writes a library save. Using an
@@ -1152,12 +1152,12 @@ App Store name, keywords and icon carry no Nintendo trademarks.
 v2.0: a lightweight layout editor (screen and control position and size,
 opacity, touch areas, separate portrait and landscape, a few control styles, saved presets),
 opened from the game with the frame frozen for alignment and offering Save for This Game or Update
-Shared Preset; Minimal, Fullscreen and one-handed presets; Delta and Manic skin import into the
-native model, keeping the original package, previewing and reporting what isn't supported and
-never mis-mapping a control; layout sharing through Files; per-device calibration for passive
+Shared Preset; Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
 accessories such as Playtiles and GameBaby, which are chosen by hand (an identifiable accessory
 may suggest a preset, never switch to it); optional gestures, off by default; optional Turbo A
 and B, not in the default layout.
+
+Skins, such as Delta's and Manic's, aren't imported or planned.
 
 v2.0: when the chosen layout fits a physical controller over the bottom of the screen, as Playtiles
 does (and any later layout like it), the whole app moves into the top part of the screen that
@@ -1547,10 +1547,10 @@ beyond 2 g reads as 2 g. The motion sensor runs only while the game runs and nee
 
 ### Quick Actions (v2.0)
 
-One action registry powers the in-game menu, controller hotkeys and skin buttons: save and load
+One action registry powers the in-game menu, controller hotkeys and layout buttons: save and load
 state, rewind, Fast Forward, slow motion, screenshot, note, manual, cheats, shader, Build and
 profile switching, Build info, watches, frame advance, layout editing. It's reorderable, with
-favorites. No separate command paths for menus, controllers and skins.
+favorites. No separate command paths for menus, controllers and layouts.
 
 ## Settings
 
@@ -2398,7 +2398,7 @@ silently. The default shader must hold full speed on the slowest supported devic
   and memory tools (above), with states recording their cheat configuration and offering to
   restore it; the app's screens fitting above a controller that covers the bottom of the screen, as
   with Playtiles, and navigable with its buttons; link cable (local first, then nearby; not built on Multipeer Connectivity), GB Studio
-  save migration, RAR, skin authoring beyond the editor, video and GIF
+  save migration, RAR, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.
 - **Later:** mGBA for GBA (1.2 or 2.0), network link play, RetroAchievements, a full debugger,
