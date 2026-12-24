@@ -93,6 +93,12 @@ The owner accepted the working MVP on 2026-10-06, so v1 work may proceed. Keep t
 
 ## App Store submissions
 
+For each App Store submission, attach Justin Beeson's PictoCode demo to the App Review
+Information in App Store Connect. Justin owns PictoCode and authorizes sharing the demo
+with Apple for review. In the review notes, explain how to import and play the attached
+demo in Press Any. Verify the attachment and notes before submitting. Use only the demo,
+never the full game.
+
 Before the first beta of a new minor or major version and before an App Store submission, raise
 the checklist in `docs/release.md` ("Before a minor or major release") with the owner, including
 the No-Intro zips only they can download. Submission to App Store review isn't tagged. Create the stable release only after the owner
