@@ -2012,7 +2012,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   the search field says how many Games are chosen and offers Select All / Deselect All for the
   visible Games, Collections and Delete, which asks once. Search stays available, and chosen Games
   stay chosen when a search, Favorites Only or another collection hides them: the bar says how many
-  aren't on screen, and so does the question before deleting, which names up to three. Inside a collection, Remove takes Delete's place and
+  aren't on screen, in fewer words at the accessibility text sizes, and so does the question before deleting, which names up to three. Inside a collection, Remove takes Delete's place and
   opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not
   selected to VoiceOver. The bar's labels stop growing at the largest standard text size and
   enlarge on touch and hold.
@@ -2039,12 +2039,12 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   first, and a search once there are more than eight. Beside the name, a collection's own menu has Add
   Games, Rename Collection and Delete Collection. Search, Sort By and Favorites Only apply inside a
   collection, which has no order of its own. The library opens at the collection last on screen, or
-  All Games if it's gone. The bar adds Favorites to the name while Favorites Only is on, and when that
+  All Games if it's gone. The bar shows a star beside the name while Favorites Only is on, and when that
   leaves no Games, a button turns it off. A collection made without Games, from Add or the bar, is shown at once.
 - Add Games, also a button on an empty collection, opens a list of the whole library in the library's
   order, with its own search. Several Games can be chosen, one search after another, and Add (n)
   adds them. Games the collection already has come last under their own heading, with dimmed artwork; with none
-  left to add, a message says so instead. The library's own search and Favorites Only don't change.
+  left to add, a message says so instead. Favorites Only doesn't change, and the library's own search is cleared if it would hide the added Games.
 - When a Game joins the library where a collection, search or Favorites Only would hide it, as an
   import can, the library clears what hides it.
 - Adding Games with Add Games, or taking Games out of a collection, shows a brief message, such as
