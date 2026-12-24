@@ -47,6 +47,17 @@ final class GameplayDriverTests: XCTestCase {
         XCTAssertTrue(refreshes.send(until: { runtime.frameCount > clearedAt && runtime.sensorAtLastFrame == nil }))
     }
 
+    func testTheNewestOfOppositeDirectionsWinsAcrossTouchAndController() {
+        let input = GameplayInputAccumulator()
+        input.setTouch(EmulatorInputState(right: true, a: true))
+        input.setController(EmulatorInputState(left: true))
+        XCTAssertEqual(input.current(), EmulatorInputState(left: true, a: true))
+        input.resetController()
+        XCTAssertEqual(input.current(), EmulatorInputState(right: true, a: true))
+        input.resetTouch()
+        XCTAssertEqual(input.current(), EmulatorInputState())
+    }
+
     func testRecordingKeepsEachFrameWithItsButtonsAndSoundStartingOnAState() throws {
         let runtime = RecordingTestRuntime()
         let refreshes = ManualRefreshes()

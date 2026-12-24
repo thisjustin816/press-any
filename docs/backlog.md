@@ -488,7 +488,7 @@ diagonals, sliding A/B, multitouch A+B; Subtle pressed-state visuals.
 | done | Controller Menu opens and closes the game menu | v1.0 | Menu opens the game menu with no combo; pressing it again closes and resumes, including with touch controls hidden. X or PlayStation Triangle stays START; Y or Square stays SELECT; Home is never taken |
 | done | App haptics outside gameplay: a tap as a selection changes and as an alert reports a failure | v1.1 | follows Touch Haptics (Off silences them) and the iOS haptics switch; selection in the library, Game Details and Recently Deleted, the favorite star and a badge pick; failure alerts across the library, Game Details, Build Details, Metadata, Cheats, Captures, Save States, Quick Play and the root; Library Backup's success and failure follow the setting; a finished import, rename or delete taps nothing; app tests |
 | missing | Rumble routing override Phone / Controller / Both / Off | v2.0 |  |
-| missing | Opposite D-pad directions resolve to the last one pressed | v2.0 | The core lets Right win over Left and Up over Down; a sliding touch D-pad can press both for a moment (SameBoy #101). Resolve in `SBSetInput` or GameplayInput |
+| done | Opposite D-pad directions resolve to the last one pressed | v2.0 | `OpposingDirections` in GameplayInput, applied where touch and controller input are combined. The cores alone would let Right win over Left and Up over Down on GB and GBC, and send both to a GBA game |
 | missing | Separate phone and controller intensity | v2.0 |  |
 
 Done: Apple GameController input (extendedGamepad), D-pad and left thumbstick with a radial dead

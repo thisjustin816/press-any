@@ -1209,6 +1209,8 @@ landscape) and Playtiles share the same direction rule: the weaker axis must exc
 stronger one as well as the center dead zone to count as a diagonal. Away from the dead zone,
 each diagonal spans about 22.5° around a corner (45°), and each cardinal spans about 67.5°.
 The center dead zone stays at 16% of the pad's half-width on each axis.
+When opposite directions are held at once, by two thumbs or by the D-pad and a controller, the game
+gets only the newest; the older one returns if it is still held after the newer is released.
 The controller layout keeps the name Game Boy because it describes the hardware it recreates; the
 App Store name, keywords and icon carry no Nintendo trademarks.
 

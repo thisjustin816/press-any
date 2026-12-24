@@ -2,6 +2,7 @@ import EmulationCore
 import EmulationSession
 import EmulatorDomain
 import Foundation
+import GameplayInput
 import QuickPlay
 
 /// Small app-facing runtime contract shared by permanent library sessions and Quick Play.
@@ -138,17 +139,19 @@ final class GameplayInputAccumulator: @unchecked Sendable {
     private var controller = EmulatorInputState()
     /// A screenshot scene's button script, set for each frame as it runs.
     private var scripted = EmulatorInputState()
+    private var directions = OpposingDirections()
+    private var resolved = EmulatorInputState()
 
     func setTouch(_ input: EmulatorInputState) {
-        lock.withLock { touch = input }
+        update { touch = input }
     }
 
     func setController(_ input: EmulatorInputState) {
-        lock.withLock { controller = input }
+        update { controller = input }
     }
 
     func setScripted(_ input: EmulatorInputState) {
-        lock.withLock { scripted = input }
+        update { scripted = input }
     }
 
     func resetTouch() {
@@ -160,8 +163,14 @@ final class GameplayInputAccumulator: @unchecked Sendable {
     }
 
     func current() -> EmulatorInputState {
+        lock.withLock { resolved }
+    }
+
+    /// Resolves at every change rather than every frame, so the order of two quick presses is kept.
+    private func update(_ change: () -> Void) {
         lock.withLock {
-            EmulatorInputState(
+            change()
+            resolved = directions.resolve(EmulatorInputState(
                 up: touch.up || controller.up || scripted.up,
                 down: touch.down || controller.down || scripted.down,
                 left: touch.left || controller.left || scripted.left,
@@ -172,7 +181,7 @@ final class GameplayInputAccumulator: @unchecked Sendable {
                 select: touch.select || controller.select || scripted.select,
                 l: touch.l || controller.l || scripted.l,
                 r: touch.r || controller.r || scripted.r
-            )
+            ))
         }
     }
 }
