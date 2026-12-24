@@ -15,6 +15,7 @@ final class PlusTests: XCTestCase {
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
         XCTAssertEqual(PlusRoadmap.alsoPlanned.map(\.title), ["Game Boy Advance"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
+        XCTAssertFalse(PlusRoadmap.upcoming.contains { ($0.title + $0.detail).localizedCaseInsensitiveContains("skin") }, "skins aren't planned")
         let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming + PlusRoadmap.alsoPlanned
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "titles are unique")
         for item in items {
@@ -111,7 +112,7 @@ final class PlusTests: XCTestCase {
             XCTAssertEqual(PlusGate(isUnlocked: true).keptPrints(choice), choice.rawValue)
         }
         XCTAssertEqual(locked.label(KeepPrints.oneHundred.displayName, needsPlus: true), "100 (Plus)")
-        XCTAssertTrue(PlayingSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints."))
+        XCTAssertTrue(PlayingSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints and screenshots."))
         XCTAssertFalse(PlayingSettingsPage.printerFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
 
         let fixture = try LCDFixture(plus: .fixed(ownsPlus: false))

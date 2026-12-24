@@ -57,7 +57,7 @@ struct PlusView: View {
             } header: {
                 Text("Also Planned")
             } footer: {
-                Text("This isn’t part of the Plus list above. Whether it’s free or part of Plus isn’t decided.")
+                Text("This will be free for everyone, so it isn’t part of the Plus list above.")
             }
         }
         .scrollOverflowCue()

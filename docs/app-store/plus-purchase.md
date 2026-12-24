@@ -26,5 +26,7 @@ A screenshot of Settings > Press Any Plus from an iPhone, and these notes:
 > are free), app icon colors (Settings > App Icon), Auto State history and Timed States
 > (Settings > Playing > Keep Auto States and Timed States), Model, which runs a game on other
 > Game Boy hardware (Settings > Playing > Model), and, for Game Boy Printer games, the Wood,
-> Printer, Game Artwork and Custom print backgrounds in the print preview and a longer print
-> history (Settings > Playing > Keep Prints). Everything else is free and works without it.
+> Printer, Game Artwork and Custom print backgrounds in the print preview and a longer history of
+> prints and screenshots (Settings > Playing > Keep Prints). It also unlocks screen recordings longer
+> than a minute and moving a GB Studio game's progress into a new version of the game (Migrate a
+> Copy). Everything else is free and works without it.

@@ -98,7 +98,7 @@ struct WelcomeView: View {
         Topic(
             symbol: "square.grid.2x2",
             title: "Your Library",
-            text: "Tap + and Import Files, or share a ROM, patch, save or zip to \(AppBrand.displayName) from Files or another app. The library keeps its own copy, so the original can be moved or deleted. If \(AppBrand.displayName) isn’t in the share sheet, which can happen when another emulator is installed, use Import Files instead."
+            text: "Tap + and Import Files, or share a ROM, patch, save or zip to \(AppBrand.displayName) from Files or another app. The library keeps its own copy, so the original can be moved or deleted. Group games into collections you name. If \(AppBrand.displayName) isn’t in the share sheet, which can happen when another emulator is installed, use Import Files instead."
         ),
         Topic(
             symbol: "square.stack.3d.up",
@@ -118,12 +118,12 @@ struct WelcomeView: View {
         Topic(
             symbol: "gamecontroller",
             title: "In a Game",
-            text: "Tap \(AppBrand.displayName) on the controller to pause and open the menu: Fast Forward, Quick Save and Quick Load, States, Settings, and Close Game. A Bluetooth controller's Menu button opens the same menu; press it again to close and resume. The touch controls hide while one is in use."
+            text: "Tap \(AppBrand.displayName) on the controller to pause and open the menu: Fast Forward, Quick Save and Quick Load, States, Start Recording, Settings, and Close Game. A Bluetooth controller’s Menu button opens the same menu; press it again to close and resume. The touch controls hide while one is in use."
         ),
         Topic(
             symbol: "tv",
             title: "How the Screen Looks",
-            text: "Preset in Settings sets how games look and feel, for every game, a system, a game or a Build. Nostalgic, the default, is as you remember it, polished for today's screens. Accurate is as the original looked and felt, on its own screen or on the television a Super Game Boy or Game Boy Player played on. Clean is just the game, with no effects added. All three are free."
+            text: "Preset in Settings sets how games look and feel, for every game, a system, a game or a Build. Nostalgic, the default, is as you remember it, polished for today’s screens. Accurate is as the original looked and felt, on its own screen or on the television a Super Game Boy or Game Boy Player played on. Clean is just the game, with no effects added. All three are free."
         ),
         Topic(
             symbol: "folder",
