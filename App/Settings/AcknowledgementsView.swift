@@ -40,7 +40,7 @@ struct AcknowledgementsView: View {
             name: "mGBA",
             use: """
             Game Boy Advance emulation by Jeffrey Pfau and contributors.
-            Source of the version used, unmodified: https://github.com/mgba-emu/mgba/tree/ebad43b94f4d240c13646b787bc56562e81e7973
+            Source of the version used, unmodified: https://github.com/mgba-emu/mgba/tree/d93e4449b8b2ed334e70bd1eb629d3a4484851cb
             License: Mozilla Public License 2.0.
             """,
             license: .bundled(file: "mGBA-LICENSE")

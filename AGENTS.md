@@ -44,7 +44,7 @@ The product is Press Any; `docs/NAMING.md` is the reference.
 
 - Minimum deployment target: iOS 17.4.
 - iPhone-first. iPad-specific UX is later work.
-- GB/GBC core: SameBoy 1.0.5, the release tag THIRD_PARTY_NOTICES.md records. GBA core: mGBA, at the commit THIRD_PARTY_NOTICES.md records, behind `MGBAAdapter`; it never runs GB or GBC games.
+- GB/GBC core: SameBoy 1.0.5, the release tag THIRD_PARTY_NOTICES.md records. GBA core: mGBA 0.11.0, the release tag THIRD_PARTY_NOTICES.md records, behind `MGBAAdapter`; it never runs GB or GBC games.
 - Library identity is `Game -> Builds -> Save Profiles`; a ROM file is not a Game identity.
 - Build ROM identity is immutable. Editing a patch stack produces a new Build/result.
 - Battery saves belong to Save Profiles. Save states are scoped to exact Build + Save Profile + core serialization context.

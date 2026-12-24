@@ -31,7 +31,7 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
   `1.0.5-prerelease.53+19a7b14` (the master commit before the release, under its two labels), run
   on it, and their states load. SameBoy's `iOS/` directory needs its author's written permission to ship
   on the App Store, so none of its code, artwork or layouts are used.
-- mGBA for GBA, at the commit `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
+- mGBA 0.11.0 for GBA, at the release tag `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
   See Game Boy Advance games. Other
   systems aren't planned, but the library, storage, input and core abstractions
   mustn't rule them out.

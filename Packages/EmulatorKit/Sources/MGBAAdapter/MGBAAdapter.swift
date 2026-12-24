@@ -20,10 +20,8 @@ public enum MGBAAdapterError: Error, Equatable {
 
 public final class MGBAAdapter: EmulatorCore, RewindCapability, CheatCapability, DisplaySettingsCapability, RumbleCapability, TiltCapability,
     TurnCapability, LightSensorCapability, LinkCableCapability, RemoteLinkCapability {
-    /// The mGBA commit THIRD_PARTY_NOTICES.md records, numbered by its place in mGBA's history.
-    public static let coreDescriptor = CoreDescriptor(
-        identifier: "mgba", version: "0.11.0-prerelease.9239+ebad43b"
-    )
+    /// The mGBA release THIRD_PARTY_NOTICES.md records.
+    public static let coreDescriptor = CoreDescriptor(identifier: "mgba", version: "0.11.0")
     public let descriptor = MGBAAdapter.coreDescriptor
     public let supportedSystems: Set<GameSystem> = [.gameBoyAdvance]
     /// mGBA's own state version, 11 at this pin.
