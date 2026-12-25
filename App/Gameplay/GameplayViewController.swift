@@ -709,7 +709,6 @@ final class GameplayViewController: UIViewController {
         linkInvitations?.ownDevice = finder.greeting.device
         setCoveredBySheet(true)
         let sheet = PrinterSheetController(rootView: LinkFinderView(finder: finder))
-        sheet.activityItemsConfiguration = LinkCableActivity.itemsConfiguration(for: finder.invitation)
         sheet.onClose = { [weak self] in
             finder.stop()
             self?.linkInvitations?.sheetClosed()

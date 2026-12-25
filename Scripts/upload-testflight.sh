@@ -79,8 +79,6 @@ if app_id.split(".", 1)[-1] != "com.thisjustin816.PressAny":
 if (entitlements.get("get-task-allow") or "ProvisionedDevices" in profile
         or profile.get("ProvisionsAllDevices")):
     sys.exit("Select an App Store Connect distribution provisioning profile.")
-if not entitlements.get("com.apple.developer.group-session"):
-    sys.exit("Turn on Group Activities for the App ID, then regenerate the provisioning profile.")
 if profile["ExpirationDate"] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
     sys.exit("Provisioning profile has expired; regenerate it in Apple Developer.")
 with open(sys.argv[2], "rb") as source:
