@@ -6,7 +6,7 @@ iCloud, push notifications or App Groups, so free signing is enough.
 
 ## Requirements
 
-- A Mac with a current Xcode. CI builds with Xcode 27.3; your Xcode must also support the iOS
+- A Mac with a current Xcode. CI builds with Xcode 27.2; your Xcode must also support the iOS
   version on your phone.
 - An iPhone on iOS 17.4 or later.
 - [Homebrew](https://brew.sh).
