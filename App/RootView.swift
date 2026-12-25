@@ -92,6 +92,7 @@ struct RootView: View {
                 Text(errorMessage ?? "Unknown error")
             }
             .errorHaptic(isShowing: errorMessage != nil)
+            .task { await linkInvitations.listen() }
             .onChange(of: linkInvitations.pending) { _, invitation in
                 guard invitation != nil, gameplay == nil else { return }
                 errorMessage = "Open the game you want to link. It connects to the other iPhone once it’s open."

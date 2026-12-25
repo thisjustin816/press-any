@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Link Cable sheet: pick the other iPhone from those nearby.
+/// The Link Cable sheet: bring the iPhones together, or pick the other one from those nearby.
 struct LinkFinderView: View {
     @ObservedObject var finder: LinkFinder
     @Environment(\.dismiss) private var dismiss
@@ -15,9 +15,9 @@ struct LinkFinderView: View {
                             .font(.system(size: 52))
                             .foregroundStyle(Color.accentColor)
                             .accessibilityHidden(true)
-                        Text("Open Link Cable on Both iPhones")
+                        Text("Hold the Tops of Your iPhones Together")
                             .font(.headline)
-                        Text("Then tap the other one’s code. Each of you plays your own game, with your own save.")
+                        Text("Have a game open on the other iPhone, then hold them together and accept there. Each of you plays your own game, with your own save.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -63,7 +63,7 @@ struct LinkFinderView: View {
                 } header: {
                     Text("Find Nearby")
                 } footer: {
-                    Text("Keep Wi-Fi on. You don’t need a network.")
+                    Text("Or open Link Cable on both iPhones and tap the other one’s code. Keep Wi-Fi on. You don’t need a network.")
                 }
             }
             .navigationTitle("Link Cable")
