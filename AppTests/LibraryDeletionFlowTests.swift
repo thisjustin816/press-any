@@ -66,7 +66,8 @@ final class LibraryDeletionFlowTests: XCTestCase {
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
             deletion: container.libraryDeletion,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
         model.reload()
         model.selection.toggleMode()
@@ -175,7 +176,8 @@ final class LibraryDeletionFlowTests: XCTestCase {
             replaceSave: container.replaceBatterySave,
             putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
     }
 }

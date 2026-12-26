@@ -89,6 +89,9 @@ extension AppDatabase {
         migrator.registerMigration("v1-v26-collections") { db in
             try db.execute(sql: V1V26CollectionsSchema.sql)
         }
+        migrator.registerMigration("v1-v27-game-tags") { db in
+            try db.execute(sql: "ALTER TABLE games ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'")
+        }
         return migrator
     }
 }

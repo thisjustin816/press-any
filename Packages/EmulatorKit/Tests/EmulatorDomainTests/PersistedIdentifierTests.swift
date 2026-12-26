@@ -38,6 +38,7 @@ final class PersistedIdentifierTests: XCTestCase {
         XCTAssertEqual(SettingKey.tapGameForMenu.rawValue, "tapGameForMenu")
         XCTAssertEqual(SettingKey.hideTouchControlsWithController.rawValue, "hideTouchControlsWithController")
         XCTAssertEqual(SettingKey.touchHaptics.rawValue, "touchHaptics")
+        XCTAssertEqual(SettingKey.controllerShortcuts.rawValue, "controllerShortcuts")
         XCTAssertEqual(SettingKey.screenScaling.rawValue, "screenScaling")
         XCTAssertEqual(SettingKey.lcdFilter.rawValue, "lcdFilter")
         XCTAssertEqual(SettingKey.frameBlending.rawValue, "frameBlending")

@@ -198,9 +198,11 @@ struct PersistenceGRDBTests {
         let fixture = try Fixture.create(in: repositories)
         var game = fixture.game
         game.isFavorite = true
+        game.addTags(["RPG", "Played \"twice\""])
         try repositories.games.updateGame(game)
         #expect(try repositories.games.fetchGame(id: game.id) == game)
         game.isFavorite = false
+        game.removeTag("rpg")
         try repositories.games.updateGame(game)
         #expect(try repositories.games.fetchGame(id: game.id) == game)
 

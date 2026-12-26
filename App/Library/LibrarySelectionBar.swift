@@ -10,6 +10,7 @@ struct LibrarySelectionBar: View {
     /// The collection on screen, which chosen Games can be taken out of.
     let collection: GameCollection?
     let onCollections: () -> Void
+    let onTags: () -> Void
     let onRemove: (GameCollection) -> Void
     let onDelete: () -> Void
 
@@ -35,6 +36,9 @@ struct LibrarySelectionBar: View {
                 Button(action: onCollections) { label("Collections", systemImage: "folder.badge.plus") }
                     .disabled(selection.ids.isEmpty)
                     .accessibilityIdentifier("library.selectionCollections")
+                Button(action: onTags) { label("Tags", systemImage: "tag") }
+                    .disabled(selection.ids.isEmpty)
+                    .accessibilityIdentifier("library.selectionTags")
                 removal
                     .disabled(selection.ids.isEmpty)
                     .accessibilityIdentifier("library.removeSelection")
@@ -84,7 +88,7 @@ struct LibrarySelectionBar: View {
         }
     }
 
-    /// An icon over its name, held to the sizes three fit across. Touching and holding enlarges it,
+    /// An icon over its name, held to the sizes four fit across. Touching and holding enlarges it,
     /// as in the system's bars.
     private func label(_ title: String, systemImage: String) -> some View {
         VStack(spacing: 4) {

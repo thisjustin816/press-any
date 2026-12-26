@@ -13,6 +13,12 @@ Play at a quarter, half or three quarters of full speed, from the game menu.
 Edit the layout (Plus)
 Move the buttons where your thumbs want them, and move and resize the screen. Choose Edit Layout in the game menu. Portrait and landscape keep their own layouts.
 
+Controller shortcuts
+Hold the right trigger to fast forward. In Settings > Controls > Shortcuts, give Quick Save, Quick Load or Fast Forward to the trigger, the stick presses or, in Game Boy and Game Boy Color games, the shoulder buttons.
+
+Tags
+Label your games any way you like and show only the ones with the tags you choose. Search finds tags, too.
+
 Your own palettes
 Make four-color palettes for Game Boy games, name them and use them for one game or all of them. Backups include them.
 

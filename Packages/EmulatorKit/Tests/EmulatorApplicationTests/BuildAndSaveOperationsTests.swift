@@ -58,6 +58,22 @@ final class BuildAndSaveOperationsTests: XCTestCase {
         }
     }
 
+    func testTagsFollowPromotionAndMerge() throws {
+        for mode in [ReorganizationMode.move, .copy] {
+            let harness = try Harness.make(twoBuilds: true)
+            let operations = harness.buildOperations()
+            let tags = GameTagOperations(games: harness.games)
+            try tags.add("RPG", to: [harness.game.id])
+            let second = try XCTUnwrap(harness.builds.fetchBuilds(gameID: harness.game.id).first { !$0.isBase })
+            let promoted = try operations.promoteBuild(buildID: second.id, title: "Separate", mode: mode)
+            XCTAssertEqual(promoted.tags, ["RPG"])
+            let target = try harness.createStandaloneGame(title: "Target")
+            try tags.add("Short", to: [target.id])
+            try operations.mergeGame(sourceGameID: promoted.id, into: target.id, mode: mode)
+            XCTAssertEqual(try harness.games.fetchGame(id: target.id)?.tags, ["RPG", "Short"])
+        }
+    }
+
     func testOnlyBuildPromotionKeepsFavoriteAndCanBeUnfavorited() throws {
         let harness = try Harness.make()
         let operations = harness.buildOperations()

@@ -56,6 +56,7 @@ struct GameDetailView: View {
     @State private var showGameExport = false
     @State private var gameTitle = ""
     @State private var showCollections = false
+    @State private var showTags = false
 
     private struct SettingsTarget: Identifiable {
         let id = UUID()
@@ -102,7 +103,8 @@ struct GameDetailView: View {
             replaceSave: container.replaceBatterySave,
             putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         ))
     }
 
@@ -116,11 +118,16 @@ struct GameDetailView: View {
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
             .sheet(isPresented: $showCollections) {
-                GameCollectionsSheet(
-                    subject: model.game?.primaryTitle ?? "Game", gameIDs: [model.gameID], collections: model.collections,
+                GameGroupsSheet(
+                    subject: model.game?.primaryTitle ?? "Game", gameIDs: [model.gameID], groups: model.collections,
                     setMembership: { try model.setMembership(in: $0, $1.isMember) },
                     create: { try model.createCollection(named: $0) }
                 )
+            }
+            .sheet(isPresented: $showTags) {
+                GameTagsSheet(subject: model.game?.primaryTitle ?? "Game", gameIDs: [model.gameID], tags: model.tags) {
+                    try model.setTag($0, $2)
+                }
             }
             .task { model.reload() }
             .onReceive(NotificationCenter.default.publisher(for: .libraryDidChange)) { _ in model.reload() }
@@ -135,6 +142,7 @@ struct GameDetailView: View {
                 lineageSection
                 baseGameSection
                 playSection
+                tagsSection
             }
             buildsSection
             profilesSection
@@ -208,6 +216,21 @@ struct GameDetailView: View {
                 Button("Start Over", systemImage: "arrow.counterclockwise") {
                     launch(build: model.preferredBuild, start: .startOver)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tagsSection: some View {
+        if let tags = model.game?.tags, !tags.isEmpty {
+            Section {
+                Button { showTags = true } label: {
+                    LabeledContent("Tags", value: tags.formatted(.list(type: .and, width: .narrow)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Changes the Game’s tags")
+                .accessibilityIdentifier("game.tagList")
             }
         }
     }
@@ -307,6 +330,8 @@ struct GameDetailView: View {
                     }
                     Button("Collections…", systemImage: "folder") { showCollections = true }
                         .accessibilityIdentifier("game.collections")
+                    Button("Tags…", systemImage: "tag") { showTags = true }
+                        .accessibilityIdentifier("game.tags")
                     artworkMenu
                     Button("Export Game...", systemImage: "square.and.arrow.up") {
                         showGameExport = true

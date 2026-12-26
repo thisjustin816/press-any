@@ -29,6 +29,7 @@ final class AppContainer {
     let importCommitter: ImportCommitter
     let buildOperations: BuildOperations
     let collections: GameCollectionOperations
+    let tags: GameTagOperations
     let buildCheats: BuildCheatOperations
     let createBlankSaveProfile: CreateBlankSaveProfile
     let duplicateSaveProfile: DuplicateSaveProfile
@@ -165,6 +166,7 @@ final class AppContainer {
             releasePins: releaseGBStudioPins
         )
         collections = GameCollectionOperations(collections: repositories.collections, transactions: repositories.transactions)
+        tags = GameTagOperations(games: repositories.games, transactions: repositories.transactions)
         buildCheats = BuildCheatOperations(
             builds: repositories.builds,
             cheats: repositories.cheats,
@@ -1019,6 +1021,11 @@ final class AppContainer {
     /// App-wide. Unset or unreadable means on: a controller hides the touch controls until a touch.
     func hidesTouchControlsWithController() -> Bool {
         appSetting(Bool.self, .hideTouchControlsWithController) ?? true
+    }
+
+    /// App-wide. Unset or unreadable means the built-in shortcuts.
+    func controllerShortcuts() -> ControllerShortcuts {
+        appSetting(ControllerShortcuts.self, .controllerShortcuts) ?? .init()
     }
 
     /// App-wide. Unset or unreadable means light.

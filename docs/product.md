@@ -48,9 +48,10 @@ states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, 
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
 progress into another build, and collections the player names and fills. v2.0 adds custom Game Boy
-palettes, Super Game Boy borders, rewind, slow motion and a layout editor. The larger roadmap
+palettes, Super Game Boy borders, rewind, slow motion, a layout editor, tags on Games and
+controller shortcuts. The larger roadmap
 tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
-the Community Catalog and metadata providers, tags and smart collections, broader archive and
+the Community Catalog and metadata providers, smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
 Actions, curated shaders, gameplay notes, external displays,
 crash reporting and usage counts, and Developer Mode. The Plus screen's roadmap lists these
@@ -178,7 +179,7 @@ suggests keeps the suggestion as an alias the same way, unless it's a generic na
 
 A Game stores whether it is a favorite. Merging Games keeps the survivor a favorite if either
 was, and Make Separate Game carries the source Game's favorite state. Game titles and Build
-metadata keep provenance. Tags, documents and typed artwork come in v2.0.
+metadata keep provenance. Documents and typed artwork come in v2.0.
 
 A collection is a name and the Games in it, held by their IDs. A Game can be in any number of
 collections, and a collection can be empty. Two collections can't share a name, ignoring case.
@@ -187,6 +188,12 @@ Separate Game leaves the new Game out of the source Game's collections, unless i
 only Build, which renames the Game. A Game in Recently Deleted leaves its collections and returns
 to them when restored. Deleting a collection keeps its Games, and the collection doesn't go to
 Recently Deleted. Collections are free.
+
+A Game has any number of tags. A tag is only a name on its Games: it exists while a Game has it, and
+two spellings that differ in case or accents are one tag, with the library's existing spelling.
+Renaming a tag to a name another tag has is refused. Merging Games keeps the tags of both, Make Separate
+Game copies the source Game's, and a Game in Recently Deleted keeps its own. Library Backup carries
+them with the Game. Library search matches tags. Tags are free.
 
 A Game's statistics sum playtime across its live Builds and session counts across its live Save
 Profiles. Last Played is the latest profile's last-played date; Added is the Game's creation date.
@@ -1696,8 +1703,9 @@ emulation is later work.
   and isn't part of a state.
 - **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
   pitch falling. Inheritable, applied at once when changed from the game's Settings.
-- v2.0: Fast Forward from layouts, controller buttons and gestures through Quick Actions, hold or
-  toggle; frame advance and a frame counter.
+- A controller button can fast forward while held or turn it on and off (see Controller shortcuts).
+- v2.0: Fast Forward from layouts and gestures through Quick Actions; frame advance and a frame
+  counter.
 
 ### Rewind
 
@@ -1748,12 +1756,21 @@ fast the iPhone turns like a steering wheel, with nothing to recenter. The motio
   exposed Resume overlay accepts any fresh non-directional button press, and so does the
   on-screen A, B, START and SELECT. A menu, sheet, alert, inactive scene or state operation blocks
   that shortcut, and its press is consumed until released.
-  Every Game Boy button keeps a controller button. The shoulders are L and R in a GBA game and do
-  nothing in a GB or GBC one. The left trigger rewinds while held (see Rewind); with rewind off it
-  resumes a paused game like the other buttons. The right trigger is left for Fast Forward.
+  Every Game Boy button keeps a controller button. The shoulders are L and R in a GBA game. The left
+  trigger rewinds while held (see Rewind); with rewind off it resumes a paused game like the other
+  buttons.
+- **Controller shortcuts**: Settings > Controls > Shortcuts gives the buttons no game uses an action:
+  the right trigger, a press of either stick, and the shoulders, which stay L and R in a GBA game. Each
+  is None, Hold to Fast Forward, Toggle Fast Forward, Quick Save or Quick Load. The right trigger is
+  Hold to Fast Forward and the rest None until changed. They are free and app-wide, and a change
+  applies to the next game opened.
+  Letting go of a held Fast Forward returns to the speed from before, Slow Motion included. Quick Save
+  and Quick Load do what the game menu's do, with the same message after a save. On the paused overlay a
+  press resumes the game and does nothing else, and with a menu or sheet open it does nothing. While
+  linked, in Quick Play or with no Quick Save yet, a message says why the action isn't available.
 - Button mapping belongs to iOS: Settings > General > Game Controller customizations apply,
-  including per-app ones, and are how a player moves any button. Press Any's defaults above are fixed: it has no button
-  mapping of its own and won't add one. It declares Extended Gamepad support, which iOS
+  including per-app ones, and are how a player moves any button. Press Any's defaults above are fixed: beyond the
+  shortcuts it has no button mapping of its own and won't add one. It declares Extended Gamepad support, which iOS
   needs for per-app customizations.
 - Touch and controller input reach the core once per frame, at the start of vblank. **Button
   Bounce**, when on, then makes the button chatter for about 4.5 scanlines after
@@ -1797,7 +1814,7 @@ System down), the Gameplay preset's settings (Display Filter, Frame Blending, Co
 Advance Colors and Button Bounce, from System down in Settings), Model, Fast Forward Speed and
 Audio, Slow Motion Audio, Rewind Length, Resume Games, Timed States and Skip Boot Logo.
 App-wide: Controller Theme, Sound, Tap Game for Menu, Hold Game to Rewind, Touch Haptics, Hide Touch Controls with a
-Controller, and the region and language order.
+Controller, controller shortcuts, and the region and language order.
 
 App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
 Game's or Build's settings use:
@@ -1806,7 +1823,7 @@ Game's or Build's settings use:
   with its Gameplay preset.
 - **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
 - **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
-  to Rewind (needs Plus) under Touch; Hide Touch Controls under With a Controller.
+  to Rewind (needs Plus) under Touch; Hide Touch Controls and Shortcuts under With a Controller.
 - **Playing**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio and Rewind's Length, which
   need Plus; Resume Games and Skip Boot Logo; Model;
   Keep Prints under Game Boy Printer (App-only, needs Plus); Save States
@@ -2000,11 +2017,11 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 ## Library
 
 - A square box-art grid (Show Titles on by default, and one column at accessibility text sizes) and
-  a compact list, with search by primary title and aliases. Cartridges without artwork take a color
+  a compact list, with search by primary title, aliases and tags. Cartridges without artwork take a color
   per system and print the title on the label; Game Boy Advance ones have their own wide shape.
 - The toolbar holds Settings, the wordmark, More and Add, as Photos and Files arrange theirs. More
   opens Select, with Reorder in the list under Manual; Grid and List as a row of icons; Sort By;
-  Show Titles in the grid; and Favorites Only. Add opens Import Files and New Collection, then Quick Play ROM, Quick
+  Show Titles in the grid; Favorites Only; and, once a Game has a tag, Filter by Tag. Add opens Import Files and New Collection, then Quick Play ROM, Quick
   Play with a Save and Quick Play Sessions. The wordmark shrinks to fit rather than losing letters
   at large text sizes.
 - The wordmark uses rounded Corporatus artwork with a pink A and navy lettering in Light Mode,
@@ -2012,14 +2029,14 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - Select adds checkboxes in the list and checkmark circles on the artwork in the grid. Done takes
   Add's place in the toolbar and ends it, and stays there during a search. Tapping while selecting changes the selection without opening or playing a Game. A bar above
   the search field says how many Games are chosen and offers Select All / Deselect All for the
-  visible Games, Collections and Delete, which asks once. Search stays available, and chosen Games
-  stay chosen when a search, Favorites Only or another collection hides them: the bar says how many
+  visible Games, Collections, Tags and Delete, which asks once. Search stays available, and chosen Games
+  stay chosen when a search, Favorites Only, tags or another collection hides them: the bar says how many
   aren't on screen, in fewer words at the accessibility text sizes, and so does the question before deleting, which names up to three. Inside a collection, Remove takes Delete's place and
   opens a choice of Remove from the collection or Delete from Library. Tiles read Selected or Not
   selected to VoiceOver. The bar's labels stop growing at the largest standard text size and
   enlarge on touch and hold.
 - Touching and holding a Game offers Play and Start Over; Add to Favorites or Remove from
-  Favorites, Collections, Rename and Game Settings; then Delete Game. Inside a collection it also
+  Favorites, Collections, Tags, Rename and Game Settings; then Delete Game. Inside a collection it also
   offers to remove the Game from that collection. A list row swipes right to Play and left to
   Delete, or inside a collection to Remove from it.
 - Sort By remembers Title (the default), Recently Played, Recently Added, Recently Changed,
@@ -2028,12 +2045,12 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   imports appear at the top. Games never played go last under Playtime. Recently Changed
   uses the newest Build added or edited in the Game. Hack Author sorts by the Preferred Build's
   author, A to Z, and Version by its version, newest first; Games without one go last. System groups Game Boy before Game Boy Color. Ties use title
-  order. A collection, search and Favorites Only filter the sorted list. List rows show the system under Title,
+  order. A collection, tags, search and Favorites Only filter the sorted list. List rows show the system under Title,
   System and Manual, relative last played under Recently Played, the relative last change under
   Recently Changed, playtime under Playtime, the date added under Recently Added, the author under
   Hack Author and the version under Version. Grid tiles keep their usual appearance.
 - Manual is the player's own order. In the list, Reorder shows drag handles and Done, in place of Add, ends it; the
-  grid shows the same order. Games hidden by a collection, search or Favorites Only keep their places
+  grid shows the same order. Games hidden by a collection, tags, search or Favorites Only keep their places
   while the visible ones move. Games never placed, new ones included, follow the placed Games in title order.
   A deleted Game keeps its position in Recently Deleted and takes it back when restored.
 - Once there is a collection, a bar above the Games names the one on screen, All Games or a
@@ -2047,7 +2064,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   order, with its own search. Several Games can be chosen, one search after another, and Add (n)
   adds them. Games the collection already has come last under their own heading, with dimmed artwork; with none
   left to add, a message says so instead. Favorites Only doesn't change, and the library's own search is cleared if it would hide the added Games.
-- When a Game joins the library where a collection, search or Favorites Only would hide it, as an
+- When a Game joins the library where a collection, tags, search or Favorites Only would hide it, as an
   import can, the library clears what hides it.
 - Adding Games with Add Games, or taking Games out of a collection, shows a brief message, such as
   "Added 2 Games to Homebrew", with a tap, and VoiceOver speaks it. After a removal it offers Undo and
@@ -2058,11 +2075,19 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   a sheet that checks each collection the Games are in, or marks one that holds only some of them.
   Tapping one adds the Games or takes them out, and a marked one comes back to the Games it held on
   the third tap. The sheet names the Game or how many are chosen, and stays open until Done. New Collection
-  there starts with those Games. Changing the selected Games' collections ends selecting.
+  there starts with those Games. Changing the selected Games' collections or tags ends selecting.
+- Tags, in the same three places, opens the same kind of sheet for tags. New Tag comes first, and
+  naming one the library already has adds that tag. A tag taken off its last Game stays listed, to put
+  back, until the sheet closes, and then it's gone.
+- Filter by Tag, in the More menu, lists the library's tags with how many Games have each. The library
+  shows the Games that have every chosen tag, within the collection, search and Favorites Only on
+  screen. A row under the collection's bar names the chosen tags: tapping it opens the list again and
+  its button clears them, as Clear Tags does when no Game matches. The library opens with none chosen.
+  Touching and holding a tag in the list renames it on all its Games or deletes it, which keeps them.
 - Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
-  preferred save. Builds list the Base first, then newest first: higher versions, then Builds
+  preferred save. A row names the Game's tags once it has any, and tapping it opens the Tags sheet. Builds list the Base first, then newest first: higher versions, then Builds
   without a version, most recently added first. The toolbar has a Favorite star, Select and More (Game Settings, Rename Game,
-  Collections, Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
+  Collections, Tags, Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
   sections with one selection across both and Delete (n) in the bottom bar. Build taps select
   instead of playing.
 - Save Profiles are listed with the one played most recently first; a save never played counts from
@@ -2148,7 +2173,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   FTS5 live search across titles, aliases, filenames, hack title, author, version,
   system, region, Build names, tags and document titles, title matches ranked first; smart
   collections (GB, GBC, Homebrew, ROM Hacks, Favorites, Recently Played, Builds with updates);
-  tags on Games and Builds behind long-press and overflow; an optional Developer view.
+  tags on Builds; an optional Developer view.
 
 ## Toolchain detection
 

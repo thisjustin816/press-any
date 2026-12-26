@@ -21,9 +21,9 @@ Features:
 • Game Boy Camera through your iPhone's camera, and tilt cartridges that follow your iPhone
 • Screen recording with sound, and recordings another player can watch and play on from
 • Your own color palettes for Game Boy games
-• Touch controls and compatible game controller support
+• Touch controls and compatible game controller support, with shortcuts for Fast Forward, Quick Save and Quick Load
 • Save Profiles and save states
-• Collections for grouping games in your library
+• Collections and tags for organizing your library
 • ROM and save export through the share sheet
 • IPS, BPS and UPS patching while preserving your original files
 • Fast Forward and rumble
