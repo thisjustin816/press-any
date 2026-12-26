@@ -73,7 +73,12 @@ emscripten="$(cd "$(dirname "$(readlink -f "$(command -v emcc)")")" && pwd)"
   section "musl, the C library Emscripten includes" "$emscripten/system/lib/libc/musl/COPYRIGHT"
 } >"$player/licenses.txt"
 
-# One ZIP for any game, and one to unpack into a GB Studio project's plugins folder.
+# The website that opens a visitor's own ROM. Only it has the file picker.
+site="$build/press-any-site"
+mkdir -p "$site"
+cp -R "$player" "$here"/site/* "$site/"
+
+# One ZIP for a page that plays one game, and one to unpack into a GB Studio project's plugins folder.
 package() {
   local folder="$build/$1"
   (cd "$folder" && find . -type f | LC_ALL=C sort | zip -q -X "$dist/$1-$version.zip" -@)

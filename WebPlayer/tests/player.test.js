@@ -12,7 +12,7 @@ const BUILD = path.join(__dirname, "..", "build");
 const ROMS = path.join(__dirname, "..", "..", "TestROMs", "roms");
 const DESKTOP = { viewport: { width: 960, height: 640 } };
 const PHONE = { viewport: { width: 390, height: 760 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".json": "application/json" };
 const BITS = { up: 1, down: 2, left: 4, right: 8, a: 16, b: 32, start: 64, select: 128 };
 
 /** A page that keeps its player where the tests can reach it. */
@@ -66,6 +66,10 @@ before(async () => {
     if (url.pathname === "/studio/") return send("text/html", studioPage());
     if (url.pathname === "/studio/gbstudio.json") return send("application/json", JSON.stringify(STUDIO_CONFIG));
     if (url.pathname === "/studio/rom/game.gbc") return send("application/octet-stream", fs.readFileSync(path.join(ROMS, "gbstudio-gbc.gbc")));
+    if (url.pathname.startsWith("/site/")) {
+      const file = path.join(BUILD, "press-any-site", url.pathname.slice("/site/".length) || "index.html");
+      return send(TYPES[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file));
+    }
     if (url.pathname.startsWith("/sends/")) {
       return send("application/octet-stream", gameThatSends(Buffer.from(path.basename(url.pathname), "hex")));
     }
@@ -573,4 +577,88 @@ test("brings a game's colors in with a glint, unless the player asked for less m
     if (reducedMotion === "reduce") assert.ok(Math.max(...reds) <= 12, `A lights up by ${reds}`);
     else assert.ok(Math.max(...reds) >= 60, `A lights up by only ${reds}`);
   }
+});
+
+/** The website, which opens a ROM the visitor chooses. */
+async function visitSite(t, device = DESKTOP) {
+  const context = await browser.newContext({ acceptDownloads: true, ...device });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (error) => assert.fail(error.message));
+  await page.goto(`${origin}/site/`);
+  return page;
+}
+async function openRom(page, name, buffer) {
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open a Game" }).click();
+  await (await choosing).setFiles({ name, mimeType: "application/octet-stream", buffer });
+}
+const romBytes = (name) => fs.readFileSync(path.join(ROMS, name));
+
+test("the website plays a visitor's ROM, then another, and keeps each one's save", async (t) => {
+  const page = await visitSite(t);
+  await openRom(page, "My Homebrew.gb", romBytes("mbc5-battery.gb"));
+  // The click that opened the file can already have let the browser play sound, which starts the game.
+  const start = async () => {
+    await page.locator("#game .stage[data-theme]").waitFor();
+    const cover = page.locator("#game .cover");
+    await page.waitForFunction(() => document.querySelector("#game").shadowRoot.querySelector(".prompt").textContent !== "Loading"
+      || document.querySelector("#game").shadowRoot.querySelector(".cover").hidden);
+    if (await cover.isVisible()) await page.keyboard.press("Enter");
+  };
+  await start();
+  assert.equal(await page.locator("#game .title").textContent(), "My Homebrew");
+  // The game counts its boots in its save.
+  await page.waitForFunction(() => Object.keys(localStorage).length === 1);
+  const savesAfter = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).map(([key, text]) => [key, atob(text).charCodeAt(4)])));
+  const [[key, boots]] = Object.entries(await savesAfter());
+
+  const leave = async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Open Another Game" }).click();
+    await page.getByRole("button", { name: "Open a Game" }).waitFor();
+  };
+  await leave();
+  assert.equal(await page.locator("#game").count(), 0);
+  // The same game but for one byte past its code, so its header title is the same too.
+  const other = Buffer.from(romBytes("mbc5-battery.gb"));
+  other[other.length - 1] ^= 1;
+  await openRom(page, "other.gb", other);
+  await start();
+  await page.waitForFunction(() => Object.keys(localStorage).length === 2);
+  assert.equal((await savesAfter())[key], boots);
+
+  await leave();
+  await openRom(page, "renamed.gb", romBytes("mbc5-battery.gb"));
+  await start();
+  await page.waitForFunction(([name, before]) => atob(localStorage.getItem(name)).charCodeAt(4) > before, [key, boots]);
+});
+
+test("the website turns down files that aren't games, and still opens the next one", async (t) => {
+  const page = await visitSite(t, PHONE);
+  for (const [name, buffer, words] of [
+    ["game.zip", Buffer.from("PK\u0003\u0004 and more"), "Unzip it"],
+    ["photo.jpg", Buffer.alloc(40000, 0x5a), "isn't a Game Boy"],
+    ["empty.gb", Buffer.alloc(0), "isn't a Game Boy"],
+  ]) {
+    await openRom(page, name, buffer);
+    await page.getByText(words).waitFor();
+    assert.equal(await page.locator("#game").count(), 0, name);
+  }
+  await openRom(page, "game.gb", romBytes("mbc5-battery.gb"));
+  await page.locator("#game .stage[data-theme]").waitFor();
+  assert.equal(await page.locator("#problem").textContent(), "");
+});
+
+test("the players made for one game have no way to open another", async (t) => {
+  for (const folder of ["press-any-web-player", "press-any-gb-studio-plugin"]) {
+    const files = fs.readdirSync(path.join(BUILD, folder), { recursive: true }).map(String);
+    assert.ok(files.some((file) => file.endsWith("player.js")), folder);
+    assert.deepEqual(files.filter((file) => /site\./.test(path.basename(file))), []);
+  }
+  const page = await play(t);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Restart" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /game$/i }).count(), 0);
 });

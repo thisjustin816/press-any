@@ -1,6 +1,7 @@
 name: Web player
 
-# Builds WebPlayer/ and plays it in headless Chromium, and in WebKit, which iPhones use.
+# Builds WebPlayer/ and plays it in headless Chromium, and in WebKit, which iPhones use. The website goes
+# to GitHub Pages only when someone runs this on main with Publish the website checked.
 on:
   pull_request:
     paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
@@ -8,6 +9,11 @@ on:
     branches: [main]
     paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
   workflow_dispatch:
+    inputs:
+      publish-site:
+        description: Publish the website to GitHub Pages
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,3 +62,23 @@ jobs:
           name: web-player
           path: WebPlayer/dist/*.zip
           if-no-files-found: error
+      - if: inputs.publish-site && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: WebPlayer/build/press-any-site
+
+  publish-site:
+    name: Publish the website
+    if: inputs.publish-site && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

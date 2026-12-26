@@ -41,6 +41,7 @@ export async function readOptions(options) {
     saveKey: merged.saveKey,
     importSaves: merged.importSaves ?? [],
     keys: merged.customControls,
+    leave: merged.leave,
     keysFrom: merged.keysFrom ?? "player",
     theme: merged.theme ?? "auto",
     grid: look.grid,

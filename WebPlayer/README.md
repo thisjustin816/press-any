@@ -14,11 +14,16 @@ own site, or GB Studio's web export.
 
 It needs Safari 16, Chrome 99, or Firefox 112, or a later version of one.
 
+The build makes two versions. The one in the ZIPs plays the single ROM its page names, and visitors
+can't open another. The [website](#the-website) plays a ROM from the visitor's own files.
+
 ## Any game
 
 1. Unpack `press-any-web-player-<version>.zip`.
 2. Put your ROM next to `index.html`.
 3. In `index.html`, set `rom` to the ROM's file name and `<title>` to your game's name.
+
+To change the game later, replace the ROM. Nothing needs building again.
 
 Browsers don't run the player from a file on your disk, so try it through a local web server, such
 as `python3 -m http.server` in that folder, then open `http://localhost:8000`.
@@ -91,6 +96,7 @@ is ready.
 | `customControls` | The keys below | Keys for each button, such as `{ a: ["z", "Alt"] }`, by their `KeyboardEvent.key` names |
 | `saveKey` | The title in the ROM's header | The name the save is kept under. Set it when two games on one site share a header title |
 | `importSaves` | None | `localStorage` names where another player kept this game's save as a JSON list of bytes. Read only when this player has no save yet |
+| `leave` | None | Adds a button to the menu, for a page with somewhere else to go: `{ label: "Back", action: () => {} }`. The player pauses first |
 | `config` | None | The address of a JSON file with any of these options, such as GB Studio's `gbstudio.json`. The page's own options win |
 
 `player.unmount()` stops the game, keeps its save, and takes the player off the page.
@@ -107,13 +113,26 @@ is ready.
 
 A save is kept in the browser's `localStorage`, as base64 of a plain `.sav` file, about a second
 after the game writes it and whenever the page is hidden. It belongs to that browser and that site's
-address, so clearing the browser's data removes it. Private windows and some embedded pages don't
-keep saves, and the player says so when that happens.
+address, so clearing the browser's data removes it. Safari also clears it after
+[seven days of use](https://webkit.org/tracking-prevention/) without a tap or key press on the site.
+Download Save keeps a copy. Private windows and some embedded pages don't keep saves, and the player
+says so when that happens.
 
 ## Sound
 
 Browsers allow sound only after a click, a tap, or a key press. When it isn't allowed yet, the
 player shows the title and waits for one, so the game's opening music isn't missed.
+
+## The website
+
+`build.sh` puts the website in `WebPlayer/build/press-any-site`: the player and a page, from
+`WebPlayer/site`, that opens a `.gb` or `.gbc` file the visitor picks or drops on it. It has no games
+in it, and the ROM never leaves the browser. Each ROM's save is kept apart from the others', even when
+two share a header title.
+
+The [Web player workflow](https://github.com/thisjustin816/press-any/actions/workflows/web-player.yml)
+puts it on GitHub Pages, when run on `main` with **Publish the website** checked. That needs the
+repository's Pages source set to **GitHub Actions** in **Settings > Pages**.
 
 ## Building
 

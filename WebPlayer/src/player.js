@@ -56,7 +56,7 @@ const PAGE = `
         <button type="button" data-action="cancel">Cancel</button>
       </div>
     </div>
-    <input class="file" type="file" accept=".sav,.srm" hidden>
+    <input class="file" type="file" hidden>
     <div class="safe-area"></div>
   </div>`;
 
@@ -119,6 +119,7 @@ export class PressAnyPlayer {
     this.find("[data-action=download]").hidden = noSave;
     this.find("[data-action=open]").hidden = noSave;
     this.find("[data-action=fullScreen]").hidden = !canFillScreen(this.host);
+    if (options.leave) this.addLeaveButton(options.leave.label);
 
     this.listen();
     if (this.sound.isAllowed) this.begin();
@@ -167,6 +168,7 @@ export class PressAnyPlayer {
 
   /** Stops the game and takes the player off the page. */
   unmount() {
+    if (fullScreenElement() === this.host) toggleFullScreen(this.host);
     this.pause();
     this.listeners.abort();
     this.observer.disconnect();
@@ -247,6 +249,13 @@ export class PressAnyPlayer {
 
   // Menu
 
+  addLeaveButton(label) {
+    const button = document.createElement("button");
+    Object.assign(button, { type: "button", textContent: label });
+    button.dataset.action = "leave";
+    this.find("[data-action=restart]").after(button);
+  }
+
   openMenu() {
     if (!this.started) return;
     this.pause();
@@ -286,6 +295,9 @@ export class PressAnyPlayer {
           this.core.updateSave();
           this.restart(this.core.save);
         });
+        return;
+      case "leave":
+        this.options.leave.action();
         return;
       case "sound":
         this.sound.setMuted(!this.sound.muted);

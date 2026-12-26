@@ -1,0 +1,28 @@
+:root { --back: #d0cec8; --text: #1d1e2c; --quiet: #4b4c5e; --ink: #282a63; --accent: #b02165; }
+@media (prefers-color-scheme: dark) {
+  :root { --back: #1c1e25; --text: #f1f1f6; --quiet: #b4b6c8; --ink: #bcc0e8; --accent: #e26d9e; }
+}
+html, body { height: 100%; margin: 0; background: var(--back); }
+body { color: var(--text); font: 500 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden] { display: none !important; }
+#game { height: 100%; overflow: hidden; background: #16171d; }
+main {
+  box-sizing: border-box; max-width: 400px; min-height: 100%; margin: auto;
+  display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+}
+h1, p { margin: 0; }
+h1 svg { display: block; width: 100%; max-width: 300px; margin-bottom: 4px; }
+.ink { fill: var(--ink); }
+.accent { fill: var(--accent); }
+button {
+  min-height: 56px; border: 0; border-radius: 14px; background: #b02165; color: #fff; font: inherit; font-weight: 700;
+  cursor: pointer; -webkit-appearance: none; appearance: none;
+}
+button:active { background: #7b1747; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#problem:empty { display: none; }
+#problem { font-weight: 700; }
+.detail, nav { font-size: 15px; color: var(--quiet); }
+nav { display: flex; flex-direction: column; align-items: start; margin-top: 8px; }
+nav a { color: inherit; padding: 8px 0; }
