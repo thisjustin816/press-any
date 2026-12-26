@@ -121,15 +121,15 @@ export class PressAnyPlayer {
     else {
       const anyKey = options.keysFrom === "page" ? "Press any key" : "Click to start";
       this.find(".prompt").textContent = this.usesTouch ? "Tap to start" : anyKey;
-      this.waitForGamepad();
+      this.watchForStart();
     }
   }
 
-  /** Controllers have no press event to listen for. */
-  waitForGamepad() {
+  /** Controllers have no press event to listen for, and a browser can take a moment to allow sound. */
+  watchForStart() {
     if (this.started || this.listeners.signal.aborted) return;
-    if (Object.keys(readGamepads()).length) this.begin();
-    else requestAnimationFrame(() => this.waitForGamepad());
+    if (this.sound.isAllowed || Object.keys(readGamepads()).length) this.begin();
+    else requestAnimationFrame(() => this.watchForStart());
   }
 
   /** Starts play, from an input event where the browser needs one to allow sound. */

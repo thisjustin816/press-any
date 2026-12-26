@@ -125,14 +125,24 @@ async function fingers(page) {
     down = points;
     return page.evaluate(([name, list]) => {
       const target = window.player.stage;
-      const touches = list.map((p, identifier) => new Touch({ identifier, target, clientX: p.x, clientY: p.y }));
-      target.dispatchEvent(new TouchEvent(name, { changedTouches: touches, bubbles: true, cancelable: true }));
+      const changedTouches = list.map((p, identifier) => ({ identifier, clientX: p.x, clientY: p.y }));
+      target.dispatchEvent(Object.assign(new Event(name, { bubbles: true, cancelable: true }), { changedTouches }));
     }, [type.toLowerCase(), changed]);
   };
 }
 
+/** Holds sound back until the page asks for it, as browsers do for a page nobody has touched. Headless
+ *  ones differ on this. */
+const holdSound = () => {
+  const { resume } = AudioContext.prototype;
+  const { get } = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state");
+  window.soundAllowed = false;
+  Object.defineProperty(BaseAudioContext.prototype, "state", { get() { return window.soundAllowed ? get.call(this) : "suspended"; } });
+  AudioContext.prototype.resume = function () { window.soundAllowed = true; return resume.call(this); };
+};
+
 test("waits for a key, keeps that key from the game, then draws", async (t) => {
-  const page = await play(t, { start: false });
+  const page = await play(t, { start: false, setUp: holdSound });
   assert.equal(await page.locator(".cover").isVisible(), true);
   assert.equal(await page.locator(".title").textContent(), "Test Game");
   await page.keyboard.down("z");
@@ -140,11 +150,24 @@ test("waits for a key, keeps that key from the game, then draws", async (t) => {
   await page.waitForTimeout(400);
   assert.equal(await page.locator(".cover").isVisible(), false);
   assert.equal(await count(page), 1, "one for the boot and none for A");
+  for (let wait = 0; wait < 20 && (await colors(page)).length < 2; wait++) await page.waitForTimeout(100);
   assert.ok((await colors(page)).length >= 2);
 });
 
+test("starts by itself once the browser allows sound", async (t) => {
+  const page = await play(t, { start: false, setUp: () => {
+    window.state = "suspended";
+    Object.defineProperty(BaseAudioContext.prototype, "state", { get: () => window.state });
+  } });
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator(".cover").isVisible(), true);
+  await page.evaluate(() => { window.state = "running"; });
+  await page.waitForFunction(() => window.player.running);
+  assert.equal(await page.locator(".cover").isVisible(), false);
+});
+
 test("leaves the keys to a page it's embedded in until it's clicked", async (t) => {
-  const page = await play(t, { start: false, keysFrom: "player" });
+  const page = await play(t, { start: false, keysFrom: "player", setUp: holdSound });
   assert.equal(await page.locator(".prompt").textContent(), "Click to start");
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => window.player.running), false);
