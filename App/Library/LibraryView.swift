@@ -409,7 +409,14 @@ struct LibraryView: View {
     /// The collection bar, the bar for Select, and what they open.
     private func withCollections(_ content: some View) -> some View {
         content
-            .safeAreaInset(edge: .top, spacing: 0) { collectionBar }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    if !model.selection.isSelecting && !isReordering && !isSearching {
+                        PlusPriceNoticeView(hasGames: !model.games.isEmpty, plus: container.plus)
+                    }
+                    collectionBar
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if model.selection.isSelecting { selectionBar }
             }

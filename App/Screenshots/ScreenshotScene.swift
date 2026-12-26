@@ -32,6 +32,10 @@ enum ScreenshotScene: Equatable {
     /// touch controls hide, whatever controllers the simulator has.
     static let simulatesGamepad = flag("ScreenshotGamepad")
 
+    /// Set with `-ScreenshotPriceNotice YES`: the library shows the Plus price notice, which
+    /// screenshot runs otherwise leave out.
+    static let showsPriceNotice = flag("ScreenshotPriceNotice")
+
     /// Set with `-ScreenshotLayout <layout>`, such as `playtiles`: requests that layout without
     /// changing Settings. The physical screen fit requirement still applies.
     static let layoutOverride: TouchControlStyle? = {

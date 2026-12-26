@@ -11,7 +11,8 @@ set -euo pipefail
 # Optional environment: SHOTS (`listing`, the default: the ten App Store screenshots, numbered in
 # listing order; `summary`: one of each screen and every menu, for review; `every-rom`: summary
 # plus each ROM's game, Technical Info and gameplay; `collections`: each step of making, filling and
-# deleting a collection; `import`: choosing where an import goes in a large library), DEVICE (simulator name), APPEARANCE (light or dark),
+# deleting a collection; `import`: choosing where an import goes in a large library; `price-notice`:
+# the Plus price notice), DEVICE (simulator name), APPEARANCE (light or dark),
 # TEXT_SIZE (`default`, or a `simctl ui content_size` value such as
 # accessibility-extra-extra-extra-large), IMPORT_ROM (the file the import review opens, which is
 # never seeded), and GAME_URL with GAME_SHA256 (and optionally GAME_NAME): a real game for the
@@ -173,6 +174,11 @@ if shots == "collections":
     lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testCollections")
     print("\n".join(lines))
     sys.exit()
+if shots == "price-notice":
+    shot("library", 8, "library")
+    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testPriceNotice")
+    print("\n".join(lines))
+    sys.exit()
 if shots == "import":
     # Seeding the large library takes longer.
     shot("library", 30, "library")
@@ -195,7 +201,7 @@ elif shots == "summary":
         if f := first(lambda r: r["system"] == system):
             shot(f"play:{f}", 10, f"play-{system.lower()}")
 else:
-    sys.exit(f"SHOTS must be listing, summary, every-rom, collections or import, not {shots!r}")
+    sys.exit(f"SHOTS must be listing, summary, every-rom, collections, import or price-notice, not {shots!r}")
 # Every display filter (DisplayFilter's raw values), on a GB and a GBC game, or on the game given,
 # after its button script and the play shot's wait when there is one.
 filters = ("off", "lcd1x", "lcd3x", "monochromeLCD", "authenticGBC", "gbaLCD", "sp101LCD", "scanlines",

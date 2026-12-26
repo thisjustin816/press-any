@@ -151,10 +151,7 @@ enum WelcomeScreen {
         defaults: UserDefaults = .standard,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Bool {
-        let automated = environment["XCTestConfigurationFilePath"] != nil
-            || defaults.string(forKey: "UITestLibrary") != nil
-            || ScreenshotScene.current != nil
-        if automated {
+        if AutomatedRun.isActive(defaults: defaults, environment: environment) {
             markShown(defaults: defaults)
             return false
         }
@@ -170,5 +167,17 @@ enum WelcomeScreen {
 
     static func markShown(defaults: UserDefaults = .standard) {
         defaults.set(contentVersion, forKey: shownVersionKey)
+    }
+}
+
+/// A unit test, UI test or screenshot run, where a launch message would cover what the run expects.
+enum AutomatedRun {
+    static func isActive(
+        defaults: UserDefaults = .standard,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment["XCTestConfigurationFilePath"] != nil
+            || defaults.string(forKey: "UITestLibrary") != nil
+            || ScreenshotScene.current != nil
     }
 }
