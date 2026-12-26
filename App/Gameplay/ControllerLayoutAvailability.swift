@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 enum ControllerLayoutAvailability {
-    static let unavailableMessage = "Playtiles requires a screen at least 68 mm wide. Game Boy controls are used on this iPhone."
+    static let unavailableMessage = "Playtiles needs a screen at least 68 mm wide, so this iPhone uses the standard controls."
 
     static var supportsPlaytiles: Bool {
         guard let scene = UIApplication.shared.connectedScenes

@@ -29,20 +29,31 @@ final class ImportCoordinator {
 extension UTType {
     static let gameBoyROM = UTType(importedAs: "com.thisjustin816.emulator.rom.gb", conformingTo: .data)
     static let gameBoyColorROM = UTType(importedAs: "com.thisjustin816.emulator.rom.gbc", conformingTo: .data)
+    static let gameBoyAdvanceROM = UTType(importedAs: "com.thisjustin816.emulator.rom.gba", conformingTo: .data)
     static let gameBoySave = UTType(importedAs: "com.thisjustin816.emulator.save", conformingTo: .data)
     static let ipsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.ips", conformingTo: .data)
     static let bpsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.bps", conformingTo: .data)
+    static let upsPatch = UTType(importedAs: "com.thisjustin816.emulator.patch.ups", conformingTo: .data)
+
+    static let sharedRecording = UTType(exportedAs: "com.thisjustin816.emulator.recording", conformingTo: .data)
 
     /// What the file picker accepts. Another installed app can export its own type for an
     /// extension, and Files then labels the file with that type instead, so the type the system
     /// resolves for each extension is accepted too.
     static let romFileTypes = withResolvedTypes([.gameBoyROM, .gameBoyColorROM], extensions: ["gb", "gbc"])
-    static let patchFileTypes = withResolvedTypes([.ipsPatch, .bpsPatch], extensions: ["ips", "bps"])
+    static let patchFileTypes = withResolvedTypes([.ipsPatch, .bpsPatch, .upsPatch], extensions: ["ips", "bps", "ups"])
     /// Battery saves: `.sav`, and `.srm` as RetroArch names them.
     static let saveFileTypes = withResolvedTypes([.gameBoySave], extensions: ["sav", "srm"])
-    /// Everything Import Files accepts: ROMs, patches, saves, and zips holding them.
-    static let importFileTypes = romFileTypes + patchFileTypes + saveFileTypes
-        + withResolvedTypes([.zip], extensions: ["zip"])
+    static let gameBoyAdvanceFileTypes = withResolvedTypes([.gameBoyAdvanceROM], extensions: [GBAROMHeader.fileExtension])
+    /// What Quick Play accepts.
+    static var quickPlayFileTypes: [UTType] {
+        romFileTypes + (GameBoyAdvancePlay.isOn ? gameBoyAdvanceFileTypes : [])
+    }
+    /// Everything Import Files accepts: ROMs, patches, saves, zips holding them, and shared
+    /// recordings.
+    static var importFileTypes: [UTType] {
+        quickPlayFileTypes + patchFileTypes + saveFileTypes + withResolvedTypes([.zip], extensions: ["zip"]) + [.sharedRecording]
+    }
 
     private static func withResolvedTypes(_ own: [UTType], extensions: [String]) -> [UTType] {
         var types = own

@@ -15,8 +15,8 @@ final class PatchBaseMatcherTests: XCTestCase {
         let base = Data(repeating: 1, count: 64)
         let sameSize = Data(repeating: 2, count: 64)
         let patch = bps(source: base, target: Data(repeating: 3, count: 128))
-        XCTAssertEqual(BPSPatchApplier.expectedSource(of: patch)?.size, 64)
-        XCTAssertEqual(BPSPatchApplier.expectedSource(of: patch)?.crc32, CRC32.checksum(base))
+        XCTAssertEqual(PatchBaseMatcher.expectedSource(of: patch)?.size, 64)
+        XCTAssertEqual(PatchBaseMatcher.expectedSource(of: patch)?.crc32, CRC32.checksum(base))
 
         let original = build("Original")
         let other = build("Other")
@@ -41,7 +41,7 @@ final class PatchBaseMatcherTests: XCTestCase {
         damaged[damaged.count - 1] ^= 0xff
         let ips = Data("PATCH".utf8) + Data("EOF".utf8)
         for patch in [damaged, ips] {
-            XCTAssertNil(BPSPatchApplier.expectedSource(of: patch))
+            XCTAssertNil(PatchBaseMatcher.expectedSource(of: patch))
             XCTAssertTrue(PatchBaseMatcher.builds(matchingPatch: patch, among: [(build("Original"), 64)], image: { _ in base }).isEmpty)
         }
     }

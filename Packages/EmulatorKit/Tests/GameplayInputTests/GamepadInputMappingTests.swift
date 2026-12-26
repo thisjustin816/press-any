@@ -49,6 +49,8 @@ final class GamepadInputMappingTests: XCTestCase {
         XCTAssertEqual(GamepadInputMapping.input(menu: true), .init())
         XCTAssertEqual(GamepadInputMapping.input(buttonX: true), .init(start: true))
         XCTAssertEqual(GamepadInputMapping.input(options: true), .init(select: true))
+        XCTAssertEqual(GamepadInputMapping.input(leftShoulder: true), .init(l: true))
+        XCTAssertEqual(GamepadInputMapping.input(rightShoulder: true), .init(r: true))
         XCTAssertEqual(GamepadInputMapping.input(buttonY: true), .init(select: true))
         XCTAssertEqual(GamepadInputMapping.input(buttonX: true, buttonY: true), .init(start: true, select: true))
     }

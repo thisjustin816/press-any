@@ -15,6 +15,8 @@ public struct GameplayRecordingReader: Sendable {
     }
 
     public let header: GameplayRecordingHeader
+    /// The buttons its frames hold.
+    public let buttons: GameplayRecordingButtons
     public let chunks: [Chunk]
     /// Bytes the header and the whole chunks take. Anything after them is a chunk cut short.
     public let readableLength: Int
@@ -31,9 +33,10 @@ public struct GameplayRecordingReader: Sendable {
         } catch {
             throw GameplayRecordingError.notARecording
         }
-        guard version == GameplayRecordingFormat.version else {
+        guard let buttons = GameplayRecordingFormat.buttons(forVersion: version) else {
             throw GameplayRecordingError.unsupportedVersion(Int(version))
         }
+        self.buttons = buttons
         do {
             header = try JSONDecoder().decode(GameplayRecordingHeader.self, from: headerJSON)
         } catch {
@@ -73,7 +76,10 @@ public struct GameplayRecordingReader: Sendable {
 
     /// The recording's first frame, for a thumbnail. Nil when it has none.
     public func firstFrame() throws -> RecordedFrame? {
-        guard let chunk = chunks.first else { return nil }
+        try chunks.first.flatMap { try firstFrame(of: $0) }
+    }
+
+    func firstFrame(of chunk: Chunk) throws -> RecordedFrame? {
         var first: RecordedFrame?
         try decode(chunk) { first = $0; return false }
         return first
@@ -82,7 +88,8 @@ public struct GameplayRecordingReader: Sendable {
     private func decode(_ chunk: Chunk, _ body: (RecordedFrame) throws -> Bool) throws {
         try RecordingChunkDecoder.forEachFrame(
             payload: data.subdata(in: chunk.payloadRange), rawLength: chunk.rawLength,
-            frameCount: chunk.frameCount, width: chunk.width, height: chunk.height, chunkIndex: chunk.index, body
+            frameCount: chunk.frameCount, width: chunk.width, height: chunk.height,
+            buttons: buttons, chunkIndex: chunk.index, body
         )
     }
 

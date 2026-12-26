@@ -21,9 +21,10 @@ final class ColorDisplaySettingsTests: XCTestCase {
         let context = LaunchContext(gameID: result.build.gameID, buildID: result.build.id, saveProfileID: UUID())
         let target = try XCTUnwrap(container.gameplaySettingsTarget(for: context))
         XCTAssertEqual(container.colorCorrection(for: context), .balanced)
-        XCTAssertEqual(container.dmgPalette(for: context), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.pocket), "Automatic plays a plain Game Boy game on a Pocket")
         XCTAssertEqual(container.colorCorrection(system: .gameBoyColor), .soft, "Nostalgic on a Game Boy Color")
-        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
+        XCTAssertEqual(container.colorCorrection(system: .gameBoyAdvance), .accurate, "Nostalgic for Game Boy Advance games")
+        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .builtIn(.pocket), "Automatic plays a plain Game Boy game on a Pocket")
         let store = container.repositories.settings
         let correctionKey = SettingKey.colorCorrection.rawValue
         let paletteKey = SettingKey.dmgPalette.rawValue
@@ -34,28 +35,29 @@ final class ColorDisplaySettingsTests: XCTestCase {
             try store.set(corrections[index], key: correctionKey, scope: scopes[index])
             try store.set(palettes[index], key: paletteKey, scope: scopes[index])
             XCTAssertEqual(container.colorCorrection(for: context), corrections[index])
-            XCTAssertEqual(container.dmgPalette(for: context), palettes[index])
+            XCTAssertEqual(container.dmgPalette(for: context), .builtIn(palettes[index]))
             let display = container.gameplayDisplay(for: target)
             XCTAssertEqual(display.colorCorrection, corrections[index])
-            XCTAssertEqual(display.dmgPalette, palettes[index])
+            XCTAssertEqual(display.dmgPalette, .builtIn(palettes[index]))
         }
         XCTAssertEqual(container.colorCorrection(system: .gameBoy), .accurate)
-        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .cgbDownB)
+        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .builtIn(.cgbDownB))
         XCTAssertEqual(container.colorCorrection(system: .gameBoyColor), .off)
-        XCTAssertEqual(container.dmgPalette(system: .gameBoyColor), .cgbUpA)
+        XCTAssertEqual(container.colorCorrection(system: .gameBoyAdvance), .off)
+        XCTAssertEqual(container.dmgPalette(system: .gameBoyColor), .builtIn(.cgbUpA))
         let reopened = try AppContainer(rootURL: root)
         XCTAssertEqual(reopened.colorCorrection(for: context), .lowContrast)
-        XCTAssertEqual(reopened.dmgPalette(for: context), .cgbRightB)
+        XCTAssertEqual(reopened.dmgPalette(for: context), .builtIn(.cgbRightB))
         for scope in scopes.reversed() {
             try store.removeValue(key: correctionKey, scope: scope)
             try store.removeValue(key: paletteKey, scope: scope)
         }
         XCTAssertEqual(container.colorCorrection(for: context), .balanced)
-        XCTAssertEqual(container.dmgPalette(for: context), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.pocket), "Automatic plays a plain Game Boy game on a Pocket")
         try store.setValueJSON("\"unknown\"", key: correctionKey, scope: .build(context.buildID))
         try store.setValueJSON("\"unknown\"", key: paletteKey, scope: .build(context.buildID))
         XCTAssertEqual(container.colorCorrection(for: context), .balanced)
-        XCTAssertEqual(container.dmgPalette(for: context), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.pocket), "Automatic plays a plain Game Boy game on a Pocket")
     }
 
     func testAnUnsetPaletteFollowsTheModelAndAChosenOneWins() throws {
@@ -71,19 +73,19 @@ final class ColorDisplaySettingsTests: XCTestCase {
         ))
         let context = LaunchContext(gameID: result.build.gameID, buildID: result.build.id, saveProfileID: UUID())
         let store = container.repositories.settings
-        XCTAssertEqual(container.dmgPalette(for: context), .pocket, "Automatic plays a plain Game Boy game on a Pocket")
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.pocket), "Automatic plays a plain Game Boy game on a Pocket")
 
         try store.set(HardwareModel.gameBoyPocket, key: SettingKey.hardwareModel.rawValue, scope: .system(.gameBoy))
-        XCTAssertEqual(container.dmgPalette(for: context), .pocket, "a Pocket shows its own screen")
-        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .pocket)
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.pocket), "a Pocket shows its own screen")
+        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .builtIn(.pocket))
         XCTAssertEqual(container.gameplayHardware(for: context), .gameBoyPocket, "so Monochrome LCD draws the Pocket's screen")
 
         try store.set(DMGPalette.light, key: SettingKey.dmgPalette.rawValue, scope: .system(.gameBoy))
-        XCTAssertEqual(container.dmgPalette(for: context), .light, "a chosen palette wins on every model")
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.light), "a chosen palette wins on every model")
 
         try store.removeValue(key: SettingKey.dmgPalette.rawValue, scope: .system(.gameBoy))
         try store.set(HardwareModel.gameBoy, key: SettingKey.hardwareModel.rawValue, scope: .build(context.buildID))
-        XCTAssertEqual(container.dmgPalette(for: context), .dmgGreen)
+        XCTAssertEqual(container.dmgPalette(for: context), .builtIn(.dmgGreen))
     }
 
     func testScreenColorsPickerOffersBootPalettesOnlyForOriginalGamesWithoutPlus() throws {
@@ -239,7 +241,7 @@ final class ColorDisplaySettingsTests: XCTestCase {
 
     func testPaletteThumbnailsShowAllBackgroundAndSpriteColorsWithoutTinting() throws {
         for palette in DMGPalette.selectableCases {
-            let image = DMGPalettePreview.thumbnail(for: palette)
+            let image = DMGPalettePreview.thumbnail(for: palette.previewColors)
             XCTAssertEqual(image.renderingMode, .alwaysOriginal)
             XCTAssertEqual(image.size, CGSize(width: 32, height: 24))
             let cgImage = try XCTUnwrap(image.cgImage)
@@ -260,5 +262,36 @@ final class ColorDisplaySettingsTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testACustomPaletteReachesGamesAndDeletingItInheritsAgain() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root, plus: .fixed(ownsPlus: false))
+        let store = container.repositories.settings
+        let palettes = CustomPalettes(store: store)
+        let palette = try XCTUnwrap(CustomPalette(name: "Mine", colors: DMGPalette.cgbUpA.previewColors))
+        try palettes.save(palette)
+        try store.set(ScreenPaletteChoice.custom(palette.id), key: SettingKey.dmgPalette.rawValue, scope: .system(.gameBoy))
+        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .custom(palette))
+        try palettes.delete(id: palette.id)
+        XCTAssertEqual(container.dmgPalette(system: .gameBoy), .builtIn(.pocket))
+    }
+
+    func testBootPalettesAreFoundByNumberGameAndButton() {
+        XCTAssertEqual(BootPaletteList.palettes(matching: " 17").map(\.number), [17])
+        XCTAssertEqual(BootPaletteList.palettes(matching: "51"), [])
+        XCTAssertEqual(BootPaletteList.palettes(matching: "mole").map(\.number), [17])
+        XCTAssertEqual(BootPaletteList.palettes(matching: "Left + B").map(\.number), [7])
+        XCTAssertEqual(BootPaletteList.palettes(matching: "").count, 51)
+        XCTAssertEqual(BootPaletteList.games(matching: "pokemon").map(\.title), ["Pokémon Blue", "Pokémon Green", "Pokémon Red"])
+    }
+
+    func testPickedColorsAndTheEditorPreviewKeepExactColors() throws {
+        for rgb: UInt32 in [0, 0x123456, 0xfedcba, 0xffffff] { XCTAssertEqual(UIColor(rgb888: rgb).rgb888, rgb) }
+        XCTAssertEqual(UIColor(displayP3Red: 1, green: 0, blue: 0, alpha: 1).rgb888 >> 16, 0xff, "clamped to sRGB")
+        XCTAssertEqual(Set(PaletteScene.pixels.joined()), Set(0..<12), "the preview uses every color")
+        XCTAssertEqual(Set(PaletteScene.pixels.map(\.count)), [40])
+        XCTAssertEqual(PaletteScene.image(colors: DMGPalette.cgbUpA.previewColors).size, CGSize(width: 40, height: 24))
     }
 }

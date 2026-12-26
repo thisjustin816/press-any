@@ -47,10 +47,13 @@ struct CapturedRecording: Identifiable, @unchecked Sendable {
     let thumbnail: UIImage?
     let durationNanoseconds: UInt64
     var id: UUID { capture.id }
+    var source: RecordingExportModel.Source { .init(id: capture.id, url: url) }
+
+    var durationText: String { Self.text(forNanoseconds: durationNanoseconds) }
 
     /// Minutes and seconds, as the game menu counts them.
-    var durationText: String {
-        let seconds = Int(durationNanoseconds / 1_000_000_000)
+    static func text(forNanoseconds nanoseconds: UInt64) -> String {
+        let seconds = Int(nanoseconds / 1_000_000_000)
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
@@ -207,6 +210,7 @@ final class CapturesModel: ObservableObject {
     }
 
     var plus: PlusStore { container.plus }
+    var shareRecording: ShareRecording { container.shareRecording }
 
     func artworkURL() -> URL? {
         guard let game = try? container.repositories.games.fetchGame(id: gameID) else { return nil }
@@ -465,7 +469,7 @@ struct CapturesView: View {
                         onDiscard: { _ in Task { await model.delete(item) } }
                     )
                 case .recording(let recording):
-                    RecordingCaptureView(recording: recording, gameName: model.gameName) { Task { await model.delete(item) } }
+                    RecordingCaptureView(recording: recording, gameName: model.gameName, share: model.shareRecording) { Task { await model.delete(item) } }
                 case .screenshot(let screenshot):
                     ScreenshotCaptureView(screenshot: screenshot, gameName: model.gameName) { Task { await model.delete(item) } }
                 }

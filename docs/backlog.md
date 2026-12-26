@@ -29,11 +29,10 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
   save migration (#251), collections in the library (#231), and ROM and save export through the
   share sheet.
-- **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
-  play between two emulated systems (#222), infrared between those linked games (#223),
-  custom Game Boy palettes (#236) and Super Game Boy borders (#195).
-- **v2.0:** the larger unfinished roadmap, including save migration, broader multi-asset
-  import, documents, skins, sync and catalog services. Partial rows describe what
+- **Later 1.x:** minor features before v2.0.
+- **v2.0:** Game Boy Advance games, custom Game Boy palettes (#236), local link cable play between two emulated systems (#222),
+  rewind (#221), slow motion (#234), infrared between linked Game Boy Color games (#223), Super Game Boy borders (#195), recordings shared to watch or play on from (#261), a way for games to detect the app (#197), and the larger unfinished roadmap, including save migration, broader multi-asset
+  import, documents, sync and catalog services. Partial rows describe what
   is already built and what remains for this target.
 
 The v1.1 fixes cover import names and matching after restore, exported-name round trips,
@@ -83,8 +82,7 @@ v1.0 also includes clean screenshot sharing and artwork from a game frame chosen
 The v1.1 artwork work adds automatic Libretro lookup after import and a reviewed manual
 check. The rest waits for v2.0: 7z and multi-asset import, additional artwork providers and documents with the
 manual reader, frame advance and Quick Actions,
-shaders and the layout editor with skin import,
-gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
+shaders, gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
 settled, the Community Catalog and metadata providers, crash reporting and usage counts, Developer
 Mode, editable patch stacks, the Build timeline and comparison screen, in-game Build switching,
 RTC offsets, rumble routing, Undo, core updates, and the internal registries and descriptors.
@@ -137,21 +135,20 @@ Done: Neutral platform IDs `gb`/`gbc`; Generic `GameImage`/`PersistentSave` cont
 |---|---|---|---|
 | missing | Nonintrusive "core update available" notice | v2.0 | none |
 | missing | Explicit, reversible core-migration checkpoint (new state lineage, rollback when old core available) | v2.0 | none |
-| done | Automatic model selection | v1.1 | A listed Game Boy Color game with Game Boy Advance features -> AGB (#196), then the header rule in `CartridgeHints.automaticModel(superGameBoyBorders:)`: CGB flag -> GBC (GBP for a GBC game with SGB support when the hidden `superGameBoyBorders` setting is on); SGB flag with old licensee 0x33 -> SGB2; Nintendo licensee (0x01, or 0x33 with new licensee "01") -> GBC; else Pocket. A Build with save states at its first start after the change keeps its newest state's model (`automaticHardware`, recorded per Build); presets are stored as `gameplayPreset` and resolve per game; Quick Play resumes its autosave on the autosave's model. Test ROMs in `TestROMs/src/sgb-automatic`. |
+| done | Automatic model selection | v1.1 | A listed Game Boy Color game with Game Boy Advance features -> AGB (#196), then the header rule in `CartridgeHints.automaticModel(superGameBoyBorders:)`: CGB flag -> GBC (GBP for a GBC game with SGB support when the `superGameBoyBorders` setting is on); SGB flag with old licensee 0x33 -> SGB2; Nintendo licensee (0x01, or 0x33 with new licensee "01") -> GBC; else Pocket. A Build with save states at its first start after the change keeps its newest state's model (`automaticHardware`, recorded per Build); presets are stored as `gameplayPreset` and resolve per game; Quick Play resumes its autosave on the autosave's model. Test ROMs in `TestROMs/src/sgb-automatic`. |
 | done | Model setting (Plus) at App->System->Game->Build | v1.1 | `hardwareModel`: DMG, MGB, SGB, SGB2, CGB, AGB, GBP, each with its own boot ROM; an open game restarts on a changed Model when its settings close; states refused across hardware families name the models they need and aren't offered by Resume Games; Game Boy Advance Colors shows a GBA game as a GBC would (`advanceColors`); Quick Play uses Automatic. |
-| partial | SGB mode: palettes, borders, game enhancements (custom border editing deferred) | later 1.x (#195) | SGB and SGB2 color the picture; the border (a 256x224 picture) isn't drawn yet. #194 adds the hidden `superGameBoyBorders` setting, off and with no control. #195 makes borders an Off-by-default Plus setting outside the presets: SGB and SGB2 draw them through SameBoy's border mode, and a Game Boy Color game with SGB support plays on the Game Boy Player with its TV look and a captured border. The capture runs the ROM on a hidden SGB once per Build (`GB_borrow_sgb_border`, which boots it on an SGB for up to 600 frames and keeps the border it uploads) and caches it, so it needs the header's SGB flag and a border sent at boot without input; a game that changes borders later gives its startup one. `GB_borrow_sgb_border` does nothing unless `GB_set_boot_rom_load_callback` is set (`gb.c`), and the bridge loads boot ROMs from a buffer without it, so either set the callback or run the hidden SGB in the bridge, which can also run past 600 frames and press Start for games that send their border later (SameBoy #362, #385). Open in #195: whether the TV filter covers the border, layout at 256x224 (Integer and Fill, touch controls, landscape, Playtiles), screenshots, and whether turning borders on moves Builds whose states keep other hardware. The border can also become a Game Boy Printer background: a Border tile, shown like Artwork only when the Game has one; slips are narrow and tall, so probably the slip centered at native scale over the border. `TestROMs/roms/sgb-packets.gb` uploads a border and palette, and `Scripts/tests/sameboy_sgb_border.c` checks it on SameBoy with the border drawn. Games SGB doesn't recognize always get palette 1-A; the bridge could set a preset after boot, as it copies the boot palettes (SameBoy #545) |
-| partial | Automatic picks Super Game Boy features for games with the SGB flag | v1.1 | #194: a Game Boy game with the SGB flag and old licensee 0x33 runs on SGB2 under Automatic, in the colors it sends, without its border until #195 draws it. A Game Boy Color game with SGB support runs on GBC, or on the Game Boy Player with its TV look when the hidden borders setting is on; #195 shows the setting and captures the border for that picture. Builds that had save states when the rule changed keep their newest state's hardware |
+| partial | SGB mode: palettes, borders, game enhancements (custom border editing deferred) | v2.0 (#195) | SGB and SGB2 color the picture and, with the `superGameBoyBorders` setting on (Off by default, Plus, outside the presets), draw the live border through SameBoy's border mode. The Game Boy Player shows one captured by `SBCaptureBorder` on a hidden SGB2 for up to 600 frames, off the emulation thread at each start. `EmulatorVideoFrame.bordered` carries the 256x224 picture beside the 160x144 one, which states, recordings and artwork keep using; the renderer and shared screenshots use the bordered one. Turning borders on doesn't move a Build that keeps its states' hardware; Model does. Remaining: games that send their border only after input or later than ten seconds (SameBoy #362, #385), recordings with the border, custom borders, and the border as a Game Boy Printer background (a Border tile, shown like Artwork only when the Game has one; slips are narrow and tall, so probably the slip centered at native scale over the border). `TestROMs/roms/sgb-packets.gb` and `header-sgb-cgb.gbc` send a border and palette; the SameBoy package tests check it on both paths. Games SGB doesn't recognize always get palette 1-A; the bridge could set a preset after boot, as it copies the boot palettes (SameBoy #545) |
+| done | Automatic picks Super Game Boy features for games with the SGB flag | v1.1 | #194: a Game Boy game with the SGB flag and old licensee 0x33 runs on SGB2 under Automatic, in the colors it sends. A Game Boy Color game with SGB support runs on GBC, or on the Game Boy Player with its TV look and the captured border when the borders setting is on (#195). Builds that had save states when the rule changed keep their newest state's hardware |
 | done | Automatic picks Game Boy Advance hardware for Game Boy Color games with Game Boy Advance features | v1.1 | #196: `GameBoyAdvanceFeatures` lists every cartridge release of Wendy: Every Witch Way, Shantae and both Oracle games by No-Intro name and SHA-1 (9 images); the bundled No-Intro data checks the list and that no family member is missed. A Build counts by its own image, its patch chain, its Game's Base Build, or a base game matched to a listed release; same-title homebrew doesn't. Automatic plays them on the Game Boy Advance before the header rule, borders or not; Builds whose states keep other hardware stay on it, and Quick Play checks the image. Nostalgic on that GBA is Modern Accurate with As on a Game Boy Advance under the SP filter, so the game's own brightening doesn't wash it out (`PresetHardware`; comparison in `docs/display-presets.md`). |
-| missing | Let the owner's own games detect Press Any with a knock on an unused register | later | #197: after a fixed byte sequence written to an unused I/O address, reads there return an ID, a format version and the app version, from the adapter; without the knock the address behaves as SameBoy emulates it. Needs a hook in SameBoy's memory path, carried as a small patch in this repository and noted in `THIRD_PARTY_NOTICES.md`. The protocol is written down in `docs/` before any game uses it |
 | missing | User-chosen alternate core per Build | later |  |
-| missing | mGBA/GBA adapter | later | after GB/GBC is feature complete; sound driver and toolchain detection references are pinned under SDK / toolchain detection |
+| done | mGBA/GBA adapter | v2.0 | `MGBAAdapter` runs GBA games in Quick Play and the library, with picture, sound, Game Boy Advance, SP and Playtiles controls with L and R, Save Profiles, states, patches, cheats, recording, rumble, tilt, turn and light sensors, color correction, No-Intro identification, settings, exports and backups. |
 | missing | The Game Boy Printer model as a libretro core | later | The bridge's printer (`SBGameBoyPrinter.c`) is plain C on SameBoy's serial bit callbacks, with no Swift or Apple dependency. A libretro build of SameBoy with it attached would give RetroArch and desktop test harnesses the firmware-timed printer: busy and idle timing, copies, Break and RLE. Prints could come out as PNG files beside the save, with each print's margins in the name or a sidecar, so a script can tell one job from the next. The other route is offering the model to SameBoy upstream |
 
 Done: SameBoy 1.0.5 GB/GBC behind `EmulatorCore`, pinned at the `v1.0.5` release tag (`ea667ad`), with Builds pinned to earlier SameBoy versions running on it, no SameBoy types leak; Latest compatible core on
 first launch, then pinned per Build; Open SameBoy boot ROMs incl. cgb_boot_fast; Skip Boot Logo:
 Quick Play always, library via inheritable setting (default shows logo); Optional capability
-protocols: rumble, boot skipping, cheats and camera input implemented; rewind, memory access, RTC,
-link cable and printer declared, and a missing one is a failed cast. Accuracy test ROMs: Blargg's
+protocols: rumble, boot skipping, cheats, camera input, link cable and rewind implemented; memory access, RTC
+and printer declared, and a missing one is a failed cast. Accuracy test ROMs: Blargg's
 tests and the Mooneye Test Suite run through the bridge on DMG-B and CGB-E in CI whenever the core
 or bridge changes, against recorded results; every test for those models passes except Mooneye's
 boot_div, boot_hwio and boot_sclk_align, likely because SameBoy's open boot ROMs don't hand off on
@@ -246,7 +243,7 @@ Done: Search by primary title and Game aliases.
 | partial | Quiet provider metadata refresh never overwriting user overrides | v2.0 | No-Intro refreshes matched Builds at launch when each system's bundled version changes; player fields, missing provenance and names stay protected; other providers remain |
 
 Done: SHA-256 identity for every ROM; Original imported filename preserved permanently; the bundled
-No-Intro data (both systems' DB exports, aftermarket releases included) with its generator, manual
+No-Intro data (GB, GBC and GBA, aftermarket releases included) with its generator, manual
 refresh and 90-day CI reminder; Verified / Bad Dump / Modified / Unknown in Technical Info, never
 altering a ROM.
 
@@ -256,7 +253,7 @@ altering a ROM.
 |---|---|---|---|
 | done | Files default-open handling with another emulator installed | v1.0 | Owner/Viewer declarations for .gb/.gbc/.ips/.bps; cited Delta, Provenance, SameBoy and RetroArch ROM identifiers accepted (see product.md, Shared files); hosted app test covers rank, role, extensions and identifiers; the Files tap and Share > Press Any checks passed on device alongside another emulator; iOS chooses the default between claiming apps |
 | partial | ZIP + 7z with archive safety (size limits, traversal, password detect) | v2.0 | shared zips open each ROM, patch and save inside, read in memory with the system zlib (stored and deflate, per-kind size limits, CRC checked, encrypted and Zip64 refused; other entries and links skipped); 7z remains |
-| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps, skins) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
+| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
 | partial | Duplicate ROM still inspects new saves/art/manuals/patches | v2.0 | duplicate path repairs the blob and can attach a matching ZIP globals file; other companions remain |
 | partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal in its second section; packaged comparison remains |
 | missing | Import while playing -> "New Build Ready" Switch Now/Later; Developer "Restart into New Build" | v2.0 |  |
@@ -303,7 +300,7 @@ automatically replacing the previous one; rename a Build from its long-press men
 | missing | Quick Play a patch against a base without creating a Build | future |  |
 | done | Expected input hash on every step of a patch stack; review shows expected and selected hashes when they differ | v1.0 | Enabled steps record their input SHA-256; rebuilds stop at a mismatched step and show both hashes. Technical Info lists all steps. BPS Apply Anyway warnings compare sizes and CRC32s. |
 
-Done: IPS (RLE, truncate) and BPS (CRC checks) engines; Preserve base ROM, original patch, recipe,
+Done: IPS (RLE, truncate) and BPS and UPS (CRC checks) engines; Preserve base ROM, original patch, recipe,
 result hash; Base validation; explicit Apply Anyway persisted for rebuilds; Patch result is a new
 immutable Build with lineage; Generated ROM is cache: evict, rebuild, verify hash; Ordered
 multi-patch recipe (multi-select applies a stack); Unsupported formats identified and reported.
@@ -319,7 +316,7 @@ multi-patch recipe (multi-select applies a stack); Unsupported formats identifie
 | done | Cross-region save check: launching a Build whose region or language differs from the Build that last wrote the profile warns, since many games' saves don't carry across languages | v1.0 | same risky-launch prompt names both releases; requires a writer and both regions, compares languages when both are recorded; Shares Saves clears the warning |
 | done | Older-version save check: launching a Build whose version is older than the Build that last wrote the profile warns, since an older release may not read a newer save | v1.1 | compares recorded versions without build metadata; no warning when either version is unknown or the Builds belong to different Games; a Shares Saves declaration clears it; package tests |
 | done | Copy kept before switching Builds: a library launch whose save another Build wrote first keeps it as "<profile> before switching Builds" | v1.1 | one copy per Build that wrote the save, refreshed when that switch comes again; skipped for the copy itself and when the profile it was copied from holds the same save; a launch that can't keep the copy doesn't play; package tests |
-| done | Safety copies: one per step and profile, grouped under their save, with Put Back | v1.2 | `safety_copy_kind` records the step (loading a state, switching Builds, import, Quick Play, Use It Anyway, restore, putting back); `KeepSafetyCopy` refreshes the profile's copy of that kind; a copy the game saves into or the player renames leaves the group; Game Details folds copies under Kept Copies and keeps them out of Play with Save and Preferred Save; Put Back keeps the profile's save as "<profile> before putting back" first; the upgrade marks existing copies by name; a restore still makes a new copy each time; package tests, device checks in docs/mvp-verification.md |
+| done | Safety copies: one per step and profile, grouped under their save, with Put Back | v1.2 | `safety_copy_kind` records the step (loading a state, rewinding, switching Builds, import, Quick Play, Use It Anyway, restore, putting back); `KeepSafetyCopy` refreshes the profile's copy of that kind; a copy the game saves into or the player renames leaves the group; Game Details folds copies under Kept Copies and keeps them out of Play with Save and Preferred Save; Put Back keeps the profile's save as "<profile> before putting back" first; the upgrade marks existing copies by name; a restore still makes a new copy each time; package tests, device checks in docs/mvp-verification.md |
 | done | Rename a Save Profile, and a tap on a save opens its menu | v1.1 | #211: Rename is in the profile menu, which a tap or a touch and hold opens; a blank name is refused, and a rename leaves the profile's modified time and badge alone, as a badge does; package tests |
 | done | Choose a Save Profile's badge from an emoji grid | v1.1 | #212: a sheet of about 150 emoji in seven groups, with no text field; the list leaves out emoji newer than iOS 17.4 can draw, and `SetSaveProfileBadge` checks every badge; package tests |
 | done | Declared save compatibility between Builds (known to share, known not to), used by the launch check | v1.0 | symmetric pairs; Always Use Saves Between These Builds records a share and launches; Build Details adds, replaces and swipe-removes either choice; Shares Saves skips the prompt, Doesn't forces it; Move keeps pairs, Copy gets none; Recently Deleted hides and restores them, purge removes them |
@@ -418,9 +415,10 @@ the temporary file after sharing. Free, with no gallery or capture metadata.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, muted by default (optional audio), survives brief background | later 1.x | no RewindCapability; time spent rewinding counts as playtime through `PlaytimeClock`, as real time, never subtracting the rewound game time |
+| done | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, silent, survives brief background | v2.0 | #221: `GameRewind` keeps a state about every four frames as differences within 64 MB, for GB, GBC and GBA; the left trigger, the paused screen's Rewind button and Hold Game to Rewind (off by default); Plus; rewinding past a save keeps the newer one as "<profile> before rewinding"; time spent rewinding counts as playtime through `PlaytimeClock`; package and app tests, device checks in docs/mvp-verification.md |
+| missing | Rewind audio | v2.0 | rewinding is silent |
 | partial | Fast-forward | MVP basic / v2.0 full | menu toggle at the Fast Forward Speed setting (1.5x/2x/3x/4x/8x/Unlimited, default 2x, inheritable, changes live from the game menu's Settings); Fast Forward Audio setting Muted (default) or Accelerated up to 4x; hold vs toggle waits for Quick Actions |
-| missing | Slow motion 0.25x/0.5x/0.75x | later 1.x | #234; `PlaytimeClock` already counts a slowed frame's real time as playtime |
+| done | Slow motion 0.25x/0.5x/0.75x | v2.0 | #234: Slow Motion in the game menu; Slow Motion Audio setting Muted (default) or Slowed; Plus; `PlaytimeClock` counts a slowed frame's real time as playtime; app tests, device checks in docs/mvp-verification.md |
 
 Done: Pause / Resume from menu with paused overlay; any fresh non-directional controller button
 or on-screen A, B, START or SELECT press resumes the exposed overlay and is consumed until
@@ -437,7 +435,7 @@ released. Directional input leaves it paused.
 | Status | Item | Target | Notes |
 |---|---|---|---|
 | done | Free built-in palettes for original Game Boy games, outside the Gameplay presets | v1.0 | Twelve button-combo palettes and six game palettes (Mole Mania, Link's Awakening, Super Mario Land, Super Mario Land 2, Donkey Kong Land and Game Boy Camera), alongside DMG/Pocket/Light; grouped palette list with color names, combo subtitles and BG/OBJ0/OBJ1 previews, one Black & White choice; display-only DMG rendering; Skip Boot Logo on/off; scoped Screen Colors lists, including in-game Settings |
-| missing | Custom Game Boy palettes and GBC game-palette selection | later 1.x | #236; Specify separate background/OBJ0/OBJ1 colors, enter a GBC boot-ROM palette combination number (such as 17), or select a recognized game (such as Mole Mania) to use its built-in colors; include color previews |
+| done | Custom Game Boy palettes and GBC game-palette selection | v2.0 | #236: Screen Colors adds By Number or Game (the boot ROM's 51 combinations, checked against the boot ROM's own choice, and the games it names) and Your Palettes (background, OBJ0 and OBJ1 shades over a preview scene), free, in every scope, in library backups |
 | done | Adaptive presentation on high-refresh displays | v1.0 | CADisplayLink on its own thread runs the frames owed at 59.73 Hz and presents the newest, up to 120 Hz on ProMotion; Low Power Mode or a serious or critical thermal state caps presentation at 60 Hz, applied live from the system's change notifications; the Low Power Mode device check passed |
 | partial | Curated display/shader set (LCD 1×, LCD 3×, Pixel Transparency, DMG/GBC LCD, sharp bilinear, CRT/scanlines); BuiltIn + CommunityDownload catalog with license/hash checks | v2.0 | v1.1 has twelve built-in filters behind the Nostalgic, Accurate and Clean presets: Off, Pixel Grid and RGB Subpixels (v1.0's own LCD 1× and 3×), a Monochrome LCD drawing BGB's measured Game Boy and Pocket screens, SameBoy's LCD with the GBA profile, Authentic GBC's subpixels, the backlit SP profile, Scanlines flat and at two curvatures, and CRT 240p and 480p (Press Any's own CRT modelled on CRT-Lottes); no GPL code; authors credited and licenses bundled; Pixel Transparency, sharp bilinear and the catalog missing; each shader that ships is credited by author in Acknowledgements and `THIRD_PARTY_NOTICES.md` |
 | partial | Shader components/params inherit independently; named user presets; live switching via Quick Actions | v2.0 | Display filter, frame blending, color correction and Button Bounce inherit App → System → Game → Build independently of scaling, are set together by a free preset, and change live from the game menu's Settings; named user presets and Quick Actions switching missing |
@@ -456,7 +454,7 @@ Game Boy Color Color Correction (a preset setting under Customize) Balanced / Mo
 Original. Both inherit App -> System -> Game -> Build, with the lists from System down, update
 the open picture from Settings, and survive reset and state loads.
 
-### Layouts, skins, touch
+### Layouts and touch
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
@@ -464,15 +462,15 @@ the open picture from Settings, and survive reset and state loads.
 | done | Playtiles physical fit requirement | v1.1 | Requires a 68 mm-wide screen, checked by native iPhone screen class (short edge at least 1242 pixels), independent of rotation and Display Zoom. App and scoped pickers disable it on narrower phones; saved choices use Game Boy without being rewritten. Package and app compatibility regressions pass; additional physical-device checks remain |
 | missing | Minimal / Fullscreen / one-handed presets | v2.0 |  |
 | missing | GameBaby preset; per-accessory/device calibration screen | v2.0 |  |
-| missing | Lightweight editor: screen/control position+size, opacity, hitboxes, portrait/landscape, control styles, save preset | v2.0 |  |
-| missing | Edit Layout from gameplay on a frozen frame; Save for This Game vs Update Shared Preset | v2.0 |  |
+| done | Layout editor: Edit Layout in the game menu moves the buttons and the picture and resizes the picture on the paused game, per console and orientation (Plus) | v2.0 | Package tests cover bounds, the logo, touch areas, sizes and storage; app tests cover saving, canceling and Plus |
+| not planned | Layout editor extras: control sizes, opacity, touch areas, control styles, presets and layouts per game | none | The editor stays simple |
 | missing | Native layout import/export via Files/Share | v2.0 |  |
-| missing | Delta + Manic skin import adapters, source package kept, unsupported-element report, no silent mis-map | v2.0 |  |
+| not planned | Delta and Manic skin import, and skin artwork authoring | none | Layouts are built in, and the layout editor changes them |
 | missing | Optional customizable gestures (off by default) | v2.0 |  |
 | missing | Turbo A / Turbo B actions (not in default layout) | v2.0 |  |
 | missing | Suggest (never force) a preset for identifiable accessories | v2.0 |  |
 | missing | Controller-covered layouts (Playtiles and any later one): the app's screens fit the visible top of the screen and are navigable with the controller's buttons | v2.0 | today only gameplay knows the controller covers the bottom; the library and sheets use the whole screen |
-| missing | Full skin artwork authoring; community layout gallery | v2.0 / later |  |
+| missing | Community layout gallery | v2.0 / later |  |
 
 Done: Built-in "Game Boy" layout measured from DMG-01, default, inheritable; Built-in "Playtiles"
 from the Delta skin frames, portrait START/SELECT swapped, alignment guide, and two sideways tiles
@@ -490,13 +488,13 @@ diagonals, sliding A/B, multitouch A+B; Subtle pressed-state visuals.
 | done | Controller Menu opens and closes the game menu | v1.0 | Menu opens the game menu with no combo; pressing it again closes and resumes, including with touch controls hidden. X or PlayStation Triangle stays START; Y or Square stays SELECT; Home is never taken |
 | done | App haptics outside gameplay: a tap as a selection changes and as an alert reports a failure | v1.1 | follows Touch Haptics (Off silences them) and the iOS haptics switch; selection in the library, Game Details and Recently Deleted, the favorite star and a badge pick; failure alerts across the library, Game Details, Build Details, Metadata, Cheats, Captures, Save States, Quick Play and the root; Library Backup's success and failure follow the setting; a finished import, rename or delete taps nothing; app tests |
 | missing | Rumble routing override Phone / Controller / Both / Off | v2.0 |  |
-| missing | Opposite D-pad directions resolve to the last one pressed | v2.0 | The core lets Right win over Left and Up over Down; a sliding touch D-pad can press both for a moment (SameBoy #101). Resolve in `SBSetInput` or GameplayInput |
+| done | Opposite D-pad directions resolve to the last one pressed | v2.0 | `OpposingDirections` in GameplayInput, applied where touch and controller input are combined. The cores alone would let Right win over Left and Up over Down on GB and GBC, and send both to a GBA game |
 | missing | Separate phone and controller intensity | v2.0 |  |
 
 Done: Apple GameController input (extendedGamepad), D-pad and left thumbstick with a radial dead
 zone and eight equal sectors; A and B by the controller's letters (Circle = A and Cross = B on PlayStation),
 Menu opens the game menu and closes it with Resume; any non-directional button resumes the exposed pause overlay;
-X = START, Options or Y = SELECT (Triangle and Square on PlayStation), shoulders free; iOS controller customizations, including per-app ones, are the only button mapping; Connected controllers use Game
+X = START, Options or Y = SELECT (Triangle and Square on PlayStation), shoulders = L and R in GBA games, triggers free; iOS controller customizations, including per-app ones, are the only button mapping; Connected controllers use Game
 Boy and follow Orientation even with Playtiles chosen; Disconnect releases input, restores the
 chosen layout, pauses and shows a notice without restarting; A controller hides the touch
 controls, a touch brings them back until its next button press, and Settings can keep them;
@@ -508,7 +506,7 @@ passed and remain as regression coverage in mvp-verification.md.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | One shared action registry for menu, controller hotkeys and skin buttons | v2.0 |  |
+| missing | One shared action registry for menu, controller hotkeys and layout buttons | v2.0 |  |
 | missing | Reorderable/customizable Quick Actions with favorites | v2.0 |  |
 | missing | Remaining actions: rewind, slow-mo, screenshot, note, manual, cheats, shader, Build/Profile switch, Build info, watches, frame advance, layout edit | v2.0 |  |
 
@@ -681,7 +679,7 @@ name.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | Game Boy Advance sound driver and toolchain detection | later (with the GBA adapter) | Reference sources, pinned at the commits reviewed on 2026-11-18: [loveemu/agbinator](https://github.com/loveemu/agbinator) at `ec56b1e` (Python; Game Boy Advance sound drivers, with GAX and MusyX scanners in `tools/`); [turboboy215/vgmid](https://github.com/turboboy215/vgmid) at `0202e02` (C; SIDId-based driver signatures per system, Game Boy Advance in `gba.cfg`, Game Boy and Game Boy Color in `gb.cfg`); and the fork [Igoreshazhu/vgmid](https://github.com/Igoreshazhu/vgmid) at `5d525aa`, whose `gba.cfg` adds a few Frontline signatures not yet upstream. vgmid's code carries SIDId's BSD-style license; its `.cfg` signature files and agbinator have no license, so porting their data, as with gbtoolsid, waits on the authors' permission. vgmid's `gb.cfg` could also be compared with the gbtoolsid port's music drivers. |
+| done | Game Boy Advance sound driver and toolchain detection | v2.0 | `GBASoundDriverDetector` recognizes MusicPlayer2000 and Maxmod by the names in their own code and data, and 37 more drivers by their texts or signatures from [turboboy215/vgmid](https://github.com/turboboy215/vgmid), credited with [loveemu/agbinator](https://github.com/loveemu/agbinator). `GBAToolsDetector` recognizes SDKs, compilers, engines and libraries. vgmid's `gb.cfg` was compared with the gbtoolsid port: besides studios' own drivers it adds only archOnPlayer, MusicBox and the UGB Player, and its short signatures misname GB Studio games. |
 
 Done: Standalone detector seam + gbtoolsid port (engines, toolchains, music/SFX drivers,
 version/range, evidence, detector version, corpus revision), differential CI vs upstream; GB Studio
@@ -713,13 +711,14 @@ build/tests).
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | Link cable, local dual-core first; nearby/SharePlay initiation; no Multipeer | later 1.x local / v2.0 nearby and SharePlay | no LinkCableCapability. SameBoy's core links two Game Boys, but its own apps can't connect them (SameBoy #18, #691, #416). The bridge can run two `GB_gameboy_t` in lockstep with each one's serial bit callbacks wired to the other, the way it drives the printer |
-| missing | Infrared between linked games: Mystery Gift in Pokémon Gold, Silver and Crystal, Card Pop in Pokémon TCG | later 1.x | with the link cable, through `GB_set_infrared_callback` and `GB_set_infrared_input` on each core (SameBoy #74, #488). Uses the infrared sensor model SameBoy 1.0.5, the current pin, rewrote |
+| partial | Link cable between two nearby iPhones, each with its own game; also two games on one iPhone | v2.0 (#222) | Nearby: `RemoteCable` runs one console ahead of the other's data and replays it when that differs, over `RemoteLinkCapability` in both cores; `LinkFinder` and `LinkConnection` use Bonjour and TCP with peer-to-peer Wi-Fi, and `LinkCableActivity` is the bump (SharePlay over AirDrop). Checked on Linux with simulated delay: Pokémon Emerald and Pokémon Polished Crystal trades and battles, Chessmaster, Pokémon Pinball and original test ROMs, each side with only its own game; the connection is tested within one device. No two iPhones yet. One iPhone: `LinkCableCapability` and `LinkedGames`. Free, infrared included. Missing: both games on screen with a controller for the second player |
+| partial | Infrared between linked games: Mystery Gift in Pokémon Gold, Silver and Crystal, Card Pop in Pokémon TCG | v2.0 (#223) | Between iPhones `RemoteLight` runs both consoles on one clock, each replaying from the moment the other's light turns out different, and `RemoteConnection` turns between it and `RemoteCable`. A game that waits for an answer to every byte would run slowly, since each answer takes a trip between the iPhones. On one iPhone each core's light goes straight to the other's `GB_set_infrared_input`. SameBoy's sensor model is unchanged. Checked with an original ROM that trades blocks in both directions, over simulated delays; no commercial game has been tried |
 | partial | GB Studio save migration with old/new variable maps | v1.2 (#251) | see the Save system row |
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |
 | missing | RAR import (tentative) | v2.0 |  |
-| missing | Visual skin/layout authoring beyond the lightweight editor | v2.0 |  |
 | done | Screen recording from the game menu, with the last 10 seconds, kept in a Game's Captures; plain video export | v1.2 (#257) | A recording keeps frames, buttons, sound and states, starts from the game menu with or without the last 10 seconds, lives in Captures, and exports as an MP4 at 4×. Exports with shaders, button overlays and memory readouts are later work on the same recordings |
+| done | A recording shared as one file, to watch or to play on from | v2.0 (#261) | Share for Press Any writes a `.parec` file: the recording with the game's title and ROM hash. Opening one plays its movie with no ROM, or starts Quick Play from a state at the chosen point with the player's own copy. No ROM is included, homebrew's neither |
+| done | A game can tell it's running in Press Any | v2.0 (#197) | A game that writes `KNOCK` to 0xFF64 reads back `PRESS ANY`, a format number and the app's version (`docs/app-detection.md`). `SBSetKnockAnswer` uses the pinned core's memory callbacks, so SameBoy isn't patched, and the read callback is set only during an exchange. A game can then write `COLOR` and two colors for the on-screen buttons (`SBGetControllerColors`, `TouchControllerView.wear`), which `RememberedControllerColors` keeps by ROM for launches that resume from a state. The app gives the answer through `SameBoyCoreFactory`. GB and GBC only |
 | missing | GIF capture; screenshots and clips framed like a Game Boy, shared from the game menu | v2.0 | saved recordings also land in the Files folder |
 | missing | Browse and download games: itch.io's Game Boy tag in an in-app browser and Homebrew Hub (hh.gbdev.io) by its API, from the library's + menu; downloads go straight to Import Review, with Quick Play | v2.0 | needs zip import; extend privacy disclosures for these providers and confirm App Store guideline 4.7 wording |
 | missing | Share an itch.io game page or GitHub page to download and import a ROM | v2.0 | web-URL share extension; resolve supported ROM downloads, choose when several exist, then Import Review or Quick Play; safe ZIP extraction; preserve itch.io's normal purchase/login flow |

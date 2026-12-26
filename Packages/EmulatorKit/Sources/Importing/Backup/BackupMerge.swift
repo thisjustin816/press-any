@@ -117,7 +117,8 @@ struct BackupMerge {
         result.declarations = try records(archive.declarations, library.declarations, kind: "Save Declaration",
             key: BackupSnapshotCodec.declarationID, name: { [names.build($0.firstBuildID), names.build($0.secondBuildID)].sorted().joined(separator: " and ") },
             date: { _ in .distantPast }, choices: choices)
-        result.settings = try records(archive.settings, library.settings, kind: "Setting", key: { $0.identity },
+        let (archiveSettings, librarySettings) = combiningCustomPalettes(archive.settings, library.settings)
+        result.settings = try records(archiveSettings, librarySettings, kind: "Setting", key: { $0.identity },
             name: names.setting, date: { _ in .distantPast }, choices: choices)
         // Evidence comes from the ROM and never differs for one image, so the library's own is kept
         // and the archive adds what the library lacks, with no conflict to ask about.
@@ -126,6 +127,24 @@ struct BackupMerge {
         result.gameProvenance = selectedOwnerRecords(archive.gameProvenance, library.gameProvenance, by: \.ownerID, kind: "Game", choices: choices)
         result.buildProvenance = selectedOwnerRecords(archive.buildProvenance, library.buildProvenance, by: \.ownerID, kind: "Build", choices: choices)
         return result
+    }
+
+    /// Merging keeps every custom palette, and the library's version of one both have, so there is
+    /// nothing to ask about.
+    private func combiningCustomPalettes(
+        _ incoming: [BackupSetting], _ existing: [BackupSetting]
+    ) -> (incoming: [BackupSetting], existing: [BackupSetting]) {
+        func index(in settings: [BackupSetting]) -> Int? {
+            settings.firstIndex { $0.key == SettingKey.customPalettes.rawValue && $0.scopeType == "app" }
+        }
+        guard let incomingIndex = index(in: incoming), let existingIndex = index(in: existing),
+              let combined = CustomPalettes.combined(
+                  incoming[incomingIndex].valueJSON, into: existing[existingIndex].valueJSON
+              ) else { return (incoming, existing) }
+        var incoming = incoming, existing = existing
+        incoming[incomingIndex].valueJSON = combined
+        existing[existingIndex].valueJSON = combined
+        return (incoming, existing)
     }
 
     /// Merging only ever adds Games to a collection, since a backup or Game package without a Game
@@ -202,7 +221,12 @@ private struct RecordNames {
         let scope: String
         switch setting.scopeType {
         case "app": scope = "App"
-        case "system": scope = setting.scopeID == GameSystem.gameBoyColor.rawValue ? "Game Boy Color" : "Game Boy"
+        case "system":
+            scope = switch GameSystem(rawValue: setting.scopeID) {
+            case .gameBoyAdvance: "Game Boy Advance"
+            case .gameBoyColor: "Game Boy Color"
+            case .gameBoy, nil: "Game Boy"
+            }
         case "game":
             let id = UUID(uuidString: setting.scopeID)
             scope = id.map(game) ?? "a Game"

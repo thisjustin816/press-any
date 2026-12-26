@@ -28,7 +28,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     /// Quick Play has no Game or Build, so this comes from the App and System settings.
     private let buttonBounce: Bool
     private let audioFilter: AudioFilter
-    /// The Super Game Boy borders setting for the system, which Automatic reads.
+    /// The Super Game Boy borders setting for the system, which Automatic reads and the core draws by.
     private let superGameBoyBorders: Bool
     private let files: any AssetStore
     private let lock = NSLock()
@@ -42,6 +42,8 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     private let batteryCheckIntervalNanoseconds: UInt64
     private var lastBatteryCheckNanoseconds: UInt64 = 0
     private var lastWrittenBattery = Data()
+    /// Touched only on the worker's queue.
+    private let rewind = GameRewind()
 
     public init(
         session: QuickPlaySession,
@@ -108,6 +110,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
             try worker.perform { core in
                 (core as? any ButtonBounceCapability)?.setButtonBounce(self.buttonBounce)
                 (core as? any AudioFilterCapability)?.setAudioFilter(self.audioFilter)
+                (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(self.superGameBoyBorders)
                 if let hardware = core as? any HardwareModelCapability {
                     try hardware.setHardwareModel(state.flatMap(hardware.hardwareModel(ofState:)) ?? automatic)
                 }
@@ -150,6 +153,7 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
             worker = try freshWorker()
         }
 
+        try worker.perform { [rewind] _ in rewind.removeAll() }
         let running = try worker.perform { ($0 as? any HardwareModelCapability)?.runningModel }
         lock.withLock {
             self.worker = worker
@@ -167,7 +171,11 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     @discardableResult
     public func stepFrame(input: EmulatorInputState = .init()) throws -> EmulatorVideoFrame {
         let worker = try activeWorker(requireRunning: true)
-        let frame = try worker.perform { try $0.runFrame(input: input) }
+        let frame = try worker.perform { [rewind] core in
+            let frame = try core.runFrame(input: input)
+            rewind.ranFrame(lasting: frame.emulatedNanoseconds, core: core)
+            return frame
+        }
         lock.withLock {
             sessionNanoseconds &+= frame.emulatedNanoseconds
             playtime.ranFrame(lasting: frame.emulatedNanoseconds)
@@ -210,10 +218,18 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         }
     }
 
+    /// Turns the Super Game Boy border on or off on the running game, which stays on its hardware.
+    public func setSuperGameBoyBorder(_ enabled: Bool) throws {
+        guard let worker = try? activeWorker(requireRunning: false) else { return }
+        try worker.perform { core in
+            (core as? any SuperGameBoyBorderCapability)?.setSuperGameBoyBorder(enabled)
+        }
+    }
+
     @discardableResult
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         let worker = try activeWorker(requireRunning: false)
@@ -261,6 +277,26 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         try worker.perform { ($0 as? any TiltCapability)?.setTilt(x: x, y: y) }
     }
 
+    public var hasTurnSensor: Bool {
+        guard let worker = try? activeWorker(requireRunning: false) else { return false }
+        return (try? worker.perform { ($0 as? any TurnCapability)?.hasTurnSensor ?? false }) ?? false
+    }
+
+    public func setTurnRate(_ radiansPerSecond: Double) throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { ($0 as? any TurnCapability)?.setTurnRate(radiansPerSecond) }
+    }
+
+    public var hasLightSensor: Bool {
+        guard let worker = try? activeWorker(requireRunning: false) else { return false }
+        return (try? worker.perform { ($0 as? any LightSensorCapability)?.hasLightSensor ?? false }) ?? false
+    }
+
+    public func setSunlight(_ sunlight: Sunlight) throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { ($0 as? any LightSensorCapability)?.setSunlight(sunlight) }
+    }
+
     public var hasCamera: Bool {
         guard let worker = try? activeWorker(requireRunning: false) else { return false }
         return (try? worker.perform { ($0 as? any CameraCapability)?.hasCamera ?? false }) ?? false
@@ -278,6 +314,48 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
         }
     }
 
+    /// See `EmulationSession.controllerColors()`.
+    public func controllerColors() throws -> ControllerColors? {
+        let worker = try activeWorker(requireRunning: false)
+        return try worker.perform { ($0 as? any ControllerColorsCapability)?.controllerColors }
+    }
+
+    /// See `EmulationSession.setRewindLength(seconds:)`.
+    public func setRewindLength(seconds: Int) throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] core in rewind.setLength(seconds: seconds, core: core) }
+    }
+
+    public func rewindableNanoseconds() throws -> UInt64 {
+        let worker = try activeWorker(requireRunning: false)
+        return try worker.perform { [rewind] _ in rewind.availableNanoseconds }
+    }
+
+    public func shrinkRewindHistory() throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] _ in rewind.removeOlderHalf() }
+    }
+
+    /// Quick Play keeps no copies of its save, so going back past an in-game save undoes it.
+    public func beginRewind() throws {
+        let worker = try activeWorker(requireRunning: false)
+        try worker.perform { [rewind] _ in rewind.begin() }
+    }
+
+    public func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
+        let worker = try activeWorker(requireRunning: false)
+        let progress = try worker.perform { [rewind] core in try rewind.goBack(nanoseconds, core: core) }
+        lock.withLock {
+            playtime.rewound()
+            if let frame = progress.frame { latestFrame = frame }
+        }
+        return progress
+    }
+
+    /// Quick Play keeps no copies, so there is never one to name.
+    @discardableResult
+    public func endRewind() throws -> String? { nil }
+
     public func pause() throws {
         _ = try activeWorker(requireRunning: false)
         lock.withLock { _state = .paused(session.id) }
@@ -292,7 +370,8 @@ public final class QuickPlayRuntimeSession: @unchecked Sendable {
     /// reset, so the save stays. Stop the frame loop before calling this.
     public func restart() throws {
         let worker = try activeWorker(requireRunning: false)
-        try worker.perform { core in
+        try worker.perform { [rewind] core in
+            rewind.removeAll()
             try core.reset()
             _ = try (core as? any BootSkippingCapability)?.skipBootAnimation()
         }

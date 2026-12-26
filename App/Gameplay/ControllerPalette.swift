@@ -1,3 +1,4 @@
+import EmulatorDomain
 import GameplayInput
 import UIKit
 
@@ -7,11 +8,11 @@ struct ControllerPalette {
     let bodyBottom: UIColor
     let bezelTop: UIColor
     let bezelBottom: UIColor
-    let dpad: UIColor
+    var dpad: UIColor
     /// A pressed Playtiles D-pad circle.
-    let dpadPressed: UIColor
+    var dpadPressed: UIColor
     /// The shallow dip at the D-pad's center and the arrows pressed into its arms.
-    let dpadDimple: UIColor
+    var dpadDimple: UIColor
     /// The shade at the end of a pressed Game Boy D-pad arm, fading out toward the center.
     let dpadTilt: UIColor
     /// The light along a raised control's top edge and the shade along its bottom.
@@ -25,13 +26,15 @@ struct ControllerPalette {
     let guideShadow: UIColor
     let guideHighlight: UIColor
     /// A and B are lighter at the top, like a domed button under light.
-    let buttonTop: UIColor
-    let buttonBottom: UIColor
-    let buttonPressed: UIColor
-    let pill: UIColor
-    let pillPressed: UIColor
+    var buttonTop: UIColor
+    var buttonBottom: UIColor
+    var buttonPressed: UIColor
+    var pill: UIColor
+    var pillPressed: UIColor
     /// Text on a pill, such as MENU.
-    let pillText: UIColor
+    var pillText: UIColor
+    /// Text on A and B, where the layout puts it there. Nil means the same as `pillText`.
+    var buttonText: UIColor?
     /// Lettering printed on the body, such as A, B, SELECT and START.
     let lettering: UIColor
     /// Wordmark artwork follows the controller theme independently of the library.
@@ -109,7 +112,69 @@ struct ControllerPalette {
         }
     }
 
+    /// The same controller in a game's colors: A and B in one, the D-pad, START and SELECT in the
+    /// other. The body and the lettering printed on it stay the theme's, so they stay readable.
+    func wearing(_ colors: ControllerColors) -> ControllerPalette {
+        let button = UIColor(colors.buttons), pad = UIColor(colors.pad)
+        var palette = self
+        palette.buttonTop = button
+        palette.buttonBottom = button.darker(by: 0.28)
+        palette.buttonPressed = button.darker(by: 0.38)
+        palette.buttonText = button.readableInk
+        palette.dpad = pad
+        palette.dpadPressed = pad.darker(by: 0.3)
+        palette.dpadDimple = pad.darker(by: 0.2)
+        palette.pill = pad
+        palette.pillPressed = pad.darker(by: 0.2)
+        palette.pillText = pad.readableInk
+        return palette
+    }
+
     private static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> UIColor {
         UIColor(red: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
+    }
+}
+
+extension UIColor {
+    convenience init(_ color: ControllerColors.Color) {
+        self.init(red: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
+    }
+
+    /// This color moved `amount` of the way toward black.
+    func darker(by amount: CGFloat) -> UIColor { mixed(with: 0, by: amount) }
+
+    /// This color moved `amount` of the way toward white.
+    func lighter(by amount: CGFloat) -> UIColor { mixed(with: 1, by: amount) }
+
+    private func mixed(with white: CGFloat, by amount: CGFloat) -> UIColor {
+        let (red, green, blue, alpha) = components
+        return UIColor(
+            red: red + (white - red) * amount, green: green + (white - green) * amount,
+            blue: blue + (white - blue) * amount, alpha: alpha
+        )
+    }
+
+    /// Near-black or near-white, whichever stands out more on this color.
+    var readableInk: UIColor {
+        let dark = UIColor(white: 0.1, alpha: 1), light = UIColor(white: 0.96, alpha: 1)
+        return contrast(with: dark) > contrast(with: light) ? dark : light
+    }
+
+    /// WCAG's contrast ratio, from 1 to 21.
+    func contrast(with other: UIColor) -> CGFloat {
+        let (one, two) = (luminance, other.luminance)
+        return (max(one, two) + 0.05) / (min(one, two) + 0.05)
+    }
+
+    private var luminance: CGFloat {
+        let (red, green, blue, _) = components
+        func linear(_ value: CGFloat) -> CGFloat { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    private var components: (CGFloat, CGFloat, CGFloat, CGFloat) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return (red, green, blue, alpha)
     }
 }

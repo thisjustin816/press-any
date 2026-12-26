@@ -37,7 +37,7 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(GameSystem.allCases, id: \.self) { system in
+                    ForEach([GameSystem.gameBoy, .gameBoyColor] + (GameBoyAdvancePlay.isOn ? [.gameBoyAdvance] : []), id: \.self) { system in
                         NavigationLink(system.displayName) {
                             ScopedSettingsView(
                                 title: "\(system.displayName) Settings",
@@ -61,12 +61,12 @@ struct AppSettingsView: View {
                 // The same order as a system's, Game's or Build's settings.
                 Section {
                     NavigationLink {
-                        DisplaySettingsPage(storage: storage)
+                        DisplaySettingsPage(storage: storage, plus: plus)
                     } label: {
                         Label("Display", systemImage: "display")
                     }
                     NavigationLink {
-                        ControlsSettingsPage(storage: storage)
+                        ControlsSettingsPage(storage: storage, plus: plus)
                     } label: {
                         Label("Controls", systemImage: "gamecontroller")
                     }
@@ -102,12 +102,14 @@ struct AppSettingsView: View {
                     }
                 }
 
-                Section("About") {
+                Section {
                     NavigationLink("How \(AppBrand.displayName) Works") { WelcomeView() }
                     if let privacyURL = URL(string: "https://github.com/thisjustin816/press-any/blob/main/PRIVACY.md") {
                         Link("Privacy Policy", destination: privacyURL)
                     }
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                } header: {
+                    Text("About")
                 }
             }
             .scrollOverflowCue()

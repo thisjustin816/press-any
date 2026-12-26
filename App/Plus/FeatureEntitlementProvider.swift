@@ -138,6 +138,15 @@ extension TimedStates {
     var needsPlus: Bool { self != .off }
 }
 
+extension SlowMotionAudio {
+    /// Slow motion is a Plus feature, so only the choice that changes nothing is open without it.
+    var needsPlus: Bool { self != .muted }
+}
+
+extension RewindLength {
+    var needsPlus: Bool { self != .off }
+}
+
 extension HardwareModel {
     /// Choosing the hardware is a Plus feature. Automatic stays free.
     var needsPlus: Bool { self != .automatic }

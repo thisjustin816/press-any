@@ -137,6 +137,14 @@ final class PlusOwnership: @unchecked Sendable {
     /// StoreKit hasn't answered yet refuses its resume point, so an unanswered question keeps it.
     var appliesHardwareModel: Bool { lock.withLock { owned || !resolved } }
 
+    /// Whether a stored Super Game Boy Borders setting applies. It can decide the hardware a game
+    /// starts on, so it follows the same rule.
+    var drawsSuperGameBoyBorders: Bool { appliesHardwareModel }
+
+    /// Whether an open game keeps history to rewind. An owner's game keeps it from the start, so an
+    /// unanswered question keeps it.
+    var keepsRewindHistory: Bool { lock.withLock { owned || !resolved } }
+
     /// The most play a recording started or carried on now may hold. Cutting an owner's recording
     /// at a minute because StoreKit hasn't answered yet would end a long one carried on at launch
     /// the moment it resumed, so an unanswered question records without a limit.
@@ -185,8 +193,13 @@ struct PlusGate: Equatable {
         isLocked(choice.needsPlus) ? .off : choice
     }
 
-    func chooseTimedStates(_ choice: TimedStates, openPlus: () -> Void, apply: (TimedStates) -> Void) {
-        if isLocked(choice.needsPlus) {
+    func rewindLength(_ choice: RewindLength) -> RewindLength {
+        isLocked(choice.needsPlus) ? .off : choice
+    }
+
+    /// Applies a choice, or opens the Plus screen for one that needs Plus.
+    func choose<Choice>(_ choice: Choice, needsPlus: Bool, openPlus: () -> Void, apply: (Choice) -> Void) {
+        if isLocked(needsPlus) {
             openPlus()
         } else {
             apply(choice)

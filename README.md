@@ -15,7 +15,7 @@ version that made it.
 Importing a ROM analyzes it and shows a review before anything is committed, so duplicates are
 caught and a new revision attaches to its existing Game. Bundled No-Intro data identifies known
 dumps by SHA-1 and names their Game, region and revision. Suggest Names and Suggest Game Merges
-apply the same naming to Games already in the library. IPS and BPS patches create new Builds and
+apply the same naming to Games already in the library. IPS, BPS and UPS patches create new Builds and
 keep the source ROM and the patches, so a patched Build can be rebuilt and checked against its
 recorded hash.
 
@@ -35,9 +35,9 @@ core version it first ran on.
 The app is free, including its Nostalgic, Accurate and Clean gameplay presets and screen
 palettes. An optional one-time purchase, Press Any Plus, adds changing a preset's settings one by
 one, alternate app icons, Auto State history, Timed States, screen recordings longer than a minute,
-more print backgrounds, a longer history of prints and screenshots, GB Studio save migration, and
-a choice of hardware to run each game on, from the Game Boy Pocket to the Super Game Boy and Game
-Boy Advance.
+more print backgrounds, a longer history of prints and screenshots, rewind, slow motion, a layout
+editor, Super Game Boy borders, GB Studio save migration, and a choice of hardware to run each
+game on, from the Game Boy Pocket to the Super Game Boy and Game Boy Advance.
 
 ## For GB Studio developers
 
@@ -48,7 +48,7 @@ moment they import the new build. [GB Studio builds](docs/gb-studio-builds.md) h
 
 ## Building
 
-Clone with submodules, since SameBoy is one:
+Clone with submodules, since SameBoy and mGBA are two:
 
 ```bash
 git clone --recurse-submodules https://github.com/thisjustin816/press-any.git
@@ -88,6 +88,7 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 - [Installing on an iPhone](docs/device-build.md): building from a Mac with a free Apple ID.
 - [Device checks](docs/mvp-verification.md): physical-iPhone regression checks.
 - [GB Studio builds](docs/gb-studio-builds.md): what to ship so a player's save migrates.
+- [App detection](docs/app-detection.md): how a game can tell it's running in Press Any.
 - [Screen recording](docs/screen-recording.md): what a recording keeps and its file layout.
 - [File types and other emulators](docs/file-types.md): which types Press Any registers, and why
   it lists other emulators' types.
@@ -100,11 +101,13 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 
 - [SameBoy](https://github.com/LIJI32/SameBoy), a git submodule at
   `Packages/EmulatorKit/Dependencies/SameBoy`. Only its core and open boot ROMs are built.
+- [mGBA](https://github.com/mgba-emu/mgba), a git submodule at
+  `Packages/EmulatorKit/Dependencies/mGBA`. Only its Game Boy Advance core is built.
 - [GRDB.swift](https://github.com/groue/GRDB.swift) through Swift Package Manager.
 - [gbtoolsid](https://github.com/bbbbbr/gbtoolsid), ported to Swift. Its tests run against the
   original in CI.
-- No-Intro's [DAT-o-MATIC](https://datomatic.no-intro.org) Game Boy and Game Boy Color DB
-  exports, reduced to `KnownDumps.json` by `Scripts/generate-known-dumps.py`. No ROMs ship.
+- No-Intro's [DAT-o-MATIC](https://datomatic.no-intro.org) Game Boy, Game Boy Color and
+  Game Boy Advance data, reduced to `KnownDumps.json` by `Scripts/generate-known-dumps.py`. No ROMs ship.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records the pinned versions and their licenses.
 

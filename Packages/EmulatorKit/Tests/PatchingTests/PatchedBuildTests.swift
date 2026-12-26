@@ -690,7 +690,8 @@ struct PatchStepInputTests {
 }
 
 private struct WrongFirstOutput: PatchApplying {
-    func apply(patch: Data, fileExtension: String, to source: Data, ignoringBaseMismatch: Bool) throws -> Data {
+    func apply(patch: Data, fileExtension: String, to source: Data, ignoringBaseMismatch: Bool,
+               resultLimit: ImportSizeLimit) throws -> Data {
         // A second call means replay applied the step whose input should have been rejected.
         guard source[0] == 0x41 else { throw PatchError.malformedPatch }
         var result = source

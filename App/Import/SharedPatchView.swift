@@ -168,7 +168,7 @@ struct SharedPatchView: View {
         .interactiveDismissDisabled()
     }
 
-    /// Preselects the Game and base Build. A BPS names its base by size and CRC32; otherwise, or
+    /// Preselects the Game and base Build. A BPS or UPS names its base by size and CRC32; otherwise, or
     /// with no such Build, a Game matching the patch's title is chosen with its Base Build.
     private func matchBase(naming: FilenameMetadata) async {
         var candidates: [(build: Build, byteLength: Int64)] = []
@@ -184,7 +184,7 @@ struct SharedPatchView: View {
         let available = candidates
         let scan = Task.detached(priority: .userInitiated) { () -> [Build]? in
             guard let patch = try? Data(contentsOf: patchURL),
-                  let source = BPSPatchApplier.expectedSource(of: patch) else { return [] }
+                  let source = PatchBaseMatcher.expectedSource(of: patch) else { return [] }
             let eligible = available.filter { $0.byteLength == Int64(source.size) }
             // This is a suggestion. If searching would be expensive or require a rebuild, the
             // player can choose the base and the normal patch application checks still apply.

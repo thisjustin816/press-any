@@ -36,6 +36,20 @@ struct AcknowledgementsView: View {
             """,
             license: .bundled(file: "SameBoy-LICENSE")
         ),
+        Component(
+            name: "mGBA",
+            use: """
+            Game Boy Advance emulation by Jeffrey Pfau and contributors.
+            Source of the version used, unmodified: https://github.com/mgba-emu/mgba/tree/d93e4449b8b2ed334e70bd1eb629d3a4484851cb
+            License: Mozilla Public License 2.0.
+            """,
+            license: .bundled(file: "mGBA-LICENSE")
+        ),
+        Component(
+            name: "inih",
+            use: "Settings parsing inside mGBA, by Ben Hoyt. Source: https://github.com/benhoyt/inih",
+            license: .bundled(file: "inih-LICENSE")
+        ),
         Component(name: "GRDB.swift", use: "The game library’s database", license: .bundled(file: "GRDB-LICENSE")),
         Component(
             name: "Corporatus",
@@ -54,6 +68,11 @@ struct AcknowledgementsView: View {
             the Unlicense (https://unlicense.org). \(AppBrand.displayName)’s toolchain detection is a \
             Swift port of its detection logic and signature tables.
             """)
+        ),
+        Component(
+            name: "vgmid",
+            use: "Byte signatures of Game Boy Advance sound drivers, by turboboy215, based on SIDId by Lasse Öörni (Cadaver). Source: https://github.com/turboboy215/vgmid. The texts some of these drivers leave in a game were found through agbinator by loveemu (https://github.com/loveemu/agbinator).",
+            license: .bundled(file: "vgmid-LICENSE")
         ),
         Component(
             name: "libretro LCD shaders",
@@ -127,7 +146,7 @@ struct AcknowledgementsView: View {
         ),
         Component(
             name: "No-Intro",
-            use: "Recognizing known Game Boy and Game Boy Color releases",
+            use: "Recognizing known Game Boy, Game Boy Color and Game Boy Advance releases",
             license: .freeData(credit: AcknowledgementsView.noIntroCredit)
         ),
         Component(

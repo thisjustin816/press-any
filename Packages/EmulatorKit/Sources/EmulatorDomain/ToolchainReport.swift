@@ -5,6 +5,7 @@ import Foundation
 public enum ToolchainComponentKind: String, Codable, Hashable, Sendable {
     case toolchain
     case engine
+    case library
     case musicDriver
     case soundEffectsDriver
 }

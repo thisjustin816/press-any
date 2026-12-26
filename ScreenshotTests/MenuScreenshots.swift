@@ -10,7 +10,7 @@ import XCTest
 /// Each test fails when its menu doesn't open, after saving what the screen showed instead.
 @MainActor
 final class MenuScreenshots: XCTestCase {
-    private struct Settings {
+    struct Settings {
         let roms: String
         let output: URL
         let gameROM: String
@@ -533,7 +533,7 @@ final class MenuScreenshots: XCTestCase {
     /// in the accessibility tree until the menu scrolls to it. This lets the menu finish opening,
     /// then swipes it up from its first row, Resume, until the item can be tapped, opening the menu
     /// again from `button` if it has closed. A failure lists each step and the buttons on screen.
-    private func scrollMenu(to item: XCUIElement, openedFrom button: XCUIElement, in app: XCUIApplication) {
+    func scrollMenu(to item: XCUIElement, openedFrom button: XCUIElement, in app: XCUIApplication) {
         func state(_ element: XCUIElement) -> String {
             element.exists ? (element.isHittable ? "shown" : "offscreen") : "missing"
         }
@@ -555,7 +555,7 @@ final class MenuScreenshots: XCTestCase {
         XCTFail("\(item.description) isn't on screen. Steps: \(steps.joined(separator: "; ")). Buttons: \(shown)")
     }
 
-    private func waitForOrientation(in app: XCUIApplication, landscape: Bool) {
+    func waitForOrientation(in app: XCUIApplication, landscape: Bool) {
         let deadline = Date().addingTimeInterval(10)
         while (app.frame.width > app.frame.height) != landscape, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -600,18 +600,18 @@ final class MenuScreenshots: XCTestCase {
     /// At large text sizes the save profiles start below the screen, and the list doesn't create
     /// a row until it scrolls into view, so the row may not exist until after a swipe. It can also be
     /// above, when the list was left scrolled down.
-    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+    func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 5)
-        for _ in 0..<6 where !(element.exists && element.isHittable) {
+        for _ in 0..<16 where !(element.exists && element.isHittable) {
             app.swipeUp()
         }
-        for _ in 0..<10 where !(element.exists && element.isHittable) {
+        for _ in 0..<20 where !(element.exists && element.isHittable) {
             app.swipeDown()
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) is on screen")
     }
 
-    private func settings() throws -> Settings {
+    func settings() throws -> Settings {
         let environment = ProcessInfo.processInfo.environment
         guard let roms = environment["SCREENSHOT_ROMS"],
               let output = environment["SCREENSHOT_OUTPUT"],
@@ -631,7 +631,7 @@ final class MenuScreenshots: XCTestCase {
         )
     }
 
-    private func launch(_ scene: String, arguments: [String] = []) throws -> XCUIApplication {
+    func launch(_ scene: String, arguments: [String] = []) throws -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait
         let settings = try settings()
         let app = XCUIApplication()
@@ -641,7 +641,7 @@ final class MenuScreenshots: XCTestCase {
     }
 
     /// Waits for an item of the menu just opened, then saves the screen as `<name>.png`.
-    private func expect(_ item: XCUIElement, then name: String) throws {
+    func expect(_ item: XCUIElement, then name: String) throws {
         let opened = item.waitForExistence(timeout: 5)
         let output = try settings().output
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)

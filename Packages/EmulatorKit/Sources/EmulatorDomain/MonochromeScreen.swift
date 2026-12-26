@@ -87,15 +87,15 @@ public struct MonochromeScreen: Equatable, Sendable {
     public let gapStrength: Double
 
     /// The screen of `hardware`, resolved, showing `palette`. Automatic counts as the Game Boy.
-    public init(hardware: HardwareModel, palette: DMGPalette) {
+    public init(hardware: HardwareModel, palette: ScreenPalette) {
         let model: Model = hardware == .gameBoyPocket ? .pocket : .gameBoy
         let screen = Self.colors(of: model)
         gapStrength = model.gapStrength
         // Only a Game Boy or Pocket shows the palette; other hardware shows the game's colors.
         let showsPalette = [.automatic, .gameBoy, .gameBoyPocket].contains(hardware)
-        if showsPalette, palette == model.ownPalette {
+        if showsPalette, palette == .builtIn(model.ownPalette) {
             // The palette's shades darkest first, then its LCD-off color, which is lighter still.
-            let source = (palette.previewColors[0].reversed() + [palette.lcdOffColor]).map(Self.linear)
+            let source = (palette.colors[0].reversed() + [palette.lcdOffColor]).map(Self.linear)
             let target = screen.shades.reversed() + [screen.lcdOff]
             curve = zip(source, target).map { Knot(input: $0, output: $1) }
             gapColor = screen.lcdOff
@@ -103,7 +103,7 @@ public struct MonochromeScreen: Equatable, Sendable {
         }
         var darkest = 0.0, lightest = 1.0, lcdOff = Color(repeating: 1)
         if showsPalette {
-            let luminances = palette.previewColors.joined().map { Self.luminance(Self.linear($0)) }
+            let luminances = palette.colors.joined().map { Self.luminance(Self.linear($0)) }
             darkest = luminances.min() ?? 0
             lightest = luminances.max() ?? 1
             lcdOff = Self.linear(palette.lcdOffColor)

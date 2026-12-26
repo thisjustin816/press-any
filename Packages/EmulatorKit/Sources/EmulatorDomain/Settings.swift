@@ -47,6 +47,9 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// The on-screen controller layout's raw value (GameplayInput's `TouchControlStyle`), unset
     /// means `gameBoy`.
     case controllerLayout
+    /// The player's changes to the on-screen controller layouts (GameplayInput's `CustomLayouts`), App
+    /// scope only; unset means none.
+    case customLayouts
     /// The controller theme's raw value (GameplayInput's `ControllerTheme`), unset means
     /// `matchSystem`.
     case controllerTheme
@@ -58,19 +61,28 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// `ColorCorrection`. Unset means the standard gameplay preset's value for the hardware, or
     /// `.balanced` where the preset leaves it alone.
     case colorCorrection = "colorCorrection"
-    /// `DMGPalette`, unset means `.dmgGreen`. Free to choose, and no gameplay preset changes it.
+    /// `ScreenPaletteChoice`, unset means the hardware's own. Free to choose, and no gameplay preset
+    /// changes it.
     case dmgPalette = "dmgPalette"
+    /// `[CustomPalette]`, App scope only; unset means none.
+    case customPalettes
     /// `FrameBlending`. Unset means the standard gameplay preset's value for the hardware.
     case frameBlending
     /// `FastForwardSpeed`, unset means `.x2`.
     case fastForwardSpeed
     /// `FastForwardAudio`, unset means `.muted`.
     case fastForwardAudio
+    /// `SlowMotionAudio`, unset means `.muted`.
+    case slowMotionAudio
+    /// `RewindLength`, unset means `.defaultValue`.
+    case rewindLength
     /// `SoundMode`, unset means `.followSilentSwitch`.
     case soundMode
     /// Bool, unset means false. When true, tapping the game picture opens the game menu, as tapping
     /// the logo always does.
     case tapGameForMenu
+    /// Bool, unset means false. When true, holding the game picture rewinds the game.
+    case holdGameToRewind
     /// Bool, unset means true. With a controller connected the touch controls hide, and a touch
     /// brings them back until the next controller button press.
     case hideTouchControlsWithController
@@ -114,14 +126,14 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// is the hardware its newest save state was made on when it first started, which Automatic
     /// keeps so those states load.
     case automaticHardware
-    /// Bool, unset means false. Super Game Boy borders, which nothing shows or changes yet. With
-    /// them on, Automatic plays a Game Boy Color game that also supports the Super Game Boy on a
+    /// Bool, unset means false. Draws the border a game sends a Super Game Boy around the picture on
+    /// a Super Game Boy, Super Game Boy 2 or Game Boy Player, and needs Plus. With it on, Automatic plays a Game Boy Color game that also supports the Super Game Boy on a
     /// Game Boy Player instead of a Game Boy Color.
     case superGameBoyBorders
 
     public var isAppOnly: Bool {
         switch self {
-        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints: true
+        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes, .customLayouts: true
         default: false
         }
     }
@@ -184,7 +196,8 @@ public enum ColorCorrection: String, Codable, Sendable, CaseIterable {
     case balanced = "balanced"
     case accurate = "accurate"
     /// Modern Accurate with gentler color and slightly lighter middle tones, as a bright modern
-    /// backlit screen shows the game. Only Game Boy Color colors change.
+    /// backlit screen shows the game. Only Game Boy Color and Game Boy Advance colors
+    /// change.
     case soft = "soft"
     case boostContrast = "boostContrast"
     case reduceContrast = "reduceContrast"
@@ -192,7 +205,7 @@ public enum ColorCorrection: String, Codable, Sendable, CaseIterable {
     case off = "off"
 
     public static let defaultValue: Self = .balanced
-    public static let explanation = "Adjusts Game Boy Color colors for a modern screen. Original shows them as the game stores them."
+    public static let explanation = "Adjusts Game Boy Color and Game Boy Advance colors for a modern screen. Original shows them as the game stores them."
 
     public var displayName: String {
         switch self {
@@ -297,61 +310,50 @@ public enum DMGPalette: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// The combination in the Game Boy Color's boot ROM, or nil for a palette it doesn't hold.
+    public var bootNumber: Int? {
+        switch self {
+        case .dmgGreen, .pocket, .light, .grey: nil
+        case .cgbUp: 5
+        case .cgbUpA: 43
+        case .cgbUpB: 28
+        case .cgbDown: 8
+        case .cgbDownA: 3
+        case .cgbDownB: 49
+        case .cgbLeft: 48
+        case .cgbLeftA: 40
+        case .cgbLeftB: 7
+        case .cgbRight: 1
+        case .cgbRightA: 0
+        case .cgbRightB: 6
+        case .cgbOlive: 17
+        case .cgbZelda: 44
+        case .cgbMarioLand: 22
+        case .cgbMarioLand2: 37
+        case .cgbDonkeyKongLand: 39
+        case .cgbCamera: 9
+        }
+    }
+
+    /// Picked by holding buttons during the Game Boy Color's logo, rather than only by a game.
+    public var isPickedWithButtons: Bool {
+        switch self {
+        case .cgbOlive, .cgbZelda, .cgbMarioLand, .cgbMarioLand2, .cgbDonkeyKongLand, .cgbCamera: false
+        default: bootNumber != nil
+        }
+    }
+
     /// RGB888 swatches in Game Boy shade order (0-3), with background, OBJ0 and OBJ1 rows.
     /// Boot colors are uncorrected.
     public var previewColors: [[UInt32]] {
-        let brown: [UInt16] = [0x7fff, 0x32bf, 0x00d0, 0x0000]
-        let red: [UInt16] = [0x7fff, 0x421f, 0x1cf2, 0x0000]
-        let green: [UInt16] = [0x7fff, 0x1bef, 0x0200, 0x0000]
-        let blue: [UInt16] = [0x7fff, 0x7e8c, 0x7c00, 0x0000]
-        let colors: [[UInt16]]
-        switch self {
-        case .dmgGreen:
-            return Array(repeating: [0xc6de8c, 0x84a563, 0x396139, 0x081810], count: 3)
-        case .pocket:
-            return Array(repeating: [0xc2ce93, 0x818d66, 0x3a4c3a, 0x07100e], count: 3)
-        case .light:
-            return Array(repeating: [0x7fe2c3, 0x56b495, 0x357862, 0x0a1c15], count: 3)
-        case .grey:
-            return Array(repeating: [0xffffff, 0xaaaaaa, 0x555555, 0x000000], count: 3)
-        case .cgbUp: colors = [brown, brown, brown]
-        case .cgbUpA: colors = [red, green, blue]
-        case .cgbUpB: colors = [[0x639f, 0x4279, 0x15b0, 0x04cb], brown, brown]
-        case .cgbDown: colors = Array(repeating: [0x53ff, 0x4a5f, 0x7e52, 0x0000], count: 3)
-        case .cgbDownA: colors = Array(repeating: [0x7fff, 0x03ff, 0x001f, 0x0000], count: 3)
-        case .cgbDownB: colors = [[0x7fff, 0x03ff, 0x012f, 0x0000], blue, green]
-        case .cgbLeft: colors = [blue, red, green]
-        case .cgbLeftA: colors = [[0x7fff, 0x6e31, 0x454a, 0x0000], red, brown]
-        case .cgbLeftB: colors = Array(repeating: [0x7fff, 0x5294, 0x294a, 0x0000], count: 3)
-        case .cgbRight: colors = Array(repeating: [0x7fff, 0x03ea, 0x011f, 0x0000], count: 3)
-        case .cgbRightA: colors = [[0x7fff, 0x1bef, 0x6180, 0x0000], red, red]
-        case .cgbRightB: colors = Array(repeating: [0x0000, 0x4200, 0x037f, 0x7fff], count: 3)
-        case .cgbOlive:
-            colors = [[0x7fff, 0x42b5, 0x3dc8, 0x0000],
-                      [0x7fff, 0x01df, 0x0112, 0x0000],
-                      [0x7fff, 0x01df, 0x0112, 0x0000]]
-        case .cgbZelda:
-            colors = [red, [0x7fff, 0x03e0, 0x0206, 0x0120], blue]
-        case .cgbMarioLand:
-            colors = [[0x7ed6, 0x4bff, 0x2175, 0x0000],
-                      [0x0000, 0x7fff, 0x421f, 0x1cf2],
-                      [0x0000, 0x7fff, 0x421f, 0x1cf2]]
-        case .cgbMarioLand2:
-            colors = [[0x67ff, 0x77ac, 0x1a13, 0x2d6b], [0x7fff, 0x01df, 0x0112, 0x0000], blue]
-        case .cgbDonkeyKongLand:
-            colors = [[0x7fff, 0x6e31, 0x454a, 0x0000],
-                      [0x231f, 0x035f, 0x00f2, 0x0009],
-                      [0x7fff, 0x7eeb, 0x001f, 0x7c00]]
-        case .cgbCamera:
-            colors = Array(repeating: [0x7fff, 0x033f, 0x0193, 0x0000], count: 3)
+        if let palette = bootNumber.flatMap(BootPalette.init) { return palette.colors.map { $0.map(rgb888) } }
+        let shades: [UInt32] = switch self {
+        case .dmgGreen: [0xc6de8c, 0x84a563, 0x396139, 0x081810]
+        case .pocket: [0xc2ce93, 0x818d66, 0x3a4c3a, 0x07100e]
+        case .light: [0x7fe2c3, 0x56b495, 0x357862, 0x0a1c15]
+        default: [0xffffff, 0xaaaaaa, 0x555555, 0x000000]
         }
-        return colors.map { $0.map { color in
-            func channel(_ shift: UInt16) -> UInt32 {
-                let value = UInt32((color >> shift) & 31)
-                return (value << 3) | (value >> 2)
-            }
-            return channel(0) << 16 | channel(5) << 8 | channel(10)
-        } }
+        return Array(repeating: shades, count: 3)
     }
 }
 
@@ -399,6 +401,57 @@ public enum FastForwardAudio: String, Codable, Sendable, CaseIterable {
         switch self {
         case .muted: "Muted"
         case .accelerated: "Accelerated"
+        }
+    }
+}
+
+/// What the game's sound does in slow motion. Raw values are stored in settings.
+public enum SlowMotionAudio: String, Codable, Sendable, CaseIterable {
+    case muted
+    /// Plays slowed down with the game, its pitch falling with it.
+    case slowed
+
+    public var displayName: String {
+        switch self {
+        case .muted: "Muted"
+        case .slowed: "Slowed"
+        }
+    }
+}
+
+/// The speeds slow motion plays at. Chosen in an open game and never stored.
+public enum SlowMotionSpeed: Double, Sendable, CaseIterable {
+    case quarter = 0.25
+    case half = 0.5
+    case threeQuarters = 0.75
+
+    public var displayName: String {
+        switch self {
+        case .quarter: "0.25×"
+        case .half: "0.5×"
+        case .threeQuarters: "0.75×"
+        }
+    }
+}
+
+/// How many seconds of play an open game can rewind. Raw values are stored in settings.
+public enum RewindLength: Int, Codable, Sendable, CaseIterable {
+    case off = 0
+    case fiveSeconds = 5
+    case fifteenSeconds = 15
+    case thirtySeconds = 30
+    case oneMinute = 60
+    case twoMinutes = 120
+    case fiveMinutes = 300
+
+    public static let defaultValue: Self = .thirtySeconds
+
+    public var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .fiveSeconds, .fifteenSeconds, .thirtySeconds: "\(rawValue) Seconds"
+        case .oneMinute: "1 Minute"
+        case .twoMinutes, .fiveMinutes: "\(rawValue / 60) Minutes"
         }
     }
 }
@@ -538,7 +591,11 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
     /// What Automatic plays a game on when its header can't be read: a Game Boy Color for a Game
     /// Boy Color game, and a Game Boy Pocket for the rest.
     public static func automaticFallback(for system: GameSystem) -> HardwareModel {
-        system == .gameBoyColor ? .gameBoyColor : .gameBoyPocket
+        switch system {
+        case .gameBoy: .gameBoyPocket
+        case .gameBoyColor: .gameBoyColor
+        case .gameBoyAdvance: .gameBoyAdvance
+        }
     }
 
     /// The models Automatic picks among for games of `system`, the one it picks for most games
@@ -549,6 +606,7 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
         case .gameBoy: [.gameBoyPocket, .superGameBoy2, .gameBoyColor]
         case .gameBoyColor:
             superGameBoyBorders ? [.gameBoyColor, .gameBoyPlayer, .gameBoyAdvance] : [.gameBoyColor, .gameBoyAdvance]
+        case .gameBoyAdvance: [.gameBoyAdvance]
         }
     }
 
@@ -566,8 +624,9 @@ public enum HardwareModel: String, Codable, Sendable, CaseIterable {
     }
 
     /// The hardware a game runs on: this model, or for Automatic the one it picks for `image`'s
-    /// header.
+    /// header. A Game Boy Advance game runs only on a Game Boy Advance.
     public func resolved(forImage image: Data, system: GameSystem, superGameBoyBorders: Bool = false) -> HardwareModel {
+        guard system != .gameBoyAdvance else { return .gameBoyAdvance }
         guard self == .automatic else { return self }
         return CartridgeHints(image: image)?.automaticModel(superGameBoyBorders: superGameBoyBorders)
             ?? Self.automaticFallback(for: system)

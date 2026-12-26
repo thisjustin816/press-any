@@ -53,7 +53,7 @@ struct ImportReviewView: View {
                     Text("ROM")
                 } footer: {
                     if !model.analysis.header.headerChecksumValid {
-                        Text("The checksum covers the title and cartridge details at the start of the ROM. Homebrew and patched ROMs sometimes leave it wrong, and an original Game Boy won’t start them.")
+                        Text("The checksum covers the title and cartridge details at the start of the ROM. Homebrew and patched ROMs sometimes leave it wrong, and an original \(model.analysis.header.system == .gameBoyAdvance ? "Game Boy Advance" : "Game Boy") won’t start them.")
                     }
                 }
 

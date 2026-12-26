@@ -101,7 +101,7 @@ import Testing
         let backedUp = try #require(try library.repos.cheats.fetchCheat(id: changed.id))
         let archive = try library.export()
         let edited = try library.cheats.edit(cheatID: changed.id, name: "Infinite Lives", codes: "019900C0",
-            isValid: CheatBackupTests.isValid)
+            firstUnreadable: CheatBackupTests.firstUnreadable(in:))
         try library.cheats.setEnabled(cheatID: changed.id, true)
         let current = try #require(try library.repos.cheats.fetchCheat(id: changed.id))
         #expect(edited.name == current.name)
@@ -163,6 +163,7 @@ import Testing
     }
 
     static func isValid(_ code: String) -> Bool { code.count >= 6 && code.allSatisfy { $0.isHexDigit || $0 == "-" } }
+    static func firstUnreadable(in codes: [String]) -> Int? { codes.firstIndex { !isValid($0) } }
 }
 
 extension RestoreLibrary {
@@ -180,7 +181,7 @@ extension RestoreLibrary {
 
     @discardableResult
     func addCheat(_ name: String, codes: String, buildID: UUID? = nil) throws -> BuildCheat {
-        try cheats.add(buildID: buildID ?? rom.build.id, name: name, codes: codes, isValid: CheatBackupTests.isValid)
+        try cheats.add(buildID: buildID ?? rom.build.id, name: name, codes: codes, firstUnreadable: CheatBackupTests.firstUnreadable(in:))
     }
 
     func importGame(_ data: Data, title: String) throws -> ROMImportResult {

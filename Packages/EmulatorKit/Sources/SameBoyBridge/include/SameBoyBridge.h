@@ -37,25 +37,13 @@ typedef enum {
     SB_DMG_PALETTE_DMG,
     SB_DMG_PALETTE_MGB,
     SB_DMG_PALETTE_GBL,
-    SB_DMG_PALETTE_CGB_UP,
-    SB_DMG_PALETTE_CGB_UP_A,
-    SB_DMG_PALETTE_CGB_UP_B,
-    SB_DMG_PALETTE_CGB_DOWN,
-    SB_DMG_PALETTE_CGB_DOWN_A,
-    SB_DMG_PALETTE_CGB_DOWN_B,
-    SB_DMG_PALETTE_CGB_LEFT,
-    SB_DMG_PALETTE_CGB_LEFT_A,
-    SB_DMG_PALETTE_CGB_LEFT_B,
-    SB_DMG_PALETTE_CGB_RIGHT,
-    SB_DMG_PALETTE_CGB_RIGHT_A,
-    SB_DMG_PALETTE_CGB_RIGHT_B,
-    SB_DMG_PALETTE_CGB_OLIVE,
-    SB_DMG_PALETTE_CGB_ZELDA,
-    SB_DMG_PALETTE_CGB_MARIO_LAND,
-    SB_DMG_PALETTE_CGB_MARIO_LAND_2,
-    SB_DMG_PALETTE_CGB_DONKEY_KONG_LAND,
-    SB_DMG_PALETTE_CGB_CAMERA,
+    // Set with SBSetBootPalette and SBSetCustomPalette.
+    SB_DMG_PALETTE_BOOT,
+    SB_DMG_PALETTE_CUSTOM,
 } SBDMGPalette;
+
+// Four background, four OBJ0 and four OBJ1 colors, each in Game Boy shade order (0-3).
+#define SB_PALETTE_COLORS 12
 
 typedef struct {
     bool up;
@@ -72,6 +60,9 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     const uint32_t *pixels;
+    /// The same picture inside its Super Game Boy border, SB_BORDERED_WIDTH by SB_BORDERED_HEIGHT,
+    /// or NULL when no border shows.
+    const uint32_t *bordered_pixels;
     uint64_t emulated_nanoseconds;
 } SBFrameView;
 
@@ -94,10 +85,26 @@ typedef struct {
     uint16_t sp, pc;
 } SBRegisters;
 
-/// Super Game Boy models color the picture as the game asks but draw no border, so every model
-/// renders 160x144.
+/// Every model renders 160x144. SBSetBorderShown adds the picture with a border.
 SBInstance *SBCreate(SBModel model);
 void SBDestroy(SBInstance *instance);
+
+/// The picture a Super Game Boy sends a television, with the game's in the middle.
+#define SB_BORDERED_WIDTH 256u
+#define SB_BORDERED_HEIGHT 224u
+/// The size of a border a game sent, as the core keeps it.
+#define SB_BORDER_BYTES 10368u
+
+/// Whether frames also come with their border. A Super Game Boy draws its own until the game sends
+/// one; other hardware shows one only once SBSetCapturedBorder supplies it. Loading an image keeps
+/// this but drops the captured border.
+void SBSetBorderShown(SBInstance *instance, bool shown);
+/// The border for hardware games don't send one to. Ignored on a Super Game Boy.
+void SBSetCapturedBorder(SBInstance *instance, const uint8_t border[SB_BORDER_BYTES]);
+/// Runs a game on a Super Game Boy 2 of its own, with its boot ROM, until it sends a border or
+/// max_frames pass. Uses no instance, so any thread can call it. Returns false when none came.
+bool SBCaptureBorder(const uint8_t *rom, size_t rom_size, const uint8_t *boot_rom, size_t boot_rom_size,
+                     unsigned max_frames, uint8_t border[SB_BORDER_BYTES]);
 
 bool SBLoadBootROM(SBInstance *instance, const uint8_t *bytes, size_t size);
 bool SBLoadROM(SBInstance *instance, const uint8_t *bytes, size_t size);
@@ -110,13 +117,80 @@ bool SBSkipBootROM(SBInstance *instance, const uint8_t *fast_boot_rom, size_t fa
 
 void SBSetInput(SBInstance *instance, SBInputState input);
 SBFrameView SBRunFrame(SBInstance *instance);
+
+#define SB_LINKED_CONSOLES 2
+/// Puts a link cable between two consoles with games loaded, taking the place of their printers.
+/// Until it is unplugged, both belong to one thread and run only through SBRunLinkedFrames.
+bool SBPlugCable(SBInstance *first, SBInstance *second);
+/// Frees both consoles, called on either. Destroying a console unplugs it too.
+void SBUnplugCable(SBInstance *instance);
+bool SBHasCable(SBInstance *instance);
+/// Runs both consoles until the first finishes a frame. The second one's picture is its latest
+/// finished one.
+bool SBRunLinkedFrames(SBInstance *first, SBFrameView frames[SB_LINKED_CONSOLES]);
+
+/// The far end of a cable to a console on another device. Called while SBRunFrame runs. Times count
+/// SB_REMOTE_RATE a second since the cable went in, on every model.
+#define SB_REMOTE_RATE 8388608u
+typedef struct SBRemoteTransfer {
+    uint8_t value;
+    uint64_t time;
+} SBRemoteTransfer;
+typedef struct SBRemotePort {
+    void *context;
+    /// This console starts sending a byte. Returns the other console's.
+    uint8_t (*started)(void *context, SBRemoteTransfer transfer);
+    /// When the other console's next byte reaches this one, or false if none is known.
+    bool (*next)(void *context, uint64_t now, uint64_t *time);
+    /// That byte arrives and gets this console's. Returns the other's.
+    uint8_t (*arrived)(void *context, uint8_t value);
+} SBRemotePort;
+/// Connects a console to another device's, taking the place of its printer. It still runs through
+/// SBRunFrame.
+bool SBPlugRemoteCable(SBInstance *instance, SBRemotePort port);
+/// The infrared light between a console and one on another device, whose clocks run together.
+typedef struct SBRemoteLightPort {
+    void *context;
+    /// This console's light goes on or out, starting from dark.
+    void (*changed)(void *context, uint64_t time);
+    /// When the other console's light next changes, from the one after `count` changes on, or
+    /// UINT64_MAX if no change is known. It starts out dark.
+    uint64_t (*change)(void *context, uint64_t count);
+    /// This console's game sends a byte, which goes nowhere.
+    void (*sent)(void *context);
+} SBRemoteLightPort;
+/// Points a console at another device's, in place of a cable, with SBRemoteTime at 0.
+bool SBFaceRemoteConsole(SBInstance *instance, SBRemoteLightPort port);
+/// Whether the game has its infrared sensor on.
+bool SBSensesInfrared(SBInstance *instance);
+/// Takes out the cable or ends SBFaceRemoteConsole.
+void SBUnplugRemoteCable(SBInstance *instance);
+bool SBHasRemoteCable(SBInstance *instance);
+uint64_t SBRemoteTime(SBInstance *instance);
+/// A copy of a console with a remote cable, quick enough to take on every frame. It includes the
+/// save and the cable, but no picture.
+typedef struct SBSnapshot SBSnapshot;
+/// Reuses `snapshot` unless it is NULL. NULL if memory runs out.
+SBSnapshot *SBTakeSnapshot(SBInstance *instance, SBSnapshot *snapshot);
+bool SBRestoreSnapshot(SBInstance *instance, const SBSnapshot *snapshot);
+void SBFreeSnapshot(SBSnapshot *snapshot);
+
 void SBSetColorCorrection(SBInstance *instance, SBColorCorrection mode);
 /// What Soft makes of a Modern Accurate color, both 0xAARRGGBB: in OKLab, chroma at 0.80 and
 /// lightness raised to the power 0.92, so black and white stay and the middle tones lift.
 uint32_t SBSoftenColor(uint32_t argb);
-/// Changes only DMG render colors, including separate BG/OBJ0/OBJ1 boot palettes.
+#define SB_RGB555_COLORS 32768
+/// Every RGB555 color, red in the low bits, as a Game Boy Advance's screen shows it with the
+/// correction, 0xAARRGGBB. `table` holds SB_RGB555_COLORS. False if memory runs out.
+bool SBFillAdvanceColorTable(uint32_t *table, SBColorCorrection correction);
+/// These three change only DMG render colors.
 /// CGB and Super Game Boy hardware ignore this setting. Emulated palette RAM and state bytes are unchanged.
 void SBSetDMGPalette(SBInstance *instance, SBDMGPalette palette);
+/// Shows a Game Boy Color boot ROM palette: RGB555 colors that go through color correction. The LCD
+/// is white while off.
+void SBSetBootPalette(SBInstance *instance, const uint16_t colors[SB_PALETTE_COLORS]);
+/// Shows RGB888 colors exactly as given. The LCD shows the lightest background color while off.
+void SBSetCustomPalette(SBInstance *instance, const uint32_t colors[SB_PALETTE_COLORS]);
 /// On a Game Boy Advance or Game Boy Player, colors the picture as a Game Boy Color's screen
 /// would, with the same color correction, instead of as the darker Game Boy Advance screen. The
 /// emulated hardware doesn't change. Other models ignore it.
@@ -183,6 +257,17 @@ typedef struct {
     bool checksum_ok, ignored;
 } SBPrinterEvent;
 bool SBPopPrinterEvent(SBInstance *instance, SBPrinterEvent *event);
+
+/// Sets what a game reads after knocking at 0xFF64, one byte per read; docs/app-detection.md has the
+/// exchange. An empty answer turns it off, which is how an instance starts. Returns false when the
+/// answer is too long.
+#define SB_KNOCK_ANSWER_MAX 64u
+bool SBSetKnockAnswer(SBInstance *instance, const uint8_t *bytes, size_t size);
+
+/// The colors the game last gave the on-screen controller at 0xFF64, or false when it hasn't.
+/// Games are only heard while an answer to their knock is set. State loads and resets keep them.
+#define SB_CONTROLLER_COLORS_SIZE 6u
+bool SBGetControllerColors(const SBInstance *instance, uint8_t colors[SB_CONTROLLER_COLORS_SIZE]);
 
 void SBReset(SBInstance *instance);
 

@@ -27,12 +27,17 @@ public protocol RumbleCapability: AnyObject {
     func consumeRumbleAmplitude() -> Double
 }
 
+public protocol ControllerColorsCapability: AnyObject {
+    /// The colors the game last gave the on-screen controller, or nil when it hasn't.
+    var controllerColors: ControllerColors? { get }
+}
+
 public protocol DisplaySettingsCapability: AnyObject {
     /// Applies the display settings and returns a refreshed picture without advancing gameplay.
     /// Before the first frame, there is no picture to refresh.
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
 }
@@ -64,6 +69,14 @@ public protocol PersistentSaveComparing: AnyObject {
 public protocol AudioFilterCapability: AnyObject {
     /// Takes effect on the next sample and lasts through resets, state loads and model changes.
     func setAudioFilter(_ filter: AudioFilter)
+}
+
+/// A core that can draw the border a Super Game Boy puts around the picture.
+public protocol SuperGameBoyBorderCapability: AnyObject {
+    /// Whether frames come with their border (`EmulatorVideoFrame.bordered`), on the models that
+    /// play on a television. Takes effect on the next frame and lasts through image loads, resets,
+    /// state loads and model changes. A game that has no border, or hasn't sent one, plays without.
+    func setSuperGameBoyBorder(_ enabled: Bool)
 }
 
 public protocol HardwareModelCapability: AnyObject {

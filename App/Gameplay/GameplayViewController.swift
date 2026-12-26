@@ -1,4 +1,6 @@
+import Combine
 import EmulationCore
+import EmulationSession
 import EmulatorDomain
 import GameplayInput
 import MetalKit
@@ -25,6 +27,8 @@ final class GameplayViewController: UIViewController {
     private var recordingIndicatorTimer: Timer?
     /// A stopped recording the logo shows while it saves and for a moment after, with View.
     private var savedRecording: GameMenuActivity?
+    /// The link to a nearby iPhone ended by itself, and the game menu hasn't been open since.
+    private var linkLoss: GameMenuActivity?
     private var savedRecordingTimer: Timer?
     /// The printer, the recording and brief messages, placed from the controller layout.
     private let notices = GameplayNoticeArea()
@@ -45,6 +49,10 @@ final class GameplayViewController: UIViewController {
     /// Center the paused overlay on the game picture, which stays visible behind it.
     private var pausedOverlayCenterX: NSLayoutConstraint?
     private var pausedOverlayCenterY: NSLayoutConstraint?
+    /// Beside Resume while the game is paused and can rewind.
+    private let rewindButton = RewindButton(frame: .zero)
+    private let rewindBadge = RewindBadge(frame: .zero)
+    private var rewindBadgeBottom: NSLayoutConstraint?
     /// Launch uptime, cleared once Quick Play reports its first frame.
     private var firstFrameClock: UInt64?
     private var pauseReasons = GameplayPauseReasons()
@@ -56,18 +64,24 @@ final class GameplayViewController: UIViewController {
     /// Set once an emulation error has stopped the game for good.
     private var halted = false
     private var controlStyle: TouchControlStyle
+    private let console: TouchConsole
     private var orientation: ScreenOrientation
     private var lcdFilter: DisplayFilter
     private var colorCorrection: ColorCorrection
     private var advanceColors: AdvanceColors
-    private var dmgPalette: DMGPalette
+    private var dmgPalette: ScreenPalette
     /// The hardware the game shows, so Monochrome LCD draws its screen.
     private var hardware: HardwareModel
     private var buttonBounce: Bool
+    private var superGameBoyBorders: Bool
     private var audioFilter: AudioFilter
     private var frameBlending: FrameBlending
     private var fastForwardSpeed: FastForwardSpeed
     private var fastForwardAudio: FastForwardAudio
+    private var slowMotionAudio: SlowMotionAudio
+    /// The Rewind Length setting. `activeRewindLength` is what applies.
+    private var rewindLength: RewindLength
+    private let holdGameToRewind: Bool
     private var screenScaling: ScreenScaling
     private let controllerTheme: ControllerTheme
     private let tapGameForMenu: Bool
@@ -87,6 +101,19 @@ final class GameplayViewController: UIViewController {
 
     var isGameMenuOpen: Bool { menuButtons.contains { $0.isMenuPresented } }
     private var fastForward = false
+    /// Slow motion, until the game closes. Never set along with `fastForward`.
+    private var slowMotion: SlowMotionSpeed?
+    private enum RewindHold {
+        case trigger, picture, button
+    }
+    /// What the player is holding to rewind. The game rewinds until the last one is let go.
+    private var rewindHolds: Set<RewindHold> = []
+    /// The rewind under way began with the game paused, so it stays paused afterwards.
+    private var rewindsWhilePaused = false
+    /// Where the rewind under way has brought the game.
+    private var lastRewind: RewindProgress?
+    private var rewindHintTimer: Timer?
+    private var plusChanges: AnyCancellable?
     // Appended only on the main actor and read only in deinit, which runs once nothing else can
     // reach the controller, so the nonisolated deinit can remove the observers without a hop.
     nonisolated(unsafe) private var lifecycleObservers: [NSObjectProtocol] = []
@@ -97,8 +124,8 @@ final class GameplayViewController: UIViewController {
     /// lock as usual. Tests replace it.
     var setsScreenAwake: (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
     private var keepsScreenAwake = false
-    /// The phone's motion, for cartridges that sense tilt.
-    private var tilt: GameplayTilt?
+    /// The phone's motion, for cartridges that sense tilt or turning.
+    private var motion: GameplayMotion?
 
     var onClose: (() -> Void)?
     /// Set for Quick Play: the menu then offers Add to Library, which closes the game and calls this.
@@ -106,6 +133,12 @@ final class GameplayViewController: UIViewController {
     /// When set, the menu offers Settings, which calls this. The game stays paused under the
     /// settings, which arrive through `applyDisplaySettings` as they change.
     var onOpenSettings: (() -> Void)?
+    /// The player's changes to the controller layouts, which play only with Plus.
+    var customLayouts = CustomLayouts()
+    /// When set, the menu offers Edit Layout, which saves through this.
+    var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
+    /// Over the paused game while the player edits its layout.
+    private(set) var layoutEditor: LayoutEditorView?
     /// When set, the menu offers Cheats, which calls this. The game stays paused under the list.
     var onOpenCheats: (() -> Void)?
     /// Saves a Sound choice made from the game menu, which applies it to the game at once.
@@ -129,6 +162,18 @@ final class GameplayViewController: UIViewController {
     var gameName: String?
     /// Opens the Game's Captures from the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
+    /// What the menu's Link Cable does. Nil in Quick Play, which has no Save Profile to link with.
+    var linkCable: GameplayLinkCable?
+    /// Where an invitation from a bump arrives. Set before the view loads.
+    var linkInvitations: LinkInvitations?
+    private var invitationArrival: AnyCancellable?
+    private var linkFinder: LinkFinder?
+    /// The cable to a nearby iPhone, while it's in.
+    private var nearbyLink: NearbyLink?
+    /// Fast Forward was on in the game this screen takes over from. Set before the view loads.
+    var startsInFastForward = false
+    /// The colors the game gave the controller before, for a launch that resumes past its start.
+    var rememberedColors: RememberedControllerColors?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
     var plus: PlusStore?
 
@@ -140,18 +185,23 @@ final class GameplayViewController: UIViewController {
         launchMessage: String? = nil,
         firstFrameClock: UInt64? = nil,
         controlStyle: TouchControlStyle = .gameBoy,
+        console: TouchConsole = .gameBoy,
         orientation: ScreenOrientation = .automatic,
         screenScaling: ScreenScaling = .integer,
         lcdFilter: DisplayFilter = .off,
         colorCorrection: ColorCorrection = .defaultValue,
-        dmgPalette: DMGPalette = .defaultValue,
+        dmgPalette: ScreenPalette = .defaultValue,
         hardware: HardwareModel = .gameBoy,
         advanceColors: AdvanceColors = .gameBoyAdvance,
         frameBlending: FrameBlending = .off,
         buttonBounce: Bool = true,
         audioFilter: AudioFilter = .accurate,
+        superGameBoyBorders: Bool = false,
         fastForwardSpeed: FastForwardSpeed = .x2,
         fastForwardAudio: FastForwardAudio = .muted,
+        slowMotionAudio: SlowMotionAudio = .muted,
+        rewindLength: RewindLength = .defaultValue,
+        holdGameToRewind: Bool = false,
         controllerTheme: ControllerTheme = .matchSystem,
         tapGameForMenu: Bool = false,
         soundMode: SoundMode = .followSilentSwitch,
@@ -169,6 +219,7 @@ final class GameplayViewController: UIViewController {
         self.nameNewStates = nameNewStates
         self.controllerMonitor = controllerMonitor
         self.controlStyle = controlStyle
+        self.console = console
         self.orientation = orientation
         self.lcdFilter = lcdFilter
         self.colorCorrection = colorCorrection
@@ -178,8 +229,12 @@ final class GameplayViewController: UIViewController {
         self.frameBlending = frameBlending
         self.buttonBounce = buttonBounce
         self.audioFilter = audioFilter
+        self.superGameBoyBorders = superGameBoyBorders
         self.fastForwardSpeed = fastForwardSpeed
         self.fastForwardAudio = fastForwardAudio
+        self.slowMotionAudio = slowMotionAudio
+        self.rewindLength = rewindLength
+        self.holdGameToRewind = holdGameToRewind
         self.screenScaling = screenScaling
         self.controllerTheme = controllerTheme
         self.tapGameForMenu = tapGameForMenu
@@ -230,10 +285,14 @@ final class GameplayViewController: UIViewController {
         if recordings?.continueLeftOpen(limitNanoseconds: plusOwnership.recordingLimitNanoseconds, onFailure: recordingFailureHandler()) == true {
             beginRecordingIndicator()
         }
-        if runtime.hasTiltSensor {
-            tilt = GameplayTilt()
-            driver.tilt = tilt
+        let sensesTilt = runtime.hasTiltSensor, sensesTurn = runtime.hasTurnSensor
+        if sensesTilt || sensesTurn {
+            let motion = GameplayMotion()
+            self.motion = motion
+            if sensesTilt { driver.tilt = motion }
+            if sensesTurn { driver.turn = motion }
         }
+        if runtime.hasLightSensor { setSunlight(Self.rememberedSunlight()) }
         camera.onError = { [weak self] message in
             guard let self else { return }
             try? self.driver.clearCameraFrame()
@@ -241,6 +300,16 @@ final class GameplayViewController: UIViewController {
         }
         configureInput()
         observeLifecycle()
+        applyRewindLength()
+        // The new ownership is stored just after it is published.
+        plusChanges = plus?.$isUnlocked.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.applyRewindLength()
+                if self.layoutEditor == nil { self.touchControls.customLayouts = self.playedLayouts }
+            }
+        invitationArrival = linkInvitations?.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.answerLinkInvitation() } }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: GameplayViewController, _: UITraitCollection) in
             self.updateMenuButtonAppearance()
         }
@@ -275,6 +344,7 @@ final class GameplayViewController: UIViewController {
             UserDefaults.standard.set(true, forKey: Self.menuHintShownKey)
             message = [message, "Tap \(AppBrand.displayName) for the menu."].compactMap { $0 }.joined(separator: " ")
         }
+        if startsInFastForward { toggleFastForward() }
         playScreenshotInput()
         // Nothing is paused yet. Starting directly keeps a failed audio start to the one message.
         driver.start()
@@ -315,6 +385,14 @@ final class GameplayViewController: UIViewController {
         let screen = touchControls.layout.screen
         return CGRect(x: screen.x, y: screen.y, width: screen.width, height: screen.height)
     }
+    /// Whether something is held that rewinds the game, for tests.
+    var isRewinding: Bool { !rewindHolds.isEmpty }
+    /// What the rewind badge says while it shows, for tests.
+    var rewindBadgeText: String? { rewindBadge.isHidden ? nil : rewindBadge.text }
+    /// Holds or lets go of the paused overlay's Rewind button, or nil when it isn't showing, for tests.
+    var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }
+    /// The speed the game runs at, for tests.
+    var slowMotionSpeed: SlowMotionSpeed? { slowMotion }
     /// Whether frames are running, for tests.
     var isRunningFrames: Bool { driver.isRunning }
     /// The buttons the game sees held, for tests.
@@ -323,6 +401,14 @@ final class GameplayViewController: UIViewController {
     func sendTouchInput(_ input: EmulatorInputState) { touchControls.onInputChanged?(input) }
     /// The controller layout drawn, for tests.
     var touchControlStyle: TouchControlStyle { touchControls.style }
+
+    var controllerColors: ControllerColors? { touchControls.gameColors }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let colors = rememberedColors?.colors, touchControls.gameColors == nil { touchControls.wear(colors) }
+        answerLinkInvitation()
+    }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
@@ -371,6 +457,30 @@ final class GameplayViewController: UIViewController {
         NSLayoutConstraint.activate([centerX, centerY])
         pausedOverlayCenterX = centerX
         pausedOverlayCenterY = centerY
+        rewindButton.translatesAutoresizingMaskIntoConstraints = false
+        rewindButton.isHidden = true
+        rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
+        rewindButton.onTapped = { [weak self] in self?.showRewindHint() }
+        // Side by side, the two still fit the narrowest iPhone at this size.
+        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .accessibilityMedium }
+        view.addSubview(rewindButton)
+        rewindBadge.translatesAutoresizingMaskIntoConstraints = false
+        rewindBadge.isHidden = true
+        view.addSubview(rewindBadge)
+        let badgeBottom = rewindBadge.bottomAnchor.constraint(equalTo: view.topAnchor)
+        NSLayoutConstraint.activate([
+            rewindButton.trailingAnchor.constraint(equalTo: pausedOverlay.leadingAnchor, constant: -10),
+            rewindButton.centerYAnchor.constraint(equalTo: pausedOverlay.centerYAnchor),
+            rewindButton.heightAnchor.constraint(equalTo: pausedOverlay.heightAnchor),
+            rewindBadge.centerXAnchor.constraint(equalTo: pausedOverlay.centerXAnchor),
+            badgeBottom,
+        ])
+        rewindBadgeBottom = badgeBottom
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(pictureHeld(_:)))
+        hold.delegate = self
+        hold.cancelsTouchesInView = false
+        hold.delaysTouchesEnded = false
+        view.addGestureRecognizer(hold)
         notices.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(notices)
         // The layout moves these onto the game picture; until then notices sit at the top.
@@ -402,10 +512,18 @@ final class GameplayViewController: UIViewController {
 
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
-        let states = runtime as? any SaveStateRuntime
+        // Linked games make and load no states.
+        let states = nearbyLink == nil ? runtime as? any SaveStateRuntime : nil
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
-        if states != nil || saveStateSlots != .off {
+        if isLinked {
+            elements.append(UIAction(
+                title: "States",
+                subtitle: "Unplug the link cable to use states",
+                image: UIImage(systemName: "square.stack"),
+                attributes: .disabled
+            ) { _ in })
+        } else if states != nil || saveStateSlots != .off {
             elements.append(makeStatesMenu(states, saved: saved))
         } else {
             elements.append(UIAction(
@@ -427,15 +545,28 @@ final class GameplayViewController: UIViewController {
                 attributes: .disabled
             ) { _ in })
         }
-        if tilt != nil {
+        elements.append(makeSlowMotionMenu())
+        if plus != nil, plusGate.isLocked(true), !isLinked {
+            elements.append(UIAction(
+                title: plusGate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")
+            ) { [weak self] _ in self?.openPlus(for: .rewind) })
+        }
+        if let motion = driver.tilt {
             elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
-                self?.tilt?.recenter()
+                motion.recenter()
                 self?.showTransientMessage("Tilt recentered. Hold the phone the way you want to play.")
             })
         }
+        if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
         elements.append(makeCaptureMenu())
         if runtime.hasCamera { elements.append(makeCameraMenu()) }
-        if runtime.supportsPrinter { elements.append(makePrinterMenu()) }
+        if runtime.supportsPrinter {
+            elements.append(nearbyLink == nil ? makePrinterMenu() : UIAction(
+                title: "Game Boy Printer", subtitle: "Unplug the link cable to use the printer",
+                image: UIImage(systemName: "printer"), attributes: .disabled
+            ) { _ in })
+        }
+        if let linkElement = makeLinkCableElement() { elements.append(linkElement) }
         elements.append(UIMenu(
             title: "Sound",
             subtitle: soundMode.displayName,
@@ -447,6 +578,7 @@ final class GameplayViewController: UIViewController {
                 }
             }
         ))
+        if let editLayout = makeEditLayoutElement() { elements.append(editLayout) }
         if onOpenSettings != nil {
             elements.append(UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in
                 self?.openSettings()
@@ -457,7 +589,10 @@ final class GameplayViewController: UIViewController {
                 self?.finishFromMenu(.addToLibrary)
             })
         }
-        let restart = UIAction(title: "Restart", image: UIImage(systemName: "arrow.counterclockwise")) { [weak self] _ in
+        let restart = UIAction(
+            title: "Restart", subtitle: nearbyLink == nil ? nil : "Unplug the link cable to restart",
+            image: UIImage(systemName: "arrow.counterclockwise"), attributes: nearbyLink == nil ? [] : .disabled
+        ) { [weak self] _ in
             self?.restartTapped()
         }
         let close = UIAction(title: "Close Game", image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
@@ -470,6 +605,203 @@ final class GameplayViewController: UIViewController {
         #endif
         elements.append(UIMenu(options: .displayInline, children: [restart, close]))
         return elements
+    }
+
+    private var linkedGames: GameplayLinkCable.Linked? {
+        guard case .linked(let linked) = linkCable else { return nil }
+        return linked
+    }
+
+    /// Whether a cable is in, to another game here or on a nearby iPhone.
+    private var isLinked: Bool { linkedGames != nil || nearbyLink != nil }
+
+    private func makeLinkCableElement() -> UIMenuElement? {
+        let title = "Link Cable", image = UIImage(systemName: "cable.connector")
+        if nearbyLink != nil {
+            let unplug = UIAction(title: "Unplug", image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                self?.unplugNearbyLink()
+            }
+            return UIMenu(title: title, subtitle: "Linked. Speed, states and rewind are off.", image: image, children: [unplug])
+        }
+        switch linkCable {
+        case .unplugged(let unplugged):
+            let nearby = UIAction(title: "Nearby iPhone…", image: UIImage(systemName: "iphone.gen3.radiowaves.left.and.right")) { [weak self] _ in
+                self?.showLinkFinder()
+            }
+            let here = UIAction(title: "Another Game on This iPhone…", image: UIImage(systemName: "iphone")) { [weak self] _ in
+                self?.showLinkCablePicker(unplugged)
+            }
+            return UIMenu(title: title, image: image, children: [nearby, here])
+        case .linked(let linked):
+            let switchGames = UIAction(
+                title: "Switch to \(linked.otherName)", image: UIImage(systemName: "arrow.left.arrow.right")
+            ) { [weak self] _ in self?.finishFromMenu(.switchGames) }
+            let unplug = UIAction(
+                title: "Unplug", subtitle: "Saves and closes \(linked.secondName)", image: UIImage(systemName: "xmark.circle")
+            ) { [weak self] _ in self?.finishFromMenu(.unplug) }
+            return UIMenu(title: title, subtitle: "Linked to \(linked.otherName)", image: image, children: [switchGames, unplug])
+        case nil:
+            guard onAddToLibrary != nil else { return nil }
+            return UIAction(title: title, subtitle: "Add to Library to link games", image: image, attributes: .disabled) { _ in }
+        }
+    }
+
+    private func showLinkCablePicker(_ unplugged: GameplayLinkCable.Unplugged) {
+        guard presentedViewController == nil else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: unplugged.makePicker { [weak self] context, resume in
+            try self?.linkGame(context, resume: resume)
+        })
+        sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
+        present(sheet, animated: true)
+    }
+
+    /// Links the second game chosen in the picker, then closes the picker and leaves both games to
+    /// the screen that plays them. When linking fails this game stays as it was, paused.
+    func linkGame(_ context: LaunchContext, resume: Bool) throws {
+        guard case .unplugged(let unplugged) = linkCable, !stopped, !halted else { return }
+        pauseGameplay()
+        let show = try unplugged.link(context, resume)
+        // Slow Motion is off while linked, and Fast Forward carries over.
+        if slowMotion != nil { returnToNormalSpeed() }
+        handOver()
+        let fastForward = self.fastForward
+        guard presentedViewController != nil else { return show(fastForward) }
+        dismiss(animated: true) { show(fastForward) }
+    }
+
+    private func switchLinkedGame() {
+        guard let linkedGames, !stopped, !halted, presentedViewController == nil else { return }
+        handOver()
+        linkedGames.showOther(fastForward)
+    }
+
+    private func unplugLinkCable() {
+        guard let linkedGames, !stopped, !halted, presentedViewController == nil else { return }
+        pauseGameplay()
+        do {
+            try linkedGames.unplug()
+        } catch {
+            showTransientMessage("Couldn’t save \(linkedGames.secondName), so the games are still linked. Free up space on your iPhone, then unplug again.", stays: true)
+            return
+        }
+        handOver()
+        linkedGames.showFirst(fastForward)
+    }
+
+    // MARK: Nearby iPhone
+
+    private struct NearbyLink {
+        let session: EmulationSession
+        /// The other iPhone has sent nothing for a moment, as while its game is paused.
+        var isQuiet = false
+    }
+
+    /// Looks for an iPhone to link with, or for the one that sent `invitation`.
+    private func showLinkFinder(invitation: LinkInvitation? = nil) {
+        guard presentedViewController == nil else { return }
+        let system: GameSystem = console == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy
+        let finder = LinkFinder(family: system.family) { [weak self] connection, player in
+            guard let self else { return connection.close() }
+            self.linkNearby(connection, player: player)
+        }
+        linkFinder = finder
+        linkInvitations?.ownDevice = finder.greeting.device
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: LinkFinderView(finder: finder))
+        sheet.activityItemsConfiguration = LinkCableActivity.itemsConfiguration(for: finder.invitation)
+        sheet.onClose = { [weak self] in
+            finder.stop()
+            self?.linkInvitations?.sheetClosed()
+            self?.linkFinder = nil
+            self?.setCoveredBySheet(false)
+        }
+        present(sheet, animated: true)
+        finder.start()
+        if let invitation { finder.take(invitation) }
+    }
+
+    /// Takes the invitation a bump brought, unless something covers the game. Then it waits for that
+    /// to close.
+    private func answerLinkInvitation() {
+        guard !stopped, !halted, linkInvitations?.pending != nil else { return }
+        if let linkFinder {
+            if let invitation = linkInvitations?.takePending() { linkFinder.take(invitation) }
+            return
+        }
+        guard viewIfLoaded?.window != nil, presentedViewController == nil, !coveredBySheet else { return }
+        guard let invitation = linkInvitations?.takePending() else { return }
+        if nearbyLink != nil || linkedGames != nil {
+            showTransientMessage("Unplug the link cable first, then hold the iPhones together again.")
+        } else if case .unplugged = linkCable {
+            showLinkFinder(invitation: invitation)
+        } else {
+            showTransientMessage("Add this game to your library to link it.")
+        }
+    }
+
+    /// Plugs in the cable both people agreed on and goes on playing. The game stays as it was when
+    /// that fails.
+    func linkNearby(_ connection: LinkConnection, player: Int) {
+        guard let session = runtime as? EmulationSession, !stopped, !halted else { return connection.close() }
+        pauseGameplay()
+        // A recording replays from its states and buttons, which leave out what the cable brought.
+        stopRecording()
+        returnToNormalSpeed()
+        var message = "Linked. You each play your own game."
+        do {
+            try session.plugRemoteCable(player: player, line: connection) { [weak self] error in
+                DispatchQueue.main.async { self?.nearbyLinkEnded(error) }
+            }
+            driver.recordings = nil
+            nearbyLink = NearbyLink(session: session)
+            linkLoss = nil
+            applyRewindLength()
+            connection.watchQuiet { [weak self] quiet in
+                DispatchQueue.main.async {
+                    self?.nearbyLink?.isQuiet = quiet
+                    self?.updateMenuActivity()
+                }
+            }
+            updateMenuActivity()
+        } catch {
+            message = "Couldn’t link the games: \(error.localizedDescription)"
+        }
+        let play = { [weak self] in
+            self?.resumeTapped()
+            self?.showTransientMessage(message)
+        }
+        guard presentedViewController != nil else { return play() }
+        dismiss(animated: true, completion: play)
+    }
+
+    private func unplugNearbyLink() {
+        guard let nearbyLink, !stopped, !halted else { return }
+        do { try nearbyLink.session.unplugCable() } catch { return presentRuntimeError(error) }
+        playAlone()
+        showTransientMessage("Unplugged.")
+    }
+
+    /// The cable came out by itself while the game ran, and the game went on without it.
+    private func nearbyLinkEnded(_ error: any Error) {
+        guard nearbyLink != nil, !stopped, !halted else { return }
+        holdFrames()
+        let unplugged = error as? LinkConnectionError == .unplugged
+        let message = unplugged ? "The other iPhone unplugged." : "The link to the other iPhone was lost."
+        let text = unplugged ? "Unplugged" : "Link lost"
+        linkLoss = GameMenuActivity(kind: .linkLost, text: text, shortText: text, spokenText: message)
+        playAlone()
+        releaseFrames()
+        showTransientMessage(message, seconds: 6)
+    }
+
+    /// Call it with the frame loop stopped.
+    private func playAlone() {
+        nearbyLink = nil
+        applyRewindLength()
+        driver.recordings = recordings
+        gameJumped()
+        updateMenuActivity()
     }
 
     private func makePrinterMenu() -> UIMenu {
@@ -559,6 +891,12 @@ final class GameplayViewController: UIViewController {
 
     private func makeRecordingActions() -> [UIMenuElement] {
         guard let recordings else { return [] }
+        guard nearbyLink == nil else {
+            return [UIAction(
+                title: "Start Recording", subtitle: "Unplug the link cable to record",
+                image: UIImage(systemName: "record.circle"), attributes: .disabled
+            ) { _ in }]
+        }
         if let recorded = recordings.recordedNanoseconds {
             return [UIAction(
                 title: "Stop Recording", subtitle: Self.recordingTime(recorded),
@@ -591,7 +929,7 @@ final class GameplayViewController: UIViewController {
                 onFailure: recordingFailureHandler()
             )
         } catch {
-            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.")
+            showTransientMessage("Couldn’t start recording. Free up space on your iPhone, then try again.", stays: true)
             return
         }
         // The new recording takes the saved one's place in the logo without shrinking in between.
@@ -604,7 +942,7 @@ final class GameplayViewController: UIViewController {
     private func recordingFailureHandler() -> @Sendable () -> Void {
         { [weak self] in
             DispatchQueue.main.async {
-                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.")
+                self?.showTransientMessage("Couldn’t keep recording. Free up space on your iPhone. What was recorded so far is kept when you stop.", stays: true)
             }
         }
     }
@@ -682,6 +1020,22 @@ final class GameplayViewController: UIViewController {
         case .ready:
             activities.append(GameMenuActivity(kind: .printReady, text: "Print ready", shortText: "Ready", spokenText: "Print ready"))
         }
+        if let linkedGames {
+            let game = linkedGames.showsFirst ? "Game 1" : "Game 2"
+            activities.append(GameMenuActivity(kind: .linked, text: game, shortText: game,
+                                               spokenText: "Linked, showing \(linkedGames.shownName)"))
+        }
+        if let nearbyLink {
+            activities.append(GameMenuActivity(
+                kind: .linkedNearby, text: nearbyLink.isQuiet ? "Waiting…" : "Linked", shortText: nearbyLink.isQuiet ? "Waiting…" : "Linked",
+                spokenText: nearbyLink.isQuiet ? "Waiting for the other iPhone" : "Linked to a nearby iPhone"
+            ))
+        }
+        if let linkLoss { activities.append(linkLoss) }
+        if let slowMotion {
+            let speed = slowMotion.displayName
+            activities.append(GameMenuActivity(kind: .slowMotion, text: "\(speed) speed", shortText: speed, spokenText: "Slow Motion, \(speed)"))
+        }
         var shown = activities.first
         shown?.others = activities.count - 1
         return shown
@@ -694,7 +1048,8 @@ final class GameplayViewController: UIViewController {
             clearSavedRecording()
             showCaptures()
         case .printReady: showPrinterPrints()
-        case .recordingSaving, .printing: break
+        case .linked: finish(.switchGames)
+        case .recordingSaving, .printing, .linkedNearby, .linkLost, .slowMotion: break
         }
     }
 
@@ -715,6 +1070,39 @@ final class GameplayViewController: UIViewController {
     }
 
     /// Shows the camera in use, which stays chosen while access is off.
+    private func makeSunlightMenu() -> UIMenu {
+        let current = Self.rememberedSunlight()
+        let choices = Sunlight.allCases.reversed().map { sunlight in
+            UIAction(title: sunlight.displayName, state: sunlight == current ? .on : .off) { [weak self] _ in
+                self?.chooseSunlight(sunlight)
+            }
+        }
+        return UIMenu(
+            title: "Sunlight", subtitle: current.displayName,
+            image: UIImage(systemName: "sun.max"), options: .singleSelection, children: choices
+        )
+    }
+
+    static let sunlightKey = "sunlightLevel"
+
+    /// The last level chosen, in whichever game.
+    private static func rememberedSunlight() -> Sunlight {
+        (UserDefaults.standard.object(forKey: sunlightKey) as? Int).map(Sunlight.init(level:)) ?? .defaultValue
+    }
+
+    func chooseSunlight(_ sunlight: Sunlight) {
+        UserDefaults.standard.set(sunlight.level, forKey: Self.sunlightKey)
+        setSunlight(sunlight)
+    }
+
+    private func setSunlight(_ sunlight: Sunlight) {
+        do {
+            try runtime.setSunlight(sunlight)
+        } catch {
+            showTransientMessage("Couldn’t set the sunlight: \(error.localizedDescription)")
+        }
+    }
+
     private func makeCameraMenu() -> UIMenu {
         let choices = GameBoyCamera.allCases.map { choice in
             UIAction(title: choice.menuTitle, state: cameraChoice == choice ? .on : .off) { [weak self] _ in
@@ -750,15 +1138,15 @@ final class GameplayViewController: UIViewController {
 
     private func updateScreenAwake() {
         let awake = driver.isRunning && !stopped && !halted
-        // Tilt reads the motion sensor exactly while the game runs too.
-        tilt?.setActive(awake)
+        // These read the motion sensor exactly while the game runs too.
+        motion?.setActive(awake)
         guard awake != keepsScreenAwake else { return }
         keepsScreenAwake = awake
         setsScreenAwake(awake)
     }
 
     private func updateCameraCapture() {
-        tilt?.setOrientation(viewIfLoaded?.window?.windowScene?.interfaceOrientation ?? .portrait)
+        motion?.setOrientation(viewIfLoaded?.window?.windowScene?.interfaceOrientation ?? .portrait)
         let angle: Double
         switch viewIfLoaded?.window?.windowScene?.interfaceOrientation {
         case .landscapeLeft: angle = 0
@@ -769,16 +1157,17 @@ final class GameplayViewController: UIViewController {
         camera.setRunning(driver.isRunning && !stopped && !halted, rotationAngle: angle)
     }
 
-    private func currentFramePNG() throws -> Data {
+    /// The game's own picture, or with `withBorder`, the Super Game Boy border around it too.
+    private func currentFramePNG(withBorder: Bool = false) throws -> Data {
         pauseGameplay()
         guard let frame = runtime.currentFrame else { throw PNGFrameEncoder.EncodingError.unreadableFrame }
-        return try PNGFrameEncoder().encode(frame)
+        return try PNGFrameEncoder().encode(withBorder ? frame.asShown : frame)
     }
 
     func shareScreenshot() {
         guard presentedViewController == nil else { return }
         do {
-            let png = try currentFramePNG()
+            let png = try currentFramePNG(withBorder: true)
             let screenshot = try ExportedFile(
                 png: png,
                 filename: CaptureFilename.name(game: gameName, kind: .screenshot, takenAt: Date(), fileExtension: "png")
@@ -843,6 +1232,7 @@ final class GameplayViewController: UIViewController {
         let fastForwardToggle = UIAction(
             title: "Fast Forward",
             image: UIImage(systemName: "forward.fill"),
+            attributes: nearbyLink == nil ? [] : .disabled,
             state: fastForward ? .on : .off
         ) { [weak self] _ in
             self?.toggleFastForward()
@@ -864,6 +1254,26 @@ final class GameplayViewController: UIViewController {
         let row = UIMenu(options: .displayInline, children: [pauseOrResume, fastForwardToggle, quickSave, quickLoad])
         row.preferredElementSize = .small
         return row
+    }
+
+    private func makeSlowMotionMenu() -> UIMenuElement {
+        guard !isLinked else {
+            return UIAction(
+                title: "Slow Motion", subtitle: "Unplug the link cable to use slow motion",
+                image: UIImage(systemName: "tortoise.fill"), attributes: .disabled
+            ) { _ in }
+        }
+        let gate = plusGate
+        return UIMenu(
+            title: "Slow Motion", subtitle: slowMotion?.displayName,
+            image: UIImage(systemName: "tortoise.fill"),
+            children: [UIAction(title: "Off", state: slowMotion == nil ? .on : .off) { [weak self] _ in self?.chooseSlowMotion(nil) }]
+                + SlowMotionSpeed.allCases.map { speed in
+                    UIAction(
+                        title: gate.label(speed.displayName, needsPlus: true), state: speed == slowMotion ? .on : .off
+                    ) { [weak self] _ in self?.chooseSlowMotion(speed) }
+                }
+        )
     }
 
     private func makeStatesMenu(_ states: (any SaveStateRuntime)?, saved: [SaveState]) -> UIMenu {
@@ -1062,6 +1472,29 @@ final class GameplayViewController: UIViewController {
         driver.onRumble = { [weak self] amplitude in
             DispatchQueue.main.async { self?.rumble.route(amplitude: amplitude) }
         }
+        driver.onControllerColors = { [weak self] colors in
+            DispatchQueue.main.async {
+                self?.touchControls.wear(colors)
+                self?.rememberedColors?.remember(colors)
+            }
+        }
+        driver.onRewindStarted = { [audio] in audio.clearBuffer() }
+        let feed = printerFeed
+        driver.onRewound = { feed.endRoll() }
+        driver.onRewind = { [weak self] progress in
+            DispatchQueue.main.async { self?.showRewind(progress) }
+        }
+        driver.onRewindKeptSave = { [weak self] name in
+            DispatchQueue.main.async {
+                self?.showTransientMessage("You went back past a save. The newer one is kept on the game’s page as “\(name)”.", seconds: 6)
+            }
+        }
+        driver.onRewindError = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.showLoadedPicture()
+                self?.showTransientMessage("Couldn’t rewind, because the game’s save couldn’t be kept first. Free up space on your iPhone, then try again.", stays: true)
+            }
+        }
         driver.onError = { [weak self] error in
             DispatchQueue.main.async { self?.presentRuntimeError(error) }
         }
@@ -1072,7 +1505,7 @@ final class GameplayViewController: UIViewController {
         }
         driver.onSaveError = { [weak self] _ in
             DispatchQueue.main.async {
-                self?.showTransientMessage("Couldn’t save the game. Free up space on your iPhone; it will keep trying.")
+                self?.showTransientMessage("Couldn’t save the game. Free up space on your iPhone; it will keep trying.", stays: true)
             }
         }
     }
@@ -1089,12 +1522,14 @@ final class GameplayViewController: UIViewController {
 
     private func configureInput() {
         touchControls.style = effectiveControlStyle
+        touchControls.console = console
         touchControls.scaling = screenScaling
+        touchControls.customLayouts = playedLayouts
         touchControls.theme = controllerTheme
         touchControls.pictureOpensMenu = tapGameForMenu
         touchControls.onInputChanged = { [weak self] touchInput in
             guard let self else { return }
-            // A fresh press of A, B, START or SELECT on the exposed Resume overlay resumes, as a
+            // A fresh press of a button other than the D-pad on the exposed Resume overlay resumes, as a
             // controller's does, and never reaches the game as the press that resumed it.
             let resume = self.touchResumeInput.update(touchInput, canResume: self.canResumeFromButtons)
             self.input.setTouch(resume.input)
@@ -1108,6 +1543,7 @@ final class GameplayViewController: UIViewController {
             guard let self, self.canResumeFromButtons else { return }
             self.resumeTapped()
         }
+        controllerMonitor.onLeftTriggerChanged = { [weak self] pressed in self?.leftTriggerChanged(pressed) }
         controllerMonitor.onInputChanged = { [weak self] controllerInput in
             guard let self else { return }
             let resume = self.controllerResumeInput.update(controllerInput, canResume: self.canResumeFromButtons)
@@ -1142,7 +1578,7 @@ final class GameplayViewController: UIViewController {
 
     func controllerMenuChanged(_ pressed: Bool) {
         let action = controllerMenuButton.update(isPressed: pressed, menuIsOpen: isGameMenuOpen)
-        guard let action, !stopped, !halted, !coveredBySheet else { return }
+        guard let action, !stopped, !halted, !coveredBySheet, layoutEditor == nil else { return }
         touchControlsRevealed = false
         updateTouchControls(controllerConnected: controllerMonitor.isConnected)
         if action == .open, canResumeFromButtons {
@@ -1164,21 +1600,24 @@ final class GameplayViewController: UIViewController {
     /// Whether a button press, from a controller or the on-screen controls, may resume the game.
     private var canResumeFromButtons: Bool {
         pauseReasons.showsPausedOverlay && !pauseReasons.inactive && pauseReasons.holds == 0
-            && !coveredBySheet && !isGameMenuOpen && presentedViewController == nil
+            && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
             && !stopped && !halted
     }
 
     private func updateControlStyle() {
         guard touchControls.style != effectiveControlStyle else { return }
+        // The layout being edited is going away, as when Playtiles returns once a controller disconnects.
+        finishEditingLayout(nil)
         touchControls.cancelInput()
         touchControls.style = effectiveControlStyle
         setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
     /// With a controller connected the touch controls hide, unless Settings keeps them or a touch
-    /// brought them back. Their haptics follow them, so a controller player feels only rumble.
+    /// brought them back. Their haptics follow them, so a controller player feels only rumble. They
+    /// show while their layout is edited.
     private func updateTouchControls(controllerConnected: Bool) {
-        let shows = !controllerConnected || !hidesTouchControlsWithController || touchControlsRevealed
+        let shows = !controllerConnected || !hidesTouchControlsWithController || touchControlsRevealed || layoutEditor != nil
         touchControls.showsControls = shows
         touchControls.hapticIntensity = shows ? touchHaptics.intensity : nil
     }
@@ -1200,9 +1639,11 @@ final class GameplayViewController: UIViewController {
         if screen.width > 0 {
             pausedOverlayCenterX?.constant = screen.x + screen.width / 2
             pausedOverlayCenterY?.constant = screen.y + screen.height / 2
+            rewindBadgeBottom?.constant = screen.y + screen.height - 8
             placeNotices(for: layout)
         }
         placeMenuButtons(for: layout)
+        layoutEditor?.setNeedsLayout()
         // A paused game draws only when asked, so a new layout redraws the held picture in place.
         metalView.setNeedsDisplay()
     }
@@ -1227,7 +1668,12 @@ final class GameplayViewController: UIViewController {
             let button = GameMenuButton(menu: gameMenu)
             button.menuElements = { [weak self] in self?.prepareGameMenu() ?? [] }
             button.onMenuDismissed = { [weak self] in
-                guard let self, let exit = self.pendingExit else { return }
+                guard let self else { return }
+                if self.linkLoss != nil {
+                    self.linkLoss = nil
+                    self.updateMenuActivity()
+                }
+                guard let exit = self.pendingExit else { return }
                 self.pendingExit = nil
                 self.finish(exit)
             }
@@ -1270,14 +1716,17 @@ final class GameplayViewController: UIViewController {
         screenScaling: ScreenScaling,
         lcdFilter: DisplayFilter,
         colorCorrection: ColorCorrection = .defaultValue,
-        dmgPalette: DMGPalette = .defaultValue,
+        dmgPalette: ScreenPalette = .defaultValue,
         hardware: HardwareModel = .gameBoy,
         advanceColors: AdvanceColors = .gameBoyAdvance,
         frameBlending: FrameBlending,
         buttonBounce: Bool = true,
         audioFilter: AudioFilter = .accurate,
+        superGameBoyBorders: Bool = false,
         fastForwardSpeed: FastForwardSpeed = .x2,
-        fastForwardAudio: FastForwardAudio = .muted
+        fastForwardAudio: FastForwardAudio = .muted,
+        slowMotionAudio: SlowMotionAudio = .muted,
+        rewindLength: RewindLength = .defaultValue
     ) {
         if buttonBounce != self.buttonBounce {
             do {
@@ -1293,6 +1742,16 @@ final class GameplayViewController: UIViewController {
                 self.audioFilter = audioFilter
             } catch {
                 showTransientMessage("Could not update the audio filter: \(error.localizedDescription)")
+            }
+        }
+        if superGameBoyBorders != self.superGameBoyBorders {
+            do {
+                try runtime.setSuperGameBoyBorder(superGameBoyBorders)
+                self.superGameBoyBorders = superGameBoyBorders
+                // The paused game shows the change behind the settings.
+                applyCoreDisplaySettings()
+            } catch {
+                showTransientMessage("Could not update the border: \(error.localizedDescription)")
             }
         }
         if dmgPalette != self.dmgPalette || hardware != self.hardware {
@@ -1315,6 +1774,14 @@ final class GameplayViewController: UIViewController {
             self.fastForwardAudio = fastForwardAudio
             if fastForward { applyEmulationSpeed() }
         }
+        if slowMotionAudio != self.slowMotionAudio {
+            self.slowMotionAudio = slowMotionAudio
+            if slowMotion != nil { applyEmulationSpeed() }
+        }
+        if rewindLength != self.rewindLength {
+            self.rewindLength = rewindLength
+            applyRewindLength()
+        }
         guard controlStyle != self.controlStyle || screenScaling != self.screenScaling
             || lcdFilter != self.lcdFilter || frameBlending != self.frameBlending else { return }
         self.controlStyle = controlStyle
@@ -1332,7 +1799,216 @@ final class GameplayViewController: UIViewController {
 
     private func toggleFastForward() {
         fastForward.toggle()
+        slowMotion = nil
         applyEmulationSpeed()
+    }
+
+    /// Slows the game, or opens the Plus screen without Plus. Nil is Off, which leaves Fast Forward
+    /// as it is.
+    func chooseSlowMotion(_ speed: SlowMotionSpeed?) {
+        guard let speed else {
+            if slowMotion != nil { returnToNormalSpeed() }
+            return
+        }
+        guard !plusGate.isLocked(true) else {
+            openPlus(for: .slowMotion) { [weak self] in self?.chooseSlowMotion(speed) }
+            return
+        }
+        slowMotion = speed
+        fastForward = false
+        applyEmulationSpeed()
+    }
+
+    private func returnToNormalSpeed() {
+        guard fastForward || slowMotion != nil else { return }
+        fastForward = false
+        slowMotion = nil
+        applyEmulationSpeed()
+    }
+
+    /// Opens the Plus screen over the paused game, on `feature`. Buying Plus there runs `action`.
+    private func openPlus(for feature: PlusRoadmap.Item, then action: @escaping () -> Void = {}) {
+        guard presentedViewController == nil, let plus else { return }
+        setCoveredBySheet(true)
+        let sheet = PrinterSheetController(rootView: PlusView(store: plus, feature: feature, inSheet: true))
+        sheet.onClose = { [weak self] in
+            self?.setCoveredBySheet(false)
+            if plus.isUnlocked { action() }
+        }
+        present(sheet, animated: true)
+    }
+
+    // MARK: Layout editor
+
+    private var playedLayouts: CustomLayouts { plusGate.isLocked(true) ? .init() : customLayouts }
+
+    private func makeEditLayoutElement() -> UIMenuElement? {
+        guard onCustomLayoutsChange != nil else { return nil }
+        let canEdit = touchControls.layout.screenMultiples != nil
+        return UIAction(
+            title: plusGate.label("Edit Layout", needsPlus: true),
+            subtitle: canEdit ? nil : "Playtiles buttons stay under the tiles",
+            image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right"),
+            attributes: canEdit ? [] : .disabled
+        ) { [weak self] _ in self?.editLayout() }
+    }
+
+    /// Opens the editor over the paused game, or the Plus screen without Plus.
+    func editLayout() {
+        guard !plusGate.isLocked(true) else {
+            return openPlus(for: .layoutEditor) { [weak self] in self?.editLayout() }
+        }
+        guard layoutEditor == nil, !stopped, !halted, touchControls.layout.screenMultiples != nil else { return }
+        pauseGameplay()
+        touchControls.customLayouts = playedLayouts
+        let editor = LayoutEditorView(controls: touchControls)
+        editor.onFinish = { [weak self] in self?.finishEditingLayout($0) }
+        editor.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(editor)
+        NSLayoutConstraint.activate([
+            editor.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            editor.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            editor.topAnchor.constraint(equalTo: view.topAnchor),
+            editor.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        layoutEditor = editor
+        updateTouchControls(controllerConnected: controllerMonitor.isConnected)
+        applyPauseReasons()
+        UIAccessibility.post(notification: .screenChanged, argument: editor)
+    }
+
+    /// Saves the changed layouts, or with nil goes back to the ones before. The editor stays open when
+    /// saving fails. The game stays paused either way.
+    private func finishEditingLayout(_ layouts: CustomLayouts?) {
+        guard let editor = layoutEditor else { return }
+        if let layouts {
+            do {
+                try onCustomLayoutsChange?(layouts)
+                customLayouts = layouts
+            } catch {
+                return showTransientMessage("Couldn’t save the layout: \(error.localizedDescription)")
+            }
+        }
+        layoutEditor = nil
+        editor.removeFromSuperview()
+        touchControls.customLayouts = playedLayouts
+        updateTouchControls(controllerConnected: controllerMonitor.isConnected)
+        applyPauseReasons()
+        UIAccessibility.post(notification: .screenChanged, argument: pausedOverlay)
+    }
+
+    // MARK: Rewind
+
+    /// The Rewind Length setting with Plus, and Off without it.
+    /// Linked games can't go back, since the game at the other end wouldn't.
+    private var activeRewindLength: RewindLength {
+        plusOwnership.keepsRewindHistory && !isLinked ? rewindLength : .off
+    }
+
+    private func applyRewindLength() {
+        do { try runtime.setRewindLength(seconds: activeRewindLength.rawValue) }
+        catch { showTransientMessage("Could not update the rewind length: \(error.localizedDescription)") }
+        updateRewindButton()
+    }
+
+    private func updateRewindButton() {
+        rewindButton.isHidden = pausedOverlay.isHidden || activeRewindLength == .off
+        if rewindButton.isHidden, rewindHolds.isEmpty { hideRewindBadge() }
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        guard !stopped, !halted else { return }
+        try? runtime.shrinkRewindHistory()
+    }
+
+    private var canRewind: Bool {
+        activeRewindLength != .off && !pauseReasons.inactive && pauseReasons.holds == 0
+            && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
+            && !stopped && !halted
+    }
+
+    private func setRewindHold(_ hold: RewindHold, held: Bool) {
+        guard held else {
+            guard rewindHolds.remove(hold) != nil, rewindHolds.isEmpty else { return }
+            return stopRewinding()
+        }
+        guard canRewind else { return }
+        let starts = rewindHolds.isEmpty
+        rewindHolds.insert(hold)
+        guard starts else { return }
+        lastRewind = nil
+        hideRewindBadge()
+        pausedOverlay.alpha = 0
+        rewindsWhilePaused = !driver.isRunning
+        driver.setRewinding(true)
+        if rewindsWhilePaused { driver.start() }
+    }
+
+    /// Lets go of everything held to rewind, so a pause, a resume or a sheet ends the rewind. The
+    /// player has to press again to go on rewinding.
+    private func cancelRewinding() {
+        guard !rewindHolds.isEmpty else { return }
+        rewindHolds.removeAll()
+        stopRewinding()
+    }
+
+    private func stopRewinding() {
+        if rewindsWhilePaused { driver.stop() } else { driver.setRewinding(false) }
+        pausedOverlay.alpha = 1
+        hideRewindBadge()
+        if let lastRewind {
+            UIAccessibility.post(notification: .announcement, argument: RewindBadge.announcement(lastRewind))
+        }
+    }
+
+    private func hideRewindBadge() {
+        rewindHintTimer?.invalidate()
+        rewindHintTimer = nil
+        rewindBadge.isHidden = true
+    }
+
+    /// Says for a moment that Rewind has to be held.
+    func showRewindHint() {
+        guard rewindHolds.isEmpty, !rewindButton.isHidden else { return }
+        rewindBadge.showHint()
+        rewindBadge.isHidden = false
+        rewindHintTimer?.invalidate()
+        rewindHintTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hideRewindBadge() }
+        }
+    }
+
+    private func showRewind(_ progress: RewindProgress) {
+        if let frame = progress.frame { renderer?.submit(frame, to: metalView, replacesHistory: true) }
+        guard !rewindHolds.isEmpty else { return }
+        lastRewind = progress
+        rewindBadge.show(progress)
+        rewindBadge.isHidden = false
+    }
+
+    /// The left trigger rewinds while it's held. With rewind off it resumes a paused game, as any
+    /// button the game doesn't use does.
+    func leftTriggerChanged(_ pressed: Bool) {
+        if pressed, activeRewindLength == .off {
+            if canResumeFromButtons { resumeTapped() }
+            return
+        }
+        setRewindHold(.trigger, held: pressed)
+    }
+
+    @objc private func pictureHeld(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began: setRewindHold(.picture, held: true)
+        case .ended, .cancelled, .failed: setRewindHold(.picture, held: false)
+        default: break
+        }
+    }
+
+    /// Whether holding here rewinds. Tap Game for Menu gives the picture to the menu instead.
+    func holdRewinds(at point: CGPoint) -> Bool {
+        holdGameToRewind && !tapGameForMenu && activeRewindLength != .off && gamePictureFrame.contains(point)
+            && !(touchControls.showsControls && touchControls.layout.isOnControl(TouchPoint(x: point.x, y: point.y)))
     }
 
     /// A paused game draws no frame of its own, so a state loaded under the menu or the paused
@@ -1356,11 +2032,14 @@ final class GameplayViewController: UIViewController {
 
     /// Sets the game's speed and what its sound does at that speed.
     private func applyEmulationSpeed() {
-        let speed: EmulationSpeed = fastForward
-            ? fastForwardSpeed.multiplier.map { .multiplier($0) } ?? .unlimited
-            : .normal
+        let speed: EmulationSpeed = if fastForward {
+            fastForwardSpeed.multiplier.map { .multiplier($0) } ?? .unlimited
+        } else {
+            slowMotion.map { .multiplier($0.rawValue) } ?? .normal
+        }
         driver.setSpeed(speed)
-        audio.setSpeed(speed, fastForwardAudio: fastForwardAudio)
+        audio.setSpeed(speed, soundFollows: fastForward ? fastForwardAudio == .accelerated : slowMotionAudio == .slowed)
+        updateMenuActivity()
     }
 
     /// Follows this game's own scene, so another window's changes don't pause or resume it.
@@ -1453,11 +2132,13 @@ final class GameplayViewController: UIViewController {
     /// through here.
     private func applyPauseReasons() {
         guard !stopped, !halted else { return }
+        cancelRewinding()
         defer {
             updateCameraCapture()
             updateScreenAwake()
         }
-        pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay
+        pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay || layoutEditor != nil
+        updateRewindButton()
         if pauseReasons.shouldRun {
             guard !driver.isRunning else { return }
             resumeAudio()
@@ -1550,6 +2231,10 @@ final class GameplayViewController: UIViewController {
     private enum Exit {
         case close
         case addToLibrary
+        /// Shows the other linked game, on a screen of its own.
+        case switchGames
+        /// Closes the second linked game and leaves the first one open.
+        case unplug
     }
 
     private func closeTapped() {
@@ -1573,8 +2258,10 @@ final class GameplayViewController: UIViewController {
         guard covered else {
             if settingsOpen {
                 settingsOpen = false
-                restartOnChangedHardware()
+                // The Model waits for the cable to come out, since a restart would pull it.
+                if nearbyLink == nil { restartOnChangedHardware() }
             }
+            DispatchQueue.main.async { [weak self] in self?.answerLinkInvitation() }
             return
         }
         pauseGameplay()
@@ -1603,7 +2290,7 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    /// Close Game and Add to Library, chosen in the game menu. The menu closes by morphing back
+    /// Whatever leaves this screen, chosen in the game menu. The menu closes by morphing back
     /// into its button, and leaving the game tears that button down, which crashed iOS 27.2 inside
     /// the morph: twice on Close Game after a file shared from Files was imported over a running
     /// game. `finish` waits while a button says its menu is open or closing, but a choice made in
@@ -1627,6 +2314,11 @@ final class GameplayViewController: UIViewController {
         if menuButtons.contains(where: { $0.isMenuPresented || $0.isMenuDismissing }) {
             if pendingExit == nil { pendingExit = exit }
             return
+        }
+        switch exit {
+        case .switchGames: return switchLinkedGame()
+        case .unplug: return unplugLinkCable()
+        case .close, .addToLibrary: break
         }
         do {
             try stopRuntime()
@@ -1656,12 +2348,29 @@ final class GameplayViewController: UIViewController {
         switch exit {
         case .close: onClose?()
         case .addToLibrary: onAddToLibrary?()
+        case .switchGames, .unplug: break
         }
     }
 
     /// A failed stop leaves the session open, so `stopped` stays false and the next call retries.
     private func stopRuntime() throws {
         guard !stopped else { return }
+        stopPlaying()
+        try runtime.stop(createAutoState: true)
+        stopped = true
+    }
+
+    /// Lets go of the session without closing it, for another screen to play it. That screen's
+    /// close saves it.
+    private func handOver() {
+        guard !stopped else { return }
+        stopPlaying()
+        stopped = true
+    }
+
+    /// Ends frames, sound, captures and the camera on this screen.
+    private func stopPlaying() {
+        cancelRewinding()
         driver.stop()
         // Quick Play's Add to Library reads the session's prints and recordings next.
         prints?.finish()
@@ -1678,11 +2387,10 @@ final class GameplayViewController: UIViewController {
         camera.close()
         if runtime.hasCamera { try? runtime.setCameraFrame(nil) }
         audio.stop()
-        try runtime.stop(createAutoState: true)
-        stopped = true
     }
 
     private func presentRuntimeError(_ error: Error) {
+        cancelRewinding()
         halted = true
         driver.stop()
         updateScreenAwake()
@@ -1714,8 +2422,10 @@ final class GameplayViewController: UIViewController {
     }
 
     /// A brief message in the notice area, replacing any brief one showing. One without an action
-    /// fades after a moment; one with an action stays until it is used or closed.
-    private func showTransientMessage(_ text: String, action: (title: String, image: String, run: () -> Void)? = nil) {
+    /// fades after `seconds`; one with an action, or that `stays`, does so until it is used or closed.
+    private func showTransientMessage(
+        _ text: String, seconds: TimeInterval = 2, stays: Bool = false, action: (title: String, image: String, run: () -> Void)? = nil
+    ) {
         briefNotice?.removeFromSuperview()
         let notice = GameplayBanner()
         notice.isCompact = noticesAreCompact
@@ -1734,7 +2444,12 @@ final class GameplayViewController: UIViewController {
             notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
             return
         }
-        UIView.animate(withDuration: 0.25, delay: 2.0, options: []) {
+        if stays {
+            notice.dismissButton.isHidden = false
+            notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
+            return
+        }
+        UIView.animate(withDuration: 0.25, delay: seconds, options: []) {
             notice.alpha = 0
         } completion: { _ in
             notice.removeFromSuperview()
@@ -1766,6 +2481,7 @@ final class GameplayViewController: UIViewController {
         let message = Self.recordingMessage(outcome, atLimit: atLimit)
         guard case .kept = outcome, makeCapturesView != nil else {
             clearSavedRecording()
+            if case .failed = outcome { return showTransientMessage(message, stays: true) }
             return showTransientMessage(message)
         }
         UIAccessibility.post(notification: .announcement, argument: message)
@@ -1799,6 +2515,12 @@ final class GameplayViewController: UIViewController {
         let sheet = PrinterSheetController(rootView: makeCapturesView())
         sheet.onClose = { [weak self] in self?.setCoveredBySheet(false) }
         present(sheet, animated: true)
+    }
+}
+
+extension GameplayViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view is UIControl) && holdRewinds(at: touch.location(in: view))
     }
 }
 

@@ -7,6 +7,7 @@ import Foundation
 import GameIdentity
 import GameplayInput
 import Importing
+import MGBAAdapter
 import Patching
 import PersistenceGRDB
 import QuickPlay
@@ -37,6 +38,7 @@ final class AppContainer {
     /// Prints kept in each Game's Captures.
     let printCaptures: PrintCaptures
     let recordingCaptures: RecordingCaptures
+    let shareRecording: ShareRecording
     let screenshotCaptures: ScreenshotCaptures
     let importBatterySave: ImportBatterySave
     let replaceBatterySave: ReplaceBatterySave
@@ -74,6 +76,8 @@ final class AppContainer {
 
     private(set) var activeSession: EmulationSession?
     private var activeContext: LaunchContext?
+    /// The open game and the one it is linked to, from when they are linked until either closes.
+    private var linkedGames: LinkedGames?
     /// The recording the reopened session was making when iOS ended the app, held out of launch
     /// recovery until the next game starts and settles whether it carries on.
     private var recordingLeftOpen: RecordingLeftOpen?
@@ -199,6 +203,9 @@ final class AppContainer {
             assets: repositories.assets,
             assetStore: fileStore,
             transactions: repositories.transactions
+        )
+        shareRecording = ShareRecording(
+            recordings: recordingCaptures, builds: repositories.builds, games: repositories.games
         )
         let keptPrints = printCaptures
         screenshotCaptures = ScreenshotCaptures(
@@ -347,7 +354,10 @@ final class AppContainer {
             recordings: recordingCaptures,
             screenshots: screenshotCaptures
         )
-        coreRegistry = CoreRegistry(factories: [SameBoyCoreFactory()])
+        coreRegistry = CoreRegistry(factories: [
+            SameBoyCoreFactory(knockAnswer: KnockAnswer(name: AppBrand.nameForGames, version: AppBrand.version)),
+            MGBACoreFactory(),
+        ])
         let bootSaveProbe = ProbeBootSave(
             images: launchImageResolver,
             cores: ResolveCoreForBuild(builds: repositories.builds, registry: coreRegistry)
@@ -586,17 +596,18 @@ final class AppContainer {
         return nil
     }
 
-    /// Checks a typed cheat code with the core that plays the Build, without applying it. With no
-    /// core that takes cheats, no code reads.
-    func cheatCodeChecker(buildID: UUID) -> (String) -> Bool {
-        guard let build = try? repositories.builds.fetchBuild(id: buildID) else { return { _ in false } }
+    /// Checks one cheat's codes with the core that plays the Build, without applying them, and
+    /// returns the index of the first it can't read. With no core that takes cheats, none reads.
+    func cheatCodeChecker(buildID: UUID) -> ([String]) -> Int? {
+        guard let build = try? repositories.builds.fetchBuild(id: buildID) else { return { _ in 0 } }
         let factory = build.corePin.flatMap { try? coreRegistry.factory(for: $0.descriptor) }
             ?? (try? coreRegistry.latestFactory(system: build.system))
-        guard let core = try? factory?.makeCore(), let cheats = core as? any CheatCapability else { return { _ in false } }
-        return { cheats.isValidCheatCode($0) }
+        guard let core = try? factory?.makeCore(), let cheats = core as? any CheatCapability else { return { _ in 0 } }
+        return { cheats.firstUnreadableCode(in: $0) }
     }
 
-    func makeEmulationSession() -> EmulationSession {
+    /// Without `recordsLaunch` the game isn't the one that reopens or recovers with the app.
+    func makeEmulationSession(recordsLaunch: Bool = true) -> EmulationSession {
         let ownership = plus.ownership
         return EmulationSession(
             builds: repositories.builds,
@@ -607,7 +618,7 @@ final class AppContainer {
             imageResolver: launchImageResolver,
             coreRegistry: coreRegistry,
             settings: settingsResolver,
-            launchHistory: launchHistory,
+            launchHistory: recordsLaunch ? launchHistory : nil,
             transactions: repositories.transactions,
             thumbnails: PNGFrameEncoder(),
             deletion: libraryDeletion,
@@ -615,7 +626,8 @@ final class AppContainer {
             cheats: repositories.cheats,
             keepsAutoStateHistory: { ownership.keepsHistory },
             writesTimedStates: { ownership.isOwned },
-            choosesHardwareModel: { ownership.appliesHardwareModel }
+            choosesHardwareModel: { ownership.appliesHardwareModel },
+            drawsSuperGameBoyBorders: { ownership.drawsSuperGameBoyBorders }
         )
     }
 
@@ -644,6 +656,33 @@ final class AppContainer {
         activeSession = launch.session
         activeContext = launch.context
         return (restore, settleRecordingLeftOpen(started: launch.context, restore: restore))
+    }
+
+    /// Where a game to link to would resume from, and the policy that decides it. Nil when it
+    /// starts from its save.
+    func linkedAutoState(for context: LaunchContext) -> (state: SaveState, policy: AutoResumePolicy)? {
+        let session = makeEmulationSession(recordsLaunch: false)
+        let policy = session.autoResumePolicy(for: context)
+        guard policy != .never, let state = (try? session.resumableAutoState(for: context)) ?? nil,
+              session.hardwareFamilyNeeded(for: state) == nil else { return nil }
+        return (state, policy)
+    }
+
+    /// Opens a second game and plugs the link cable into the open one, whose frame loop is
+    /// stopped. On failure the open game is left as it was.
+    func linkGame(_ context: LaunchContext, resume: Bool) throws -> LinkedGames {
+        guard let activeSession else { throw EmulationSessionError.noActiveSession }
+        _ = try? pinGBStudioBuildToSave.execute(context)
+        let session = makeEmulationSession(recordsLaunch: false)
+        _ = try session.start(context: context, resumeFrom: resume ? linkedAutoState(for: context)?.state : nil)
+        do {
+            let games = try LinkedGames(first: activeSession, second: session)
+            linkedGames = games
+            return games
+        } catch {
+            try? session.stop(createAutoState: false, discardUnsaved: true)
+            throw error
+        }
     }
 
     /// The recording left open carries on in the game it was made in when that game resumed from an
@@ -700,6 +739,11 @@ final class AppContainer {
             .forGameplay(controllerConnected: false, playtilesSupported: ControllerLayoutAvailability.supportsPlaytiles)
     }
 
+    /// The console whose picture and buttons the controller has.
+    func console(for context: LaunchContext) -> TouchConsole {
+        TouchConsole((try? repositories.builds.fetchBuild(id: context.buildID))?.system ?? .gameBoy)
+    }
+
     /// The game picture's scaling for a launch. Unset or unreadable means integer scaling.
     /// Unset or unreadable means following the phone.
     func orientation(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> ScreenOrientation {
@@ -732,7 +776,8 @@ final class AppContainer {
                 assets: repositories.assets,
                 assetStore: fileStore,
                 coreRegistry: coreRegistry,
-                settings: settingsResolver.store
+                settings: settingsResolver.store,
+                drawsBorders: { ownership.drawsSuperGameBoyBorders }
             ),
             choosesModel: { ownership.appliesHardwareModel }
         )
@@ -743,6 +788,12 @@ final class AppContainer {
     func gameplayHardware(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> HardwareModel {
         hardware.hardware(system: system, gameID: gameID, buildID: buildID).first
             ?? HardwareModel.automaticFallback(for: system)
+    }
+
+    /// Whether the Build a library launch plays shows its Super Game Boy border.
+    func superGameBoyBorders(for context: LaunchContext) -> Bool {
+        guard let build = try? repositories.builds.fetchBuild(id: context.buildID) else { return false }
+        return hardware.superGameBoyBorders(system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
     func gameplayHardware(for context: LaunchContext) -> HardwareModel {
@@ -783,15 +834,15 @@ final class AppContainer {
     }
 
     /// Free, and no preset changes it. Unset, it follows the hardware the game plays on.
-    func dmgPalette(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> DMGPalette {
-        launchSetting(DMGPalette.self, .dmgPalette, system: system, gameID: gameID, buildID: buildID)
-            ?? .defaultValue(for: gameplayHardware(system: system, gameID: gameID, buildID: buildID))
+    func dmgPalette(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> ScreenPalette {
+        launchSetting(ScreenPaletteChoice.self, .dmgPalette, system: system, gameID: gameID, buildID: buildID)?
+            .resolved(in: CustomPalettes(store: repositories.settings).all)
+            ?? .builtIn(.defaultValue(for: gameplayHardware(system: system, gameID: gameID, buildID: buildID)))
     }
 
-    func dmgPalette(for context: LaunchContext) -> DMGPalette {
-        if let stored = launchSetting(DMGPalette.self, .dmgPalette, for: context) { return stored }
+    func dmgPalette(for context: LaunchContext) -> ScreenPalette {
         guard let build = try? repositories.builds.fetchBuild(id: context.buildID) else { return .defaultValue }
-        return .defaultValue(for: gameplayHardware(system: build.system, gameID: build.gameID, buildID: build.id))
+        return dmgPalette(system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
     /// A Game's Builds, for suggesting a new one's name and roles. Unreadable means none.
@@ -813,6 +864,22 @@ final class AppContainer {
 
     func fastForwardAudio(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> FastForwardAudio {
         launchSetting(FastForwardAudio.self, .fastForwardAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
+    }
+
+    func slowMotionAudio(for context: LaunchContext) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, for: context) ?? .muted
+    }
+
+    func slowMotionAudio(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> SlowMotionAudio {
+        launchSetting(SlowMotionAudio.self, .slowMotionAudio, system: system, gameID: gameID, buildID: buildID) ?? .muted
+    }
+
+    func rewindLength(for context: LaunchContext) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, for: context) ?? .defaultValue
+    }
+
+    func rewindLength(system: GameSystem, gameID: UUID? = nil, buildID: UUID? = nil) -> RewindLength {
+        launchSetting(RewindLength.self, .rewindLength, system: system, gameID: gameID, buildID: buildID) ?? .defaultValue
     }
 
     /// The scope an open game's settings sheet edits: the Game for a library game, the system for
@@ -878,6 +945,7 @@ final class AppContainer {
         )
         return GameplayDisplaySettings(
             controlStyle: controllerStyle(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            console: TouchConsole(target.system),
             orientation: orientation(system: target.system, gameID: target.gameID, buildID: target.buildID),
             screenScaling: screenScaling(system: target.system, gameID: target.gameID, buildID: target.buildID),
             lcdFilter: values.displayFilter,
@@ -888,8 +956,13 @@ final class AppContainer {
             frameBlending: values.frameBlending,
             buttonBounce: values.buttonBounce,
             audioFilter: values.audioFilter,
+            superGameBoyBorders: hardware.superGameBoyBorders(
+                system: target.system, gameID: target.gameID, buildID: target.buildID
+            ),
             fastForwardSpeed: fastForwardSpeed(system: target.system, gameID: target.gameID, buildID: target.buildID),
             fastForwardAudio: fastForwardAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            slowMotionAudio: slowMotionAudio(system: target.system, gameID: target.gameID, buildID: target.buildID),
+            rewindLength: rewindLength(system: target.system, gameID: target.gameID, buildID: target.buildID),
             camera: gameBoyCamera(system: target.system, gameID: target.gameID, buildID: target.buildID)
         )
     }
@@ -916,6 +989,18 @@ final class AppContainer {
         try repositories.settings.set(mode, key: SettingKey.soundMode.rawValue, scope: .app)
     }
 
+    /// App-wide. Unset or unreadable means the built-in layouts.
+    func customLayouts() -> CustomLayouts {
+        appSetting(CustomLayouts.self, .customLayouts) ?? .init()
+    }
+
+    func setCustomLayouts(_ layouts: CustomLayouts) throws {
+        guard layouts != .init() else {
+            return try repositories.settings.removeValue(key: SettingKey.customLayouts.rawValue, scope: .app)
+        }
+        try repositories.settings.set(layouts, key: SettingKey.customLayouts.rawValue, scope: .app)
+    }
+
     /// App-wide. Unset or unreadable means matching Light or Dark Mode.
     func controllerTheme() -> ControllerTheme {
         appSetting(ControllerTheme.self, .controllerTheme) ?? .matchSystem
@@ -924,6 +1009,11 @@ final class AppContainer {
     /// App-wide. Unset or unreadable means off: only the logo opens the menu.
     func tapGameForMenu() -> Bool {
         appSetting(Bool.self, .tapGameForMenu) ?? false
+    }
+
+    /// App-wide. Unset or unreadable means off: the Rewind button and a controller rewind.
+    func holdGameToRewind() -> Bool {
+        appSetting(Bool.self, .holdGameToRewind) ?? false
     }
 
     /// App-wide. Unset or unreadable means on: a controller hides the touch controls until a touch.
@@ -964,12 +1054,6 @@ final class AppContainer {
         return launchSetting(type, key, system: build.system, gameID: build.gameID, buildID: build.id)
     }
 
-    /// Super Game Boy borders for Quick Play, from App and System settings. Nothing sets them yet,
-    /// so unset means off.
-    func superGameBoyBorders(system: GameSystem) -> Bool {
-        launchSetting(Bool.self, .superGameBoyBorders, system: system, gameID: nil, buildID: nil) ?? false
-    }
-
     func quickPlayButtonBounce(system: GameSystem) -> Bool {
         gameplayDisplay(for: gameplaySettingsTarget(system: system)).buttonBounce
     }
@@ -988,6 +1072,9 @@ final class AppContainer {
     func stopActiveSession(createAutoState: Bool = true) -> GBStudioMigrationSummary? {
         guard let activeSession else { return nil }
         let context = activeContext
+        // Closing the gameplay screen or unplugging has already closed the second game.
+        try? linkedGames?.second.stop(createAutoState: createAutoState)
+        linkedGames = nil
         try? activeSession.stop(createAutoState: createAutoState)
         self.activeSession = nil
         activeContext = nil
@@ -1031,21 +1118,30 @@ struct GameplaySettingsTarget {
 /// The settings an open game applies as they change.
 struct GameplayDisplaySettings: Equatable {
     var controlStyle: TouchControlStyle
+    /// The console whose picture and buttons the controller has.
+    var console: TouchConsole = .gameBoy
     var orientation: ScreenOrientation = .automatic
     var screenScaling: ScreenScaling
     var lcdFilter: DisplayFilter
     var colorCorrection: ColorCorrection
-    var dmgPalette: DMGPalette
+    var dmgPalette: ScreenPalette
     /// The hardware the game plays on, resolved, as the palette and presets resolve it.
     var hardware: HardwareModel = .gameBoy
     var advanceColors: AdvanceColors = .gameBoyAdvance
     var frameBlending: FrameBlending
     var buttonBounce: Bool = true
     var audioFilter: AudioFilter = .accurate
+    var superGameBoyBorders = false
     var fastForwardSpeed: FastForwardSpeed
     var fastForwardAudio: FastForwardAudio
+    var slowMotionAudio: SlowMotionAudio = .muted
+    var rewindLength: RewindLength = .defaultValue
     /// Only camera cartridges read it.
     var camera: GameBoyCamera = .defaultValue
+}
+
+extension TouchConsole {
+    init(_ system: GameSystem) { self = system == .gameBoyAdvance ? .gameBoyAdvance : .gameBoy }
 }
 
 struct PreparedLaunch {

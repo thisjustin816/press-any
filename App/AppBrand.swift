@@ -10,6 +10,12 @@ enum AppBrand {
         ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
         ?? ""
 
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    /// What games that ask are told the app is called (docs/app-detection.md). Released games compare
+    /// it, so it stays the same if the app is renamed.
+    static let nameForGames = "PRESS ANY"
+
     enum Colors {
         static var accent: UIColor { UIColor(named: "AccentColor") ?? .systemPink }
         static var ink: UIColor { UIColor(named: "BrandInk") ?? .label }

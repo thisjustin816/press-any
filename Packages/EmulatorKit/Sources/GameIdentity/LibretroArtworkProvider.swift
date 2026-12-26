@@ -14,7 +14,11 @@ public struct LibretroArtworkProvider: ArtworkProvider {
     }
 
     public func artwork(for lookup: ArtworkLookup) async throws -> ProvidedArtwork? {
-        let system = lookup.system == .gameBoy ? "Nintendo - Game Boy" : "Nintendo - Game Boy Color"
+        let system = switch lookup.system {
+        case .gameBoy: "Nintendo - Game Boy"
+        case .gameBoyColor: "Nintendo - Game Boy Color"
+        case .gameBoyAdvance: "Nintendo - Game Boy Advance"
+        }
         let reserved = CharacterSet(charactersIn: "&*/:`<>?\\|\"")
         let componentCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         guard let systemPath = system.addingPercentEncoding(withAllowedCharacters: componentCharacters) else { return nil }

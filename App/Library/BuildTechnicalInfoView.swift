@@ -16,7 +16,7 @@ struct BuildTechnicalInfoView: View {
 
     @State private var reports: [ToolchainDetectionReport]?
     @State private var errorMessage: String?
-    @State private var header: GBROMHeader?
+    @State private var header: ROMHeader?
     @State private var headerUnavailable = false
     @State private var patchItems: [PatchRecipeItem] = []
     @State private var patchStepsError: String?
@@ -69,7 +69,10 @@ struct BuildTechnicalInfoView: View {
 
                 Section("Header") {
                     if let header {
-                        HeaderRows(header: header)
+                        switch header {
+                        case .gameBoy(let header): HeaderRows(header: header)
+                        case .gameBoyAdvance(let header): GameBoyAdvanceHeaderRows(header: header)
+                        }
                     } else if headerUnavailable {
                         Text("Header unavailable")
                             .foregroundStyle(.secondary)
@@ -147,8 +150,9 @@ struct BuildTechnicalInfoView: View {
     private func loadHeader() async {
         let resolver = container.launchImageResolver
         let buildID = build.id
+        let isGameBoyAdvance = build.system == .gameBoyAdvance
         header = await Task.detached {
-            try? GBROMHeaderParser.parse(resolver.readImage(buildID: buildID))
+            try? ROMHeader(resolver.readImage(buildID: buildID), isGameBoyAdvance: isGameBoyAdvance)
         }.value
         headerUnavailable = header == nil
     }
@@ -193,15 +197,30 @@ private struct HeaderRows: View {
         LabeledContent("Revision Number", value: String(header.revisionNumber))
         LabeledContent(
             "Header Checksum",
-            value: Self.checksum(String(format: "0x%02X", header.headerChecksum), valid: header.headerChecksumValid)
+            value: checksumDescription(String(format: "0x%02X", header.headerChecksum), valid: header.headerChecksumValid)
         )
         LabeledContent(
             "Global Checksum",
-            value: Self.checksum(String(format: "0x%04X", header.globalChecksum), valid: header.globalChecksumValid)
+            value: checksumDescription(String(format: "0x%04X", header.globalChecksum), valid: header.globalChecksumValid)
         )
     }
+}
 
-    private static func checksum(_ stored: String, valid: Bool) -> String {
-        "\(stored) · \(valid ? "Valid" : "Invalid")"
+private struct GameBoyAdvanceHeaderRows: View {
+    let header: GBAROMHeader
+
+    var body: some View {
+        LabeledContent("Title", value: header.title.isEmpty ? "None" : header.title)
+        LabeledContent("Game Code", value: header.gameCode.isEmpty ? "None" : header.gameCode)
+        LabeledContent("Maker Code", value: header.makerCode.isEmpty ? "None" : header.makerCode)
+        LabeledContent("Revision Number", value: String(header.revisionNumber))
+        LabeledContent(
+            "Header Checksum",
+            value: checksumDescription(String(format: "0x%02X", header.headerChecksum), valid: header.headerChecksumValid)
+        )
     }
+}
+
+private func checksumDescription(_ stored: String, valid: Bool) -> String {
+    "\(stored) · \(valid ? "Valid" : "Invalid")"
 }

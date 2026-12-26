@@ -31,7 +31,8 @@ Game Boy Printer emulation with printed-slip image export is prioritized for v1.
   `1.0.5-prerelease.53+19a7b14` (the master commit before the release, under its two labels), run
   on it, and their states load. SameBoy's `iOS/` directory needs its author's written permission to ship
   on the App Store, so none of its code, artwork or layouts are used.
-- GBA comes through an mGBA adapter in a later release, once GB/GBC is feature complete. Other
+- mGBA 0.11.0 for GBA, at the release tag `THIRD_PARTY_NOTICES.md` records, built from its GBA core only.
+  See Game Boy Advance games. Other
   systems aren't planned, but the library, storage, input and core abstractions
   mustn't rule them out.
 - Light and Dark appearance. Pink actions, navy brand lettering and warm gray controller and
@@ -46,12 +47,12 @@ v1 is a good core experience: the library model with search, sorting and favorit
 states with Library Backup, patching, cheats, Quick Play, Fast Forward, rumble, Bluetooth controllers,
 landscape, the built-in layouts, clean screenshot sharing and artwork from a chosen game frame.
 v1.2 adds screen recording, screenshots kept in a Game's Captures, carrying a GB Studio save's
-progress into another build, and collections the player names and fills. Later 1.x releases add
-rewind and slow motion, local link cable play and infrared between linked games, custom Game Boy palettes
-and Super Game Boy borders. The larger roadmap tentatively targets v2.0: iCloud sync,
+progress into another build, and collections the player names and fills. v2.0 adds custom Game Boy
+palettes, Super Game Boy borders, rewind, slow motion and a layout editor. The larger roadmap
+tentatively targets it too: local link cable play and infrared between linked games, iCloud sync,
 the Community Catalog and metadata providers, tags and smart collections, broader archive and
 multi-asset imports, additional artwork providers and documents, frame advance and Quick
-Actions, curated shaders, the layout editor, gameplay notes, external displays,
+Actions, curated shaders, gameplay notes, external displays,
 crash reporting and usage counts, and Developer Mode. The Plus screen's roadmap lists these
 features, so change it with this paragraph (see Pricing).
 
@@ -76,33 +77,40 @@ In the v1.1 development build, Plus includes:
   Plus a game keeps its latest Auto State.
 - **Timed States**: an Auto State every 1, 2, 5 or 10 minutes of library play, with Off as the
   default. Pausing restarts the interval (see Auto State).
+- **Rewind**: go back through the last 5 seconds to 5 minutes of play, 30 seconds unless changed
+  (see Rewind). Without Plus games keep no rewind history, and a stored length is kept.
+- **Slow Motion**: 0.25×, 0.5× and 0.75× from the game menu (see Speed).
 - **Model**: run Game Boy and Game Boy Color games on a Game Boy, Game Boy Pocket, Super Game Boy,
   Super Game Boy 2, Game Boy Color, Game Boy Advance or Game Boy Player (see Settings). Without
   Plus, games play on Automatic and a stored choice is kept. Automatic is free and picks the
   hardware that suits each game.
 - **Print backgrounds**: Wood, Printer, Game Artwork and Custom backgrounds for Game Boy Printer
   prints (see Game Boy Printer). Transparent, Light and Dark are free.
-- **Print history**: Keep Prints at 25, 50 or 100 prints and screenshots per Game (see Library). Without Plus a
-  Game keeps its latest 10.
+- **Print history**: Keep Prints at 25, 50 or 100 prints and screenshots per Game (see Library).
+  Without Plus a Game keeps its latest 10.
+- **Layout editor**: move the Game Boy and Game Boy Advance layouts' buttons and picture, and resize
+  the picture (see Layout editor). Without Plus the built-in layouts play, and stored changes are
+  kept.
 - **GB Studio save migration**: Migrate a Copy, Migrate to Build… and Quick Play with My Progress,
   which carry a GB Studio game's saved variables into another Build (see Build switching and
   compatibility). Migrating makes something new from a save that stays as it was, so without Plus
   that save still plays, copies, backs up and exports, and Start a New Save is free. A migration
   that has started finishes without Plus, and a migrated save stays when Plus is lost.
 - **Longer recordings**: screen recordings past a minute (see Screen recording). Without Plus a
-  recording stops and is kept at 1:00; recording, playing and exporting are free.
+  recording stops and is kept at 1:00; recording, playing, exporting and sharing are free.
 
 Everything else is free: play, saves, manual, Quick and slot states, close and background Auto
 States, Library Backup and every export, patches, cheats, controllers, landscape, Quick Play,
-Fast Forward, Frame Blending, Screen Colors, the layouts, screen recordings up to a minute, and the
+Fast Forward, Frame Blending, Screen Colors, the built-in layouts, screen recordings up to a minute, and the
 Game Boy Printer with its Transparent, Light and Dark backgrounds, Save or Share, Captures, pins
 and the Printer Log.
 
 Plus also includes everything on its roadmap and anything added later, at no extra cost. Some of
 it will be free for everyone, too. The roadmap on the Plus screen is the v2.0 list above, without
-crash reporting and usage counts. Playing GBA games isn't on it, and is separate from the Game Boy
-Advance Model, which runs GB and GBC games. The Plus screen lists GBA games under Also Planned, as
-planned for a later version and free.
+crash reporting and usage counts, and without link play, which is free. Playing GBA games is free
+too, and is separate from the Game Boy Advance Model, which is Plus and runs GB and GBC games.
+Before a purchase, Buy comes above the lists, and a locked option opens the screen with that
+option's feature first.
 `App/Plus/PlusRoadmap.swift` holds the lists.
 
 Plus follows these rules:
@@ -231,7 +239,7 @@ can carry only narrow playthrough settings (cheats, RTC offset, rewind where it 
 v2.0), never a full fifth settings layer.
 
 Steps that change a save keep it first in a safety copy: loading a state that takes the save back,
-switching Builds, Replace from File, replacing a save from Quick Play, Use It Anyway and a restore
+rewinding past an in-game save, switching Builds, Replace from File, replacing a save from Quick Play, Use It Anyway and a restore
 that replaces it. A safety copy is a Save Profile that records the step that kept it. A profile has
 one copy for each step, which the next step of that kind refreshes and renames after its source's
 current name. Before switching Builds, each Build that wrote the save has its own copy, so going
@@ -258,14 +266,14 @@ lifecycle Auto States and crash-recovery checkpoints are separate kinds.
 
 ### Patch recipe
 
-A recipe records its exact base Build and hash, its ordered IPS or BPS patches, each step's
+A recipe records its exact base Build and hash, its ordered IPS, BPS or UPS patches, each step's
 enabled state, each enabled step's input SHA-256, and the hash of its result. The executable
 identity is the result's hash, not the recipe.
 
 ### Cheat
 
 A cheat belongs to one Build, because its codes only fit that Build's exact ROM. The
-`build_cheats` table keeps its name, its Game Genie or GameShark codes (one per line, applied
+`build_cheats` table keeps its name, its codes (one per line, applied
 together), whether it's on, its place in the list, and when it was made and last changed. Each
 Build also has a Cheats On switch for all of its cheats. Copying a Build copies its cheats, and
 moving a Build or merging Games keeps them. They go to Recently Deleted with their Build, come
@@ -433,7 +441,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Sources and safety
 
 - Import Files in the library's + menu, and Share Sheet / Open In, for `.gb`, `.gbc`, `.ips`,
-  `.bps`, `.sav`, `.srm` and `.zip`. Import Files picks one or more files and handles each as if
+  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files and handles each as if
   it had been shared, except that a ROM goes straight to Import Review instead of offering Quick
   Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
@@ -446,13 +454,13 @@ changes the library; review shows what will happen; commit is all or nothing.
   empty, not for an empty collection, or a search or Favorites Only with no match. The in-app browse and download
   described under v2.0 is separate, and takes on Guideline 4.7's index, filtering and age rules.
 - Every picked or shared file is untrusted. Its size is checked before it's read, against a limit
-  for its kind: 8 MB for a ROM (the most a header can declare), 16 MB for a patch, 4 MB for a
-  battery save (TPP1 cartridges can declare 2 MB of RAM), 20 MB for artwork and 4 MB for a
-  variable map.
+  for its kind: 8 MB for a GB or GBC ROM (the most a header can declare), 32 MB for a GBA ROM
+  (the most its cartridge can hold), 64 MB for a patch, 4 MB for a battery save (TPP1 cartridges
+  can declare 2 MB of RAM), 20 MB for artwork and 4 MB for a variable map.
 - Staging copies only regular files, never links or folders, under a fixed name. The sender's file
   is never changed. The staging folder is emptied at launch.
-- An IPS patch's trailing size can only truncate the result. A patch result over 8 MB fails when
-  the Build is made.
+- An IPS patch's trailing size can only truncate the result. A patch result over 8 MB,
+  or 32 MB for a GBA game, fails when the Build is made.
 - Artwork is decoded when it's set and stored as a PNG no larger than 1024 pixels on its long
   edge; a file that isn't a readable image is refused.
 - The SameBoy bridge refuses images over 8 MB and checks the memory SameBoy will allocate first,
@@ -555,15 +563,19 @@ changes the library; review shows what will happen; commit is all or nothing.
 
 ### No-Intro data
 
-The app bundles No-Intro's Game Boy and Game Boy Color data. DAT-o-MATIC's Data Usage License
+The app bundles No-Intro's Game Boy, Game Boy Color and Game Boy Advance data. DAT-o-MATIC's Data Usage License
 allows any lawful use, commercial included, with no attribution required; the app credits
 No-Intro in Acknowledgements anyway, with the data's date.
 
-- The source is DAT-o-MATIC's DB export for both systems. It lists every file No-Intro knows,
+- The source is DAT-o-MATIC's DB export for each system. It lists every file No-Intro knows,
   trusted dumps and scene releases, with each game's title, region, languages, status, version and
-  flags, and marks bad copies file by file. A generator turns the two exports into one compact
+  flags, and marks bad copies file by file. A generator turns the exports into one compact
   bundled file: per game its canonical name, those fields and its family's root, and per file its
   SHA-1, size and bad flag. The key is SHA-1 because the export lacks SHA-256 for many GBC files.
+- Game Boy Advance data can also come from the standard DAT, which lists only No-Intro's own
+  dumps, so a scene release it hasn't dumped stays Unknown. The DAT has no separate fields; the
+  generator reads them from each name by No-Intro's naming convention, including the language a
+  name leaves out because it's the region's own. A boot ROM in it isn't a game.
 - Refreshing is a human step, about every three months: a maintainer downloads the exports in a
   browser, runs the generator and opens a pull request. Nothing downloads from DAT-o-MATIC
   automatically, because it bans clients it takes for bots and lifts bans only by email. CI warns
@@ -731,11 +743,11 @@ isn't stored.
 
 ## Patching
 
-- IPS and BPS for v1, through a pluggable format system; IPS32, UPS, xdelta and others later.
+- IPS, BPS and UPS, through a pluggable format system; IPS32, xdelta and others later.
   Unsupported formats are identified and reported.
 - Patching keeps the base ROM, the original patch files, the recipe and the result's hash. A
   patch's result is always a new Build, and toolchain detection runs on it.
-- A base mismatch warns and allows an explicit Apply Anyway. For BPS, the warning compares the
+- A base mismatch warns and allows an explicit Apply Anyway. For BPS and UPS, the warning compares the
   expected and selected input sizes and CRC32s.
 - A patched Build's system comes from the patched ROM's own header, so a patch can turn a GB game
   into a GBC one or the reverse. A result too short for a header is refused.
@@ -1087,6 +1099,43 @@ fresh build.
   move keeps the session, as for prints and recordings.
 - v2.0: notes and debug captures in a session, moved over transactionally on promotion.
 
+### Game Boy Advance games
+
+`GameBoyAdvancePlay.isOn` turns the feature on for the whole app; without it GBA games already in the
+library still play.
+
+- Quick Play, the library's importer and shared files, zips included, take `.gba` files up to 32 MB.
+  A file whose header lacks the fixed byte every cartridge has is refused.
+- The game runs on mGBA with its built-in replacement for the GBA's BIOS, so no BIOS file is needed.
+- In the library a GBA game has Builds, Save Profiles, states, Auto State, patches, artwork,
+  exports, cheats and backups like any other. A Quick Play session joins it through Add to Library with its
+  save and where it left off. Gameplay recording works as in other games, and its video is 960×640.
+  Variable maps are for GB and GBC games, and Made With recognizes other tools in a GBA
+  game (see Toolchain detection).
+- A Game holds GBA Builds or GB and GBC Builds, never both, because its Builds share Save Profiles.
+  Import Review and Merge offer only Games of the same kind.
+- Its settings leave out what only a Game Boy has: Model, Screen Colors, Game Boy Advance Colors, Button
+  Bounce, the audio filter, Skip Boot Logo and the camera. App Settings has a Game Boy Advance page
+  beside the other systems. The Model chosen for all games doesn't apply to it.
+- The presets set its screen, Frame Blending and Color Correction as they do for a Game Boy Color
+  game with Game Boy Advance features (see Picture), because GBA games brighten their colors for the
+  same dark screen: Nostalgic is the Backlit GBA SP LCD with Modern Accurate, Accurate the Game Boy
+  Advance LCD with Original, and Clean the game's own colors. Color Correction under Customize offers
+  the same choices as for that game.
+- Technical Info shows the header's title, game code, maker code, revision and checksum. A wrong
+  header checksum is noted in Import Review and doesn't stop the import.
+- The picture is 240×160. Controller Layout offers Game Boy Advance, which takes the place of Game
+  Boy, and Playtiles, both with L and R (see Controller layouts). A controller's shoulder buttons
+  are L and R.
+- The cartridge clock is the iPhone's own time. mGBA picks a game's kind of save and clock by its game
+  code, and gives an edited Pokémon Ruby, FireRed or Emerald the 128 KB save and the clock.
+- Rumble, tilt and turning work in the games that shipped with them, which mGBA knows by game code
+  (see Motion cartridges, and Controllers, haptics and rumble). Rumble's strength is the share of
+  each frame the motor runs.
+- **Sunlight** in the game menu, shown only for a game with a light sensor, such as Boktai, sets how
+  much sun it senses: Dark, steps of 10%, or Full Sun. It starts at 50% and keeps the last choice for
+  the next game, on this phone. The iPhone's own sensors aren't used.
+
 ## Gameplay
 
 ### Controller layouts
@@ -1122,6 +1171,19 @@ for any unexpected disconnect.
   and controls respond across both the frame and the artwork. A raised alignment guide marks where the physical overlay
   sits. Landscape fits two sideways tiles with their D-pads at the top, each with its own guide.
   The skin's artwork isn't used.
+- **Game Boy Advance** is what Game Boy becomes for a GBA game: an open Game Boy Advance SP
+  (AGS-001) in portrait and a Game Boy Advance (AGB-001) in landscape (see Landscape), both measured
+  from Evan-Amos's photographs on Wikimedia Commons and drawn at about 6.1 points per millimeter. In
+  portrait the hinge runs below the picture with L and R at its ends, coming in from the screen's
+  sides. The D-pad sits in a round hollow and A and B in a slanted one, all three the size of the
+  Game Boy layout's, and at its height wherever the picture leaves room. SELECT and START are round
+  buttons side by side at the bottom, named above. The space a GBA picture's shorter shape leaves
+  goes to the lid: a deeper bezel, and body above and below it. A screen
+  too short for the hardware's spacing moves SELECT and START up and leaves out the speaker holes.
+- **Playtiles** for a GBA game puts L and R on the alignment guide, just above the physical
+  controller, where the Delta skin has its Quick Save and Quick Load buttons. A touch above them, out
+  to the screen's edge, counts too. The picture's frame is the skin's width and as tall as the wider
+  picture needs.
 
 The controls are drawn in code on a controller body behind them. Every control is raised like
 the menu button: a face lit from above, light along the inside of its top edge and shade along its
@@ -1133,7 +1195,8 @@ into shade that fades out toward the center with no hard edge. Each arm has an a
 it, and the dip at the center is lit as a hollow. The Game Boy layout prints "A" and "B" below the
 buttons along their tilt and "SELECT" and "START" level below their pills; portrait Playtiles keeps
 unlabeled buttons and labeled pills. Landscape Playtiles labels each remapped button with the
-input it sends.
+input it sends. The Game Boy Advance layout's buttons are all one gray, like the hardware's, with A, B,
+L and R pressed into their faces.
 
 **Controller Theme** (app-wide, Match System by default): Classic uses an original Game Boy's
 form with the app's colors (warm gray body, gray lens, pink A and B, dark
@@ -1146,13 +1209,12 @@ landscape) and Playtiles share the same direction rule: the weaker axis must exc
 stronger one as well as the center dead zone to count as a diagonal. Away from the dead zone,
 each diagonal spans about 22.5° around a corner (45°), and each cardinal spans about 67.5°.
 The center dead zone stays at 16% of the pad's half-width on each axis.
+When opposite directions are held at once, by two thumbs or by the D-pad and a controller, the game
+gets only the newest; the older one returns if it is still held after the newer is released.
 The controller layout keeps the name Game Boy because it describes the hardware it recreates; the
 App Store name, keywords and icon carry no Nintendo trademarks.
 
-v2.0: a lightweight layout editor (screen and control position and size,
-opacity, touch areas, separate portrait and landscape, a few control styles, saved presets),
-opened from the game with the frame frozen for alignment and offering Save for This Game or Update
-Shared Preset; Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
+v2.0: Minimal, Fullscreen and one-handed presets; layout sharing through Files; per-device calibration for passive
 accessories such as Playtiles and GameBaby, which are chosen by hand (an identifiable accessory
 may suggest a preset, never switch to it); optional gestures, off by default; optional Turbo A
 and B, not in the default layout.
@@ -1163,6 +1225,31 @@ v2.0: when the chosen layout fits a physical controller over the bottom of the s
 does (and any later layout like it), the whole app moves into the top part of the screen that
 stays visible: the library, Game Details, Settings, sheets and menus fit above the controller, and
 its buttons move a focus through them, so the app can be used without taking the controller off.
+
+### Layout editor
+
+Edit Layout in the game menu (Plus) pauses the game and outlines everything that moves: the D-pad,
+each button and the game picture. Dragging one moves it, and the controller redraws under the
+finger. A small panel over the picture has Smaller and Larger for the picture, Cancel, Reset and
+Done. It fades while something is dragged, and sits where it hides the fewest controls. VoiceOver
+finds each piece by name with Move Up, Down, Left and Right.
+
+- The Game Boy layout and, for GBA games, the Game Boy Advance layout can be edited. Playtiles
+  can't, since its buttons sit under the physical ones, so Edit Layout is dimmed there and says why.
+- Changes apply to every game, and a Game Boy or Game Boy Color game's layout, a GBA game's,
+  portrait and landscape each keep their own. Turning the phone while editing brings up the other
+  orientation, and Done saves both. Reset puts the layout on screen back to the built-in one.
+- The picture's sizes are whole device pixels per game pixel, so its pixels stay even, from one
+  point per game pixel to the largest that fits. Its glass follows it.
+- Everything stays on the screen, inside the safe area or as far out as the built-in layout puts it,
+  and nothing covers the Press Any button, so the menu always opens. A button may sit over the
+  picture.
+- A moved button takes its touch area along. The area stops halfway to a neighbor drawn apart from
+  it, so one touch doesn't press both.
+- A and B lose the channel that joins them once they move apart. The SP's hinge and speaker holes
+  go when something moves onto them, and the hinge when L or R leaves it.
+- Changes are stored in points from the built-in places, in the library's settings, so backups
+  include them and a phone of another size keeps them within its own screen.
 
 ### Landscape
 
@@ -1190,6 +1277,12 @@ Game Boy layout's sizes and drawing, and the game controls clear the phone's saf
 releases held input and keeps the game running or paused as it was, with Resume centered on the
 picture. A connected controller still hides the touch controls.
 
+For a GBA game the layout follows the hardware's own sizes too: a 19.4 mm D-pad, and A and B at
+9.1 mm on its 18.6° slope, moved a little closer together to leave the picture more
+room. L and R come down from the top edge above each side's controls. The bezel bows out above and
+below the picture and is deeper below it, and the Press Any button sits under A and B, where the
+hardware has its speaker.
+
 Playtiles landscape uses two copies of the measured portrait control band, turned clockwise with
 both D-pads at the top. Each physical tile is 40 mm tall in portrait, so its full body takes 40 mm
 across the phone when turned sideways. The game picture fits above the menu and between the full
@@ -1205,7 +1298,9 @@ Left and Down send B.
 The physical A button on each tile sends START, and each physical B button sends SELECT. The
 portrait layout's software START and SELECT pills are omitted. Duplicate buttons combine with
 other touches and release independently. The menu is centered beneath the game picture,
-clear of both overlays.
+clear of both overlays. For a GBA game, L and R sit at the top of the screen in line with each
+tile's guide, L beside the picture and R at the right edge. Neither tile covers them, so index
+fingers reach them over the top while the thumbs stay on the tiles.
 
 ### Game menu
 
@@ -1217,11 +1312,12 @@ clear of both overlays.
 - Opening the menu stops frames and audio and releases held input. A row of icons at the top
   holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
-  pictures and dates; then Cheats, Capture, Game Boy Camera for a camera cartridge, Sound,
-  Settings, and Restart beside Close Game, in red, in
-  their own section. The game stays paused after the menu closes, after changing Fast Forward
-  and after returning from another app, until the player chooses Resume. A paused game's Resume
-  button sits centered on the game picture. With that overlay exposed, any fresh non-directional
+  pictures and dates; then Cheats, Slow Motion, which opens its speeds and names the one in use,
+  Capture, Game Boy Camera for a camera cartridge, Link Cable (see Link cable), Sound, Edit Layout
+  (see Layout editor), Settings, and Restart beside Close Game, in red, in their own section. The game stays paused after the menu
+  closes, after changing Fast Forward or Slow Motion and after returning from another app, until the
+  player chooses Resume. A paused game's Resume
+  button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
   controller button press resumes too: face buttons, Start/Menu, Select/Options, shoulders,
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
   Directional input leaves it paused. The resume press is consumed until released.
@@ -1233,6 +1329,85 @@ clear of both overlays.
 - The controller's Menu button opens the menu; pressing it again closes the menu and resumes.
   The Home button is reserved for the system. Button customization uses iOS Settings (see
   Controllers, haptics and rumble).
+
+### Link cable
+
+**Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
+another game on the same one. Link play is free, infrared included.
+
+#### Nearby iPhone
+
+Two people each play their own game, with their own save, on their own iPhone. No ROM, save or
+state is sent, only what a link cable would carry.
+
+- **Nearby iPhone…** opens the Link Cable sheet. Bringing the tops of the iPhones together while it
+  shows offers the link through SharePlay, and the other iPhone links once its person accepts. With
+  no game open there, the app asks for one and links when it opens; an invitation lasts 5 minutes.
+  SharePlay delivers only the invitation.
+- Without the bump, both people open the sheet. Each sheet shows its own four-digit code and lists
+  the other iPhones that are looking. Choosing one asks the person holding it, and two people who
+  choose each other link at once. An iPhone playing the other kind of game is listed, says so and
+  can't be chosen. After 15 seconds with nobody found the sheet says what to check, and with Local
+  Network off for the app it says so and offers **Open Settings**.
+- The iPhones connect to each other directly, on their Wi-Fi network or without one, never over the
+  internet or cellular. Both need a version of the app that speaks the same link format; otherwise
+  the sheet says to update.
+- A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another
+  Game Boy Advance game.
+- Each iPhone runs ahead of what the other has sent and corrects its own game when that differs, so
+  the delay between them doesn't slow play. When one iPhone falls quiet or its game pauses, the other
+  game waits, and the logo's capsule reads **Waiting…** instead of **Linked**.
+- Games that trade by infrared, such as Mystery Gift in Pokémon Gold, Silver and Crystal, use the
+  same link. Once both games switch on their infrared sensors the two consoles face each other, and
+  when one switches it off for two seconds or uses its link port they are back on the cable. The
+  picture can stand still for a moment as they turn. Both games have to run on a Game Boy Color,
+  unless the cartridge has an infrared port of its own.
+- A save is written only from a moment both iPhones agree on. When the cable comes out, each game
+  goes back to the last such moment, at most a fraction of a second, and carries on alone.
+- **Unplug** in the game menu takes the cable out on both iPhones. So do closing the game and a lost
+  connection. The other iPhone says which it was, and its capsule reads **Unplugged** or **Link lost**
+  until its game menu has been open.
+- States, Auto State, Timed States, session recovery, Restart, Fast Forward, Slow Motion, rewind,
+  gameplay recording and the Game Boy Printer are off while linked. The game menu keeps their items,
+  disabled with the reason. A recording in progress stops and is kept. Plugging in
+  keeps an Auto State first. A changed Model waits for the game's next start.
+
+#### Two games on one iPhone
+
+**Another Game on This iPhone…** picks the second game,
+its Build when it has several, and its Save Profile; New Save Profile makes one named “Player 2”.
+A Game Boy or Game Boy Color game links to either kind, and a Game Boy Advance game to another Game
+Boy Advance game. The same Game can be on both sides, with a different Save Profile on each.
+
+- Both games run at once, and one is on screen. The logo's capsule reads **Game 1** or **Game 2**
+  for as long as they are linked, and its **Switch** button changes which game is seen, heard and
+  controlled; the game menu has the same choice by name. The other game runs along silently with no
+  buttons held. Each game shows with its own settings.
+- Game Boy Color games also see each other's infrared light, as if the two consoles faced each other,
+  for games that trade that way, such as Mystery Gift in Pokémon Gold, Silver and Crystal. Start it in
+  one game, Switch, and start it in the other. It needs both games to run on a Game Boy Color, since a
+  Game Boy Advance has no infrared port, unless the cartridge has one of its own.
+- Fast Forward, pausing and going to the background cover both games, and Fast Forward stays as it
+  was through Switch. Restart restarts the game on screen, leaves the cable in and keeps no Auto
+  State.
+- Each game writes its own save as usual. States, Auto State, Timed States and session recovery are
+  off while linked, since a state holds one console and the other would carry on without it. So are
+  rewind, Slow Motion, gameplay recording and the Game Boy Printer, whose port the cable takes. Screenshots, cheats and
+  the sensors work in the game on screen. A changed Model waits for the game's next start.
+- Plugging in keeps an Auto State of the first game, unless it can't be written, which cancels the
+  link. If iOS ends the app while linked, the first game reopens on its own from there, or from its
+  save when it has saved since.
+- **Unplug** saves and closes the second game with an Auto State and leaves the first playing. When
+  the second game's save can't be written, the games stay linked. Close Game unplugs, then saves and
+  closes both, each with an Auto State.
+- A save that needs a decision first, because another Build wrote it, it waits for a GB Studio
+  migration or its file may be damaged, isn't linked; the picker says to play it on its own.
+
+Neither kind of link works in Quick Play, which has no Save Profile to link and says to add the game
+to the library.
+
+- Not supported: more than two consoles, Game Boy Advance games that send themselves to a console
+  with no cartridge, the Wireless Adapter, and linking a Game Boy Advance game to a Game Boy one.
 
 ### Game Boy Camera
 
@@ -1397,6 +1572,19 @@ emulation is later work.
   back to Fill when not even one whole multiple fits. Fill draws as large as the frame allows at
   10:9, sampling each pixel flat and blending only across its edges. On the Game Boy layout the
   frame itself follows the setting.
+- **Super Game Boy Borders** (App, System, Game or Build; Off by default; On needs Plus; outside the
+  presets) draws the border a game sends a Super Game Boy around the picture. A television shows it,
+  so it appears on the Super Game Boy, Super Game Boy 2 and Game Boy Player, and Automatic picks one
+  of those for a game with Super Game Boy support (see Model). The bordered picture is 256×224 and
+  takes the 160×144 picture's place in its frame, so the layouts and controls don't move and the game
+  is smaller; Screen Scaling and the display filter apply to the whole of it, as a television would.
+  On a Super Game Boy the border is live: its own until the game sends one, then the game's, with the
+  fade between them and any later border. A game sends no border to a Game Boy Player, so a hidden
+  Super Game Boy 2 plays the first ten seconds of it in the background each time it starts, and the
+  border it was sent then shows for the whole game. A game that sends none in that time, as one that
+  waits for a button does, plays without a border. The setting changes the open game at once. Share
+  Screenshot includes the border; artwork, state thumbnails, recordings and exported videos show the
+  160×144 picture. Without Plus borders are off whatever is stored.
 - **Screen Colors** (System, Game or Build; free) is a different setting for each kind of hardware, and
   only the one for the hardware the game runs on shows: in Game Boy or Game Boy Color settings,
   and in the Settings of a Game, a Build or the open game. Under Automatic that's the hardware
@@ -1414,15 +1602,28 @@ emulation is later work.
     The list groups Console Palettes, Button Palettes
     and Game Palettes. Color names appear above a smaller subtitle with the console, button
     combo or game in parentheses, such as Brown (Up)
-    and Black & White (Left + B). Black & White is the only grayscale choice; saved legacy
+    and Black & White (Left + B). Black & White is the only grayscale choice there; saved legacy
     grayscale selections resolve to it in the list. Each choice includes an aligned thumbnail showing
     four background swatches above the two sprite palettes, in Game Boy shade order (0-3).
     Thumbnails use uncorrected colors. No buttons need to be held. The palettes keep separate
     background, OBJ0 and OBJ1 colors, work with Skip Boot Logo on or off, and use the resolved
     color correction setting. Game Boy Color games keep their own colors and correction choices.
-  - On a Game Boy Color, Advance or Player, colors are **Color Correction**, a preset setting
-    under Customize: Balanced (SameBoy's Modern Balanced, and the default outside a preset),
-    Modern Accurate, Soft, Boost Contrast, Reduce Contrast, Low Contrast, or Original, which shows
+    Below them, **All Game Boy Color Palettes** lists all 51 palettes the Game Boy Color's boot ROM holds for
+    Game Boy games, by their number there (0 to 50) and by the games it gives them to, and searches
+    both: 17 and Mole Mania find the same one. A number that is already a built-in palette selects
+    that one.
+    **Your Palettes**, right after Default, holds the player's own. New Palette starts from the colors in use and sets four
+    shades each for the background and the two sprite palettes over a small scene drawn with them, or
+    copies a built-in palette's; the pencil edits one, and deleting one asks first. A custom palette shows exactly the
+    colors picked, whatever the Color Correction, and the lightest background color while the game
+    has the screen off. Palettes are kept once for the whole library and chosen by reference, so
+    editing one changes every game that uses it, and where a deleted one was chosen the setting
+    inherits again. A library backup carries them, and restoring keeps the palettes on both sides; a
+    Game package doesn't, so there the Game inherits. All of this is free, as every palette is, with
+    no limit on how many.
+  - On a Game Boy Color, Advance or Player, and in a GBA game, colors are **Color Correction**, a
+    preset setting under Customize: Balanced (SameBoy's Modern Balanced, and the default outside a
+    preset), Modern Accurate, Soft, Boost Contrast, Reduce Contrast, Low Contrast, or Original, which shows
     the colors as the game stores them. Soft, described in the list as "Modern Accurate made
     softer, like a bright modern backlit screen", takes a fifth of Modern Accurate's color away
     and lifts the middle tones a little, keeping black and white (see
@@ -1490,19 +1691,50 @@ emulation is later work.
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
-- Later 1.x: slow motion at 0.25×, 0.5× and 0.75×; rewind with 5 s, 15 s, 30 s, 1 min, 2 min and 5 min
-  presets, memory-budgeted so the effective length can shrink on smaller devices, muted by
-  default, surviving a brief trip to the background but never saved as a timeline.
+- **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Off returns the game to
+  normal, and choosing Fast Forward replaces it. The logo's capsule shows the speed. It ends when the game closes
+  and isn't part of a state.
+- **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
+  pitch falling. Inheritable, applied at once when changed from the game's Settings.
 - v2.0: Fast Forward from layouts, controller buttons and gestures through Quick Actions, hold or
   toggle; frame advance and a frame counter.
 
-### Tilt cartridges
+### Rewind
 
-A cartridge with a tilt sensor (MBC7), such as Kirby Tilt 'n' Tumble, reads the iPhone's tilt
-while the game runs, in library play and Quick Play. The way the phone is held when play starts is
+- Holding any of these goes back through the game, and letting go continues from there: the left
+  trigger on a controller, the **Rewind** button beside Resume on a paused game, and, with
+  Settings > Controls > **Hold Game to Rewind** on (off by default), the game picture. Tap Game for
+  Menu gives the picture to the menu, so it turns Hold Game to Rewind off while it's on. A game that was paused stays paused.
+- It goes back at twice the game's speed for the first three seconds held, then at 8×. A badge on the
+  picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
+  about two seconds each time, and VoiceOver says how far the game went and how much is left. A
+  touch of the button too short to see says to hold it.
+- Without Plus the game menu lists **Rewind (Plus)**, which opens the Plus screen, and the paused game
+  shows no Rewind button.
+- **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
+  applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
+  memory can keep less than 5 minutes, and an iOS memory warning drops the older half.
+- Rewinding is silent. It makes no sound, rumble or print, and time spent rewinding counts as
+  playtime. The picture steps about 15 times for each second of the game.
+- History belongs to the open game, on its Build and Save Profile. It lasts through pausing, a trip to
+  the background and loading a state, so a loaded state can be rewound. Restart and closing the game
+  clear it, and it is never saved.
+- The game's save is written before rewinding starts and isn't written again until it ends. Going
+  back past an in-game save takes the save back too, so the newer one is kept as "<profile> before
+  rewinding", one copy that each such rewind refreshes, and a message names it. When the save or the copy can't be written,
+  the game stays where it was and says so. Quick Play keeps no copy.
+- Linked games can't rewind (see Link cable), and an unplugged one can't go back past the link.
+- A recording keeps nothing while the game rewinds and carries on from where it lands. A print in
+  progress ends there. A GB cartridge's clock isn't moved back.
+
+### Motion cartridges
+
+A cartridge with a tilt sensor, such as Kirby Tilt 'n' Tumble (MBC7) or the GBA's Yoshi
+Topsy-Turvy, reads the iPhone's tilt while the game runs, in library play and Quick Play. The way the phone is held when play starts is
 level, and turning the screen to another orientation makes the new position level. **Recenter
 Tilt** in the game menu, shown only for these cartridges, makes the current position level. Tilt
-beyond 2 g reads as 2 g. The motion sensor runs only while the game runs and needs no permission.
+beyond 2 g reads as 2 g. A GBA cartridge that senses turning, such as WarioWare: Twisted!, reads how
+fast the iPhone turns like a steering wheel, with nothing to recenter. The motion sensor runs only while the game runs and needs no permission.
 
 ### Controllers, haptics and rumble
 
@@ -1516,8 +1748,9 @@ beyond 2 g reads as 2 g. The motion sensor runs only while the game runs and nee
   exposed Resume overlay accepts any fresh non-directional button press, and so does the
   on-screen A, B, START and SELECT. A menu, sheet, alert, inactive scene or state operation blocks
   that shortcut, and its press is consumed until released.
-  Every Game Boy button keeps a controller button. The shoulders and triggers are left for Rewind and
-  Fast Forward.
+  Every Game Boy button keeps a controller button. The shoulders are L and R in a GBA game and do
+  nothing in a GB or GBC one. The left trigger rewinds while held (see Rewind); with rewind off it
+  resumes a paused game like the other buttons. The right trigger is left for Fast Forward.
 - Button mapping belongs to iOS: Settings > General > Game Controller customizations apply,
   including per-app ones, and are how a player moves any button. Press Any's defaults above are fixed: it has no button
   mapping of its own and won't add one. It declares Extended Gamepad support, which iOS
@@ -1559,11 +1792,11 @@ explicit overrides, the UI shows where an inherited value comes from, and Reset 
 clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
 the narrow playthrough overrides above. Sound is app-wide.
 
-Inheritable today: controller layout, Orientation, Screen Scaling, Screen Colors (lists from System
-down), the Gameplay preset's settings (Display Filter, Frame Blending, Color Correction, Game Boy
+Inheritable today: controller layout, Orientation, Screen Scaling, Super Game Boy Borders, Screen Colors (lists from
+System down), the Gameplay preset's settings (Display Filter, Frame Blending, Color Correction, Game Boy
 Advance Colors and Button Bounce, from System down in Settings), Model, Fast Forward Speed and
-Audio, Resume Games, Timed States and Skip Boot Logo.
-App-wide: Controller Theme, Sound, Tap Game for Menu, Touch Haptics, Hide Touch Controls with a
+Audio, Slow Motion Audio, Rewind Length, Resume Games, Timed States and Skip Boot Logo.
+App-wide: Controller Theme, Sound, Tap Game for Menu, Hold Game to Rewind, Touch Haptics, Hide Touch Controls with a
 Controller, and the region and language order.
 
 App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
@@ -1571,10 +1804,11 @@ Game's or Build's settings use:
 
 - **Gameplay**: Game Boy and Game Boy Color, each a page with that system's settings, starting
   with its Gameplay preset.
-- **Display**: Orientation and Screen Scaling.
-- **Controls**: Controller Layout and Controller Theme; Touch Haptics and Tap Game for Menu under
-  Touch; Hide Touch Controls under With a Controller.
-- **Playing**: Sound; Fast Forward's Speed and Audio; Resume Games and Skip Boot Logo; Model;
+- **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
+- **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
+  to Rewind (needs Plus) under Touch; Hide Touch Controls under With a Controller.
+- **Playing**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio and Rewind's Length, which
+  need Plus; Resume Games and Skip Boot Logo; Model;
   Keep Prints under Game Boy Printer (App-only, needs Plus); Save States
   (Slots, Name New States, Keep Save States and Keep Auto States, all App-only; Timed States is
   inheritable and needs Plus).
@@ -1590,8 +1824,8 @@ The settings for a system, a Game, a Build or the open game are one form: a page
 for a system, and otherwise a sheet short enough to sit at half height over a paused game. They're
 grouped under Gameplay (Preset, Model, Screen Colors where the hardware shows a palette, and
 Customize: Color Correction and Game Boy Advance Colors on the models that have them, Display
-Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling), Controls (Controller
-Layout), Fast Forward (Speed, Audio) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
+Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling, and Super Game Boy Borders outside Game Boy Advance settings), Controls (Controller
+Layout), Fast Forward (Speed, Audio), Slow Motion (Audio), Rewind (Length) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
 comes from, such as "From Game Boy settings", or that it's set here.
 
 **Model** is the hardware a game runs on, set like the other settings at every level. It's one
@@ -1622,8 +1856,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   1. A game made for the Game Boy Color (CGB flag 0x143 with bit 7 set, 0x80 or 0xC0): **Game Boy
      Color**. With Super Game Boy borders on, one that also supports the Super Game Boy (as in
      rule 2) plays on a **Game Boy Player**, with its television look. Borders are a setting
-     (`superGameBoyBorders`) that inherits like the others, is off by default, and has no control
-     yet, so every player gets Game Boy Color; showing it and drawing the border come later.
+     (`superGameBoyBorders`) that inherits like the others and is off by default (see Picture).
   2. A game that supports the Super Game Boy (SGB flag 0x146 = 0x03 with old licensee 0x14B =
      0x33): **Super Game Boy 2**, which runs at the Game Boy's own speed and pitch, where the
      original Super Game Boy runs about 2.4% fast. The licensee check matches the hardware, which
@@ -1688,9 +1921,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   still runs on a Game Boy Advance and can tell. Original colors look the same on both. Game Boy
   Color settings on Automatic list it too, since Automatic plays the listed games on a
   Game Boy Advance, whose Nostalgic uses As on a Game Boy Advance (see Picture).
-- The Super Game Boy border isn't drawn yet: it makes the picture 256×224, which the layouts,
-  screenshots and thumbnails don't fit. Custom border editing comes after the border. A Super Game
-  Boy game on Automatic plays on a Super Game Boy 2 in the colors it sends, without its border.
+- A Super Game Boy game on Automatic plays on a Super Game Boy 2 in the colors it sends, and inside
+  its border with Super Game Boy Borders on.
 - Quick Play always uses Automatic, and its preset settings follow the hardware Automatic picks,
   a listed release's image included. Resuming its autosave keeps the hardware the autosave was
   made on.
@@ -1729,7 +1961,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - ROM document types also accept the identifiers in the public emulator plists below, so
   Press Any remains a handler when iOS resolves an extension to one of those types. Delta's
   current plist maps both `.gb` and `.gbc` to its `.game.gbc` identifier; it declares no separate
-  `.game.gb`. No dedicated IPS/BPS identifiers were verified in these plists, so patches keep
+  `.game.gb`. No dedicated IPS, BPS or UPS identifiers were verified in these plists, so patches keep
   Press Any's imported identifiers only.
 
 | Public Info.plist source | `.gb` identifier | `.gbc` identifier |
@@ -1749,7 +1981,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   Zip64 or damaged selected game file or globals file is refused. A zip with a root
   `backup-manifest.json` is a Library Backup instead and opens Restore Review.
 - A shared ROM offers Quick Play or Import to Library. A shared patch opens Open Patch, which
-  needs a Game and a base Build. A BPS patch records its base ROM's size and CRC32, so Open Patch
+  needs a Game and a base Build. A BPS or UPS patch records its base ROM's size and CRC32, so Open Patch
   preselects the Build whose image matches, checking only images of that size. Without one, a
   Game whose title matches the patch's is preselected with its Base Build. A shared save opens
   Open Save, which imports it as a new Save Profile in the chosen Game. The Game is preselected
@@ -1769,7 +2001,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 
 - A square box-art grid (Show Titles on by default, and one column at accessibility text sizes) and
   a compact list, with search by primary title and aliases. Cartridges without artwork take a color
-  per system and print the title on the label.
+  per system and print the title on the label; Game Boy Advance ones have their own wide shape.
 - The toolbar holds Settings, the wordmark, More and Add, as Photos and Files arrange theirs. More
   opens Select, with Reorder in the list under Manual; Grid and List as a row of icons; Sort By;
   Show Titles in the grid; and Favorites Only. Add opens Import Files and New Collection, then Quick Play ROM, Quick
@@ -1856,7 +2088,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 - Build Info opens Build Details, which links to Technical Info. Technical Info shows hashes (four
   groups of 16 on two lines, copied by touch and hold), the stored metadata, verification, when
   the Build was added, the cartridge header, read-only, and Made With: an engine such as GB
-  Studio above the toolchain it runs on, names as their projects spell them, version ranges as
+  Studio above the toolchain it runs on, then a GBA game's libraries, names as their projects spell them, version ranges as
   "x to y" or "x or later".
   The Header section reads the Build's resolved image, so a patched Build shows its own header:
   title, Game Boy, Game Boy Color compatible or Game Boy Color only, the cartridge type by name
@@ -1920,13 +2152,52 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
 
 ## Toolchain detection
 
-A port of gbtoolsid's fingerprint logic and data, never its command-line tool. One detector
-serves Import Review, Technical Info, Quick Play and the save check. A Build keeps one report per
+For GB and GBC games, a port of gbtoolsid's fingerprint logic and data, never its command-line
+tool. The same detection serves Import Review, Technical Info, Quick Play and the save check. A Build keeps one report per
 detector; Technical Info detects again and keeps a changed result, and "not recognized" is a
 stored result. Each finding carries a version or range, evidence, and a confidence from its own
 signatures: high for two or more, medium for one, low when inferred. Layers can coexist (GB
-Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed. Detection never names
-or groups a Game and never proves two saves compatible.
+Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed.
+
+For GBA games it recognizes sound drivers. Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or
+m4a, and Maxmod (`*maxmod*`), common in homebrew, write a name into every ROM that has them. Other
+drivers with a name of their own, such as GAX with its version, Krawall and MusyX, are found by their
+texts or by byte signatures chosen from vgmid (`THIRD_PARTY_NOTICES.md` says which). A driver known only by
+the studio or person who wrote it, such as Natsume, is named only when nothing else was found and no
+second studio matches: no name is better than a wrong one.
+
+It also recognizes the tools a GBA game was built with (`GBAToolsDetector`):
+
+- Startup code, compared only where the console starts running the ROM: Nintendo's SDK, devkitARM,
+  libugba, and the engines agb, ZigGBA and the Rust `gba` crate.
+- Texts: Nintendo's Link Cable and Wireless Adapter libraries, Butano, agb and gba-link-connection
+  with their versions, the source paths Rust and Nim keep for failed checks, GBFS, PocketNES and
+  Goomba Color.
+- Library functions: GCC's division routines, in the form Nintendo's compiler has and GCC's present one,
+  and the interrupt handlers of libtonc, libgba and libseven.
+
+Homebrew copies the texts of Nintendo's save and clock libraries, such as `FLASH1M_V103`, so that
+emulators pick the right hardware. They are named only in a ROM that shows Nintendo's SDK another way.
+Engines and SDKs can hide these marks, so a missing one means nothing. For the same reason, a
+difference between two GBA Builds' tools doesn't warn about their saves or decide which Game an
+imported ROM belongs to.
+
+Detection never names or groups a Game and never proves two saves compatible.
+
+## App detection
+
+A GB or GBC game can ask whether it's running in Press Any and which version, by writing a fixed
+sequence to an address no console uses. [App detection](app-detection.md) has the exchange for game
+makers. A game that doesn't ask runs exactly as it would without it, and there is no setting. GBA games
+can't ask.
+
+A game that found the app can color the on-screen controller: one color for A and B, and one for the
+D-pad, START and SELECT. The body and its lettering stay in the Controller Theme, and text on a button
+turns dark or light to stay readable. When the game opens, its colors fade in under a glint of light
+that crosses the buttons, with one tap at the Touch Haptics strength. Reduce Motion leaves the glint
+out. While a game controller hides the on-screen buttons, there is no glint or tap. The colors last until
+the game closes, and Press Any remembers them for each ROM so a resumed game has them too. This is
+free, for any game that sends colors.
 
 ## Planned areas
 
@@ -1941,7 +2212,11 @@ footer says once that cheats can change a game's save, and that a backup or a se
 Profile protects it. Add Cheat… asks for a name and codes, one per line, in Game Genie
 (`XXX-XXX` or `XXX-XXX-XXX`) or GameShark (`01VVAAAA`) format. SameBoy checks each line before
 anything is saved, and the first that doesn't read is named in place ("Line 2 isn't a Game Genie
-or GameShark code"). Touch and hold or swipe a cheat to edit or delete it; Reorder lets the list
+or GameShark code"). A GBA game takes GameShark and Action Replay codes (`XXXXXXXX YYYYYYYY`,
+encrypted or not), CodeBreaker codes (`XXXXXXXX YYYY`) and `address:value`, checked by mGBA. Its
+codes can span lines and depend on earlier ones, so each cheat is read on its own as a whole: a
+master or encryption code goes in the cheat that needs it, and a code that stops partway is
+refused. Codes that wait for a button on the cheat device are refused too. Touch and hold or swipe a cheat to edit or delete it; Reorder lets the list
 be dragged. A change applies as soon as it's made, from the next frame of a running game,
 without a restart. A game starts with its Build's cheats that are on, before its first frame.
 Save states don't record cheats, so loading one keeps the cheats that are on now. Playtime and
@@ -2019,9 +2294,23 @@ storage the system can reclaim: past that, the movies used longest ago are remov
 deleting a recording removes its movie. Leaving the app while the movie is being made pauses it, because iOS stops video
 encoding in the background, and it starts again from the beginning on return. A failure says to
 free up space only when the iPhone ran out of storage. The system share sheet offers Save Video,
-which adds it to Photos, Save to Files and the other share actions. **Delete** moves the recording
+which adds it to Photos, Save to Files and the other share actions. **Share for Press Any** sends the
+recording itself as one `.parec` file, named as the video is. The screen says that the game's save goes
+with it, including any name the player entered, and that the game doesn't. A recording whose Build was
+deleted can't be shared this way, since nothing says which ROM it needs. **Delete** moves the recording
 to Recently Deleted. Recordings never count toward the print limit and are never cleaned up: a
-recording stays, taking about 9 MB a minute, until the player deletes it, so they have no Pin.
+recording stays, taking about 9 MB a minute, or up to about 15 MB for a Game Boy Advance game, until
+the player deletes it, so they have no Pin.
+
+Opening a `.parec` file from the share sheet, Files or Import Files shows the game's title, the length
+and the date it was recorded. Play makes and plays the movie, with no ROM needed. **Play On** needs a
+Build in the library whose ROM is exactly the one that was running; without one it names the game to
+import. A slider picks a point, showing the frame there, and Play from 0:34 starts a Quick Play session
+from the state kept at or just before it, at most about two seconds earlier. The session has the save the
+recording was made with and runs on the same hardware, the player's own saves stay as they are, and Add
+to Library keeps it as any Quick Play session. A state the core can't load says so instead of starting
+the game over. The file isn't kept: closing the screen removes its copy and its movie. Sharing and
+opening are free, and a zip holding one leaves it out.
 
 v2.0 adds an in-app gallery where every capture belongs to its exact Build, exported clean,
 with metadata, or with a rendered Build Info or Bug Report strip. An optional capture context records selected
@@ -2045,7 +2334,7 @@ until the print is viewed or the next one starts.
 While something is going on, the wordmark logo on the controller turns into a dark capsule that
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
-recording first, then the printer, with **+1** when both are going on; the game menu shows both.
+recording first, then the printer, or which of two linked games is on screen, then a link, a lost link and Slow Motion's speed, with **+1** when two are going on; the game menu shows both.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
 where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
@@ -2066,8 +2355,8 @@ over the game picture or its frame and never over a control. It is the free spac
 bottom of the screen's frame: the band below it on most portrait layouts, an open corner beside
 the controls in landscape. Where only a thin gap is free, the banner is compact, with its action
 shown as a symbol. With Playtiles, banners stay in what the tiles leave visible; a layout with no
-such room shows none. A banner with an action stays
-until it is used or closed; one without fades.
+such room shows none. A banner with an action, or one that asks the player to free up space, stays
+until it is used or closed; any other fades.
 
 The preview shows the session's latest 10 slips. Commands with no bottom feed margin
 join the next command when it has no top margin. A command's copies stay on one slip, with its top
@@ -2155,7 +2444,8 @@ cleared; or a packet that didn't begin with 0x88. Copy puts the log on the clipb
 keeps the newest 200 until the game closes. When the printer reports a problem, a message says what
 and the status byte, at most once every few seconds for the same problem. Until the game sends a
 complete printer packet, it is using the link port for something else, such as a link cable session,
-so its traffic is logged without a message.
+so its traffic is logged without a message. While two games are linked the printer is
+disconnected, and it comes back when the cable is unplugged.
 
 The core reports idle, receiving and printing activity for an indeterminate progress display.
 Games that print several pages go idle between them, so the logo changes to **Print ready** only
@@ -2359,7 +2649,7 @@ v1 has Dynamic Type in the normal interface, good contrast and status that doesn
 controller remapping through iOS's Game Controller settings, VoiceOver labels for the library and
 the game menu, and haptics never as the only feedback. v2.0 adds Reduce Motion, large and
 configurable touch targets, Dynamic Type for the on-screen controls, controller navigation of
-the app's screens, one-handed layouts with the layout editor, and a fuller VoiceOver pass.
+the app's screens, one-handed layouts, and a fuller VoiceOver pass.
 Narrated gameplay isn't planned.
 
 App-owned lists, forms and vertical scroll views show a bottom fade and down chevron while more
@@ -2377,7 +2667,7 @@ silently. The default shader must hold full speed on the slowest supported devic
 
 ### Architecture seams
 
-- Platform IDs are neutral data values (`gb`, `gbc`, later `gba`). Platform, hardware (such as an
+- Platform IDs are neutral data values (`gb`, `gbc`, `gba`). Platform, hardware (such as an
   original GBC or a ModRetro Chromatic), distribution and compatibility records are separate
   concepts; core compatibility isn't hardware compatibility.
 - Contracts say `GameImage` and `PersistentSave` rather than ROM and battery; GB-specific UI still
@@ -2397,11 +2687,11 @@ silently. The default shader must hold full speed on the slowest supported devic
 - **v2.0:** full-text search and the accessibility work above; the cheat database, cheat search
   and memory tools (above), with states recording their cheat configuration and offering to
   restore it; the app's screens fitting above a controller that covers the bottom of the screen, as
-  with Playtiles, and navigable with its buttons; link cable (local first, then nearby; not built on Multipeer Connectivity), GB Studio
+  with Playtiles, and navigable with its buttons; link cable between nearby devices (not built on Multipeer Connectivity), GB Studio
   save migration, RAR, video and GIF
   capture framed like a Game Boy, `.gbproject` import and export, better ROM comparison and BPS
   generation, side-by-side manuals on iPad, itch.io and Homebrew Hub browsing and shared game pages.
-- **Later:** mGBA for GBA (1.2 or 2.0), network link play, RetroAchievements, a full debugger,
+- **Later:** network link play, RetroAchievements, a full debugger,
   deterministic replay, arbitrary `.slang` shaders, Apple TV and macOS, creator-published
   homebrew, document annotations and OCR, Save Profile locking, developer tools (a watched folder
   whose new ROMs import as Builds, GitHub releases or CI builds as Builds, a tester bug-report

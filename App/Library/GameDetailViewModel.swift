@@ -170,7 +170,7 @@ final class GameDetailViewModel: ObservableObject {
             }
             selection.reconcile(with: selectableItems)
             otherGames = try games.fetchGames()
-                .filter { $0.id != gameID }
+                .filter { $0.id != gameID && $0.isOfSameFamily(as: fetched) }
                 .sorted { $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending }
             errorMessage = nil
         } catch {

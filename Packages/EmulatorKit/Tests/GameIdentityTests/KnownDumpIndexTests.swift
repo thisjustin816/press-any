@@ -50,10 +50,21 @@ final class KnownDumpIndexTests: XCTestCase {
 
     func testTheBundledFileLoads() throws {
         let bundled = try KnownDumpIndex.bundled()
-        XCTAssertEqual(bundled.catalog.systems.map(\.system), [.gameBoy, .gameBoyColor])
+        XCTAssertEqual(bundled.catalog.systems.map(\.system), [.gameBoy, .gameBoyColor, .gameBoyAdvance])
         XCTAssertTrue(bundled.catalog.source.hasPrefix("No-Intro"))
         XCTAssertFalse(bundled.catalog.games.isEmpty)
         XCTAssertTrue(bundled.catalog.games.allSatisfy { !$0.files.isEmpty && $0.files.allSatisfy { $0.sha1.count == 40 } }, "every key is a SHA-1")
+    }
+
+    func testTheBundledFileKnowsGameBoyAdvanceReleasesAndTheirFamilies() throws {
+        let bundled = try KnownDumpIndex.bundled()
+        let emerald = try XCTUnwrap(bundled.dump(named: "Pokemon - Emerald Version (USA, Europe)", system: .gameBoyAdvance))
+        XCTAssertEqual(emerald.title, "Pokemon - Emerald Version")
+        XCTAssertEqual(emerald.region, "USA, Europe")
+        XCTAssertEqual(emerald.languages, "En")
+        XCTAssertEqual(bundled.dump(sha1: try XCTUnwrap(emerald.files.first).sha1), emerald)
+        XCTAssertTrue(bundled.family(of: emerald).contains { $0.region == "Japan" })
+        XCTAssertFalse(bundled.catalog.games.contains { $0.system == .gameBoyAdvance && $0.name.hasPrefix("[BIOS]") })
     }
 
     func testEveryFileOfAGameLeadsToItIgnoringTheCaseOfTheHash() throws {

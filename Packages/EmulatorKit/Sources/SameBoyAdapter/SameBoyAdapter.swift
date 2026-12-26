@@ -16,10 +16,14 @@ public enum SameBoyAdapterError: Error, Equatable {
     case frameRefreshFailed
     case printerQueueOverflow
     case cheatCodeRefused
+    case knockAnswerRefused
+    case linkCableFailed
+    case unavailableWhileLinked
 }
 
-public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
-    CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability {
+public final class SameBoyAdapter: EmulatorCore, RewindCapability, RumbleCapability, BootSkippingCapability, DisplaySettingsCapability, ButtonBounceCapability, AudioFilterCapability, PersistentSaveComparing,
+    CheatCapability, HardwareModelCapability, CameraCapability, PrinterCapability, TiltCapability,
+    LinkCableCapability, RemoteLightCapability, SuperGameBoyBorderCapability, ControllerColorsCapability {
     /// SameBoy at the `v1.0.5` release tag THIRD_PARTY_NOTICES.md records.
     public static let coreDescriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.5")
     /// States from earlier pins load with the same registers and memory, so their Builds and states
@@ -40,16 +44,25 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     /// Kept so a model change can load the game again on the new hardware.
     private var loadedImage: Data?
     private var hasFrame = false
+    private weak var linkedConsole: SameBoyAdapter?
+    private var isFirstLinkedConsole = false
+    private var remotePort: (any RemoteLinkPort)?
+    private var lightPort: (any RemoteLightPort)?
     public private(set) var hardwareModel: HardwareModel = .automatic
     /// The hardware the loaded game runs on.
     public private(set) var runningModel: HardwareModel?
     public private(set) var colorCorrection: ColorCorrection = .defaultValue
-    public private(set) var dmgPalette: DMGPalette = .defaultValue
+    public private(set) var dmgPalette: ScreenPalette = .defaultValue
     public private(set) var advanceColors: AdvanceColors = .gameBoyAdvance
     public private(set) var cheatCodes: [String] = []
     public private(set) var cheatsEnabled = true
 
-    public init() {}
+    private let knockAnswer: KnockAnswer?
+
+    /// `knockAnswer` is what a game that asks what it's running on is told.
+    public init(knockAnswer: KnockAnswer? = nil) {
+        self.knockAnswer = knockAnswer
+    }
 
     public private(set) var printerConnected = false
     public private(set) var buttonBounce = true
@@ -65,6 +78,40 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         audioFilter = filter
         if let instance { SBSetHighpassFilter(instance, Self.highpassFilter(filter)) }
     }
+
+    public private(set) var superGameBoyBorder = false
+    /// The border the loaded game sends a Super Game Boy, for a Game Boy Player.
+    private var borderCapture: SuperGameBoyBorderCapture?
+    /// The instance is a Game Boy Player that hasn't been given its game's border.
+    private var awaitsBorder = false
+
+    public func setSuperGameBoyBorder(_ enabled: Bool) {
+        superGameBoyBorder = enabled
+        if let instance, let runningModel { applyBorder(to: instance, model: runningModel) }
+    }
+
+    /// Shows the border on the television models. A game sends one only to a Super Game Boy, so for
+    /// a Game Boy Player a hidden one runs it in the background, and the border shows once it's found.
+    private func applyBorder(to instance: OpaquePointer, model: HardwareModel) {
+        let shows = superGameBoyBorder && [.superGameBoy, .superGameBoy2, .gameBoyPlayer].contains(model)
+        SBSetBorderShown(instance, shows)
+        awaitsBorder = shows && model == .gameBoyPlayer
+        guard awaitsBorder else { return }
+        if borderCapture == nil, let loadedImage, CartridgeHints(image: loadedImage)?.supportsSuperGameBoy == true,
+           let bootROM = try? Self.loadBootROM(for: .superGameBoy2) {
+            borderCapture = SuperGameBoyBorderCapture(image: loadedImage, bootROM: bootROM)
+        }
+        takeCapturedBorder()
+    }
+
+    private func takeCapturedBorder() {
+        guard awaitsBorder, let instance, let border = borderCapture?.foundBorder else { return }
+        border.withUnsafeBytes { SBSetCapturedBorder(instance, $0.bindMemory(to: UInt8.self).baseAddress) }
+        awaitsBorder = false
+    }
+
+    /// Waits until the hidden Super Game Boy has finished, for tests.
+    func waitForBorderCapture() { borderCapture?.wait() }
 
     private static func highpassFilter(_ filter: AudioFilter) -> SBHighpassFilter {
         switch filter {
@@ -163,8 +210,10 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         instance = created
         hasFrame = false
         loadedSystem = system
+        if rom != loadedImage { borderCapture = nil }
         loadedImage = rom
         runningModel = model
+        applyBorder(to: created, model: model)
     }
 
     public func setHardwareModel(_ model: HardwareModel) throws {
@@ -180,11 +229,17 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         battery.withUnsafeBytes { bytes in
             SBLoadBattery(created, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
+        let cable = isLinkCableConnected ? linkedConsole : nil
         SBDestroy(instance)
         self.instance = created
         hasFrame = false
         hardwareModel = model
         runningModel = resolved
+        applyBorder(to: created, model: resolved)
+        if let cable {
+            // The cable went with the old hardware.
+            try isFirstLinkedConsole ? connectLinkCable(to: cable) : cable.connectLinkCable(to: self)
+        }
     }
 
     /// A new instance of `model` with the boot ROM, the image, the display settings and the cheats.
@@ -211,6 +266,10 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
             SBSetPrinterConnected(created, printerConnected)
             SBSetJoypadBouncing(created, buttonBounce)
             SBSetHighpassFilter(created, Self.highpassFilter(audioFilter))
+            if let knockAnswer {
+                let accepted = knockAnswer.bytes.withUnsafeBufferPointer { SBSetKnockAnswer(created, $0.baseAddress, $0.count) }
+                guard accepted else { throw SameBoyAdapterError.knockAnswerRefused }
+            }
             return created
         } catch {
             SBDestroy(created)
@@ -267,20 +326,124 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     }
 
     public func runFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
-        var bridgeInput = SBInputState()
-        bridgeInput.up = input.up
-        bridgeInput.down = input.down
-        bridgeInput.left = input.left
-        bridgeInput.right = input.right
-        bridgeInput.a = input.a
-        bridgeInput.b = input.b
-        bridgeInput.start = input.start
-        bridgeInput.select = input.select
-        SBSetInput(instance, bridgeInput)
-
+        let instance = try unlinkedInstance()
+        takeCapturedBorder()
+        SBSetInput(instance, SBInputState(input))
         hasFrame = true
         return try videoFrame(SBRunFrame(instance))
+    }
+
+    public var isLinkCableConnected: Bool { instance.map { SBHasCable($0) } ?? false }
+
+    public func connectLinkCable(to other: any EmulatorCore) throws {
+        guard let other = other as? SameBoyAdapter, let instance, let otherInstance = other.instance,
+              SBPlugCable(instance, otherInstance)
+        else { throw SameBoyAdapterError.linkCableFailed }
+        linkedConsole = other
+        isFirstLinkedConsole = true
+        other.linkedConsole = self
+        other.isFirstLinkedConsole = false
+    }
+
+    public func disconnectLinkCable() {
+        if let instance { SBUnplugCable(instance) }
+    }
+
+    public func runLinkedFrame(input: EmulatorInputState, otherInput: EmulatorInputState) throws -> LinkedVideoFrames {
+        guard let instance, isLinkCableConnected, let other = linkedConsole, let otherInstance = other.instance else {
+            throw SameBoyAdapterError.linkCableFailed
+        }
+        takeCapturedBorder()
+        other.takeCapturedBorder()
+        SBSetInput(instance, SBInputState(input))
+        SBSetInput(otherInstance, SBInputState(otherInput))
+        var frames = [SBFrameView](repeating: SBFrameView(), count: Int(SB_LINKED_CONSOLES))
+        guard SBRunLinkedFrames(instance, &frames) else { throw SameBoyAdapterError.linkCableFailed }
+        hasFrame = true
+        other.hasFrame = true
+        return LinkedVideoFrames(first: try videoFrame(frames[0]), second: try videoFrame(frames[1]))
+    }
+
+    public func connectRemoteCable(player: Int, port: any RemoteLinkPort) throws {
+        let bridge = SBRemotePort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            started: { context, transfer in
+                let transfer = LinkTransfer(value: UInt32(transfer.value), mode: 0, time: transfer.time)
+                return UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.started(transfer) ?? .max)
+            },
+            next: { context, now, time in
+                guard let transfer = SameBoyAdapter.port(context)?.nextTransfer(now: now) else { return false }
+                time?.pointee = transfer.time
+                return true
+            },
+            arrived: { context, value in
+                UInt8(truncatingIfNeeded: SameBoyAdapter.port(context)?.arrived(answer: UInt32(value)) ?? .max)
+            }
+        )
+        guard let instance, SBPlugRemoteCable(instance, bridge) else { throw SameBoyAdapterError.linkCableFailed }
+        remotePort = port
+    }
+
+    private static func port(_ context: UnsafeMutableRawPointer?) -> (any RemoteLinkPort)? {
+        context.flatMap { Unmanaged<SameBoyAdapter>.fromOpaque($0).takeUnretainedValue().remotePort }
+    }
+
+    public func disconnectRemoteCable() {
+        if let instance { SBUnplugRemoteCable(instance) }
+        remotePort = nil
+        lightPort = nil
+    }
+
+    public var sensesInfrared: Bool { SBSensesInfrared(instance) }
+
+    public func faceRemoteConsole(port: any RemoteLightPort) throws {
+        let bridge = SBRemoteLightPort(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            changed: { context, time in SameBoyAdapter.lightPort(context)?.lightChanged(at: time) },
+            change: { context, count in SameBoyAdapter.lightPort(context)?.otherLightChange(Int(count)) ?? .max },
+            sent: { context in SameBoyAdapter.lightPort(context)?.sentWithoutCable() }
+        )
+        // A light that is already on reports to the port as this begins.
+        guard let instance, !SBHasRemoteCable(instance) else { throw SameBoyAdapterError.linkCableFailed }
+        lightPort = port
+        guard SBFaceRemoteConsole(instance, bridge) else {
+            lightPort = nil
+            throw SameBoyAdapterError.linkCableFailed
+        }
+    }
+
+    private static func lightPort(_ context: UnsafeMutableRawPointer?) -> (any RemoteLightPort)? {
+        context.flatMap { Unmanaged<SameBoyAdapter>.fromOpaque($0).takeUnretainedValue().lightPort }
+    }
+
+    public var linkTime: UInt64 { instance.map { SBRemoteTime($0) } ?? 0 }
+    public var linkCyclesPerFrame: UInt64 { 140_448 }
+    /// A Game Boy can't see what the other one has its port set to.
+    public var linkMode: Int32 { 0 }
+    public func setOtherLinkMode(_ mode: Int32) {}
+
+    private final class Snapshot: LinkSnapshot {
+        let copy: OpaquePointer
+        init(_ copy: OpaquePointer) { self.copy = copy }
+        deinit { SBFreeSnapshot(copy) }
+    }
+
+    public func takeLinkSnapshot(reusing old: (any LinkSnapshot)?) throws -> any LinkSnapshot {
+        let old = old as? Snapshot
+        guard let copy = SBTakeSnapshot(instance, old?.copy) else { throw SameBoyAdapterError.stateSaveFailed }
+        return old ?? Snapshot(copy)
+    }
+
+    public func restoreLinkSnapshot(_ snapshot: any LinkSnapshot) throws {
+        guard let snapshot = snapshot as? Snapshot, SBRestoreSnapshot(instance, snapshot.copy) else {
+            throw SameBoyAdapterError.stateLoadFailed
+        }
+    }
+
+    private func unlinkedInstance() throws -> OpaquePointer {
+        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        guard !isLinkCableConnected else { throw SameBoyAdapterError.unavailableWhileLinked }
+        return instance
     }
 
     private func videoFrame(_ frame: SBFrameView) throws -> EmulatorVideoFrame {
@@ -290,7 +453,14 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
             width: Int(frame.width),
             height: Int(frame.height),
             bgra8888: Data(bytes: pixels, count: byteCount),
-            emulatedNanoseconds: frame.emulated_nanoseconds
+            emulatedNanoseconds: frame.emulated_nanoseconds,
+            bordered: frame.bordered_pixels.map { pixels in
+                let width = Int(SB_BORDERED_WIDTH), height = Int(SB_BORDERED_HEIGHT)
+                return EmulatorVideoFrame.BorderedPicture(
+                    width: width, height: height,
+                    bgra8888: Data(bytes: pixels, count: width * height * MemoryLayout<UInt32>.size)
+                )
+            }
         )
     }
 
@@ -315,7 +485,7 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
 
     public func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         self.colorCorrection = colorCorrection
@@ -323,50 +493,40 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         self.advanceColors = advanceColors
         guard let instance else { return nil }
         applyDisplaySettings(to: instance)
-        guard hasFrame else { return nil }
+        return hasFrame ? try pictureOfLoadedState() : nil
+    }
+
+    public func pictureOfLoadedState() throws -> EmulatorVideoFrame {
+        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
         var frame = SBFrameView()
         guard SBRefreshFrame(instance, &frame) else { throw SameBoyAdapterError.frameRefreshFailed }
         return try videoFrame(frame)
     }
 
     private func applyDisplaySettings(to instance: OpaquePointer) {
-        let correction: SBColorCorrection = switch colorCorrection {
-        case .off: SB_COLOR_CORRECTION_OFF
-        case .accurate: SB_COLOR_CORRECTION_ACCURATE
-        case .soft: SB_COLOR_CORRECTION_SOFT
-        case .balanced: SB_COLOR_CORRECTION_BALANCED
-        case .boostContrast: SB_COLOR_CORRECTION_BOOST_CONTRAST
-        case .reduceContrast: SB_COLOR_CORRECTION_REDUCE_CONTRAST
-        case .lowContrast: SB_COLOR_CORRECTION_LOW_CONTRAST
-        }
-        let palette: SBDMGPalette = switch dmgPalette {
-        case .grey: SB_DMG_PALETTE_GREY
-        case .dmgGreen: SB_DMG_PALETTE_DMG
-        case .pocket: SB_DMG_PALETTE_MGB
-        case .light: SB_DMG_PALETTE_GBL
-        case .cgbUp: SB_DMG_PALETTE_CGB_UP
-        case .cgbUpA: SB_DMG_PALETTE_CGB_UP_A
-        case .cgbUpB: SB_DMG_PALETTE_CGB_UP_B
-        case .cgbDown: SB_DMG_PALETTE_CGB_DOWN
-        case .cgbDownA: SB_DMG_PALETTE_CGB_DOWN_A
-        case .cgbDownB: SB_DMG_PALETTE_CGB_DOWN_B
-        case .cgbLeft: SB_DMG_PALETTE_CGB_LEFT
-        case .cgbLeftA: SB_DMG_PALETTE_CGB_LEFT_A
-        case .cgbLeftB: SB_DMG_PALETTE_CGB_LEFT_B
-        case .cgbRight: SB_DMG_PALETTE_CGB_RIGHT
-        case .cgbRightA: SB_DMG_PALETTE_CGB_RIGHT_A
-        case .cgbRightB: SB_DMG_PALETTE_CGB_RIGHT_B
-        case .cgbOlive: SB_DMG_PALETTE_CGB_OLIVE
-        case .cgbZelda: SB_DMG_PALETTE_CGB_ZELDA
-        case .cgbMarioLand: SB_DMG_PALETTE_CGB_MARIO_LAND
-        case .cgbMarioLand2: SB_DMG_PALETTE_CGB_MARIO_LAND_2
-        case .cgbDonkeyKongLand: SB_DMG_PALETTE_CGB_DONKEY_KONG_LAND
-        case .cgbCamera: SB_DMG_PALETTE_CGB_CAMERA
-        }
         // The correction first, so Game Boy Color colors are worked out once, for the new one.
-        SBSetColorCorrection(instance, correction)
+        SBSetColorCorrection(instance, colorCorrection.bridged)
         SBSetGBCColorsOnAGB(instance, advanceColors == .gameBoyColor)
-        SBSetDMGPalette(instance, palette)
+        if let boot = dmgPalette.bootPalette {
+            SBSetBootPalette(instance, boot.colors.flatMap { $0 })
+            return
+        }
+        switch dmgPalette {
+        case .builtIn(.dmgGreen): SBSetDMGPalette(instance, SB_DMG_PALETTE_DMG)
+        case .builtIn(.pocket): SBSetDMGPalette(instance, SB_DMG_PALETTE_MGB)
+        case .builtIn(.light): SBSetDMGPalette(instance, SB_DMG_PALETTE_GBL)
+        case .builtIn, .boot: SBSetDMGPalette(instance, SB_DMG_PALETTE_GREY)
+        case .custom(let palette): SBSetCustomPalette(instance, palette.colors.flatMap { $0 })
+        }
+    }
+
+    /// Each Game Boy code stands alone, so how they're grouped makes no difference.
+    public func setCheats(_ cheats: [[String]]) throws {
+        try setCheatCodes(cheats.flatMap { $0 })
+    }
+
+    public func firstUnreadableCode(in codes: [String]) -> Int? {
+        codes.firstIndex { !isValidCheatCode($0) }
     }
 
     public func setCheatCodes(_ codes: [String]) throws {
@@ -405,7 +565,7 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     }
 
     public func serializeState() throws -> Data {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        let instance = try unlinkedInstance()
         let size = Int(SBStateSize(instance))
         guard size > 0 else { throw SameBoyAdapterError.stateSaveFailed }
         var data = Data(count: size)
@@ -417,7 +577,7 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
     }
 
     public func deserializeState(_ data: Data) throws {
-        guard let instance else { throw SameBoyAdapterError.romNotLoaded }
+        let instance = try unlinkedInstance()
         if let family = Self.stateFamily(data), let running = runningModel?.family, family != running {
             throw StateNeedsOtherHardware(family: family)
         }
@@ -501,6 +661,12 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
         }
     }
 
+    public var controllerColors: ControllerColors? {
+        var bytes = [UInt8](repeating: 0, count: Int(SB_CONTROLLER_COLORS_SIZE))
+        guard let instance, SBGetControllerColors(instance, &bytes) else { return nil }
+        return ControllerColors(bytes: bytes)
+    }
+
     public func consumeRumbleAmplitude() -> Double {
         guard let instance else { return 0 }
         return SBConsumeRumbleAmplitude(instance)
@@ -528,5 +694,19 @@ public final class SameBoyAdapter: EmulatorCore, RumbleCapability, BootSkippingC
             ?? Bundle.module.url(forResource: resourceName, withExtension: "bin", subdirectory: "BootROMs")
         guard let url else { return nil }
         return try? Data(contentsOf: url)
+    }
+}
+
+extension SBInputState {
+    fileprivate init(_ input: EmulatorInputState) {
+        self.init()
+        up = input.up
+        down = input.down
+        left = input.left
+        right = input.right
+        a = input.a
+        b = input.b
+        start = input.start
+        select = input.select
     }
 }

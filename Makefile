@@ -31,7 +31,7 @@ test-core:
 test-sameboy-bridge:
 	./Scripts/test-sameboy-bridge-linux.sh
 
-# Refresh the bundled No-Intro data from DB exports downloaded in a browser:
-#   make known-dumps GB=<Game Boy .zip or .xml> GBC=<Game Boy Color .zip or .xml>
+# Refresh the bundled No-Intro data from files downloaded in a browser. A system left out keeps its records:
+#   make known-dumps GB=<Game Boy .zip> GBC=<Game Boy Color .zip> GBA=<Game Boy Advance .zip>
 known-dumps:
-	./Scripts/generate-known-dumps.py "$(GB)" "$(GBC)" Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json
+	./Scripts/generate-known-dumps.py $(if $(GB),--gb "$(GB)") $(if $(GBC),--gbc "$(GBC)") $(if $(GBA),--gba "$(GBA)") Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json

@@ -66,7 +66,7 @@ public struct ResolveImageForLaunch: Sendable {
         lease?.hold(asset.relativePath)
         let url = try assetStore.managedURL(relativePath: asset.relativePath)
         guard assetStore.fileExists(at: url) else { return nil }
-        try ImportSizeLimit.rom.check(byteCount: assetStore.fileByteLength(at: url))
+        try ImportSizeLimit.rom(for: build.system).check(byteCount: assetStore.fileByteLength(at: url))
         let data = try assetStore.readData(at: url)
         guard assetStore.hashData(data) == build.imageSHA256 else { return nil }
         return data
@@ -105,7 +105,7 @@ public struct ResolveImageForLaunch: Sendable {
         lease?.hold(asset.relativePath)
         let assetURL = try assetStore.managedURL(relativePath: asset.relativePath)
         if assetStore.fileExists(at: assetURL) {
-            try ImportSizeLimit.rom.check(byteCount: assetStore.fileByteLength(at: assetURL))
+            try ImportSizeLimit.rom(for: build.system).check(byteCount: assetStore.fileByteLength(at: assetURL))
             let actual = try assetStore.hashFile(at: assetURL)
             if actual == build.imageSHA256 { return assetURL }
             if build.sourceKind == .importedImage {
@@ -161,7 +161,8 @@ public struct ResolveImageForLaunch: Sendable {
                 patch: assetStore.readData(at: patchURL),
                 fileExtension: fileExtension,
                 to: output,
-                ignoringBaseMismatch: item.ignoresBaseMismatch
+                ignoringBaseMismatch: item.ignoresBaseMismatch,
+                resultLimit: .rom(for: build.system)
             )
         }
 

@@ -31,6 +31,11 @@ struct SharedFileView: View {
                 SharedPatchView(file: file, container: container, onFinished: onFinished)
             } else if file.kind == .save {
                 SharedSaveView(file: file, container: container, onFinished: onFinished)
+            } else if file.kind == .recording {
+                SharedRecordingView(
+                    file: file, container: container, closesGame: quickPlayClosesGame,
+                    onFinished: onFinished, onPlay: onQuickPlay
+                )
             } else if let review {
                 ImportReviewView(model: review, onImported: { result in
                     NotificationCenter.default.post(name: .libraryDidChange, object: nil)
@@ -74,7 +79,7 @@ struct SharedFileView: View {
                                 if file.variableMapURL != nil {
                                     Button(container.plus.gate.label("Quick Play with My Progress", needsPlus: true),
                                            systemImage: "arrow.triangle.merge") {
-                                        pendingPlus = container.plus.gated { quickPlayCarryingProgress(donor: save) }
+                                        pendingPlus = container.plus.gated(.saveMigration) { quickPlayCarryingProgress(donor: save) }
                                     }
                                 }
                             }
@@ -174,7 +179,7 @@ struct SharedFileView: View {
     private func chooseMigrate() {
         guard let offer = migrationOffer else { return }
         migrationOffer = nil
-        pendingPlus = container.plus.gated({ migrate(offer) }, otherwise: { migrationOffer = offer })
+        pendingPlus = container.plus.gated(.saveMigration, { migrate(offer) }, otherwise: { migrationOffer = offer })
     }
 
     private func migrate(_ offer: GBStudioMigrationOffer) {

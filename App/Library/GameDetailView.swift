@@ -851,7 +851,7 @@ struct GameDetailView: View {
             showNoMigrationTarget = true
             return
         }
-        pendingPlus = plus.gated {
+        pendingPlus = plus.gated(.saveMigration) {
             migratingProfile = profile
             migrationTargets = targets
             showMigrationTargets = true

@@ -10,6 +10,7 @@ import SwiftUI
 struct ScopedSettingsView: View {
     static let audioFilterExplanation = "Accurate passes the sound through the filter on a Game Boy's own output, which removes the steady level some games leave on a silent sound channel. Off plays the sound as the chip makes it, and in those games it can click."
     static let buttonBounceExplanation = "Button Bounce makes a button chatter briefly after each press and release, as the hardware's contacts do. Turn it off if a game counts one tap twice."
+    static let bordersExplanation = "Super Game Boy Borders shows the border some Game Boy games draw around the picture on a Super Game Boy. The picture gets smaller. If you chose a Model yourself, it has to be a Super Game Boy or Game Boy Player. Some open games restart when you change this."
     let title: String
     let scope: SettingsScope
     let system: GameSystem
@@ -32,8 +33,12 @@ struct ScopedSettingsView: View {
     /// Automatic counts as every model it picks among for the system.
     var gameplayHardware: GameplayHardware?
 
+    /// The Game Boy Advance core has one model and runs no Game Boy hardware options, so settings for
+    /// those stay out.
+    private var isGameBoyAdvance: Bool { system == .gameBoyAdvance }
+
     @Environment(\.dismiss) private var dismiss
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     /// The models games here run on, as the presets read them, which decide the preset values, the
     /// Screen Colors row and which Customize rows show. Read again after each change.
     @State private var hardware: [PresetHardware]?
@@ -61,13 +66,15 @@ struct ScopedSettingsView: View {
             displaySection
             controlsSection
             fastForwardSection
+            slowMotionSection
+            rewindSection
             playingSection
-            if hasCamera || gameID == nil { cameraSection }
+            if !isGameBoyAdvance, hasCamera || gameID == nil { cameraSection }
         }
         .scrollOverflowCue()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
         .onAppear(perform: refreshModel)
         .onChange(of: plus.isUnlocked) { refreshModel() }
     }
@@ -154,14 +161,16 @@ struct ScopedSettingsView: View {
                     onChange?()
                 }
             )
-            modelSetting
-            screenColors
+            if !isGameBoyAdvance {
+                modelSetting
+                screenColors
+            }
             NavigationLink {
                 Form {
                     Section {
                         customGameplayRows
                     } footer: {
-                        Text(Self.customizeFooter(plus.gate))
+                        Text(Self.customizeFooter(plus.gate, system: system))
                     }
                 }
                 .scrollOverflowCue()
@@ -176,16 +185,22 @@ struct ScopedSettingsView: View {
         } header: {
             Text("Gameplay")
         } footer: {
-            Text(Self.gameplayFooter)
+            Text(Self.gameplayFooter(for: system))
         }
     }
 
-    static let gameplayFooter = "\(GameplayPreset.standardName), Accurate and Clean each set the screen, frame blending, Button Bounce and the audio filter for the Model. Every preset and Screen Colors are free. Customize changes the settings a preset sets, one by one, with \(PlusProduct.name)."
+    static func gameplayFooter(for system: GameSystem) -> String {
+        let presets = system == .gameBoyAdvance
+            ? "each set the screen and frame blending. Every preset is free."
+            : "each set the screen, frame blending, Button Bounce and the audio filter for the Model. Every preset and Screen Colors are free."
+        return "\(GameplayPreset.standardName), Accurate and Clean \(presets) Customize changes the settings a preset sets, one by one, with \(PlusProduct.name)."
+    }
 
-    static func customizeFooter(_ gate: PlusGate) -> String {
+    static func customizeFooter(_ gate: PlusGate, system: GameSystem) -> String {
         let rules = gate.isLocked(true)
             ? "Changing these needs \(PlusProduct.name). Choosing one opens the Plus screen and changes nothing."
             : "A change here makes the preset Custom, until every value matches a preset again."
+        guard system != .gameBoyAdvance else { return rules }
         return rules + " Every display filter works on every Model. " + buttonBounceExplanation
     }
 
@@ -225,7 +240,7 @@ struct ScopedSettingsView: View {
                 context: context
             )
         }
-        if resolvedHardware.contains(where: \.isGameBoyAdvance) {
+        if !isGameBoyAdvance, resolvedHardware.contains(where: \.isGameBoyAdvance) {
             InheritableSettingRow(
                 title: "Game Boy Advance Colors",
                 key: .advanceColors,
@@ -253,6 +268,10 @@ struct ScopedSettingsView: View {
             reloadToken: settingsRevision,
             context: context
         )
+        if !isGameBoyAdvance { gameBoyHardwareRows }
+    }
+
+    @ViewBuilder private var gameBoyHardwareRows: some View {
         InheritableSettingRow(
             title: "Button Bounce",
             key: .buttonBounce,
@@ -290,8 +309,21 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
+            if !isGameBoyAdvance {
+                InheritableSettingRow(
+                    title: "Super Game Boy Borders",
+                    key: .superGameBoyBorders,
+                    defaultValue: false,
+                    options: [(true, "On"), (false, "Off")],
+                    needsPlus: { $0 },
+                    reloadToken: settingsRevision,
+                    context: context
+                )
+            }
         } header: {
             Text("Display")
+        } footer: {
+            if !isGameBoyAdvance { Text(Self.bordersExplanation) }
         }
     }
 
@@ -301,7 +333,7 @@ struct ScopedSettingsView: View {
                 title: "Controller Layout",
                 key: .controllerLayout,
                 defaultValue: TouchControlStyle.gameBoy,
-                options: [(.gameBoy, "Game Boy"), (.playtiles, "Playtiles")],
+                options: [(.gameBoy, isGameBoyAdvance ? "Game Boy Advance" : "Game Boy"), (.playtiles, "Playtiles")],
                 isAvailable: ControllerLayoutAvailability.isAvailable,
                 reloadToken: settingsRevision,
                 context: context
@@ -337,6 +369,35 @@ struct ScopedSettingsView: View {
         }
     }
 
+    private var slowMotionSection: some View {
+        Section("Slow Motion") {
+            InheritableSettingRow(
+                title: "Audio",
+                key: .slowMotionAudio,
+                defaultValue: SlowMotionAudio.muted,
+                options: SlowMotionAudio.allCases.map { ($0, $0.displayName) },
+                needsPlus: \.needsPlus,
+                reloadToken: settingsRevision,
+                context: context
+            )
+        }
+    }
+
+    private var rewindSection: some View {
+        Section("Rewind") {
+            InheritableSettingRow(
+                title: "Length",
+                key: .rewindLength,
+                defaultValue: RewindLength.defaultValue,
+                options: RewindLength.allCases.map { ($0, $0.displayName) },
+                needsPlus: \.needsPlus,
+                valueWithoutPlus: .off,
+                reloadToken: settingsRevision,
+                context: context
+            )
+        }
+    }
+
     private var playingSection: some View {
         Section {
             InheritableSettingRow(
@@ -356,14 +417,16 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-            InheritableSettingRow(
-                title: "Skip Boot Logo",
-                key: .skipBootAnimation,
-                defaultValue: false,
-                options: [(true, "On"), (false, "Off")],
-                reloadToken: settingsRevision,
-                context: context
-            )
+            if !isGameBoyAdvance {
+                InheritableSettingRow(
+                    title: "Skip Boot Logo",
+                    key: .skipBootAnimation,
+                    defaultValue: false,
+                    options: [(true, "On"), (false, "Off")],
+                    reloadToken: settingsRevision,
+                    context: context
+                )
+            }
         } header: {
             Text("Playing")
         }
@@ -412,17 +475,37 @@ struct ScopedSettingsView: View {
     @ViewBuilder private var screenColors: some View {
         switch screenColorChoices {
         case .dmg(let palettes):
+            let custom = CustomPalettes(store: store)
+            let customPalettes = custom.all
             InheritableSettingRow(
                 title: "Screen Colors",
                 key: .dmgPalette,
-                defaultValue: paletteDefault,
-                options: palettes.map { ($0, $0.displayName) },
-                optionImage: { DMGPalettePreview.image(for: $0) },
-                optionTitle: { $0.colorName },
-                optionSubtitle: { "(\($0.originDescription))" },
-                listSections: DMGPaletteGroup.allCases.map { group in
-                    SettingOptionSection(title: group.rawValue, values: palettes.filter { group.contains($0) })
+                defaultValue: ScreenPaletteChoice.builtIn(paletteDefault),
+                options: palettes.map { (.builtIn($0), $0.displayName) }
+                    + BootPalette.all.map { (.boot($0), $0.displayName) }
+                    + customPalettes.map { (.custom($0.id), $0.name) },
+                optionImage: { DMGPalettePreview.image(for: ($0.resolved(in: customPalettes) ?? .defaultValue).colors) },
+                optionTitle: { choice in
+                    if case .builtIn(let palette) = choice { palette.colorName } else { "" }
                 },
+                optionSubtitle: { choice in
+                    if case .builtIn(let palette) = choice { "(\(palette.originDescription))" } else { nil }
+                },
+                listSections: DMGPaletteGroup.allCases.map { group in
+                    SettingOptionSection(
+                        title: group.rawValue,
+                        values: palettes.filter { group.contains($0) }.map(ScreenPaletteChoice.builtIn)
+                    )
+                },
+                leadingSection: { selection, effective in
+                    AnyView(CustomPaletteSection(
+                        selection: selection,
+                        current: effective.resolved(in: customPalettes) ?? .builtIn(paletteDefault),
+                        palettes: custom,
+                        onChange: settingsChanged
+                    ))
+                },
+                trailingSection: { selection, _ in AnyView(BootPaletteSection(selection: selection)) },
                 explanation: DMGPalette.explanation,
                 normalizeValue: { $0.selectionValue },
                 reloadToken: settingsRevision,
@@ -454,7 +537,7 @@ struct ScopedSettingsView: View {
             store: store,
             onChange: settingsChanged,
             plus: plus.gate,
-            openPlus: { showsPlus = true },
+            openPlus: { lockedFeature = $0 },
             presetHardware: defaultsHardware(for:)
         )
     }
@@ -498,7 +581,7 @@ struct InheritableSettingContext {
     let store: any SettingsStore
     var onChange: (() -> Void)?
     var plus = PlusGate(isUnlocked: true)
-    var openPlus: () -> Void = {}
+    var openPlus: (PlusRoadmap.Item) -> Void = { _ in }
     /// The model whose preset values a row for one of the preset settings shows.
     var presetHardware: (SettingKey) -> PresetHardware = { _ in PresetHardware(.gameBoyPocket) }
 
@@ -539,10 +622,16 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     var optionTitle: ((Value) -> String)?
     var optionSubtitle: ((Value) -> String?)?
     var listSections: [SettingOptionSection<Value>]?
+    /// Sections before and after `listSections`, given the value chosen here, which they can set, and
+    /// the value in effect.
+    var leadingSection: ((Binding<Value?>, Value) -> AnyView)?
+    var trailingSection: ((Binding<Value?>, Value) -> AnyView)?
     var explanation: String?
     var normalizeValue: (Value) -> Value = { $0 }
     /// Values that need Plus. Without it they're marked Plus, and choosing one opens the Plus screen.
     var needsPlus: (Value) -> Bool = { _ in false }
+    /// What plays without Plus in place of a value that needs it, when that isn't the default.
+    var valueWithoutPlus: Value?
     var isAvailable: @MainActor (Value) -> Bool = { _ in true }
     var reloadToken = 0
     let context: InheritableSettingContext
@@ -551,6 +640,17 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     @State private var inherited: ResolvedSetting?
     @State private var errorMessage: String?
     @ScaledMetric(relativeTo: .body) private var checkmarkWidth: CGFloat = 20
+
+    private var plusFeature: PlusRoadmap.Item {
+        switch key {
+        case .hardwareModel: .model
+        case .superGameBoyBorders: .borders
+        case .slowMotionAudio: .slowMotion
+        case .rewindLength: .rewind
+        case .timedStates: .timedStates
+        default: .customGameplay
+        }
+    }
 
     private var editNeedsPlus: Bool {
         GameplayPresetSettings.controlledKeys.contains(key)
@@ -628,6 +728,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     locked: context.plus.isLocked(editNeedsPlus)
                 )
             }
+            leadingSection?(chosen, effectiveValue)
             ForEach(sections.indices, id: \.self) { index in
                 Section {
                     ForEach(sections[index].values, id: \.self) { value in
@@ -650,6 +751,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     }
                 }
             }
+            trailingSection?(chosen, effectiveValue)
             if let errorMessage {
                 Section { Text(errorMessage).foregroundStyle(.red) }
             }
@@ -704,6 +806,13 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         normalizeValue(inherited.flatMap { try? $0.decode(Value.self) } ?? defaultValue)
     }
 
+    private var chosen: Binding<Value?> {
+        Binding(
+            get: { if case .value(let value) = choice { value } else { nil } },
+            set: { choose($0.map(Choice.value) ?? .inherit) }
+        )
+    }
+
     private var effectiveValue: Value {
         switch choice {
         case .inherit: inheritedValue
@@ -718,19 +827,19 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         case .inherit: inheritNote
         case .value: "Set here"
         }
-        return context.plus.isLocked(needsPlus(effectiveValue)) ? "\(source). \(label(for: defaultValue)) without Plus" : source
+        return context.plus.isLocked(needsPlus(effectiveValue)) ? "\(source). \(label(for: valueWithoutPlus ?? defaultValue)) without Plus" : source
     }
 
     /// A preset setting changed by hand needs Plus; without it, choosing anything opens the Plus
     /// screen and saves nothing. A value that needs Plus does the same.
     private func choose(_ newChoice: Choice) {
         if context.plus.isLocked(editNeedsPlus) {
-            context.openPlus()
+            context.openPlus(plusFeature)
             return
         }
         if case .value(let value) = newChoice, !isAvailable(value) { return }
         if case .value(let value) = newChoice, context.plus.isLocked(needsPlus(value)) {
-            context.openPlus()
+            context.openPlus(plusFeature)
         } else {
             save(newChoice)
         }
@@ -755,6 +864,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         case nil: "the default"
         case .app: "App Settings"
         case .system(.gameBoyColor): "Game Boy Color settings"
+        case .system(.gameBoyAdvance): "Game Boy Advance settings"
         case .system: "Game Boy settings"
         case .game: "this Game"
         case .build: "this Build"

@@ -13,11 +13,18 @@ struct LibraryView: View {
 
     private enum FileAction {
         case importFiles
-        /// Carries the library save the session gets a copy of, if any.
-        case quickPlay(copiedSaveProfileID: UUID?)
+        /// Carries the library save the session gets a copy of, if any, and the files that can use it.
+        case quickPlay(copiedSaveProfileID: UUID?, fileTypes: [UTType])
 
         var isImport: Bool {
             if case .importFiles = self { true } else { false }
+        }
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .importFiles: UTType.importFileTypes
+            case .quickPlay(_, let fileTypes): fileTypes
+            }
         }
     }
 
@@ -216,7 +223,7 @@ struct LibraryView: View {
             .refreshable { model.reload() }
             .fileImporter(
                 isPresented: $showROMImporter,
-                allowedContentTypes: pendingFileAction.isImport ? UTType.importFileTypes : UTType.romFileTypes,
+                allowedContentTypes: pendingFileAction.contentTypes,
                 allowsMultipleSelection: pendingFileAction.isImport
             ) { result in
                 handleImportSelection(result)
@@ -224,7 +231,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showSaveChooser, onDismiss: {
                 guard let profileID = chosenQuickPlaySave else { return }
                 chosenQuickPlaySave = nil
-                pendingFileAction = .quickPlay(copiedSaveProfileID: profileID)
+                pendingFileAction = .quickPlay(copiedSaveProfileID: profileID, fileTypes: romFileTypes(forSave: profileID))
                 showROMImporter = true
             }) {
                 QuickPlaySaveChooser(container: container) { profile in
@@ -303,7 +310,7 @@ struct LibraryView: View {
                 .accessibilityIdentifier("library.newCollection")
             Section("Quick Play") {
                 Button {
-                    pendingFileAction = .quickPlay(copiedSaveProfileID: nil)
+                    pendingFileAction = .quickPlay(copiedSaveProfileID: nil, fileTypes: UTType.quickPlayFileTypes)
                     showROMImporter = true
                 } label: {
                     Label("Quick Play ROM…", systemImage: "play.circle")
@@ -403,7 +410,7 @@ struct LibraryView: View {
             return model.searchText.isEmpty ? "No favorite games\(place)." : "No favorite games\(place) match your search."
         }
         if !model.searchText.isEmpty { return "No games\(place) match your search." }
-        return "\(AppBrand.displayName) comes with no games. Import a Game Boy or Game Boy Color ROM to get started."
+        return "\(AppBrand.displayName) comes with no games. Import a Game Boy, Game Boy Color or Game Boy Advance ROM to get started."
     }
 
     /// The collection bar, the bar for Select, and what they open.
@@ -742,11 +749,19 @@ struct LibraryView: View {
     private func handleImportSelection(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result, let url = urls.first else { return }
         switch pendingFileAction {
-        case .quickPlay(let copiedSaveProfileID):
+        case .quickPlay(let copiedSaveProfileID, _):
             onQuickPlay(QuickPlayRequest(url: url, copiedSaveProfileID: copiedSaveProfileID))
         case .importFiles:
             onImportFiles(urls)
         }
+    }
+
+    /// The ROMs that can read a library save: Game Boy Advance games for a Game Boy Advance save.
+    private func romFileTypes(forSave profileID: UUID) -> [UTType] {
+        let repositories = container.repositories
+        let game = (try? repositories.saveProfiles.fetchSaveProfile(id: profileID))
+            .flatMap { try? repositories.games.fetchGame(id: $0.gameID) }
+        return game?.holds(.gameBoyAdvance) == true ? UTType.gameBoyAdvanceFileTypes : UTType.romFileTypes
     }
 
     /// Opens Import Review for a ROM directly, as the screenshot scenes do.
@@ -870,9 +885,15 @@ struct GameArtworkView: View {
             .fill(.quaternary)
             .overlay {
                 GeometryReader { proxy in
-                    CartridgeIcon(system: system, title: title)
-                        .frame(width: min(proxy.size.width, proxy.size.height) * 0.64)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group {
+                        if system == .gameBoyAdvance {
+                            AdvanceCartridgeIcon(title: title)
+                        } else {
+                            CartridgeIcon(system: system, title: title)
+                        }
+                    }
+                    .frame(width: min(proxy.size.width, proxy.size.height) * (system == .gameBoyAdvance ? 0.76 : 0.64))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .clipped()
@@ -943,6 +964,102 @@ private struct CartridgeIcon: View {
         }
         .aspectRatio(57 / 65.5, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+/// A Game Boy Advance Game Pak from the front, 57 by 34 mm, after photographs of one: ears wider than
+/// the body along the top, the arched finger grip, the app's name pressed in where GAME BOY ADVANCE
+/// is on the cartridge, the wide framed label, the arrow pointing into the slot, and the recessed lip
+/// at the foot. Drawn in millimeters.
+private struct AdvanceCartridgeIcon: View {
+    let title: String
+
+    /// The charcoal of a standard Game Pak, dark enough to tell from an original Game Boy one.
+    private static let shell = dynamic(light: 0x5A5A60, dark: 0x6E6E76)
+    private static let label = dynamic(light: 0xECECEE, dark: 0x33333A)
+
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { UIColor(rgb888: $0.userInterfaceStyle == .dark ? dark : light) })
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let mm = proxy.size.width / 57
+            let point = { (x: Double, y: Double) in CGPoint(x: x * mm, y: y * mm) }
+            let rect = { (x: Double, y: Double, width: Double, height: Double) -> CGRect in
+                CGRect(x: x * mm, y: y * mm, width: width * mm, height: height * mm)
+            }
+            ZStack {
+                UnevenRoundedRectangle(bottomLeadingRadius: 0.6 * mm, bottomTrailingRadius: 0.6 * mm)
+                    .path(in: rect(2.4, 32, 52.2, 2))
+                    .fill(Self.shell.opacity(0.7))
+                AdvanceCartridgeShape()
+                    .fill(Self.shell)
+                Path { path in
+                    path.move(to: point(8.5, 4.4))
+                    path.addQuadCurve(to: point(48.5, 4.4), control: point(28.5, -2.6))
+                    path.addQuadCurve(to: point(8.5, 4.4), control: point(28.5, -0.4))
+                }
+                .fill(.black.opacity(0.38))
+                PlaqueLettering(mm: mm * 0.75)
+                    .position(point(28.5, 4.4))
+                RoundedRectangle(cornerRadius: 1.4 * mm, style: .continuous)
+                    .path(in: rect(6.7, 6.6, 43.6, 22))
+                    .fill(.background.opacity(0.35))
+                RoundedRectangle(cornerRadius: 0.9 * mm, style: .continuous)
+                    .path(in: rect(7.5, 7.4, 42, 20.4))
+                    .fill(Self.label)
+                // Too small to read in the list's thumbnails, where the title sits beside it anyway.
+                if proxy.size.width >= 50 {
+                    Text(title)
+                        .font(.system(size: 6 * mm, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: 38 * mm, height: 18 * mm)
+                        .position(point(28.5, 17.6))
+                }
+                Path { path in
+                    path.move(to: point(23.5, 29.4))
+                    path.addLine(to: point(33.5, 29.4))
+                    path.addLine(to: point(28.5, 31.4))
+                    path.closeSubpath()
+                }
+                .fill(.background.opacity(0.35))
+            }
+        }
+        .aspectRatio(57 / 34, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The Game Pak's outline above its lip: the top rises a little over the grip, and the ears end in a
+/// step where the body narrows.
+private struct AdvanceCartridgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let mm = rect.width / 57
+        let point = { (x: Double, y: Double) in CGPoint(x: rect.minX + x * mm, y: rect.minY + y * mm) }
+        var path = Path()
+        path.move(to: point(2, 0.9))
+        path.addLine(to: point(17, 0.9))
+        path.addQuadCurve(to: point(40, 0.9), control: point(28.5, -0.9))
+        path.addLine(to: point(55, 0.9))
+        path.addQuadCurve(to: point(57, 2.9), control: point(57, 0.9))
+        path.addLine(to: point(57, 6.2))
+        path.addQuadCurve(to: point(56.2, 7), control: point(57, 7))
+        path.addLine(to: point(55.8, 7))
+        path.addLine(to: point(55.8, 31.2))
+        path.addQuadCurve(to: point(55, 32), control: point(55.8, 32))
+        path.addLine(to: point(2, 32))
+        path.addQuadCurve(to: point(1.2, 31.2), control: point(1.2, 32))
+        path.addLine(to: point(1.2, 7))
+        path.addLine(to: point(0.8, 7))
+        path.addQuadCurve(to: point(0, 6.2), control: point(0, 7))
+        path.addLine(to: point(0, 2.9))
+        path.addQuadCurve(to: point(2, 0.9), control: point(0, 0.9))
+        path.closeSubpath()
+        return path
     }
 }
 

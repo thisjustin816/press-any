@@ -2,3 +2,7 @@
 	path = Packages/EmulatorKit/Dependencies/SameBoy
 	url = https://github.com/LIJI32/SameBoy.git
 	ignore = untracked
+[submodule "Packages/EmulatorKit/Dependencies/mGBA"]
+	path = Packages/EmulatorKit/Dependencies/mGBA
+	url = https://github.com/mgba-emu/mgba.git
+	ignore = untracked

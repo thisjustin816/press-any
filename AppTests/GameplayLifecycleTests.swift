@@ -30,6 +30,41 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(front.prepareGameMenu().allMenus.first { $0.title == "Game Boy Camera" }?.subtitle, "Front Camera")
     }
 
+    func testSunlightIsInTheMenuOfGamesThatSenseItAndKeepsTheLastLevel() throws {
+        let key = GameplayViewController.sunlightKey, stored = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(stored, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        func open(_ runtime: LifecycleRuntime) -> GameplayViewController {
+            let gameplay = GameplayViewController(runtime: runtime, autoResumePolicy: .always)
+            gameplay.loadViewIfNeeded()
+            return gameplay
+        }
+        func menu(_ gameplay: GameplayViewController) -> UIMenu? {
+            gameplay.prepareGameMenu().allMenus.first { $0.title == "Sunlight" }
+        }
+        let without = LifecycleRuntime()
+        XCTAssertNil(menu(open(without)))
+        XCTAssertNil(without.sunlight)
+
+        let runtime = LifecycleRuntime()
+        runtime.lightSensorAvailable = true
+        let gameplay = open(runtime)
+        XCTAssertEqual(runtime.sunlight, .defaultValue)
+        let sunlight = try XCTUnwrap(menu(gameplay))
+        XCTAssertEqual(sunlight.subtitle, "50%")
+        XCTAssertEqual(sunlight.children.count, 11)
+        XCTAssertEqual(sunlight.children.first?.title, "Full Sun")
+        XCTAssertEqual(sunlight.children.last?.title, "Dark")
+        gameplay.chooseSunlight(Sunlight(level: 10))
+        XCTAssertEqual(runtime.sunlight, Sunlight(level: 10))
+        XCTAssertEqual(menu(gameplay)?.subtitle, "Full Sun")
+
+        let next = LifecycleRuntime()
+        next.lightSensorAvailable = true
+        _ = open(next)
+        XCTAssertEqual(next.sunlight, Sunlight(level: 10))
+    }
+
     func testACameraCartridgeAsksForItsCameraWhenItOpens() async throws {
         let cases: [(GameBoyCamera, Bool, GameplayCameraPosition?)] = [
             (.rear, true, .rear), (.front, true, .front), (.off, true, nil), (.rear, false, nil),
@@ -420,6 +455,23 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(slots.children.allActions.allSatisfy { $0.attributes.contains(.disabled) })
     }
 
+    func testAGameBoyAdvanceGameHasItsControlsAndMenu() throws {
+        let gameplay = GameplayViewController(
+            runtime: LifecycleRuntime(), autoResumePolicy: .always, saveStateSlots: .three, console: .gameBoyAdvance
+        )
+        gameplay.onAddToLibrary = {}
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        gameplay.view.layoutIfNeeded()
+        XCTAssertEqual(gameplay.gamePictureFrame.width / gameplay.gamePictureFrame.height, 1.5, accuracy: 0.001)
+        XCTAssertNotNil(gameplay.touchControlLayout.l)
+        gameplay.sendTouchInput(.init(l: true, r: true))
+        XCTAssertEqual(gameplay.heldInput, .init(l: true, r: true))
+
+        let items = gameplay.prepareGameMenu()
+        XCTAssertNotNil(items.first { $0.title == "States" })
+        XCTAssertNotNil(items.first { $0.title == "Cheats" })
+    }
+
     func testGameMenuOffersRestartBesideCloseGame() throws {
         let (gameplay, _, _) = makeGameplay()
         let group = try XCTUnwrap(gameplay.prepareGameMenu().last as? UIMenu)
@@ -758,6 +810,19 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(runtime.restarts, 0)
     }
 
+    func testSuperGameBoyBordersReachTheOpenGameWithoutRestarting() {
+        let (gameplay, runtime, _) = makeGameplay()
+        gameplay.setCoveredBySheet(true)
+        for borders in [true, false] {
+            gameplay.applyDisplaySettings(
+                controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
+                frameBlending: .off, superGameBoyBorders: borders
+            )
+            XCTAssertEqual(runtime.superGameBoyBorder, borders)
+        }
+        XCTAssertEqual(runtime.restarts, 0)
+    }
+
     func testPresetButtonBounceChangesReachTheOpenGameWithoutRestarting() {
         let (gameplay, runtime, _) = makeGameplay()
         gameplay.setCoveredBySheet(true)
@@ -778,25 +843,25 @@ final class GameplayLifecycleTests: XCTestCase {
     func testDisplaySettingsReachTheOpenGameWhileItStaysPaused() {
         let (gameplay, runtime, _) = makeGameplay()
         XCTAssertEqual(runtime.displaySettings?.correction, .balanced)
-        XCTAssertEqual(runtime.displaySettings?.palette, .dmgGreen)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.dmgGreen))
         gameplay.setCoveredBySheet(true)
         let frames = runtime.frames
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .accurate, dmgPalette: .cgbUpA, frameBlending: .off
+            colorCorrection: .accurate, dmgPalette: .builtIn(.cgbUpA), frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.correction, .accurate)
-        XCTAssertEqual(runtime.displaySettings?.palette, .cgbUpA)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.cgbUpA))
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .off, dmgPalette: .cgbLeftB, frameBlending: .off
+            colorCorrection: .off, dmgPalette: .builtIn(.cgbLeftB), frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.correction, .off)
-        XCTAssertEqual(runtime.displaySettings?.palette, .cgbLeftB)
+        XCTAssertEqual(runtime.displaySettings?.palette, .builtIn(.cgbLeftB))
         XCTAssertEqual(runtime.displaySettings?.advance, .gameBoyAdvance)
         gameplay.applyDisplaySettings(
             controlStyle: .gameBoy, screenScaling: .integer, lcdFilter: .off,
-            colorCorrection: .off, dmgPalette: .cgbLeftB, advanceColors: .gameBoyColor, frameBlending: .off
+            colorCorrection: .off, dmgPalette: .builtIn(.cgbLeftB), advanceColors: .gameBoyColor, frameBlending: .off
         )
         XCTAssertEqual(runtime.displaySettings?.advance, .gameBoyColor, "Game Boy Advance colors reach it too")
         XCTAssertFalse(gameplay.isRunningFrames)
@@ -1510,6 +1575,10 @@ private final class LaunchCameraSource: GameplayCameraSource {
 private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var cameraAvailable = false
     var hasCamera: Bool { cameraAvailable }
+    var lightSensorAvailable = false
+    var hasLightSensor: Bool { lightSensorAvailable }
+    private(set) var sunlight: Sunlight?
+    func setSunlight(_ sunlight: Sunlight) throws { self.sunlight = sunlight }
     private let lock = NSLock()
     private var paused = false
     private var backgroundCount = 0
@@ -1518,10 +1587,12 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     private var frameCount = 0
     private(set) var buttonBounce = true
     func setButtonBounce(_ enabled: Bool) throws { buttonBounce = enabled }
+    private(set) var superGameBoyBorder = false
+    func setSuperGameBoyBorder(_ enabled: Bool) throws { superGameBoyBorder = enabled }
     private(set) var audioFilter = AudioFilter.accurate
     func setAudioFilter(_ filter: AudioFilter) throws { audioFilter = filter }
-    private var displayOptions: (correction: ColorCorrection, palette: DMGPalette, advance: AdvanceColors)?
-    var displaySettings: (correction: ColorCorrection, palette: DMGPalette, advance: AdvanceColors)? {
+    private var displayOptions: (correction: ColorCorrection, palette: ScreenPalette, advance: AdvanceColors)?
+    var displaySettings: (correction: ColorCorrection, palette: ScreenPalette, advance: AdvanceColors)? {
         lock.withLock { displayOptions }
     }
     struct NotRunning: Error {}
@@ -1550,7 +1621,7 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     func setSpeed(_ speed: EmulationSpeed) throws {}
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame? {
         lock.withLock {

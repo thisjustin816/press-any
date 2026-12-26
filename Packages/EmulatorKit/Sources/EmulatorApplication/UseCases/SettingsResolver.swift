@@ -39,7 +39,7 @@ public struct SettingsResolver: Sendable {
     ) throws -> ResolvedSetting? {
         let scopes = Self.scopes(key: key, system: system, gameID: gameID, buildID: buildID)
         for scope in scopes {
-            if let value = try store.valueJSON(key: key, scope: scope) {
+            if let value = try value(key: key, scope: scope) {
                 return ResolvedSetting(key: key, valueJSON: value, source: scope)
             }
         }
@@ -81,7 +81,7 @@ public struct SettingsResolver: Sendable {
         }
         var inherited: ResolvedSetting?
         for parent in scopes[(index + 1)...] {
-            if let value = try store.valueJSON(key: key, scope: parent) {
+            if let value = try value(key: key, scope: parent) {
                 inherited = ResolvedSetting(key: key, valueJSON: value, source: parent)
                 break
             }
@@ -89,7 +89,7 @@ public struct SettingsResolver: Sendable {
         return ScopedSetting(
             key: key,
             scope: scope,
-            overrideJSON: try store.valueJSON(key: key, scope: scope),
+            overrideJSON: try value(key: key, scope: scope),
             inherited: inherited
         )
     }
@@ -97,6 +97,18 @@ public struct SettingsResolver: Sendable {
     public func appValue<T: Decodable>(_ type: T.Type, key: SettingKey) throws -> T? {
         guard let json = try store.valueJSON(key: key.rawValue, scope: .app) else { return nil }
         return try JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
+    /// What `scope` stores for `key`. Screen Colors set to a custom palette that has since been
+    /// deleted count as unset, so the scope inherits again.
+    private func value(key: String, scope: SettingsScope) throws -> String? {
+        guard let json = try store.valueJSON(key: key, scope: scope) else { return nil }
+        if key == SettingKey.dmgPalette.rawValue,
+           case .custom(let id)? = try? JSONDecoder().decode(ScreenPaletteChoice.self, from: Data(json.utf8)),
+           !CustomPalettes(store: store).all.contains(where: { $0.id == id }) {
+            return nil
+        }
+        return json
     }
 
     /// The scopes `key` is read from, most specific first.

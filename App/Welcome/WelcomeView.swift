@@ -103,7 +103,7 @@ struct WelcomeView: View {
         Topic(
             symbol: "square.stack.3d.up",
             title: "Games and Builds",
-            text: "Each game holds its Builds: versions, revisions and patched copies. Apply an IPS or BPS patch from a game’s page, or open it with Import File or the share sheet. The original Build stays as it was."
+            text: "Each game holds its Builds: versions, revisions and patched copies. Apply an IPS, BPS or UPS patch from a game’s page, or open it with Import File or the share sheet. The original Build stays as it was."
         ),
         Topic(
             symbol: "externaldrive",
@@ -118,7 +118,12 @@ struct WelcomeView: View {
         Topic(
             symbol: "gamecontroller",
             title: "In a Game",
-            text: "Tap \(AppBrand.displayName) on the controller to pause and open the menu: Fast Forward, Quick Save and Quick Load, States, Start Recording, Settings, and Close Game. A Bluetooth controller’s Menu button opens the same menu; press it again to close and resume. The touch controls hide while one is in use."
+            text: "Tap \(AppBrand.displayName) on the controller to pause and open the menu: Fast Forward, Quick Save and Quick Load, States, Start Recording, Settings, and Close Game. With \(PlusProduct.name), hold Rewind beside Resume to go back. A Bluetooth controller’s Menu button opens the same menu; press it again to close and resume. The touch controls hide while one is in use."
+        ),
+        Topic(
+            symbol: "cable.connector",
+            title: "Playing Together",
+            text: "Choose Link Cable in the game menu to connect two iPhones, as a cable joins two Game Boys. Each of you plays your own game, with your own save."
         ),
         Topic(
             symbol: "tv",

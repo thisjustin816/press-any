@@ -12,6 +12,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     let display: GameplayDisplaySettings
     let controllerTheme: ControllerTheme
     let tapGameForMenu: Bool
+    let holdGameToRewind: Bool
     let soundMode: SoundMode
     let hidesTouchControlsWithController: Bool
     let touchHaptics: TouchHaptics
@@ -24,6 +25,8 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var onAddToLibrary: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onOpenCheats: (() -> Void)?
+    var customLayouts = CustomLayouts()
+    var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
     var onSoundModeChange: ((SoundMode) throws -> Void)?
     var artworkTarget: GameplayArtworkTarget?
     var prints: GameplayPrints?
@@ -31,6 +34,10 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var screenshots: GameplayScreenshots?
     var gameName: String?
     var makeCapturesView: (() -> AnyView)?
+    var linkCable: GameplayLinkCable?
+    var linkInvitations: LinkInvitations?
+    var startsInFastForward = false
+    var rememberedColors: RememberedControllerColors?
     var plus: PlusStore?
 
     func makeUIViewController(context: Context) -> GameplayViewController {
@@ -42,6 +49,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             launchMessage: launchMessage,
             firstFrameClock: firstFrameClock,
             controlStyle: display.controlStyle,
+            console: display.console,
             orientation: display.orientation,
             screenScaling: display.screenScaling,
             lcdFilter: display.lcdFilter,
@@ -52,8 +60,12 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             frameBlending: display.frameBlending,
             buttonBounce: display.buttonBounce,
             audioFilter: display.audioFilter,
+            superGameBoyBorders: display.superGameBoyBorders,
             fastForwardSpeed: display.fastForwardSpeed,
             fastForwardAudio: display.fastForwardAudio,
+            slowMotionAudio: display.slowMotionAudio,
+            rewindLength: display.rewindLength,
+            holdGameToRewind: holdGameToRewind,
             controllerTheme: controllerTheme,
             tapGameForMenu: tapGameForMenu,
             soundMode: soundMode,
@@ -66,6 +78,8 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.onAddToLibrary = onAddToLibrary
         controller.onOpenSettings = onOpenSettings
         controller.onOpenCheats = onOpenCheats
+        controller.customLayouts = customLayouts
+        controller.onCustomLayoutsChange = onCustomLayoutsChange
         controller.onSoundModeChange = onSoundModeChange
         controller.artworkTarget = artworkTarget
         controller.prints = prints
@@ -73,6 +87,10 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.screenshots = screenshots
         controller.gameName = gameName
         controller.makeCapturesView = makeCapturesView
+        controller.linkCable = linkCable
+        controller.linkInvitations = linkInvitations
+        controller.startsInFastForward = startsInFastForward
+        controller.rememberedColors = rememberedColors
         controller.plus = plus
         return controller
     }
@@ -93,8 +111,11 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             frameBlending: display.frameBlending,
             buttonBounce: display.buttonBounce,
             audioFilter: display.audioFilter,
+            superGameBoyBorders: display.superGameBoyBorders,
             fastForwardSpeed: display.fastForwardSpeed,
-            fastForwardAudio: display.fastForwardAudio
+            fastForwardAudio: display.fastForwardAudio,
+            slowMotionAudio: display.slowMotionAudio,
+            rewindLength: display.rewindLength
         )
         uiViewController.applyCameraSetting(display.camera)
         // Updates repeat, and a close that fails to save waits on the player, so ask only once.

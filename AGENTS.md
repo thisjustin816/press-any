@@ -44,7 +44,7 @@ The product is Press Any; `docs/NAMING.md` is the reference.
 
 - Minimum deployment target: iOS 17.4.
 - iPhone-first. iPad-specific UX is later work.
-- GB/GBC core: SameBoy 1.0.5, the release tag THIRD_PARTY_NOTICES.md records. GBA is a later mGBA adapter, not a SameBoy replacement.
+- GB/GBC core: SameBoy 1.0.5, the release tag THIRD_PARTY_NOTICES.md records. GBA core: mGBA 0.11.0, the release tag THIRD_PARTY_NOTICES.md records, behind `MGBAAdapter`; it never runs GB or GBC games.
 - Library identity is `Game -> Builds -> Save Profiles`; a ROM file is not a Game identity.
 - Build ROM identity is immutable. Editing a patch stack produces a new Build/result.
 - Battery saves belong to Save Profiles. Save states are scoped to exact Build + Save Profile + core serialization context.
@@ -52,7 +52,7 @@ The product is Press Any; `docs/NAMING.md` is the reference.
 - Source ROMs and source patches are preserved. Generated patched ROMs are rebuildable cache.
 - Settings inherit App -> System -> Game -> Build, with only narrow Save Profile overrides.
 - Persistence metadata uses GRDB/SQLite. Large binary assets stay on the managed filesystem.
-- Domain/application packages must not depend on SwiftUI, UIKit, Metal, AVFoundation, GameController, GRDB, or SameBoy internals.
+- Domain/application packages must not depend on SwiftUI, UIKit, Metal, AVFoundation, GameController, GRDB, or emulator core internals.
 - Emulator-specific features belong behind core capability protocols; do not leak SameBoy types across the adapter boundary.
 
 ## Dependency policy
@@ -61,6 +61,7 @@ Do not permanently vendor third-party source snapshots into normal Git history.
 
 - GRDB must be an SPM dependency pinned to the approved release.
 - SameBoy is a Git submodule at `Packages/EmulatorKit/Dependencies/SameBoy`, pinned to the commit `THIRD_PARTY_NOTICES.md` records. Press Any compiles only its `Core/`, never SameBoy's iOS frontend. Changing the pin is an explicit core update; see "Updating a dependency" in `THIRD_PARTY_NOTICES.md`.
+- mGBA is a Git submodule at `Packages/EmulatorKit/Dependencies/mGBA`, pinned the same way. Compile only the files `Package.swift` lists, never edit them, and check the license of any file added to that list: mGBA's tree also holds GPL code, which can't ship in the app.
 - Preserve upstream licenses and update `THIRD_PARTY_NOTICES.md` when dependencies change.
 - Credit the author of every shader, skin, artwork or other third-party asset that ships in the app. The change that adds it also names the author, source and license in `THIRD_PARTY_NOTICES.md` and in Settings > Acknowledgements (`App/Settings/AcknowledgementsView.swift`), and bundles the license text. Credit is given even when the license asks for none.
 

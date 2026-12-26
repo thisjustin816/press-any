@@ -22,6 +22,14 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Link Cable finds and connects to a nearby iPhone itself, with this Bonjour service
+	     (LinkFinder.serviceType). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_pressany-link._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Link Cable connects your game to a friend's iPhone nearby.</string>
 	<!-- A Press Any folder in Files, holding Documents: exports and backups. The library itself
 	     lives in Application Support, which Files never shows. -->
 	<key>UIFileSharingEnabled</key>
@@ -63,6 +71,19 @@
 				<string>com.github.liji32.sameboy.gbc</string>
 				<string>com.retroarch.gbc</string>
 				<string>public.aoshuang.game.gbc</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Game Boy Advance ROM</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.thisjustin816.emulator.rom.gba</string>
+				<string>com.rileytestut.delta.game.gba</string>
 			</array>
 		</dict>
 		<dict>
@@ -146,6 +167,51 @@
 				<string>com.thisjustin816.emulator.patch.bps</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>UPS Patch</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.thisjustin816.emulator.patch.ups</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Press Any Recording</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.thisjustin816.emulator.recording</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Exported, not imported: Press Any made this format. -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.thisjustin816.emulator.recording</string>
+			<key>UTTypeDescription</key>
+			<string>Press Any Recording</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>parec</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
@@ -180,6 +246,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>gbc</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.thisjustin816.emulator.rom.gba</string>
+			<key>UTTypeDescription</key>
+			<string>Game Boy Advance ROM</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gba</string>
 				</array>
 			</dict>
 		</dict>
@@ -232,6 +315,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>bps</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.thisjustin816.emulator.patch.ups</string>
+			<key>UTTypeDescription</key>
+			<string>UPS Patch</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ups</string>
 				</array>
 			</dict>
 		</dict>

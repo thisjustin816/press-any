@@ -56,9 +56,9 @@ struct ToolchainSection: View {
     /// An engine such as GB Studio or ZGB is built on a toolchain such as GBDK, so it comes first,
     /// as what the game was really made with. Within a kind, detection's order is kept.
     static func displayOrder(_ components: [DetectedToolchainComponent]) -> [DetectedToolchainComponent] {
-        let rank: [ToolchainComponentKind: Int] = [.engine: 0, .toolchain: 1, .musicDriver: 2, .soundEffectsDriver: 3]
+        let rank: [ToolchainComponentKind: Int] = [.engine: 0, .toolchain: 1, .library: 2, .musicDriver: 3, .soundEffectsDriver: 4]
         return components.enumerated()
-            .sorted { (rank[$0.element.kind] ?? 4, $0.offset) < (rank[$1.element.kind] ?? 4, $1.offset) }
+            .sorted { (rank[$0.element.kind] ?? 5, $0.offset) < (rank[$1.element.kind] ?? 5, $1.offset) }
             .map(\.element)
     }
 
@@ -71,6 +71,7 @@ struct ToolchainSection: View {
         switch kind {
         case .toolchain: "Toolchain"
         case .engine: "Engine"
+        case .library: "Library"
         case .musicDriver: "Music driver"
         case .soundEffectsDriver: "Sound effects driver"
         }

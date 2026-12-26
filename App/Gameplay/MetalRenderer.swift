@@ -29,7 +29,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     var lcdFilter: DisplayFilter = .off
     var frameBlending: FrameBlending = .off
     /// The screen Monochrome LCD draws, for the hardware and palette the game shows.
-    var monochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .dmgGreen)
+    var monochromeScreen = MonochromeScreen(hardware: .gameBoy, palette: .defaultValue)
     /// Low Power Mode and serious thermal pressure drop CRT glow, the treatments' costliest part.
     var reducesWork: () -> Bool = { PresentationFrameRate.current() == .capped }
 
@@ -67,7 +67,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         view.delegate = self
     }
 
-    func submit(_ frame: EmulatorVideoFrame, to view: MTKView, replacesHistory: Bool = false) {
+    /// Shows the frame, inside its Super Game Boy border when it has one. The border is part of the
+    /// picture a television shows, so the display filter covers it too.
+    func submit(_ gameFrame: EmulatorVideoFrame, to view: MTKView, replacesHistory: Bool = false) {
+        let frame = gameFrame.asShown
         if replacesHistory { heldFrames = 0 }
         ensureTextures(width: frame.width, height: frame.height)
         guard !textures.isEmpty else { return }

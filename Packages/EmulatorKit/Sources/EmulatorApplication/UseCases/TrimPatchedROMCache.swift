@@ -5,7 +5,7 @@ import Foundation
 /// of space. It follows Clear Patched ROM Cache's rules, keeps any file an operation holds, such as
 /// the running game's image, and stops once enough space is back.
 public struct TrimPatchedROMCache: Sendable {
-    /// The free space for important use that trimming restores. Patched ROMs are 8 MB at most, so
+    /// The free space for important use that trimming restores. Patched ROMs are 32 MB at most, so
     /// trimming only helps a nearly full device, and this keeps room for saves and states to write.
     public static let minimumFreeBytes = MeasureLibraryStorage.minimumFreeBytes
 

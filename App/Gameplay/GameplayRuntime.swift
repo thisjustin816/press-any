@@ -2,6 +2,7 @@ import EmulationCore
 import EmulationSession
 import EmulatorDomain
 import Foundation
+import GameplayInput
 import QuickPlay
 
 /// Small app-facing runtime contract shared by permanent library sessions and Quick Play.
@@ -22,12 +23,26 @@ protocol GameplayRuntime: AnyObject {
     func setButtonBounce(_ enabled: Bool) throws
     /// Applies a changed audio filter to the open game without restarting it.
     func setAudioFilter(_ filter: AudioFilter) throws
+    /// Turns the Super Game Boy border on or off on the open game without restarting it.
+    func setSuperGameBoyBorder(_ enabled: Bool) throws
     func setDisplaySettings(
         colorCorrection: ColorCorrection,
-        dmgPalette: DMGPalette,
+        dmgPalette: ScreenPalette,
         advanceColors: AdvanceColors
     ) throws -> EmulatorVideoFrame?
     func consumeRumbleAmplitude() throws -> Double
+    /// The colors the game gave the on-screen controller since it started.
+    func controllerColors() throws -> ControllerColors?
+    /// How many seconds of play to keep for rewinding, zero for none.
+    func setRewindLength(seconds: Int) throws
+    /// Frees part of what rewinding keeps, when the device runs short of memory.
+    func shrinkRewindHistory() throws
+    /// Between these two calls, `rewind(by:)` goes back through the game, running or paused, and no
+    /// frame is stepped.
+    func beginRewind() throws
+    /// Returns the name of the copy that keeps the game's newer save, when going back passed one.
+    func endRewind() throws -> String?
+    func rewind(by nanoseconds: UInt64) throws -> RewindProgress
     var supportsPrinter: Bool { get }
     func setPrinterConnected(_ connected: Bool) throws
     func drainPrinterOutput() throws -> [PrinterOutput]
@@ -38,6 +53,10 @@ protocol GameplayRuntime: AnyObject {
     func setCameraFrame(_ frame: CameraFrame?) throws
     var hasTiltSensor: Bool { get }
     func setTilt(x: Double, y: Double) throws
+    var hasTurnSensor: Bool { get }
+    func setTurnRate(_ radiansPerSecond: Double) throws
+    var hasLightSensor: Bool { get }
+    func setSunlight(_ sunlight: Sunlight) throws
 
     func pause() throws
     func resume() throws
@@ -59,6 +78,7 @@ protocol GameplayRuntime: AnyObject {
 }
 
 extension GameplayRuntime {
+    func controllerColors() throws -> ControllerColors? { nil }
     var supportsPrinter: Bool { false }
     func setPrinterConnected(_ connected: Bool) throws {}
     func drainPrinterOutput() throws -> [PrinterOutput] { [] }
@@ -68,6 +88,17 @@ extension GameplayRuntime {
     func setCameraFrame(_ frame: CameraFrame?) throws {}
     var hasTiltSensor: Bool { false }
     func setTilt(x: Double, y: Double) throws {}
+    var hasTurnSensor: Bool { false }
+    func setTurnRate(_ radiansPerSecond: Double) throws {}
+    var hasLightSensor: Bool { false }
+    func setSunlight(_ sunlight: Sunlight) throws {}
+    func setRewindLength(seconds: Int) throws {}
+    func shrinkRewindHistory() throws {}
+    func beginRewind() throws {}
+    func endRewind() throws -> String? { nil }
+    func rewind(by nanoseconds: UInt64) throws -> RewindProgress {
+        RewindProgress(frame: nil, rewoundNanoseconds: 0, remainingNanoseconds: 0)
+    }
 
     /// Quick Play always runs on Automatic.
     func changedHardwareModel() -> HardwareModel? { nil }
@@ -108,17 +139,19 @@ final class GameplayInputAccumulator: @unchecked Sendable {
     private var controller = EmulatorInputState()
     /// A screenshot scene's button script, set for each frame as it runs.
     private var scripted = EmulatorInputState()
+    private var directions = OpposingDirections()
+    private var resolved = EmulatorInputState()
 
     func setTouch(_ input: EmulatorInputState) {
-        lock.withLock { touch = input }
+        update { touch = input }
     }
 
     func setController(_ input: EmulatorInputState) {
-        lock.withLock { controller = input }
+        update { controller = input }
     }
 
     func setScripted(_ input: EmulatorInputState) {
-        lock.withLock { scripted = input }
+        update { scripted = input }
     }
 
     func resetTouch() {
@@ -130,8 +163,14 @@ final class GameplayInputAccumulator: @unchecked Sendable {
     }
 
     func current() -> EmulatorInputState {
+        lock.withLock { resolved }
+    }
+
+    /// Resolves at every change rather than every frame, so the order of two quick presses is kept.
+    private func update(_ change: () -> Void) {
         lock.withLock {
-            EmulatorInputState(
+            change()
+            resolved = directions.resolve(EmulatorInputState(
                 up: touch.up || controller.up || scripted.up,
                 down: touch.down || controller.down || scripted.down,
                 left: touch.left || controller.left || scripted.left,
@@ -139,8 +178,10 @@ final class GameplayInputAccumulator: @unchecked Sendable {
                 a: touch.a || controller.a || scripted.a,
                 b: touch.b || controller.b || scripted.b,
                 start: touch.start || controller.start || scripted.start,
-                select: touch.select || controller.select || scripted.select
-            )
+                select: touch.select || controller.select || scripted.select,
+                l: touch.l || controller.l || scripted.l,
+                r: touch.r || controller.r || scripted.r
+            ))
         }
     }
 }

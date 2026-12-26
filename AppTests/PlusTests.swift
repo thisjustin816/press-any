@@ -11,13 +11,13 @@ import XCTest
 final class PlusTests: XCTestCase {
     func testRoadmapListsWhatPlusHoldsAndWhatsComing() {
         XCTAssertFalse(PlusRoadmap.upcoming.isEmpty)
-        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "GB Studio Save Migration"])
+        XCTAssertEqual(PlusRoadmap.includedToday.map(\.title), ["Custom Gameplay", "App Icons", "Auto State History", "Timed States", "Rewind", "Slow Motion", "Model", "Print Backgrounds", "Print History", "Longer Recordings", "Super Game Boy Borders", "Layout Editor", "GB Studio Save Migration"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Timed") || $0.title == "Model" })
-        XCTAssertEqual(PlusRoadmap.alsoPlanned.map(\.title), ["Game Boy Advance"])
         XCTAssertFalse(PlusRoadmap.upcoming.contains { $0.title.contains("Collections") }, "collections are free")
         XCTAssertFalse(PlusRoadmap.upcoming.contains { ($0.title + $0.detail).localizedCaseInsensitiveContains("skin") }, "skins aren't planned")
-        let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming + PlusRoadmap.alsoPlanned
+        let items = PlusRoadmap.includedToday + PlusRoadmap.upcoming
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "titles are unique")
+        XCTAssertTrue(PlusRoadmap.includedToday.contains(.rewind), "a locked option names a feature on the list")
         for item in items {
             XCTAssertFalse(item.detail.isEmpty, "\(item.title) has a description")
         }
@@ -76,10 +76,10 @@ final class PlusTests: XCTestCase {
         XCTAssertEqual(locked.label("Custom", needsPlus: true), "Custom (Plus)")
         XCTAssertFalse(GameplayPresetSettings.controlledKeys.contains(.dmgPalette), "palettes are free")
         XCTAssertFalse(GameplayPresetSettings.controlledKeys.contains(.hardwareModel), "Model is its own Plus feature")
-        XCTAssertTrue(ScopedSettingsView.customizeFooter(locked).contains("needs \(PlusProduct.name)"))
-        XCTAssertFalse(ScopedSettingsView.customizeFooter(PlusGate(isUnlocked: true)).contains("needs"))
-        XCTAssertTrue(ScopedSettingsView.gameplayFooter.contains("Every preset and Screen Colors are free"))
-        XCTAssertTrue(ScopedSettingsView.gameplayFooter.contains(GameplayPreset.standardName))
+        XCTAssertTrue(ScopedSettingsView.customizeFooter(locked, system: .gameBoy).contains("needs \(PlusProduct.name)"))
+        XCTAssertFalse(ScopedSettingsView.customizeFooter(PlusGate(isUnlocked: true), system: .gameBoy).contains("needs"))
+        XCTAssertTrue(ScopedSettingsView.gameplayFooter(for: .gameBoy).contains("Every preset and Screen Colors are free"))
+        XCTAssertTrue(ScopedSettingsView.gameplayFooter(for: .gameBoy).contains(GameplayPreset.standardName))
         for preset in GameplayPreset.builtIn {
             let detail = GameplayPresetRow.detail(preset, plusUnlocked: false)
             XCTAssertFalse(detail.contains("Plus"), "\(preset) is free")
@@ -156,7 +156,7 @@ final class PlusTests: XCTestCase {
         for interval in TimedStates.allCases where interval != .off {
             XCTAssertTrue(locked.isLocked(interval.needsPlus))
             XCTAssertEqual(locked.label(interval.displayName, needsPlus: interval.needsPlus), interval.displayName + " (Plus)")
-            locked.chooseTimedStates(interval, openPlus: { openedPlus += 1 }, apply: { _ in XCTFail("a locked interval must not be saved") })
+            locked.choose(interval, needsPlus: interval.needsPlus, openPlus: { openedPlus += 1 }, apply: { _ in XCTFail("a locked interval must not be saved") })
         }
         XCTAssertEqual(openedPlus, 4)
         XCTAssertEqual(storage.value(TimedStates.self, .timedStates), .fiveMinutes)
@@ -170,7 +170,7 @@ final class PlusTests: XCTestCase {
         for interval in TimedStates.allCases {
             XCTAssertFalse(gate.isLocked(interval.needsPlus))
             XCTAssertEqual(gate.timedStates(interval), interval)
-            gate.chooseTimedStates(interval, openPlus: { XCTFail("Plus is already owned") }, apply: {
+            gate.choose(interval, needsPlus: interval.needsPlus, openPlus: { XCTFail("Plus is already owned") }, apply: {
                 XCTAssertNil(storage.save($0, .timedStates))
             })
             XCTAssertEqual(storage.value(TimedStates.self, .timedStates), interval)
@@ -202,6 +202,8 @@ final class PlusTests: XCTestCase {
         XCTAssertTrue(PlusOwnership(false, resolved: false).appliesHardwareModel, "an owner's game starts on its Model before StoreKit answers")
         XCTAssertFalse(PlusOwnership(false).appliesHardwareModel)
         XCTAssertTrue(PlusOwnership(true).appliesHardwareModel)
+        XCTAssertFalse(PlusOwnership(false).drawsSuperGameBoyBorders)
+        XCTAssertTrue(PlusOwnership(true).drawsSuperGameBoyBorders)
         XCTAssertFalse(PlusStore.fixed(ownsPlus: false).ownership.keepsHistory)
     }
 

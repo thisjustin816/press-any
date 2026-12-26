@@ -12,6 +12,7 @@ struct BuildCheatPersistenceTests {
 
     /// Accepts anything shaped like a GameShark code, so these tests don't need a core.
     static func isValid(_ code: String) -> Bool { code.count == 8 && code.allSatisfy(\.isHexDigit) }
+    static func firstUnreadable(in codes: [String]) -> Int? { codes.firstIndex { !isValid($0) } }
 
     @Test("v18 adds cheats and a Cheats On switch without changing populated v17 tables", arguments: [false, true])
     func upgrade(deleted: Bool) throws {
@@ -39,7 +40,7 @@ struct BuildCheatPersistenceTests {
         let repositories = database.makeRepositories()
         #expect(try repositories.builds.fetchBuild(id: fixture.build.id)?.cheatsEnabled == true)
         let cheat = try operations(repositories).add(buildID: fixture.build.id, name: "Moon Garden Lives",
-            codes: "010900C0", isValid: Self.isValid)
+            codes: "010900C0", firstUnreadable: Self.firstUnreadable(in:))
         #expect(try repositories.cheats.fetchCheats(buildID: fixture.build.id) == [cheat])
     }
 
@@ -54,9 +55,9 @@ struct BuildCheatPersistenceTests {
         let repositories = database.makeRepositories()
         let fixture = try Fixture.create(in: repositories)
         let operations = operations(repositories)
-        let first = try operations.add(buildID: fixture.build.id, name: "First", codes: "010100C0", isValid: Self.isValid)
-        let second = try operations.add(buildID: fixture.build.id, name: "Second", codes: "010200C0\n\n  010300c0 ", isValid: Self.isValid)
-        let third = try operations.add(buildID: fixture.build.id, name: "Third", codes: "010400C0", isValid: Self.isValid)
+        let first = try operations.add(buildID: fixture.build.id, name: "First", codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
+        let second = try operations.add(buildID: fixture.build.id, name: "Second", codes: "010200C0\n\n  010300c0 ", firstUnreadable: Self.firstUnreadable(in:))
+        let third = try operations.add(buildID: fixture.build.id, name: "Third", codes: "010400C0", firstUnreadable: Self.firstUnreadable(in:))
         try operations.reorder(buildID: fixture.build.id, orderedIDs: [third.id, first.id, second.id])
         try operations.setEnabled(cheatID: first.id, false)
         try operations.setCheatsEnabled(buildID: fixture.build.id, enabled: false)
@@ -81,18 +82,18 @@ struct BuildCheatPersistenceTests {
         let fixture = try Fixture.create(in: repositories)
         let operations = operations(repositories)
         #expect(throws: BuildCheatError.unreadableLine(3)) {
-            try operations.add(buildID: fixture.build.id, name: "Jane's", codes: "010100C0\n\nNOPE", isValid: Self.isValid)
+            try operations.add(buildID: fixture.build.id, name: "Jane's", codes: "010100C0\n\nNOPE", firstUnreadable: Self.firstUnreadable(in:))
         }
         #expect(throws: BuildCheatError.missingName) {
-            try operations.add(buildID: fixture.build.id, name: "  ", codes: "010100C0", isValid: Self.isValid)
+            try operations.add(buildID: fixture.build.id, name: "  ", codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
         }
         #expect(throws: BuildCheatError.noCodes) {
-            try operations.add(buildID: fixture.build.id, name: "Empty", codes: " \n ", isValid: Self.isValid)
+            try operations.add(buildID: fixture.build.id, name: "Empty", codes: " \n ", firstUnreadable: Self.firstUnreadable(in:))
         }
         #expect(BuildCheatError.unreadableLine(2).localizedDescription == "Line 2 isn’t a Game Genie or GameShark code.")
-        let saved = try operations.add(buildID: fixture.build.id, name: "Jane's", codes: "010100C0", isValid: Self.isValid)
+        let saved = try operations.add(buildID: fixture.build.id, name: "Jane's", codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
         #expect(throws: BuildCheatError.unreadableLine(1)) {
-            try operations.edit(cheatID: saved.id, name: "Renamed", codes: "BAD", isValid: Self.isValid)
+            try operations.edit(cheatID: saved.id, name: "Renamed", codes: "BAD", firstUnreadable: Self.firstUnreadable(in:))
         }
         #expect(try repositories.cheats.fetchCheats(buildID: fixture.build.id) == [saved])
     }
@@ -122,7 +123,7 @@ struct BuildCheatPersistenceTests {
         let repositories = database.makeRepositories()
         let fixture = try Fixture.create(in: repositories)
         let cheat = try operations(repositories).add(buildID: fixture.patchedBuild.id, name: "Moon Garden",
-            codes: "010100C0", isValid: Self.isValid)
+            codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
         let deletion = deletionOperations(repositories, store: try ManagedFileStore(rootURL: root))
         let deleted = try deletion.delete(try deletion.planBuildDeletion(buildID: fixture.patchedBuild.id))
         #expect(try repositories.cheats.fetchCheats(buildID: fixture.patchedBuild.id).isEmpty)
@@ -156,8 +157,8 @@ struct BuildCheatPersistenceTests {
         let repositories = database.makeRepositories()
         let fixture = try Fixture.create(in: repositories)
         let cheats = operations(repositories)
-        let first = try cheats.add(buildID: fixture.build.id, name: "First", codes: "010100C0", isValid: Self.isValid)
-        let second = try cheats.add(buildID: fixture.build.id, name: "Second", codes: "010200C0\n010300C0", isValid: Self.isValid)
+        let first = try cheats.add(buildID: fixture.build.id, name: "First", codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
+        let second = try cheats.add(buildID: fixture.build.id, name: "Second", codes: "010200C0\n010300C0", firstUnreadable: Self.firstUnreadable(in:))
         try cheats.setEnabled(cheatID: first.id, false)
         try cheats.setCheatsEnabled(buildID: fixture.build.id, enabled: false)
         let source = try repositories.cheats.fetchCheats(buildID: fixture.build.id)
@@ -179,7 +180,7 @@ struct BuildCheatPersistenceTests {
             #expect(Set(copied.map(\.id)).isDisjoint(with: [first.id, second.id]))
             #expect(try repositories.cheats.fetchCheats(buildID: fixture.build.id) == source)
             // Editing the copy leaves the original alone.
-            try cheats.edit(cheatID: copied[1].id, name: "Changed", codes: "010900C0", isValid: Self.isValid)
+            try cheats.edit(cheatID: copied[1].id, name: "Changed", codes: "010900C0", firstUnreadable: Self.firstUnreadable(in:))
             #expect(try repositories.cheats.fetchCheats(buildID: fixture.build.id) == source)
         case .move:
             #expect(promoted.id == fixture.build.id)
@@ -198,7 +199,7 @@ struct BuildCheatPersistenceTests {
         let target = Game(id: UUID(), primaryTitle: "Target", systemFamily: "gameboy", createdAt: Self.now, modifiedAt: Self.now)
         try repositories.games.insertGame(target)
         let cheat = try operations(repositories).add(buildID: fixture.build.id, name: "Moon Garden",
-            codes: "010100C0", isValid: Self.isValid)
+            codes: "010100C0", firstUnreadable: Self.firstUnreadable(in:))
         let builds = BuildOperations(games: repositories.games, builds: repositories.builds,
             profiles: repositories.saveProfiles, states: repositories.saveStates, recipes: repositories.patchRecipes,
             cheats: repositories.cheats, collections: repositories.collections,

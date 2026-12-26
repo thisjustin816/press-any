@@ -34,7 +34,7 @@ struct AppIconSettingsPage: View {
     @ObservedObject var plus: PlusStore
 
     @State private var current = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -77,13 +77,13 @@ struct AppIconSettingsPage: View {
         .scrollOverflowCue()
         .navigationTitle("App Icon")
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(isPresented: $showsPlus, store: plus)
+        .plusSheet(feature: $lockedFeature, store: plus)
     }
 
     private func choose(_ choice: AppIconChoice) {
         guard choice != current else { return }
         guard !plus.gate.isLocked(choice.needsPlus) else {
-            showsPlus = true
+            lockedFeature = .appIcons
             return
         }
         Task {

@@ -206,9 +206,11 @@ public struct ExportLibraryFiles: Sendable {
         profile.saveWrittenByBuildID ?? game.preferredBuildID
     }
 
-    /// Nil when that Build's image can't be read, which leaves the save at its original size.
+    /// Nil when that Build's image can't be read or is a Game Boy Advance game's, whose header doesn't
+    /// size its save. Either leaves the save at its original size.
     private func header(for profile: SaveProfile, in game: Game) -> GBROMHeader? {
         guard let buildID = Self.headerBuildID(for: profile, in: game),
+              let build = try? builds.fetchBuild(id: buildID), build.system != .gameBoyAdvance,
               let image = try? images.readImage(buildID: buildID) else { return nil }
         return try? GBROMHeaderParser.parse(image)
     }

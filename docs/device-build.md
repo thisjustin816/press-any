@@ -87,7 +87,7 @@ the Press Any library screen.
 | "Failed to register bundle identifier" | Set `BUNDLE_ID_SUFFIX` (step 2). |
 | "Untrusted Developer" on launch | Trust the certificate (step 4). |
 | The app stopped opening after a week | Run it from Xcode again. |
-| `make bootstrap` says SameBoy source is missing or not found | Run `git submodule update --init`. |
+| `make bootstrap` says SameBoy or mGBA source is missing or not found | Run `git submodule update --init`. |
 | `make bootstrap` says RGBDS is required | Run `brew install rgbds`. |
 | `.gb` or `.gbc` files are grayed out in the file picker | Open an issue with the iOS version and the file name. |
 

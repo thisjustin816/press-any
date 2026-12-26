@@ -1,0 +1,26 @@
+Game Boy Advance
+Import and play .gba games next to your Game Boy and Game Boy Color ones, with the same Save Profiles, save states, patching, cheats, screen recording and Quick Play. Every layout has L and R, and the Game Boy layout becomes a Game Boy Advance in landscape and an SP in portrait. Games can use rumble, tilt, turning and a light sensor, whose level you set in the game menu. Game Boy Advance emulation is powered by mGBA.
+
+Link Cable
+Link two nearby iPhones, each playing its own game with its own save, to trade and battle. Choose Link Cable in the game menu, then Nearby iPhone, and bring the tops of the iPhones together or pick the other one from the list. The iPhones connect directly to each other, and no ROM or save is sent. Two linked Game Boy Color games can use infrared, too.
+
+Rewind (Plus)
+Hold the left trigger, or the Rewind button on a paused game, to go back through the last few seconds of play. Rewind Length goes up to 5 minutes.
+
+Slow Motion (Plus)
+Play at a quarter, half or three quarters of full speed, from the game menu.
+
+Edit the layout (Plus)
+Move the buttons where your thumbs want them, and move and resize the screen. Choose Edit Layout in the game menu. Portrait and landscape keep their own layouts.
+
+Your own palettes
+Make four-color palettes for Game Boy games, name them and use them for one game or all of them. Backups include them.
+
+Super Game Boy Borders (Plus)
+See the border a Super Game Boy game draws around the picture. Turn it on in Settings.
+
+Share a recording to play on from
+Share for Press Any sends a recording as a small file. Anyone with Press Any can watch it, and with the same ROM in their library they can pick a moment and play on from there. The file holds the game's save, never the ROM.
+
+Also new
+- UPS patches, for games on all three systems

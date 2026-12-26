@@ -10,6 +10,7 @@ public final class GameplayRecorder {
     public static let maximumChunkFrames = 600
 
     public let header: GameplayRecordingHeader
+    public let buttons: GameplayRecordingButtons
     /// How much gameplay the recent buffer keeps while nothing is recording. Zero keeps none.
     public let recentNanoseconds: UInt64
     public private(set) var isRecording = false
@@ -20,8 +21,9 @@ public final class GameplayRecorder {
     private var recent: [RecordingChunk] = []
     private var writtenNanoseconds: UInt64 = 0
 
-    public init(header: GameplayRecordingHeader, recentNanoseconds: UInt64) {
+    public init(header: GameplayRecordingHeader, buttons: GameplayRecordingButtons = .gameBoy, recentNanoseconds: UInt64) {
         self.header = header
+        self.buttons = buttons
         self.recentNanoseconds = recentNanoseconds
     }
 
@@ -51,7 +53,9 @@ public final class GameplayRecorder {
         }
         let finished = try encoder.map { try take($0.finish()) } ?? Data()
         encoder = nil
-        let next = try RecordingChunkEncoder(width: frame.video.width, height: frame.video.height, state: frame.state)
+        let next = try RecordingChunkEncoder(
+            width: frame.video.width, height: frame.video.height, buttons: buttons, state: frame.state
+        )
         guard try next.append(frame) else { throw GameplayRecordingError.invalidFrame }
         encoder = next
         return finished
@@ -61,7 +65,7 @@ public final class GameplayRecorder {
     /// the buffered chunks. The chunk still being filled carries on into the recording; without
     /// the recent buffer it's dropped, and the recording starts with the next frame.
     public func start(includingRecent: Bool) throws -> Data {
-        var data = try GameplayRecordingFormat.header(header)
+        var data = try GameplayRecordingFormat.header(header, buttons: buttons)
         writtenNanoseconds = 0
         if includingRecent {
             for chunk in recent {
@@ -76,7 +80,7 @@ public final class GameplayRecorder {
         return data
     }
 
-    /// Carries on the recording in the file at `url`, which a recorder with this header started and
+    /// Carries on the recording in the file at `url`, which a recorder with this header and buttons started and
     /// never stopped, as when iOS ended the app. Anything after the file's last whole chunk is cut
     /// off, the header isn't written again, and the time recorded counts on from what the file
     /// holds. Returns the file, positioned to append what `append` hands back; the next frame starts
@@ -85,7 +89,7 @@ public final class GameplayRecorder {
         let (length, duration) = try { () throws -> (Int, UInt64) in
             // Read in its own scope, so the mapped file is let go before it is cut.
             let reader = try GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe))
-            guard reader.header == header else { throw GameplayRecordingError.differentHeader }
+            guard reader.header == header, reader.buttons == buttons else { throw GameplayRecordingError.differentHeader }
             return (reader.readableLength, reader.durationNanoseconds)
         }()
         let file = try FileHandle(forWritingTo: url)

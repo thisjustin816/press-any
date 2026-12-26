@@ -118,15 +118,16 @@ struct SaveStatesView: View {
         }
     }
 
-    /// The Game Boy screen's shape, 160 by 144, with its pixels kept sharp.
+    /// The picture in its own shape with sharp pixels, in a space the shape of the Game Boy's screen.
     @ViewBuilder
     private func thumbnail(_ state: SaveState) -> some View {
         if let image = model.thumbnail(of: state) {
             Image(uiImage: image)
                 .resizable()
                 .interpolation(.none)
-                .frame(width: 80, height: 72)
+                .scaledToFit()
                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                .frame(width: 80, height: 72)
                 .accessibilityHidden(true)
         } else {
             RoundedRectangle(cornerRadius: 4)

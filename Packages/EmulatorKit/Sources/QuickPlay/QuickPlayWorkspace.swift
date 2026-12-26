@@ -34,12 +34,16 @@ public struct QuickPlayWorkspace: Sendable {
         self.makeID = makeID
     }
 
+    /// `initialState` is a state of the same ROM for the session to start from, such as one a
+    /// recording kept. It holds the save the game had then.
     public func start(
         romURL: URL,
         copiedSaveProfileID: UUID? = nil,
-        initialBattery: Data? = nil
+        initialBattery: Data? = nil,
+        initialState: Data? = nil
     ) throws -> QuickPlaySession {
-        try ImportSizeLimit.rom.check(fileAt: romURL)
+        let isGameBoyAdvance = GBAROMHeader.isNamedAsGame(romURL)
+        try (isGameBoyAdvance ? ImportSizeLimit.gameBoyAdvanceROM : .rom).check(fileAt: romURL)
         if let initialBattery, initialBattery.count > ImportSizeLimit.batterySave.bytes {
             throw ImportSizeError.fileTooLarge(limit: ImportSizeLimit.batterySave.bytes)
         }
@@ -51,14 +55,14 @@ public struct QuickPlayWorkspace: Sendable {
             // Time to first frame is Quick Play's primary metric (docs/product.md): read the
             // image once and validate, copy and hash that same buffer.
             let romData = try assetStore.readData(at: romURL)
-            let header = try GBROMHeaderParser.parse(romData)
+            let system = try ROMHeader(romData, isGameBoyAdvance: isGameBoyAdvance).system
             try assetStore.writeDataAtomically(romData, to: destinationROM)
             let startedAt = now()
             let session = QuickPlaySession(
                 id: id,
                 imageSHA256: assetStore.hashData(romData),
                 originalFilename: romURL.lastPathComponent.removingPercentEncoding ?? romURL.lastPathComponent,
-                system: header.system,
+                system: system,
                 rootURL: root,
                 startedAt: startedAt,
                 expiresAt: startedAt.addingTimeInterval(retentionSeconds),
@@ -69,6 +73,9 @@ public struct QuickPlayWorkspace: Sendable {
                 try copyPersistentSave(profileID: copiedSaveProfileID, to: session.persistentSaveURL)
             } else if let initialBattery {
                 try assetStore.writeDataAtomically(initialBattery, to: session.persistentSaveURL)
+            }
+            if let initialState {
+                try assetStore.writeDataAtomically(initialState, to: session.autoStateURL)
             }
 
             try persist(session)

@@ -24,7 +24,9 @@ public struct FillImageFingerprints: Sendable {
             guard let url = try? assetStore.managedURL(relativePath: asset.relativePath),
                   let bytes = try? assetStore.readData(at: url),
                   assetStore.hashData(bytes) == asset.contentSHA256,
-                  let header = try? GBROMHeaderParser.parse(bytes) else { continue }
+                  let header = try? ROMHeader(
+                      bytes, isGameBoyAdvance: GBAROMHeader.isNamedAsGame(asset.originalFilename ?? "")
+                  ) else { continue }
             try fingerprints.saveFingerprint(ROMBankFingerprint.make(image: bytes, sha256: asset.contentSHA256, header: header))
             filled.insert(asset.contentSHA256)
         }

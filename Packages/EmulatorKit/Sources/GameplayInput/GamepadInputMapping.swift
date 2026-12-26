@@ -22,7 +22,8 @@ public enum GamepadInputMapping {
     /// button mapping there is. A and B follow the controller's letters, and X and Y are START and
     /// SELECT. Menu is handled separately as the game menu button. A PlayStation
     /// controller has no lettered buttons, so A is Circle and B is Cross, where a Game Boy has
-    /// them, and Triangle is START. The shoulders stay free for Rewind and Fast Forward.
+    /// them, and Triangle is START. The shoulders are L and R, which only Game Boy Advance games
+    /// have.
     public static func input(
         dpad: EmulatorInputState = .init(),
         leftStickX: Float = 0,
@@ -33,6 +34,8 @@ public enum GamepadInputMapping {
         buttonY: Bool = false,
         menu: Bool = false,
         options: Bool = false,
+        leftShoulder: Bool = false,
+        rightShoulder: Bool = false,
         isPlayStation: Bool = false
     ) -> EmulatorInputState {
         let stick = directions(x: leftStickX, y: leftStickY)
@@ -42,7 +45,9 @@ public enum GamepadInputMapping {
             a: isPlayStation ? buttonB : buttonA,
             b: isPlayStation ? buttonA : buttonB,
             start: isPlayStation ? buttonY : buttonX,
-            select: options || (isPlayStation ? buttonX : buttonY)
+            select: options || (isPlayStation ? buttonX : buttonY),
+            l: leftShoulder,
+            r: rightShoulder
         )
     }
 }

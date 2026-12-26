@@ -4,7 +4,7 @@ import Foundation
 import XCTest
 @testable import PressAny
 
-/// The cheat list checks codes with SameBoy, the core that plays these Builds.
+/// The cheat list checks codes with the core that plays the Build.
 @MainActor
 final class CheatListTests: XCTestCase {
     func testABadLineSavesNothingAndIsNamed() throws {
@@ -105,22 +105,45 @@ final class CheatListTests: XCTestCase {
         defer { fixture.remove() }
         struct Unavailable: LocalizedError { var errorDescription: String? { "No game is running." } }
         let model = CheatListViewModel(buildID: fixture.build.id, builds: fixture.container.repositories.builds,
-            operations: fixture.container.buildCheats, isValid: fixture.container.cheatCodeChecker(buildID: fixture.build.id),
+            operations: fixture.container.buildCheats, firstUnreadable: fixture.container.cheatCodeChecker(buildID: fixture.build.id),
             onChange: { throw Unavailable() })
         model.setCheatsEnabled(false)
         XCTAssertFalse(model.cheatsEnabled)
         XCTAssertEqual(model.errorMessage, "The change was saved, but the game couldn’t apply it: No game is running.")
     }
 
+    func testAGameBoyAdvanceBuildTakesItsOwnFormats() throws {
+        let fixture = try CheatListFixture()
+        defer { fixture.remove() }
+        let build = Build(
+            id: UUID(), gameID: fixture.build.gameID, system: .gameBoyAdvance, displayName: "Advance",
+            imageAssetID: fixture.build.imageAssetID, imageSHA256: "advance", sourceKind: .importedImage,
+            createdAt: Date(), modifiedAt: Date()
+        )
+        try fixture.container.repositories.builds.insertBuild(build)
+        let model = CheatListViewModel(buildID: build.id, builds: fixture.container.repositories.builds,
+            operations: fixture.container.buildCheats, firstUnreadable: fixture.container.cheatCodeChecker(buildID: build.id))
+        model.reload()
+        XCTAssertTrue(model.codesFooter.contains("CodeBreaker"))
+        model.startAdding()
+        model.nameDraft = "Lives"
+        model.codesDraft = "82000020 1234\n014200C0"
+        model.saveDraft()
+        XCTAssertEqual(model.draftError, "Line 2 isn’t a complete GameShark, Action Replay or CodeBreaker code.")
+        model.codesDraft = "82000020 1234"
+        model.saveDraft()
+        XCTAssertNil(model.draftError)
+        XCTAssertEqual(model.cheats.map(\.codes), [["82000020 1234"]])
+    }
+
     func testTheCoreChecksCodesForTheBuild() throws {
         let fixture = try CheatListFixture()
         defer { fixture.remove() }
-        let isValid = fixture.container.cheatCodeChecker(buildID: fixture.build.id)
-        XCTAssertTrue(isValid("014200C0"))
-        XCTAssertTrue(isValid("990-00B-EFA"))
-        XCTAssertFalse(isValid("123-456"))
-        XCTAssertFalse(isValid("NOT-A-CODE"))
-        XCTAssertFalse(fixture.container.cheatCodeChecker(buildID: UUID())("014200C0"), "an unknown Build reads nothing")
+        let firstUnreadable = fixture.container.cheatCodeChecker(buildID: fixture.build.id)
+        XCTAssertNil(firstUnreadable(["014200C0", "990-00B-EFA"]))
+        XCTAssertEqual(firstUnreadable(["014200C0", "123-456"]), 1)
+        XCTAssertEqual(firstUnreadable(["NOT-A-CODE"]), 0)
+        XCTAssertEqual(fixture.container.cheatCodeChecker(buildID: UUID())(["014200C0"]), 0, "an unknown Build reads nothing")
     }
 }
 
@@ -143,7 +166,7 @@ private final class CheatListFixture {
 
     func model() -> CheatListViewModel {
         CheatListViewModel(buildID: build.id, builds: container.repositories.builds, operations: container.buildCheats,
-            isValid: container.cheatCodeChecker(buildID: build.id), onChange: { [weak self] in self?.changes += 1 })
+            firstUnreadable: container.cheatCodeChecker(buildID: build.id), onChange: { [weak self] in self?.changes += 1 })
     }
 
     func remove() { try? FileManager.default.removeItem(at: root) }

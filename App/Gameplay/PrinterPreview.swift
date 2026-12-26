@@ -141,7 +141,7 @@ struct PrinterPreview: View {
     @State private var discarded: Set<UUID> = []
     @State private var confirmsDiscard = false
     @State private var showsCaptures = false
-    @State private var showsPlus = false
+    @State private var lockedFeature: PlusRoadmap.Item?
     @Environment(\.dismiss) private var dismiss
     @State private var selected = 0
     /// The last background chosen, kept between previews and games.
@@ -280,7 +280,7 @@ struct PrinterPreview: View {
                 Text("The image could not be saved for sharing. Check available storage and try again.")
             }
             .sheet(item: $shared) { image in ExportedFileSheet(file: image.file) }
-            .plusSheet(isPresented: $showsPlus, store: plus)
+            .plusSheet(feature: $lockedFeature, store: plus)
         }
     }
 
@@ -303,7 +303,7 @@ struct PrinterPreview: View {
                             }
                         }
                     } else if plus.gate.isLocked(PrinterPreviewBackground.custom.needsPlus) {
-                        Button { showsPlus = true } label: { emptyCustomTile(locked: true) }
+                        Button { lockedFeature = .printBackgrounds } label: { emptyCustomTile(locked: true) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Custom background, Plus feature")
                     } else {
@@ -333,7 +333,7 @@ struct PrinterPreview: View {
         let locked = plus.gate.isLocked(option.needsPlus)
         return Button {
             if locked {
-                showsPlus = true
+                lockedFeature = .printBackgrounds
             } else {
                 chosen = option
             }

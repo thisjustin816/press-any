@@ -34,7 +34,8 @@ struct RecordingVideoExport {
         }
     }
 
-    /// Each game pixel becomes this many pixels a side: 640×576 for a Game Boy screen.
+    /// Each game pixel becomes this many pixels a side: 640×576 for a Game Boy screen and
+    /// 960×640 for a Game Boy Advance's.
     var scale = 4
 
     /// How many frames, and how many frames' sound, may wait before reading stops for the writer
@@ -181,8 +182,8 @@ struct RecordingVideoExport {
     /// back can fall well behind without stopping the reading that feeds the other.
     private struct Queue {
         /// The most of either that may wait while the writer asks for the other: ten seconds of
-        /// play, about 55 MB of Game Boy frames. Past it the writer is holding a track for a
-        /// reason reading can't fix.
+        /// play, about 55 MB of Game Boy frames or 92 MB of Game Boy Advance ones. Past it the
+        /// writer is holding a track for a reason reading can't fix.
         static let ceiling = 600
         /// How long the writer may take nothing before export gives up. Once it has everything it
         /// is waiting for, only the encoder holds it, and a busy device or simulator can keep the

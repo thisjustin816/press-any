@@ -78,12 +78,11 @@ final class SameBoyHardwareModelTests: XCTestCase {
     }
 
     /// The Super Game Boy fixture, on Automatic, runs on a Super Game Boy 2 and colors the picture
-    /// with the palette it sends. Its border isn't drawn: Scripts/tests/sameboy_sgb_border.c checks
-    /// that on SameBoy directly.
+    /// with the palette it sends. SuperGameBoyBorderTests check its border.
     func testTheSuperGameBoyFixtureColorsThePictureWithThePaletteItSends() throws {
         try SameBoyAdapterTests.requireGeneratedBootROMs()
         let core = SameBoyAdapter()
-        _ = try core.setDisplaySettings(colorCorrection: .off, dmgPalette: .dmgGreen, advanceColors: .gameBoyAdvance)
+        _ = try core.setDisplaySettings(colorCorrection: .off, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyAdvance)
         try core.loadImage(TestROMFixtures.rom("sgb-packets.gb"), system: .gameBoy)
         XCTAssertEqual(core.runningModel, .superGameBoy2)
         var frame = try core.runFrame(input: .init())
@@ -185,8 +184,8 @@ final class SameBoyHardwareModelTests: XCTestCase {
         try core.loadImage(TestROM.make(title: "SGBCOLORS"), system: .gameBoy)
         XCTAssertTrue(try core.skipBootAnimation())
         for _ in 0..<90 { _ = try core.runFrame(input: .init()) }
-        let green = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .dmgGreen, advanceColors: .gameBoyAdvance))
-        let pocket = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .pocket, advanceColors: .gameBoyAdvance))
+        let green = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyAdvance))
+        let pocket = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .builtIn(.pocket), advanceColors: .gameBoyAdvance))
         XCTAssertEqual(green.bgra8888, pocket.bgra8888)
     }
 
@@ -208,7 +207,7 @@ final class SameBoyHardwareModelTests: XCTestCase {
         let core = SameBoyAdapter()
         try core.setHardwareModel(model)
         try core.loadImage(Self.backgroundColorROM, system: .gameBoyColor)
-        _ = try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .dmgGreen, advanceColors: colors)
+        _ = try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .builtIn(.dmgGreen), advanceColors: colors)
         XCTAssertTrue(try core.skipBootAnimation())
         var frame = try core.runFrame(input: .init())
         for _ in 0..<4 { frame = try core.runFrame(input: .init()) }
@@ -240,8 +239,8 @@ final class SameBoyHardwareModelTests: XCTestCase {
         XCTAssertTrue(try core.skipBootAnimation())
         for _ in 0..<5 { _ = try core.runFrame(input: .init()) }
         let state = try core.serializeState()
-        let advance = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .dmgGreen, advanceColors: .gameBoyAdvance))
-        let color = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .dmgGreen, advanceColors: .gameBoyColor))
+        let advance = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyAdvance))
+        let color = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .balanced, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyColor))
         XCTAssertNotEqual(color.bgra8888, advance.bgra8888)
         XCTAssertEqual(try core.serializeState(), state, "the game doesn't move")
         try core.setHardwareModel(.gameBoyPlayer)

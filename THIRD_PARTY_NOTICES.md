@@ -27,12 +27,37 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
 - Usage: only `Core/` is compiled, behind Press Any's `SameBoyBridge`. The boot ROMs are built
   from the submodule's `BootROMs/` sources. Nothing from SameBoy's iOS frontend (`iOS/`), whose
   license needs the author's written permission for App Store distribution, is compiled,
-  bundled or adapted. The eighteen boot palette choices (twelve button combinations and six
-  game palettes) copy RGB555 values and combination mappings from `BootROMs/cgb_boot.asm`
-  into `SameBoyBridge/SameBoyBootPalettes.h`, which carries the Expat notice. Their background/OBJ0/OBJ1 use is checked against Pan Docs:
+  bundled or adapted. The Game Boy Color boot palettes copy the RGB555 values, the 51 numbered
+  combinations and which games they belong to from `BootROMs/cgb_boot.asm` into
+  `EmulatorDomain/BootPalette.swift`, which carries the Expat notice. Their background/OBJ0/OBJ1
+  use is checked against Pan Docs:
   https://gbdev.io/pandocs/Power_Up_Sequence.html#compatibility-palettes.
   Press Any's controller layouts and artwork are its own.
 - License: Expat (MIT-style); see the submodule's `LICENSE`.
+
+## mGBA
+
+- Project: mGBA
+- Authors: Jeffrey Pfau and contributors
+- Upstream: https://github.com/mgba-emu/mgba
+- Location: git submodule at `Packages/EmulatorKit/Dependencies/mGBA`
+- Pinned release: 0.11.0, tag commit `d93e4449b8b2ed334e70bd1eb629d3a4484851cb`
+- Why not an earlier one: 0.10.5 and older compile blip_buf into their audio. blip_buf is under the
+  LGPL, whose relinking terms a statically linked App Store app can't meet. 0.11.0 is the first
+  release without it.
+- Usage: only the Game Boy Advance core and the shared code it links are compiled, unmodified, from
+  the files `Package.swift` lists, behind Press Any's `MGBABridge`. Nothing from mGBA's frontends is
+  compiled. It runs on mGBA's own replacement for the console's BIOS, so no BIOS file is needed or
+  bundled.
+- License: Mozilla Public License 2.0; see the submodule's `LICENSE`, bundled as
+  `App/Acknowledgements/mGBA-LICENSE.txt`. The source of the compiled version is at
+  https://github.com/mgba-emu/mgba/tree/d93e4449b8b2ed334e70bd1eb629d3a4484851cb.
+  A change to one of its files would have to be published under the same license.
+- Compiled files under other terms:
+  - `src/third-party/inih/ini.c`: New BSD license, Copyright (c) 2009 Ben Hoyt, bundled as
+    `App/Acknowledgements/inih-LICENSE.txt`.
+  - `src/util/crc32.c`: Copyright (C) 1986 Gary S. Brown, usable without restriction.
+  - `src/util/hash.c`: MurmurHash3 by Austin Appleby, public domain.
 
 ## GRDB.swift
 
@@ -87,11 +112,55 @@ copying source snapshots into this repository. Adapted code, artwork and data ca
   synthetic ROMs. The test ROMs are fetched at run time and never committed here.
 - License: public domain, under the Unlicense (https://unlicense.org).
 
+## vgmid
+
+- Project: vgmid, by turboboy215, based on SIDId by Lasse Öörni (Cadaver)
+- Upstream: https://github.com/turboboy215/vgmid
+- Revision: `96a9197e4b02ad99994193766ceec7b5a7ebc9fd`
+- Usage: `Packages/EmulatorKit/Sources/ToolchainDetection/GBA/GBASoundDriverSignatures.swift` holds
+  the byte signatures of `gba.cfg` that name one driver reliably. The search and the rules for naming
+  a driver are Press Any's own, and none of vgmid's code is used. Left out are the signatures vgmid
+  marks as uncertain (`?`), those with fewer than ten known bytes, those of MusicPlayer2000 and
+  Maxmod, which are recognized by their own marks, and those that are ordinary code a compiler or
+  another library also produces: the wrappers for BIOS calls (Digital Eclipse, Mass Media, Music
+  Wave), copying, arithmetic and loop endings (one for Apex Audio System, Cosmigo, Frontline's FUH,
+  GSM Player, gvsong, one for Sennari), and the register saves for Rare.
+- `gb.cfg` isn't used. The drivers with a name of their own that it covers are nearly all recognized
+  through gbtoolsid, and its others are short: one names a different driver in games made with GB Studio.
+- License: the BSD-style license in vgmid's `README_sidid.txt`, copyright 2006-2015 by SIDId's author
+  and contributors, bundled as `App/Acknowledgements/vgmid-LICENSE.txt`. vgmid states no other license
+  for the signatures added since.
+
+## agbinator
+
+- Project: agbinator, by loveemu
+- Upstream: https://github.com/loveemu/agbinator
+- Revision reviewed: `ec56b1ecfebddd29131f4934f65a94dfabcaf65d`
+- Usage: it showed which texts GAX, Krawall, GBAModPlay, SCM3LT and the UGBA Player leave in a ROM. The
+  same detector looks for those texts with its own code. vgmid's README credits agbinator for some of
+  its signatures too. No code from agbinator is used.
+- License: none stated.
+
+## Marks of Game Boy Advance tools
+
+- Usage: `Packages/EmulatorKit/Sources/ToolchainDetection/GBA/GBAToolSignatures.swift` holds up to 48
+  bytes of a function or startup code, or a text, from each tool below, only to recognize it in a ROM. Press Any
+  runs and links none of their code through it.
+- Sources: devkitARM's `gba_crt0.s` (https://github.com/devkitPro/devkitarm-crtls), libgba
+  (https://github.com/devkitPro/libgba), libtonc (https://github.com/gbadev-org/libtonc), libugba
+  (https://github.com/AntonioND/libugba), libseven (https://github.com/sdk-seven/libseven), Butano
+  (https://github.com/GValiente/butano), agb (https://github.com/agbrs/agb), the `gba` crate
+  (https://github.com/rust-console/gba), ZigGBA (https://github.com/wendigojaeger/ZigGBA),
+  gba-link-connection (https://github.com/afska/gba-link-connection), PocketNES
+  (https://github.com/Dwedit/PocketNES), Goomba Color (https://github.com/Dwedit/GoombaColor), and
+  GCC's `libgcc`, today's and the one in https://github.com/pret/agbcc. Nintendo's marks were
+  read from commercial games and from https://github.com/pret/pokeemerald.
+
 ## No-Intro data
 
 - Project: No-Intro's DAT-o-MATIC (https://datomatic.no-intro.org)
-- Data: the DB exports for "Nintendo - Game Boy" and "Nintendo - Game Boy Color". The versions in
-  use are in the header of `Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json`.
+- Data: the DB exports for "Nintendo - Game Boy" and "Nintendo - Game Boy Color", and the DB export
+  or standard DAT for "Nintendo - Game Boy Advance". The versions in use are in the header of `Packages/EmulatorKit/Sources/GameIdentity/Resources/KnownDumps.json`.
 - Usage: `Scripts/generate-known-dumps.py` reduces them to each game's canonical name, title,
   region, languages, development status, version, aftermarket and unlicensed flags, family root,
   and each file's SHA-1, size and bad-dump flag. The app bundles that file and matches imported
@@ -203,7 +272,7 @@ ported. libretro's `lcd1x`, `crt-geom`, `crt-easymode`, `crt-pi`, `crt-aperture`
 
 Settings > Acknowledgements lists the code, artwork and data used in the app. SameBoy's,
 GRDB.swift's and Corporatus's notices are bundled in `App/Acknowledgements/`, as are the display
-filters' (see Display filters); gbtoolsid, which is in the public domain, No-Intro, the libretro LCD
+filters' (see Display filters) and the license of vgmid's signatures; gbtoolsid, which is in the public domain, No-Intro, the libretro LCD
 shaders, OKLab, the Game Boy Printer firmware research and the GB Studio save migration sources
 get a credit.
 

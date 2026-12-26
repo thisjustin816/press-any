@@ -1169,7 +1169,7 @@ extension EmulationSessionTests {
         XCTAssertEqual(harness.gameplayHardware(settings: InMemorySettingsStore()).hardware(for: build), .gameBoyPocket)
     }
 
-    /// The Super Game Boy borders setting is hidden and off; with it on, Automatic plays a Game Boy
+    /// The Super Game Boy borders setting is off until a player turns it on; with it on, Automatic plays a Game Boy
     /// Color game that supports the Super Game Boy on a Game Boy Player. A Build that keeps its
     /// states' hardware stays where it is either way.
     func testSuperGameBoyBordersMoveColorGamesThatSupportTheSuperGameBoyToTheGameBoyPlayer() throws {
@@ -1182,6 +1182,7 @@ extension EmulationSessionTests {
 
         try session.start(context: harness.contextA)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyColor, "borders are off by default")
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false)
         try session.stop(createAutoState: false)
         XCTAssertEqual(hardware.hardware(system: .gameBoyColor), [.gameBoyColor, .gameBoyAdvance])
 
@@ -1190,7 +1191,19 @@ extension EmulationSessionTests {
         XCTAssertEqual(hardware.hardware(for: buildA), .gameBoyPlayer, "a Build that follows the header moves")
         try session.start(context: harness.contextA)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyPlayer)
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, true)
+        try session.setSuperGameBoyBorder(false)
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false, "the open game changes in place")
         try session.stop(createAutoState: false)
+
+        let withoutPlus = harness.makeSession(
+            settings: SettingsResolver(store: settings), drawsSuperGameBoyBorders: { false }
+        )
+        try withoutPlus.start(context: harness.contextA)
+        XCTAssertEqual(withoutPlus.runningHardwareModel, .gameBoyColor, "a stored setting waits for Plus")
+        XCTAssertEqual(harness.factory.cores.last?.superGameBoyBorder, false)
+        try withoutPlus.stop(createAutoState: false)
+
         try session.start(context: harness.contextB)
         XCTAssertEqual(session.runningHardwareModel, .gameBoyColor, "a color game without Super Game Boy support stays")
         try session.stop(createAutoState: false)
@@ -2117,7 +2130,7 @@ private struct RefusingAssetUpdateRepository: ManagedAssetRepository {
     func deleteAsset(id: UUID) throws { try inner.deleteAsset(id: id) }
 }
 
-private struct SessionHarness {
+struct SessionHarness {
     let game: Game
     let buildA: Build
     let buildB: Build
@@ -2279,6 +2292,7 @@ private struct SessionHarness {
         cheats: (any BuildCheatRepository)? = nil,
         writesTimedStates: @escaping @Sendable () -> Bool = { false },
         choosesHardwareModel: @escaping @Sendable () -> Bool = { true },
+        drawsSuperGameBoyBorders: @escaping @Sendable () -> Bool = { true },
         clock: (@Sendable () -> Date)? = nil,
         now: Date = Date(timeIntervalSince1970: 1_700_000_000),
         playtime: PlaytimeClock = PlaytimeClock()
@@ -2297,6 +2311,7 @@ private struct SessionHarness {
             cheats: cheats,
             writesTimedStates: writesTimedStates,
             choosesHardwareModel: choosesHardwareModel,
+            drawsSuperGameBoyBorders: drawsSuperGameBoyBorders,
             now: clock ?? { now },
             playtime: playtime
         )
@@ -2323,7 +2338,7 @@ private struct SessionHarness {
     }
 }
 
-private final class CapturingCoreFactory: EmulatorCoreFactory, @unchecked Sendable {
+final class CapturingCoreFactory: EmulatorCoreFactory, @unchecked Sendable {
     let descriptor = CoreDescriptor(identifier: "sameboy", version: "1.0.3")
     let supportedSystems: Set<GameSystem> = [.gameBoy, .gameBoyColor]
     private(set) var cores: [FakeEmulatorCore] = []
@@ -2335,7 +2350,7 @@ private final class CapturingCoreFactory: EmulatorCoreFactory, @unchecked Sendab
     }
 }
 
-private struct TestBuildROMResolver: BuildImageResolving {
+struct TestBuildROMResolver: BuildImageResolving {
     let builds: InMemoryBuildRepository
     let assets: InMemoryAssetRepository
     let store: ManagedFileStore
@@ -2421,12 +2436,12 @@ extension EmulationSessionTests {
         let harness = try SessionHarness.make()
         let repository = InMemoryBuildCheatRepository(builds: harness.builds)
         let cheats = BuildCheatOperations(builds: harness.builds, cheats: repository)
-        let accept: (String) -> Bool = { _ in true }
-        try cheats.add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", isValid: accept)
-        let jump = try cheats.add(buildID: harness.buildA.id, name: "Moon Jump", codes: "010100C1\n010200C2", isValid: accept)
+        let accept: ([String]) -> Int? = { _ in nil }
+        try cheats.add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", firstUnreadable: accept)
+        let jump = try cheats.add(buildID: harness.buildA.id, name: "Moon Jump", codes: "010100C1\n010200C2", firstUnreadable: accept)
         try cheats.setEnabled(cheatID: jump.id, false)
-        try cheats.add(buildID: harness.buildB.id, name: "Other Build", codes: "010300C3", isValid: accept)
-        try cheats.add(buildID: harness.buildA.id, name: "Unreadable", codes: "010400C4\nNOT A CODE", isValid: accept)
+        try cheats.add(buildID: harness.buildB.id, name: "Other Build", codes: "010300C3", firstUnreadable: accept)
+        try cheats.add(buildID: harness.buildA.id, name: "Unreadable", codes: "010400C4\nNOT A CODE", firstUnreadable: accept)
         let session = harness.makeSession(cheats: repository)
 
         try session.start(context: harness.contextA)
@@ -2462,7 +2477,7 @@ extension EmulationSessionTests {
         let harness = try SessionHarness.make()
         let repository = InMemoryBuildCheatRepository(builds: harness.builds)
         try BuildCheatOperations(builds: harness.builds, cheats: repository)
-            .add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", isValid: { _ in true })
+            .add(buildID: harness.buildA.id, name: "Lives", codes: "010900C0", firstUnreadable: { _ in nil })
         let first = harness.makeSession(cheats: repository)
         try first.start(context: harness.contextA)
         let auto = try first.saveAutoState()

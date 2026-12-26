@@ -98,6 +98,11 @@ final class ImportReviewViewModel: ObservableObject {
         self.analysis = analysis
         self.knownDumps = knownDumps
         self.releasePreference = releasePreference
+        // Only a Game that can hold the ROM is offered, even when the import was started from another.
+        let suggestedGameID = analysis.suggestedGameID.flatMap { id in
+            games.contains { $0.id == id && !$0.holds(analysis.header.system) } ? nil : id
+        }
+        let games = games.filter { $0.holds(analysis.header.system) }
         let family = Set(analysis.familyGameIDs)
         let ranks = Dictionary(uniqueKeysWithValues: analysis.developmentCandidates.enumerated().map { ($0.element.gameID, $0.offset) })
         let sortedGames = games.sorted {
@@ -134,7 +139,7 @@ final class ImportReviewViewModel: ObservableObject {
             ? analysis.developmentCandidates.first.flatMap { candidate in
                 candidate.confidence == .high && games.contains { $0.id == candidate.gameID } ? candidate.gameID : nil
             } : nil
-        if let suggested = analysis.suggestedGameID ?? titleMatch ?? developmentMatch {
+        if let suggested = suggestedGameID ?? titleMatch ?? developmentMatch {
             initialDestination = .existing(suggested)
         } else {
             initialDestination = .newGame

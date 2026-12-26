@@ -40,5 +40,8 @@ final class ControllerLayoutAvailabilityTests: XCTestCase {
         try store.set(TouchControlStyle.gameBoy, key: key, scope: .build(context.buildID))
         XCTAssertEqual(container.controllerStyle(for: context), .gameBoy)
         XCTAssertEqual(try store.valueJSON(key: key, scope: .app), "\"playtiles\"")
+
+        try store.set(TouchControlStyle.playtiles, key: key, scope: .system(.gameBoyAdvance))
+        XCTAssertEqual(container.controllerStyle(system: .gameBoyAdvance), expected)
     }
 }

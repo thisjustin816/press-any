@@ -74,8 +74,8 @@ final class SameBoySoftColorTests: XCTestCase {
         XCTAssertTrue(try gameBoy.skipBootAnimation())
         for _ in 0..<8 { _ = try gameBoy.runFrame(input: .init()) }
         for palette in [DMGPalette.dmgGreen, .pocket, .light, .grey] {
-            let accurate = try XCTUnwrap(gameBoy.setDisplaySettings(colorCorrection: .accurate, dmgPalette: palette, advanceColors: .gameBoyAdvance))
-            let soft = try XCTUnwrap(gameBoy.setDisplaySettings(colorCorrection: .soft, dmgPalette: palette, advanceColors: .gameBoyAdvance))
+            let accurate = try XCTUnwrap(gameBoy.setDisplaySettings(colorCorrection: .accurate, dmgPalette: .builtIn(palette), advanceColors: .gameBoyAdvance))
+            let soft = try XCTUnwrap(gameBoy.setDisplaySettings(colorCorrection: .soft, dmgPalette: .builtIn(palette), advanceColors: .gameBoyAdvance))
             XCTAssertEqual(soft.bgra8888, accurate.bgra8888, "\(palette)")
         }
 
@@ -84,8 +84,8 @@ final class SameBoySoftColorTests: XCTestCase {
         try superGameBoy.loadImage(TestROM.make(title: "SGBCOLORS"), system: .gameBoy)
         XCTAssertTrue(try superGameBoy.skipBootAnimation())
         for _ in 0..<90 { _ = try superGameBoy.runFrame(input: .init()) }
-        let accurate = try XCTUnwrap(superGameBoy.setDisplaySettings(colorCorrection: .accurate, dmgPalette: .dmgGreen, advanceColors: .gameBoyAdvance))
-        let soft = try XCTUnwrap(superGameBoy.setDisplaySettings(colorCorrection: .soft, dmgPalette: .dmgGreen, advanceColors: .gameBoyAdvance))
+        let accurate = try XCTUnwrap(superGameBoy.setDisplaySettings(colorCorrection: .accurate, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyAdvance))
+        let soft = try XCTUnwrap(superGameBoy.setDisplaySettings(colorCorrection: .soft, dmgPalette: .builtIn(.dmgGreen), advanceColors: .gameBoyAdvance))
         XCTAssertEqual(soft.bgra8888, accurate.bgra8888)
     }
 
@@ -98,8 +98,8 @@ final class SameBoySoftColorTests: XCTestCase {
         XCTAssertTrue(try core.skipBootAnimation())
         for _ in 0..<8 { _ = try core.runFrame(input: .init()) }
         let state = try core.serializeState()
-        let accurate = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .accurate, dmgPalette: .grey, advanceColors: .gameBoyAdvance))
-        let soft = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .soft, dmgPalette: .grey, advanceColors: .gameBoyAdvance))
+        let accurate = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .accurate, dmgPalette: .builtIn(.grey), advanceColors: .gameBoyAdvance))
+        let soft = try XCTUnwrap(core.setDisplaySettings(colorCorrection: .soft, dmgPalette: .builtIn(.grey), advanceColors: .gameBoyAdvance))
         XCTAssertNotEqual(soft.bgra8888, accurate.bgra8888)
         XCTAssertEqual(pixels(soft), pixels(accurate).map(SBSoftenColor))
         XCTAssertEqual(try core.serializeState(), state, "the game doesn't move")
@@ -128,7 +128,7 @@ final class SameBoySoftColorTests: XCTestCase {
         let core = SameBoyAdapter()
         try core.setHardwareModel(model)
         try core.loadImage(colorROM(color), system: .gameBoyColor)
-        _ = try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .dmgGreen, advanceColors: advanceColors)
+        _ = try core.setDisplaySettings(colorCorrection: correction, dmgPalette: .builtIn(.dmgGreen), advanceColors: advanceColors)
         XCTAssertTrue(try core.skipBootAnimation())
         var frame = try core.runFrame(input: .init())
         for _ in 0..<4 { frame = try core.runFrame(input: .init()) }

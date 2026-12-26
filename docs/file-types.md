@@ -15,19 +15,22 @@ checks them.
 | --- | --- | --- | --- |
 | `.gb` | `com.thisjustin816.emulator.rom.gb` | Owner | Press Any's own, in `UTImportedTypeDeclarations` |
 | `.gbc` | `com.thisjustin816.emulator.rom.gbc` | Owner | Press Any's own |
+| `.gba` | `com.thisjustin816.emulator.rom.gba` | Owner | Press Any's own |
 | `.sav`, `.srm` | `com.thisjustin816.emulator.save` | Owner | Press Any's own |
 | `.ips`, `.bps` | `com.thisjustin816.emulator.patch.ips`, `.bps` | Owner | Press Any's own |
 | `.ips` | `com.apple.ips` | Alternate | iOS 27.2 types `.ips` as its own crash-report type, which takes the place of Press Any's in Files; listing it at Alternate offers Press Any for patches while crash reports keep opening where they did |
 | `.zip` | `com.pkware.zip-archive`, `public.zip-archive` | Alternate | Files types a `.zip` as the first; listing only the second left Press Any out of the share sheet |
+| `.parec` | `com.thisjustin816.emulator.recording` | Owner | Press Any's own format, so it's in `UTExportedTypeDeclarations`; `testAppOwnsTheTypeItsSharedRecordingsHave` checks it |
 
 ## Other emulators' types
 
-Each is listed beside Press Any's own so its files are offered too. All were read from the
-emulator's own `Info.plist` on GitHub on 2026-12-04.
+Each is listed beside Press Any's own so its files are offered too. Except where the table says
+otherwise, they were read from the emulator's own `Info.plist` on GitHub on 2026-12-04.
 
 | Emulator | Type | Covers | Rank | Source file |
 | --- | --- | --- | --- | --- |
 | Delta | `com.rileytestut.delta.game.gbc` | `.gb` and `.gbc` ROMs | Owner | rileytestut/Delta, `Delta/Supporting Files/Info.plist`. Its zip entry uses `com.pkware.zip-archive`, which is listed. No save or patch type. |
+| Delta | `com.rileytestut.delta.game.gba` | `.gba` ROMs | Owner | The game type Delta's skins name for the GBA, which for the Game Boy is also its file type. Not read from its `Info.plist`. |
 | Provenance | `com.provenance.rom.gb`, `com.provenance.rom.gbc` | ROMs (`.gbc` also maps `.sgb`) | Owner | Provenance-Emu/Provenance, `Provenance/Provenance-Info.plist` on `develop`. No save or patch type. |
 | SameBoy | `com.github.liji32.sameboy.gb`, `com.github.liji32.sameboy.gbc` | ROMs | Owner | LIJI32/SameBoy, `Cocoa/Info.plist`. No save, patch or zip type. |
 | RetroArch | `com.retroarch.gb`, `com.retroarch.gbc` | ROMs | Owner | libretro/RetroArch, `pkg/apple/iOS/Info.plist`. No save, patch or zip type. Also declares `com.retroarch.cgb` and `.sgb`, not listed. |

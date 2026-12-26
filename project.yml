@@ -9,7 +9,7 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.4"
     GENERATE_INFOPLIST_FILE: YES
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "2.0.0"
 packages:
   EmulatorKit:
     path: Packages/EmulatorKit
@@ -56,6 +56,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Game Boy Camera games see through your iPhone's camera. Images stay on your iPhone."
         # Document types and exempt encryption declaration, merged into the generated Info.plist.
         INFOPLIST_FILE: Config/PressAny-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/PressAny.entitlements
         # Without a launch screen, iOS runs the app letterboxed at an old iPhone's size.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # The app delegate restricts landscape to gameplay.
@@ -85,6 +86,8 @@ targets:
       - package: EmulatorKit
         product: SameBoyAdapter
       - package: EmulatorKit
+        product: MGBAAdapter
+      - package: EmulatorKit
         product: EmulationSession
       - package: EmulatorKit
         product: QuickPlay
@@ -100,7 +103,7 @@ targets:
     sources:
       - path: AppTests
       - path: TestROMs/roms
-        includes: [gbstudio-dmg.gb, gbstudio-gbc.gbc]
+        includes: [gbstudio-dmg.gb, gbstudio-gbc.gbc, gbdk450-link.gbc, knock.gbc]
         buildPhase: resources
       - path: TestROMs/globals
         # A folder reference avoids Xcode preprocessing the .i fixture files.

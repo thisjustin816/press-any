@@ -29,7 +29,7 @@ Connect key, with `contents: read`, and refuses to run from a branch other than 
 The Linux Swift jobs run in the `swift:6.1.2-noble` image, whose tag is not pinned by digest.
 The image has no SQLite headers, so each Swift job installs `libsqlite3-dev` first; GRDB needs
 `sqlite3.h` on Linux.
-Every job that builds the package checks out submodules, because SameBoy is one.
+Every job that builds the package checks out submodules, because SameBoy and mGBA are two.
 
 ## Backup and restore coverage
 

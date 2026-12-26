@@ -31,6 +31,7 @@ Verify with a user-supplied legal ROM:
 - [x] In Files, share a downloaded hack's `.zip` (a `.bps` with a readme) and confirm Press Any is offered (More if needed): its patch opens Open Patch with the base preselected and the readme is skipped. Share a `.sav` and an `.srm` and confirm each opens Open Save. For a Game that already has a preferred save, import a save with "Use as preferred save" on: Play names the new profile and its star moves. Import another with it off: the star stays where it was. Import a save from the Game's page: it becomes the preferred save. Tapping a `.zip` in Files still opens it where it did before.
 - [x] With a Bluetooth controller, the D-pad and left thumbstick both move in all eight directions; slight stick drift does nothing. The controller's A and B are Game Boy A and B, X is START, Options or Y is SELECT, and the shoulders do nothing while the game runs. On a PlayStation controller, Circle is A, Cross is B, Triangle is START and Square is SELECT. With touch controls hidden, press Menu: the game menu opens without pressing START. Press Menu again: it closes and resumes. Hold Menu and press another button: the menu does not toggle again until Menu is released and pressed. Repeat after opening the menu by touch. Disconnect while holding a direction: no button sticks, the touch controls return and the game pauses with a notice. Repeat with a paused game: it stays paused.
 - [x] In iOS Settings > General > Game Controller, change a global button mapping and invert the left stick's vertical axis: the game follows both. Add a customization specifically for Press Any and verify it applies only here. Restore the default mapping after the check.
+- [ ] In a game that walks, hold Left on a Bluetooth controller's D-pad, then also push its stick Right: the character turns right. Let go of the stick: it turns left again. Repeat with the stick first, and with Up and Down. Do the same in a GBA game, and with two thumbs on the on-screen D-pad.
 - [x] Cartridge rumble routes correctly to controller/phone where supported.
 - [ ] With a legal camera-cartridge ROM in library play, open the game for the first time: iOS asks for camera access as it opens, and after allowing it the game sees the rear camera with no menu step. The game menu's Game Boy Camera shows Rear Camera. Check the live image and a saved in-game photo. Choose Front Camera and check mirroring. Choose Off, then open the game menu's Settings and back out without changes: the camera stays Off. Close and reopen the game: it starts on Rear Camera again with no prompt, the green camera dot shows, and Game Settings still inherits Rear. Set Camera to Front in Game Settings: the open game switches at once, and later launches start on Front. Rotate to both landscape orientations and verify an upright, correctly cropped picture without stretching. Repeat capture in Quick Play.
 - [ ] With a camera selected, open the game menu or Settings, open Control Center, background the app, and close the game. Camera capture stops in each case; returning restarts capture only when gameplay runs. If permission is still being requested when the camera is turned Off or the game closes, a late reply must not start capture. No microphone or Photos permission is requested.
@@ -78,7 +79,7 @@ Verify with a user-supplied legal ROM:
 - [x] Remove its generated-ROM cache, relaunch, and confirm deterministic rebuild.
 - [x] Quick Play a new test build using a copy of Main; mutate the temporary save; Main remains unchanged.
 - [x] Promote the Quick Play session and choose whether its save becomes a new/default profile.
-- [ ] Quick Play an 8 MB image on device and record the time from starting the launch to the first frame, which the game screen shows as "First frame in N ms"; it opens on the game, not the boot logo, and nothing optional (shaders, skins, custom layouts, detection) loads before it. Then play for a minute and confirm normal speed and audio.
+- [ ] Quick Play an 8 MB image on device and record the time from starting the launch to the first frame, which the game screen shows as "First frame in N ms"; it opens on the game, not the boot logo, and nothing optional (shaders, custom layouts, detection) loads before it. Then play for a minute and confirm normal speed and audio.
 - [x] On both controller layouts and in both themes, the Press Any wordmark looks like a raised button. Tapping it freezes the game and opens the menu with Resume; dismissing the menu leaves the game frozen until Resume. The button remains available with a physical controller. Game-picture taps open the same paused menu only when Settings > Tap Game for Menu is on. Dragging a thumb across either doesn't open it. The first game played shows "Tap Press Any for the menu." once, and never again.
 - [ ] On an iPhone SE (2020 or 2022), a mini and a regular-size iPhone below the 68 mm screen minimum, verify Playtiles is disabled with an explanation in App, System, Game and Build settings. Restore a library containing Playtiles preferences at each scope: library gameplay and Quick Play use Game Boy controls, and the stored preferences remain unchanged. Resetting a scoped override to inherit still works. On a qualifying Plus/Max screen (native short edge at least 1242 pixels), Playtiles remains selectable and stored preferences apply. Repeat with Display Zoom and both orientations; availability stays the same.
 - [ ] On an iPhone with a Dynamic Island and one without, rotate a library game and Quick Play into both landscape orientations, then back to portrait, while running and while paused. The GBA game controls and picture clear the safe areas; Integer keeps whole pixels and Fill uses the available picture area. Hold a touch control while rotating: it releases, and Resume stays centered on the picture when paused. START and SELECT are small round buttons right of the D-pad's center and below it, START above SELECT, each with its slanted name plate to its left. The menu button has equal gaps to the bezel and actual screen edge, including space inside the side safe-area inset, and its bottom aligns with the bezel's bottom. It stays at least 24 points from the bezel and 44 points tall, clears the cutout and rounded screen corners in both landscape directions, and the taller picture keeps its full size.
@@ -193,6 +194,16 @@ Verify with a user-supplied legal ROM:
 - [ ] Open a Game with captures and, as the first thing after the app launches, tap the thumbnails and then Show All: Captures opens and stays open each time.
 - [x] Start a print and cancel it in the game partway: the Prints sheet shows the paper fed before the stop. Discard it: the sheet asks first, the print leaves the sheet and the Game's Captures and shows in Recently Deleted, and the next print starts a new slip. Discard in Quick Play removes it from the session.
 - [ ] Note a Build's Playtime in Build Details, then play one timed minute with Fast Forward on at 4× and close the game: Playtime grows by about a minute, not four.
+- [ ] With Plus, play a minute of a GB, a GBC and a GBA game. Pause and hold Rewind beside Resume: the game goes back smoothly and silently, faster after three seconds, and the badge counts back and shows what's left. Letting go leaves the game paused, and Resume plays on from there with sound.
+- [ ] With a controller, hold the left trigger while a game runs, then while it's paused: each rewinds, and letting go plays on or stays paused. With Rewind Length off, the trigger resumes a paused game.
+- [ ] Hold Game to Rewind is off at first and holding the picture does nothing. Turn it on: holding the picture rewinds in portrait and landscape while the other thumb plays, and a short tap does nothing. A quick tap of the Rewind button says Hold to rewind. With Tap Game for Menu on, the switch is off and says why.
+- [ ] Set Rewind Length to 5 Minutes and play six minutes of a GBA game: frames stay smooth, the phone doesn't get noticeably warmer than with it off, and the badge offers about 5 minutes.
+- [ ] Save inside a game, rewind to before the save and play on: a message names the copy, Game Details keeps the newer save under Kept Copies as "before rewinding", and closing and reopening the game continues from the rewound play.
+- [ ] Rewind a little, leave the app for a few seconds and come back: the game can still be rewound to before leaving.
+- [ ] Rewind during a screen recording and after printing: the recording plays with a cut where the rewind was, and no print comes out twice.
+- [ ] With VoiceOver, the paused screen's Rewind button is found beside Resume, and a double tap goes back about two seconds and says how far the game went and how much is left.
+- [ ] With Plus, Slow Motion in the game menu runs a game at 0.25×, 0.5× and 0.75×, and the logo shows the speed. Off returns it to normal. Turning Fast Forward on ends it. Without Plus each speed opens the Plus screen, and buying there starts the speed chosen.
+- [ ] Slow Motion Audio Muted is silent, and the sound returns at normal speed with no burst of old sound. Slowed plays without crackling at all three speeds, lower in pitch.
 - [x] Fast Forward Audio Muted is silent while Fast Forward runs, and the sound returns at normal speed with no burst of old sound. Accelerated plays the sound sped up with the game at 2× and 4×, and stays muted at 8× and Unlimited.
 - [x] On both layouts, in Classic and Dark, the D-pad, A, B, SELECT and START look raised like the menu button, lit along their top edges. A, B, SELECT and START sink when pressed; the Game Boy D-pad tips instead, its held arm shading toward the end with no hard edge, diagonals included. On Playtiles the alignment guide also looks raised, lit along its top edge with a shadow below. Pausing from the menu shows Resume centered on the game picture on both layouts, clear of the guide and controls.
 - [x] A game without artwork shows its placeholder cartridge filling most of the library tile and sitting cleanly in the list row's thumbnail, in both themes, with the name pressed into its plaque.
@@ -249,6 +260,11 @@ to the App Store. These checks passed on a physical iPhone and remain as regress
 - [x] Without Plus, in Airplane Mode, the Plus screen shows the calm unavailable message with Try Again, which loads the price once back online.
 - [ ] With Plus, set a Game Boy Color game's Model to Game Boy in its Game settings and open it: it boots the Game Boy logo and shows its monochrome mode or its message that it needs a Game Boy Color. From the open game's settings, set Model to Game Boy Advance and close the sheet: the game restarts on its own with "Restarted on Game Boy Advance.", boots the Game Boy Advance logo, keeps its save, and a game that checks for a Game Boy Advance shows it. Change Model and back in one visit: closing doesn't restart. Load a state made before the change: the message says it was made on a Game Boy Color, Game Boy Advance or Game Boy Player, with no Load an Older State? question first. Close the game, set the Game's Model to Game Boy from Game Details, and open it with Resume Games on Always and then on Ask: it starts from its save with the message about where you left off, and Ask doesn't offer to resume. With the Build on Game Boy Advance, Customize shows Game Boy Advance Colors: As on a Game Boy Color brightens the paused picture at once, and Original colors look the same either way; on any other model the row is gone. Set a game with Super Game Boy support to Super Game Boy: it plays in the colors it sends, with no border, and Screen Colors reads Super Game Boy and can't be changed. Model opens a list grouped under Game Boy, Game Boy Color and Game Boy Advance, with Automatic on its own above them. Set a Game Boy game to Game Boy Color: Screen Colors is gone from Gameplay and Customize lists Color Correction; set a Game Boy Color game to Game Boy: it lists the Game Boy palettes. For a game marked for Game Boy Color only, the note under the Game Boy models says it may play in black and white or only show a message there. Without Plus, Model is marked Plus, every model but Automatic has a Plus badge and opens the Plus screen, Screen Colors follows the model Automatic picks for the game, and a stored model plays as Automatic.
 - [ ] On a fresh install without Plus, import `sgb-packets.gb`, `header-licensee-01.gb` and `rgbds-dmg.gb` from `TestROMs/roms`. `sgb-packets.gb` boots the Super Game Boy 2 logo and plays in cream, orange and teal with navy text, with no border; `header-licensee-01.gb` boots the Game Boy Color logo and plays in a Game Boy Color boot palette; `rgbds-dmg.gb` boots the Game Boy Pocket logo in Green (DMG). Under Automatic the Model list reads "Game Boy Color for color and Nintendo games, Game Boy Advance for color games with extras there, Super Game Boy 2 for Super Game Boy games, Game Boy Pocket for the rest". In Game Boy settings choose Accurate: the three play CRT 240p, the Game Boy Color LCD and the Monochrome LCD, and the Preset menu reads Accurate. Game Boy settings show the Game Boy palettes under Screen Colors and Color Correction under Customize.
+- [ ] With Plus, turn on Settings > Display > Super Game Boy Borders and open `sgb-packets.gb` and `header-sgb-cgb.gbc` from `TestROMs/roms`. Each shows a purple and gold checker with a light frame around the picture, `sgb-packets.gb` on a Super Game Boy 2 after its default border fades out and `header-sgb-cgb.gbc` in color on a Game Boy Player within a second or two. On both controller layouts, in portrait and landscape, with Integer and Fill, the whole border stays inside the screen's frame, no control moves, and the display filter covers the border too. Turn it off from the open game's settings: `sgb-packets.gb` loses the border behind the sheet, and `header-sgb-cgb.gbc` restarts on Game Boy Color when the sheet closes. Share Screenshot with the border on gives a 256 x 224 PNG; Use Current Frame as Artwork, a state's thumbnail and a recording show only the picture. Then try your own cartridge dumps: a Super Game Boy game, and a Game Boy Color game that also supports the Super Game Boy.
+- [ ] Without Plus, Super Game Boy Borders reads Off with a Plus badge at every level, turning it on opens the Plus screen and saves nothing, and `header-sgb-cgb.gbc` plays on a Game Boy Color.
+- [ ] With Plus, open a Game Boy game and choose Edit Layout in the game menu. Move every button and the picture, use Smaller and Larger, and turn the phone to change landscape too. Nothing leaves the screen or covers the Press Any button. After Done and Resume every moved button works where it is drawn and only it responds, and both orientations stay changed after relaunching, in other Game Boy games and not in a GBA game. Cancel keeps nothing, and Reset puts the built-in layout back. Repeat with a GBA game, L and R included.
+- [ ] Without Plus, the game menu reads Edit Layout (Plus) and opens the Plus screen, and a layout changed with Plus plays as the built-in one. With Playtiles, Edit Layout is dimmed.
+- [ ] Record a game with a save, such as `gba-buttons.gba` and a Game Boy game, then in Captures choose Share for Press Any and AirDrop the file to another iPhone with Press Any. There it opens on its own: Play shows the movie with sound, and without the ROM Play On names the game to import. Import the same ROM and open the file again: the slider's picture follows it, and Play from starts Quick Play on that picture with the recording's save. The library's own save is unchanged after closing. Also open the file from Files and Import Files, and with a game running, which Play On closes and saves first.
 - [ ] Update over a build from before this one: first, on the older build, leave an Auto State and a Save State in `header-licensee-01.gb` and in `sgb-packets.gb`, and import `rgbds-dmg.gb` without playing it. Install this build: both played games open on a Game Boy, resume where they were and load their states; `rgbds-dmg.gb` opens on a Game Boy Pocket. With Plus, set one of the played games to Game Boy Color and back to Automatic: it returns to the Game Boy.
 - [ ] Without Plus, import your own cartridge dumps of Wendy: Every Witch Way, Shantae, and The Legend of Zelda: Oracle of Seasons and Oracle of Ages, each a release Technical Info shows as Verified. Each boots the Game Boy Advance logo under Automatic and reaches its Game Boy Advance feature: Advance World in Wendy, "GBA Enhanced!" on Shantae's title screen and the Tinkerbat transformation in Bandit Town, the Advance Shop open in Horon Village (Seasons) and in Lynna Village in the past (Ages). Their Preset row reads Nostalgic. Screenshot each game's feature screen in Nostalgic, Accurate and Clean, and the same scene with Model set to Game Boy Color in Nostalgic: Nostalgic on the Game Boy Advance isn't washed out next to the Game Boy Color, nor darker than it. A patched Build made from one of them, and a Build imported into the same Game, also boot the Game Boy Advance logo. Updating from v1.0 with a state left in one of them keeps that game on the Game Boy Color.
 - [x] Without Plus, print in a library game and open the preview: Transparent, Light and Dark select, show and export as they do with Plus. Wood, Printer, Game Artwork and Custom stay in the row with a Plus badge, and tapping each, or the empty Custom tile, opens the Plus screen once and leaves the selection as it was. No Plus screen opens on its own while printing, viewing prints or browsing Captures, and Save or Share, Discard, All Prints, Pin and the Printer Log all work.
@@ -452,6 +468,127 @@ behavior or Apple SDK compilation.
 - [x] Start Quick Play from the file picker and with a copied save. Both report launch time;
   resuming a kept session still shows no first-frame timer.
 
+### Game Boy Advance games
+
+- [ ] Quick Play `TestROMs/roms/gba-buttons.gba` from the file picker and from the share sheet, also
+  with Delta installed. The picture is wide, sharp and runs at full speed.
+- [ ] In portrait the controls look like an open Game Boy Advance SP, and in both landscape
+  orientations like a Game Boy Advance, in Classic and Dark. Index fingers reach L and R in landscape
+  with the thumbs on the D-pad and A.
+- [ ] In portrait, open a Game Boy Color game and then a GBA game: the D-pad, A and B feel the same
+  size and stay under the thumbs at the same height.
+- [ ] Import your own dump of a GBA cartridge: Import Review shows its No-Intro name, Technical Info
+  shows Verified, and box art is offered. Apply a patch to it: the result shows Modified.
+- [ ] Set Controller Layout to Playtiles in the Game Boy Advance settings. In portrait, L and R sit on
+  the guide just above the controller, and holding either while pressing its buttons works. In
+  landscape with two tiles, neither covers L or R, and index fingers reach them.
+- [ ] Press every on-screen button in portrait and both landscape orientations. Each lights its
+  label; L plays a tone on the left, R on the right and A on both, without crackling.
+- [ ] Press A a few times to raise the counter, close with Keep for Later, quit the app and choose
+  Keep Playing: the counter and picture carry on. Close again with Add to Library: the library's
+  copy opens on the same counter and picture.
+- [ ] Import `gba-buttons.gba` from Import Files. Import Review offers no Game Boy game to add it to,
+  and Technical Info shows its header. Play it: save a state, raise the counter, load the state and
+  the counter is back. Restart keeps the counter and adds one boot. Quit the app and open it again:
+  it resumes where it was.
+- [ ] Open the game's Settings, from the library and while playing: there's no Model,
+  Button Bounce, audio filter, Skip Boot Logo or camera, and Controller Layout offers Game Boy Advance
+  and Playtiles. App Settings has a Game Boy Advance page, and a display filter
+  chosen there applies to this game and not to a Game Boy game.
+- [ ] Pause `gba-buttons.gba` and open Settings: Nostalgic, Accurate and Clean each look different.
+  With Plus, each choice under Customize > Color Correction changes the paused picture at once, Clean
+  with Original shows plain colors, and a screenshot matches the game. Without Plus the row opens the
+  Plus screen.
+- [ ] Load a state from the menu while paused: the picture changes to the loaded one before Resume.
+- [ ] Open States for a GBA game: its pictures are wide and not squashed, and the names line up.
+- [ ] Play `TestROMs/roms/gba-light.gba`: the game menu has Sunlight, at 50%. Full Sun moves the square
+  right and lowers the reading to 50, Dark moves it left and raises it to 233, and the choice is still
+  there after closing and reopening the game. `gba-buttons.gba` has no Sunlight. With your own Boktai
+  game, the sun gauge follows the level.
+- [ ] Play `TestROMs/roms/gba-clock.gba`: it shows the phone's date and time. Press A a few times,
+  close the game and open it again: Boots goes up by one and the A count is kept. Background the app
+  for a minute and return: the time is right.
+- [ ] Patch your own copy of Pokémon Emerald and play it: it doesn't report a dry battery or a save
+  error, an in-game save survives closing the game, and an exported save opens in another emulator.
+- [ ] With Plus and Model set to Super Game Boy 2 in App Settings, the game still runs as a Game Boy
+  Advance game.
+- [ ] Start Recording in `gba-buttons.gba`, hold L, R and A in turn, then stop. In Captures the
+  recording's picture is wide, and Play and Export Video show it sharp at full speed with the tone
+  on the left, the right and both. Repeat with Start Recording from Earlier, and with a busy game
+  of your own: the game keeps its speed and sound while recording.
+- [ ] Play `TestROMs/roms/gba-tilt.gba`: the square rolls toward whichever edge of the screen goes
+  down, in portrait and both landscape orientations, and Recenter Tilt puts it back in the middle.
+- [ ] Play `TestROMs/roms/gba-turn.gba`: turning the phone clockwise like a steering wheel moves the
+  square right and the other way moves it left, in every orientation, and it returns to the middle
+  when the phone is still. The game menu has no Recenter Tilt. Holding A rumbles the phone, B
+  rumbles it more softly, and with a controller that rumbles, the controller does instead.
+- [ ] Share a UPS patch from Files for a GBA ROM in the library: Open Patch preselects the Game and
+  its Build, and the patched Build plays. Against another ROM, it warns with both sizes and CRC32s.
+- [ ] Add a cheat to your own GBA game from the game menu, with codes for its exact version: it
+  works from the next frame, stops when switched off, and a line in another format is named.
+- [ ] With a controller, the left and right shoulders are L and R, and either one resumes a paused
+  game without reaching it.
+- [ ] A Game Boy game still shows no L or R, and its shoulders do nothing.
+
+### Link cable between two iPhones
+
+Both iPhones need the same build. Use copies of your saves.
+
+- [ ] With `gbdk450-link.gbc` open on both, choose Link Cable > Nearby iPhone… on one and hold the
+  tops together. iOS offers Link Cable, the other person accepts, and both capsules read Linked.
+  Repeat with the other iPhone in the library: it asks for a game and links once one opens. Repeat
+  with two people who aren't in each other's contacts, and with internet off on both.
+- [ ] After linking by bump, the SharePlay indicator goes away on both iPhones.
+- [ ] Open the sheet on both instead. iOS asks once for local network access, each lists the other's
+  code, and choosing it asks the other person. Don't Link says so on the first iPhone. Refusing local
+  network access says so, and Open Settings opens the app's page. After turning it on there, the
+  sheet lists iPhones again.
+- [ ] Leave the sheet open on one iPhone alone: after 15 seconds it says what to check. Open it on
+  the other with a game of the other kind: that iPhone is listed, says why and can't be chosen.
+- [ ] Repeat on one Wi-Fi network, on none with Wi-Fi on, and with a Bluetooth controller and
+  headphones connected.
+- [ ] Press START in `gbdk450-link.gbc` on both: the transfer count rises and errors stay at 0. Do
+  the same with `gba-link.gba`, and let `gbdk450-trade.gbc` run for 10 minutes on both.
+- [ ] Trade and then finish a battle between two Pokémon Emerald saves. The games keep their speed
+  and sound, and both saves show the trade when each game is opened on its own. Repeat with a Game Boy
+  generation.
+- [ ] Play 10 minutes linked with a Game Boy Advance game on the minimum QA device: no dropped
+  frames or crackling, and no more heat than playing alone.
+- [ ] Open the game menu on one iPhone for a minute: the other reads Waiting… and carries on when
+  that game resumes. Do the same with the first iPhone locked.
+- [ ] Unplug on one iPhone: the other says so and plays on, and its logo reads Unplugged until its game menu
+  has been open. Turn Wi-Fi off on one, then walk out of
+  range: both say the link was lost and play on.
+- [ ] Unplug in the middle of a trade: each save opens and holds either its own Pokémon or the
+  other's, the same as after pulling a real cable.
+
+- [ ] Link two copies of `ir-link.gbc` and press A on each in turn, 20 times: both screens turn green
+  every time. With a game that has Mystery Gift on each iPhone, start it on both, and each receives a
+  gift. Leave Mystery Gift, then trade over the cable without linking again.
+
+### Link cable on one iPhone
+
+- [ ] Play `TestROMs/roms/gbdk450-link.gbc` and choose Link Cable > Another Game on This iPhone…
+  in the game menu. The open Save
+  Profile can't be picked; New Save Profile links the game to itself and the capsule reads Game 1.
+  Press START: the transfer count rises and errors stay at 0. Hold a D-pad direction and tap Switch:
+  Game 2 shows what Game 1 sent. Repeat with `gba-link.gba`.
+- [ ] Tap Switch many times in a row, in portrait and both landscape orientations, on both layouts
+  and with a controller. The new game appears without a long black screen or a pop in the sound, and
+  its buttons work at once. Neither the capsule nor its button covers the picture or a control.
+- [ ] Switch and Unplug from the game menu, both with the menu's closing animation, don't crash.
+- [ ] Play 10 minutes linked with `gba-link.gba` on the minimum QA device: full speed, no crackling,
+  and no more heat than one Game Boy Advance game by touch. Fast Forward speeds both games up.
+- [ ] While linked, States says to unplug, Capture has no recording, and there's no Game Boy Printer.
+- [ ] With two of your own Pokémon games of one generation, each on a copy of its save, trade and
+  battle, using Switch for each side. Save both in the game, Unplug, and open each on its own: both
+  saves show the trade. Do the same with a Game Boy Advance pair.
+- [ ] While linked, background the app for a minute and return: both games carry on. Background it,
+  end it from the app switcher and open it: the first game opens alone with its latest in-game save.
+- [ ] Close Game while linked, then open each game: each resumes where it was, with its own save.
+- [ ] Turn the iPhone's free space down until saves fail, then Unplug: the message says the games
+  are still linked, and play can go on.
+
 
 ### Printer backgrounds
 
@@ -525,3 +662,15 @@ Record the phone, iOS version, commit and lighting.
   `device-display-monochromeLCD-accurate-dmg` and `-mgb` attachments of
   `testMonochromeLCDReferenceCaptures` show Accurate on a Game Boy and a Pocket in their own
   palettes.
+- [ ] In an open Game Boy game's Settings > Screen Colors, open **All Game Boy Color Palettes**, search 17 and
+  then Mole Mania: both choose Olive & Orange, and the game behind the sheet changes at once. Choose
+  Number 10: the row reads Number 10. Make a **New Palette**: it starts from those colors, the scene
+  follows each color picked, and saving selects it and recolors the game. Edit it with the pencil,
+  then delete it: it asks first, and the game returns to the inherited colors. VoiceOver names each color well by its
+  layer and shade.
+- [ ] Link two copies of `ir-link.gbc` on one iPhone and press A: both screens turn green, seen with
+  Switch. Unplug and press A again: red. With two games that have Mystery Gift, start it in one,
+  Switch, start it in the other, and both receive a gift.
+- [ ] Open `knock.gbc`: A and B turn green, and the D-pad, START and SELECT turn indigo, under one glint of light with one
+  tap. Close it and resume: the colors come back the same way. Turn on Reduce Motion: they fade in without the
+  glint. In Light and Dark and in every Controller Layout, the names on and beside the buttons are easy to read.

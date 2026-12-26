@@ -66,7 +66,10 @@ static void test_every_model(const uint8_t *rom, size_t rom_size)
         }
         // Soft colors Game Boy Color models' frames, and a Game Boy's boot palettes, through a table.
         SBSetColorCorrection(instance, SB_COLOR_CORRECTION_SOFT);
-        SBSetDMGPalette(instance, SB_DMG_PALETTE_CGB_UP);
+        static const uint16_t boot_palette[SB_PALETTE_COLORS] = {
+            0x7fff, 0x32bf, 0x00d0, 0x0000, 0x7fff, 0x32bf, 0x00d0, 0x0000, 0x7fff, 0x32bf, 0x00d0, 0x0000,
+        };
+        SBSetBootPalette(instance, boot_palette);
         for (int frame_index = 0; frame_index < 30; frame_index++) {
             SBFrameView frame = SBRunFrame(instance);
             assert(frame.width == 160 && frame.height == 144 && frame.pixels);

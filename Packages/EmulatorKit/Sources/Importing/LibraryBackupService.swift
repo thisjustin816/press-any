@@ -105,6 +105,7 @@ public struct LibraryBackupService: Sendable {
             throw LibraryBackupError.invalidArchive("unrecognized file \(path); update the app")
         }
         let claimedImages = Set(snapshot.builds.filter { $0.imageSHA1 != nil }.map(\.imageAssetID))
+        let advanceImages = Set(snapshot.builds.filter { $0.system == .gameBoyAdvance }.map(\.imageAssetID))
         var verifiedImageSHA1: [UUID: String] = [:]
         for asset in snapshot.assets {
             if BackupExporter.carriesFile(asset, includesROMs: manifest.includesROMs) {
@@ -116,7 +117,10 @@ public struct LibraryBackupService: Sendable {
                     throw LibraryBackupError.checksumMismatch(asset.relativePath)
                 }
                 if asset.kind == .capture { try ImportSizeLimit.printerSlip.check(byteCount: info.byteLength) }
-                if asset.kind == .sourceImage { try ImportSizeLimit.rom.check(byteCount: info.byteLength) }
+                if asset.kind == .sourceImage {
+                    let limit: ImportSizeLimit = advanceImages.contains(asset.id) ? .gameBoyAdvanceROM : .rom
+                    try limit.check(byteCount: info.byteLength)
+                }
                 let data = try verified(asset.relativePath, info)
                 if asset.kind == .sourceImage, claimedImages.contains(asset.id) {
                     verifiedImageSHA1[asset.id] = SHA1Digest.data(data)

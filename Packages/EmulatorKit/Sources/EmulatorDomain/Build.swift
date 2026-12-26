@@ -3,6 +3,7 @@ import Foundation
 public enum GameSystem: String, Codable, Sendable, CaseIterable {
     case gameBoy = "gb"
     case gameBoyColor = "gbc"
+    case gameBoyAdvance = "gba"
 }
 
 public enum BuildSourceKind: String, Codable, Sendable {
@@ -156,5 +157,16 @@ public struct Build: Identifiable, Codable, Equatable, Sendable {
             createdAt: try values.decode(Date.self, forKey: .createdAt),
             modifiedAt: try values.decode(Date.self, forKey: .modifiedAt)
         )
+    }
+}
+
+extension GameSystem {
+    /// The `Game.systemFamily` this system's games belong to. Game Boy and Game Boy Color games
+    /// share one, since one Game can hold both and they can read each other's saves.
+    public var family: String {
+        switch self {
+        case .gameBoy, .gameBoyColor: "gameboy"
+        case .gameBoyAdvance: "gameboyadvance"
+        }
     }
 }

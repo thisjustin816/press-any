@@ -18,26 +18,19 @@ enum DMGPaletteGroup: String, CaseIterable {
 }
 
 enum DMGPalettePreview {
-    static func image(for palette: DMGPalette) -> Image {
-        Image(uiImage: thumbnail(for: palette))
+    static func image(for colors: [[UInt32]]) -> Image {
+        Image(uiImage: thumbnail(for: colors))
             .renderingMode(.original)
     }
 
-    static func thumbnail(for palette: DMGPalette) -> UIImage {
-        let colors = palette.previewColors
+    static func thumbnail(for colors: [[UInt32]]) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 24), format: format)
         return renderer.image { context in
             for (row, shades) in colors.enumerated() {
                 for (column, rgb) in shades.enumerated() {
-                    let color = UIColor(
-                        red: CGFloat((rgb >> 16) & 255) / 255,
-                        green: CGFloat((rgb >> 8) & 255) / 255,
-                        blue: CGFloat(rgb & 255) / 255,
-                        alpha: 1
-                    )
-                    context.cgContext.setFillColor(color.cgColor)
+                    context.cgContext.setFillColor(UIColor(rgb888: rgb).cgColor)
                     context.cgContext.fill(CGRect(x: column * 8, y: row * 8, width: 8, height: 8))
                 }
             }
