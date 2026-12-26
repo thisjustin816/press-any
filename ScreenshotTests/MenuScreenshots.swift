@@ -367,6 +367,104 @@ final class MenuScreenshots: XCTestCase {
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the bar goes with the last collection")
     }
 
+    /// Tags Games from a long press, Select and Game Details, then filters the library by tag, inside a
+    /// collection too, and renames and deletes a tag. It leaves no tags behind.
+    func testTags() throws {
+        continueAfterFailure = true
+        walkthrough = "tags"
+        let app = try launch("library")
+        XCTAssertTrue(app.buttons["library.addMenu"].waitForExistence(timeout: 10))
+
+        openMenu(ofGame: "GB Studio color", in: app)
+        try step("long-press", showing: app.buttons["Tags…"])
+        tap(app.buttons["Tags…"])
+        try step("no-tags", showing: app.buttons["tags.new"])
+        tap(app.buttons["tags.new"])
+        try nameGroup("Homebrew", noun: "tag", in: app, step: "new-tag")
+        try step("game-tagged", showing: row("tagMembership", "Homebrew", in: app))
+        tap(app.buttons["tags.done"])
+
+        tap(app.buttons["library.viewMenu"])
+        pick(app.buttons["Select"])
+        choose(game: "GB Studio DMG", in: app)
+        choose(game: "GB Studio color", in: app)
+        try step("select", showing: app.buttons["library.selectionTags"])
+        tap(app.buttons["library.selectionTags"])
+        try step("select-tags", showing: row("tagMembership", "Homebrew", in: app))
+        tap(row("tagMembership", "Homebrew", in: app))
+        tap(app.buttons["tags.done"])
+
+        tap(tile("GB Studio DMG", in: app))
+        try step("game-details", showing: app.buttons["game.tagList"])
+        tap(app.buttons["game.tagList"])
+        tap(app.buttons["tags.new"])
+        try nameGroup("To Finish", noun: "tag", in: app)
+        try step("game-details-tags", showing: row("tagMembership", "To Finish", in: app))
+        tap(app.buttons["tags.done"])
+        try step("game-details-two-tags", showing: app.buttons["game.tagList"])
+        tap(app.navigationBars.buttons.firstMatch)
+
+        tap(app.buttons["library.viewMenu"])
+        try step("more-menu", showing: app.buttons["library.tagFilter"])
+        pick(app.buttons["library.tagFilter"])
+        try step("filter", showing: row("tagChoice", "Homebrew", in: app))
+        tap(row("tagChoice", "Homebrew", in: app))
+        tap(app.buttons["tagFilter.done"])
+        let tags = app.buttons["library.tags"]
+        try step("one-tag", showing: tags)
+        XCTAssertTrue(tile("GB Studio color", in: app).exists)
+        XCTAssertFalse(tile("RGBDS DMG", in: app).exists, "a Game without the tag is hidden")
+        tap(tags)
+        tap(row("tagChoice", "To Finish", in: app))
+        try step("filter-two-chosen", showing: app.buttons["tagFilter.clear"])
+        tap(app.buttons["tagFilter.done"])
+        try step("two-tags", showing: tags)
+        XCTAssertFalse(tile("GB Studio color", in: app).exists, "a Game needs every chosen tag")
+        search("qqq", in: app)
+        try step("no-games-search", showing: app.buttons["library.showAllTags"])
+        tap(app.searchFields.buttons["Clear text"])
+        leaveSearch(in: app)
+
+        tap(app.buttons["library.addMenu"])
+        pick(app.buttons["library.newCollection"])
+        try nameCollection("Weekend", in: app)
+        try step("empty-collection", showing: app.buttons["library.collection"])
+        tap(app.buttons["library.collection"])
+        tap(row("collectionChoice", "All Games", in: app))
+        if !tags.exists {
+            tap(app.buttons["library.viewMenu"])
+            pick(app.buttons["library.tagFilter"])
+            tap(row("tagChoice", "Homebrew", in: app))
+            tap(app.buttons["tagFilter.done"])
+        }
+        try step("tags-under-collection-bar", showing: tags)
+
+        tap(tags)
+        row("tagChoice", "Homebrew", in: app).press(forDuration: 2)
+        try step("tag-menu", showing: app.buttons["Rename Tag…"])
+        tap(app.buttons["Rename Tag…"])
+        let field = app.textFields["tag.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        enter(" games to play again with the family next year", into: field)
+        try step("rename-tag", showing: app.buttons["tag.saveName"])
+        app.buttons["tag.saveName"].tap()
+        try step("renamed", showing: row("tagChoice", "family", in: app))
+        tap(app.buttons["tagFilter.done"])
+        try step("long-tag", showing: tags)
+
+        tap(tags)
+        for (index, name) in ["family", "To Finish"].enumerated() {
+            row("tagChoice", name, in: app).press(forDuration: 2)
+            tap(app.buttons["Delete Tag…"])
+            let confirm = app.alerts.buttons["Delete Tag"]
+            if index == 0 { try step("delete-tag", showing: confirm) }
+            tap(confirm)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(tags.waitForNonExistence(timeout: 5), "the row goes with the last tag")
+        try step("after-delete", showing: app.buttons["library.collection"])
+    }
+
     /// Chooses where an import goes in a large library: the list with its likely match, a search with
     /// and without results, then an existing Game and a new one. It starts from the file the script
     /// keeps out of the library.
@@ -462,12 +560,19 @@ final class MenuScreenshots: XCTestCase {
     }
 
     private func nameCollection(_ name: String, in app: XCUIApplication, step: String? = nil) throws {
-        let field = app.textFields["collection.name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the collection's name is asked for")
+        try nameGroup(name, in: app, step: step)
+    }
+
+    /// Names a new collection or tag in its form.
+    private func nameGroup(
+        _ name: String, noun: String = "collection", in app: XCUIApplication, step: String? = nil
+    ) throws {
+        let field = app.textFields["\(noun).name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the \(noun)'s name is asked for")
         guard field.exists else { return }
         enter(name, into: field)
         if let step { try self.step(step) }
-        app.buttons["collection.saveName"].tap()
+        app.buttons["\(noun).saveName"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "\(name) is created")
         Thread.sleep(forTimeInterval: 1)
     }

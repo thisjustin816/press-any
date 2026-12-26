@@ -449,7 +449,7 @@ enum BackupCoverage {
         "games": [
             "id", "primary_title", "system_family", "preferred_build_id", "preferred_save_profile_id", "created_at",
             "modified_at", "artwork_asset_id", "lineage_source_game_id", "lineage_source_title", "deletion_id",
-            "has_player_title", "is_favorite"
+            "has_player_title", "is_favorite", "tags_json"
         ],
         "grdb_migrations": ["identifier"],
         "image_fingerprints": [

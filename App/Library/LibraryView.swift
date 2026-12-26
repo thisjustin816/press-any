@@ -28,13 +28,15 @@ struct LibraryView: View {
         }
     }
 
-    /// The collection screens, one at a time.
+    /// The collection and tag screens, one at a time.
     private enum CollectionSheet: Identifiable {
         case switcher
         case new
         case rename(GameCollection)
         case addGames(GameCollection)
         case membership(subject: String, gameIDs: Set<UUID>)
+        case tags(subject: String, gameIDs: Set<UUID>)
+        case tagFilter
 
         var id: String {
             switch self {
@@ -43,6 +45,8 @@ struct LibraryView: View {
             case .rename: "rename"
             case .addGames: "addGames"
             case .membership: "membership"
+            case .tags: "tags"
+            case .tagFilter: "tagFilter"
             }
         }
     }
@@ -66,8 +70,8 @@ struct LibraryView: View {
     @State private var gameToRename: Game?
     @State private var renameTitle = ""
     @State private var collectionSheet: CollectionSheet?
-    /// Whether the open sheet changed the chosen Games' collections, which ends selecting.
-    @State private var selectionChangedCollections = false
+    /// Whether the open sheet changed the chosen Games' collections or tags, which ends selecting.
+    @State private var sheetChangedSelection = false
     @State private var collectionToDelete: GameCollection?
     /// Drag handles in the list, for the Manual sort.
     @State private var isReordering = false
@@ -112,7 +116,8 @@ struct LibraryView: View {
             launchResolver: container.preferredLaunchResolver,
             buildOperations: container.buildOperations,
             deletion: container.libraryDeletion,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         ))
     }
 
@@ -181,6 +186,7 @@ struct LibraryView: View {
                         }
                         Toggle("Favorites Only", isOn: $model.favoritesOnly)
                             .accessibilityIdentifier("library.favoritesOnly")
+                        tagFilterButton
                     } label: {
                         Label("More", systemImage: "ellipsis")
                     }
@@ -363,11 +369,16 @@ struct LibraryView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Color(uiColor: AppBrand.Colors.button))
                     .accessibilityIdentifier("library.addGames")
-            } else if model.favoritesOnly || (!model.searchText.isEmpty && model.currentCollection != nil) {
+            } else if model.favoritesOnly || !model.filterTags.isEmpty || (!model.searchText.isEmpty && model.currentCollection != nil) {
                 if model.favoritesOnly {
                     Button("Turn Off Favorites Only") { model.favoritesOnly = false }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("library.showAllFavorites")
+                }
+                if !model.filterTags.isEmpty {
+                    Button("Clear Tags") { model.tagFilter = [] }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("library.showAllTags")
                 }
                 if !model.searchText.isEmpty && model.currentCollection != nil {
                     Button("Search All Games") { model.collectionID = nil }
@@ -406,10 +417,15 @@ struct LibraryView: View {
     private var emptyMessage: String {
         if let collection = emptyCollection { return "\(collection.name) is empty." }
         let place = model.currentCollection.map { " in \($0.name)" } ?? ""
-        if model.favoritesOnly {
-            return model.searchText.isEmpty ? "No favorite games\(place)." : "No favorite games\(place) match your search."
+        let tags = switch model.filterTags.count {
+        case 0: ""
+        case 1: " with the tag \(filterTagNames)"
+        default: " with all the chosen tags"
         }
-        if !model.searchText.isEmpty { return "No games\(place) match your search." }
+        if model.favoritesOnly || !tags.isEmpty || !model.searchText.isEmpty {
+            let games = model.favoritesOnly ? "favorite games" : "games"
+            return "No \(games)\(place)\(tags)\(model.searchText.isEmpty ? "" : " match your search")."
+        }
         return "\(AppBrand.displayName) comes with no games. Import a Game Boy, Game Boy Color or Game Boy Advance ROM to get started."
     }
 
@@ -422,8 +438,8 @@ struct LibraryView: View {
             }
             .libraryNotice($model.notice, undo: model.undo)
             .sheet(item: $collectionSheet, onDismiss: {
-                guard selectionChangedCollections else { return }
-                selectionChangedCollections = false
+                guard sheetChangedSelection else { return }
+                sheetChangedSelection = false
                 model.endSelecting()
             }, content: collectionScreen)
             .alert("Delete \(collectionToDelete?.name ?? "Collection")?", isPresented: Binding(
@@ -457,27 +473,95 @@ struct LibraryView: View {
                 add: { try model.addGames($0, to: collection) }
             )
         case .membership(let subject, let gameIDs):
-            GameCollectionsSheet(
-                subject: subject, gameIDs: gameIDs, collections: model.collections,
+            GameGroupsSheet(
+                subject: subject, gameIDs: gameIDs, groups: model.collections,
                 setMembership: {
                     try model.setMembership(of: $1.gameIDs, in: $0, $1.isMember)
-                    selectionChangedCollections = model.selection.isSelecting
+                    sheetChangedSelection = model.selection.isSelecting
                 },
                 create: {
                     try model.createCollection(named: $0, gameIDs: gameIDs)
-                    selectionChangedCollections = model.selection.isSelecting
+                    sheetChangedSelection = model.selection.isSelecting
                 }
+            )
+        case .tags(let subject, let gameIDs):
+            GameTagsSheet(subject: subject, gameIDs: gameIDs, tags: model.tags) {
+                try model.setTag($0, on: $1, $2)
+                sheetChangedSelection = model.selection.isSelecting
+            }
+        case .tagFilter:
+            TagFilterSheet(
+                tags: model.tags, chosen: $model.tagFilter,
+                rename: { try model.renameTag($0, to: $1) }, delete: { try model.deleteTag($0) }
             )
         }
     }
 
-    /// Names the collection on screen and switches between them, with a menu to change that
-    /// collection. Hidden until there is a collection, and while Select and a search leave the
-    /// largest text no room for it.
+    /// The collection and the tags on screen. Hidden while Select and a search leave the largest text
+    /// no room for them.
     @ViewBuilder
     private var collectionBar: some View {
-        let isCrowded = typeSize.isAccessibilitySize && model.selection.isSelecting && isSearching
-        if !model.collections.isEmpty && !isCrowded {
+        if !(typeSize.isAccessibilitySize && model.selection.isSelecting && isSearching) {
+            VStack(spacing: 0) {
+                collectionSwitcher
+                tagFilterRow
+            }
+            .background(.bar)
+        }
+    }
+
+    @ViewBuilder
+    private var tagFilterButton: some View {
+        if !model.tags.isEmpty {
+            Button { collectionSheet = .tagFilter } label: {
+                Text("Filter by Tag…")
+                if !model.filterTags.isEmpty { Text(filterTagNames) }
+            }
+            .accessibilityIdentifier("library.tagFilter")
+        }
+    }
+
+    private var filterTagNames: String {
+        model.filterTags.map(\.name).formatted(.list(type: .and, width: .narrow))
+    }
+
+    /// Names the tags that hide other Games, opens them to change, and clears them.
+    @ViewBuilder
+    private var tagFilterRow: some View {
+        if !model.filterTags.isEmpty {
+            HStack(spacing: 0) {
+                Button { collectionSheet = .tagFilter } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tag.fill").font(.caption).foregroundStyle(.secondary)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        Text(filterTagNames).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    .padding(.horizontal)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Tags")
+                .accessibilityValue(filterTagNames)
+                .accessibilityIdentifier("library.tags")
+                Button { model.tagFilter = [] } label: {
+                    Label("Clear Tags", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.secondary)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.trailing, 8)
+                .accessibilityIdentifier("library.clearTags")
+            }
+        }
+    }
+
+    /// Names the collection on screen and switches between them, with a menu to change that
+    /// collection. Hidden until there is a collection.
+    @ViewBuilder
+    private var collectionSwitcher: some View {
+        if !model.collections.isEmpty {
             let name = model.currentCollection?.name ?? "All Games"
             HStack(spacing: 0) {
                 Button { collectionSheet = .switcher } label: {
@@ -503,7 +587,6 @@ struct LibraryView: View {
                 .accessibilityIdentifier("library.collection")
                 if let collection = model.currentCollection { actionsMenu(for: collection) }
             }
-            .background(.bar)
         }
     }
 
@@ -528,13 +611,16 @@ struct LibraryView: View {
     private var selectionBar: some View {
         LibrarySelectionBar(
             selection: $model.selection, visible: Set(model.visibleGames.map(\.id)), collection: model.currentCollection,
-            onCollections: {
-                let ids = model.selection.ids
-                collectionSheet = .membership(subject: ids.count == 1 ? "1 Game" : "\(ids.count) Games", gameIDs: ids)
-            },
+            onCollections: { collectionSheet = .membership(subject: selectedCount, gameIDs: model.selection.ids) },
+            onTags: { collectionSheet = .tags(subject: selectedCount, gameIDs: model.selection.ids) },
             onRemove: { model.remove(model.selection.ids, from: $0) },
             onDelete: model.requestSelectedDeletion
         )
+    }
+
+    private var selectedCount: String {
+        let count = model.selection.ids.count
+        return count == 1 ? "1 Game" : "\(count) Games"
     }
 
     private func chooseGames(for collection: GameCollection) {
@@ -672,6 +758,10 @@ struct LibraryView: View {
                 collectionSheet = .membership(subject: game.primaryTitle, gameIDs: [game.id])
             }
             .accessibilityIdentifier("game.collections")
+            Button("Tags…", systemImage: "tag") {
+                collectionSheet = .tags(subject: game.primaryTitle, gameIDs: [game.id])
+            }
+            .accessibilityIdentifier("game.tags")
             if let collection = model.currentCollection {
                 Button("Remove from \(collection.name)", systemImage: "folder.badge.minus") {
                     model.remove([game.id], from: collection)

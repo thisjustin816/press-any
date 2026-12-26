@@ -1,5 +1,6 @@
 import EmulationCore
 import GameController
+import GameplayInput
 import XCTest
 @testable import PressAny
 
@@ -90,7 +91,7 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         XCTAssertEqual(publications, releasedPublications)
     }
 
-    func testAuxiliaryButtonsPublishPressesWithoutMappingThemToGameBoyInput() throws {
+    func testTriggersAndStickPressesPublishPressesWithoutMappingThemToGameBoyInput() throws {
         let controller = GCController.withExtendedGamepad()
         let pad = try XCTUnwrap(controller.extendedGamepad)
         let monitor = PhysicalControllerMonitor(connectedControllers: { [] })
@@ -102,16 +103,22 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         // The left trigger reports letting go too, since holding it rewinds.
         var leftTrigger: [Bool] = []
         monitor.onLeftTriggerChanged = { leftTrigger.append($0) }
-        for button in [pad.leftTrigger, pad.rightTrigger] {
+        // So do the buttons shortcuts use, which can be held to fast forward.
+        var shortcuts: [ControllerShortcutButton: [Bool]] = [:]
+        monitor.onShortcutButtonChanged = { shortcuts[$0, default: []].append($1) }
+        let sticks = [pad.leftThumbstickButton, pad.rightThumbstickButton].compactMap { $0 }
+        for button in [pad.leftTrigger, pad.rightTrigger] + sticks {
             let handler = try XCTUnwrap(button.pressedChangedHandler)
             handler(button, 1, true)
             handler(button, 0, false)
         }
         let deadline = Date().addingTimeInterval(2)
-        while presses < 1 || leftTrigger.count < 2, Date() < deadline {
+        while shortcuts.count < 1 + sticks.count || leftTrigger.count < 2, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
-        XCTAssertEqual(presses, 1)
+        XCTAssertEqual(presses, 0)
+        XCTAssertEqual(shortcuts[.rightTrigger], [true, false])
+        XCTAssertTrue(shortcuts.values.allSatisfy { $0 == [true, false] })
         XCTAssertEqual(leftTrigger, [true, false])
         XCTAssertEqual(input, .init())
         for button in [pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right,
@@ -126,7 +133,7 @@ final class PhysicalControllerMonitorTests: XCTestCase {
         let pad = try XCTUnwrap(controller.extendedGamepad)
         let monitor = PhysicalControllerMonitor(connectedControllers: { [] })
         var presses = 0
-        monitor.onAuxiliaryButtonPressed = { presses += 1 }
+        monitor.onShortcutButtonChanged = { if $1 { presses += 1 } }
         monitor.selectPlayerOne(controller)
         try XCTUnwrap(pad.rightTrigger.pressedChangedHandler)(pad.rightTrigger, 1, true)
         NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: controller)

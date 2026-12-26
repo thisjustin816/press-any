@@ -88,6 +88,7 @@ final class GameplayViewController: UIViewController {
     private var soundMode: SoundMode
     private let hidesTouchControlsWithController: Bool
     private let touchHaptics: TouchHaptics
+    private let controllerShortcuts: ControllerShortcuts
     /// Set by a touch while a controller hides the touch controls, and cleared by the controller's
     /// next button press.
     private var touchControlsRevealed = false
@@ -103,6 +104,10 @@ final class GameplayViewController: UIViewController {
     private var fastForward = false
     /// Slow motion, until the game closes. Never set along with `fastForward`.
     private var slowMotion: SlowMotionSpeed?
+    /// The controller buttons held to fast forward. The speed from before returns when the last is let go.
+    private var fastForwardHolds: Set<ControllerShortcutButton> = []
+    /// The shoulder buttons held in a game that has no L and R.
+    private var heldShoulders: Set<ControllerShortcutButton> = []
     private enum RewindHold {
         case trigger, picture, button
     }
@@ -207,6 +212,7 @@ final class GameplayViewController: UIViewController {
         soundMode: SoundMode = .followSilentSwitch,
         hidesTouchControlsWithController: Bool = true,
         touchHaptics: TouchHaptics = .light,
+        controllerShortcuts: ControllerShortcuts = .init(),
         controllerMonitor: PhysicalControllerMonitor = PhysicalControllerMonitor(),
         camera cameraChoice: GameBoyCamera = .defaultValue,
         cameraSource: any GameplayCameraSource = IPhoneCameraSource()
@@ -241,6 +247,7 @@ final class GameplayViewController: UIViewController {
         self.soundMode = soundMode
         self.hidesTouchControlsWithController = hidesTouchControlsWithController
         self.touchHaptics = touchHaptics
+        self.controllerShortcuts = controllerShortcuts
         self.firstFrameClock = firstFrameClock
         self.autoResumePolicy = autoResumePolicy
         self.launchMessage = launchMessage
@@ -393,6 +400,8 @@ final class GameplayViewController: UIViewController {
     var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }
     /// The speed the game runs at, for tests.
     var slowMotionSpeed: SlowMotionSpeed? { slowMotion }
+    /// Whether the game runs at Fast Forward Speed, by the menu or a held button.
+    var isFastForwarding: Bool { fastForward || !fastForwardHolds.isEmpty }
     /// Whether frames are running, for tests.
     var isRunningFrames: Bool { driver.isRunning }
     /// The buttons the game sees held, for tests.
@@ -512,10 +521,9 @@ final class GameplayViewController: UIViewController {
 
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
-        // Linked games make and load no states.
-        let states = nearbyLink == nil ? runtime as? any SaveStateRuntime : nil
+        let states = playableStates
         let saved = (try? states?.saveStates()) ?? []
-        var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: saved.first { $0.kind == .quick })]
+        var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: Self.quickState(in: saved))]
         if isLinked {
             elements.append(UIAction(
                 title: "States",
@@ -1032,7 +1040,7 @@ final class GameplayViewController: UIViewController {
             ))
         }
         if let linkLoss { activities.append(linkLoss) }
-        if let slowMotion {
+        if let slowMotion, !isFastForwarding {
             let speed = slowMotion.displayName
             activities.append(GameMenuActivity(kind: .slowMotion, text: "\(speed) speed", shortText: speed, spokenText: "Slow Motion, \(speed)"))
         }
@@ -1254,6 +1262,15 @@ final class GameplayViewController: UIViewController {
         let row = UIMenu(options: .displayInline, children: [pauseOrResume, fastForwardToggle, quickSave, quickLoad])
         row.preferredElementSize = .small
         return row
+    }
+
+    /// The game's save states, or nil where it has none: in Quick Play and while linked.
+    private var playableStates: (any SaveStateRuntime)? {
+        nearbyLink == nil ? runtime as? any SaveStateRuntime : nil
+    }
+
+    private static func quickState(in saved: [SaveState]) -> SaveState? {
+        saved.first { $0.kind == .quick }
     }
 
     private func makeSlowMotionMenu() -> UIMenuElement {
@@ -1544,11 +1561,15 @@ final class GameplayViewController: UIViewController {
             self.resumeTapped()
         }
         controllerMonitor.onLeftTriggerChanged = { [weak self] pressed in self?.leftTriggerChanged(pressed) }
+        controllerMonitor.onShortcutButtonChanged = { [weak self] button, pressed in
+            self?.shortcutButtonChanged(button, pressed: pressed)
+        }
         controllerMonitor.onInputChanged = { [weak self] controllerInput in
             guard let self else { return }
             let resume = self.controllerResumeInput.update(controllerInput, canResume: self.canResumeFromButtons)
             self.input.setController(resume.input)
             if resume.shouldResume { self.resumeTapped() }
+            self.shouldersChanged(left: resume.input.l, right: resume.input.r)
             if self.touchControlsRevealed, controllerInput != EmulatorInputState() {
                 self.touchControlsRevealed = false
                 self.updateTouchControls(controllerConnected: true)
@@ -1598,10 +1619,65 @@ final class GameplayViewController: UIViewController {
     }
 
     /// Whether a button press, from a controller or the on-screen controls, may resume the game.
-    private var canResumeFromButtons: Bool {
-        pauseReasons.showsPausedOverlay && !pauseReasons.inactive && pauseReasons.holds == 0
+    private var canResumeFromButtons: Bool { pauseReasons.showsPausedOverlay && isExposed }
+
+    /// Whether the game or its paused overlay is on screen with nothing over it, so held buttons and
+    /// shortcuts reach it.
+    private var isExposed: Bool {
+        !pauseReasons.inactive && pauseReasons.holds == 0
             && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
             && !stopped && !halted
+    }
+
+    // MARK: Controller shortcuts
+
+    /// The shoulders as shortcut buttons, where the game has no L and R. A press that resumed the
+    /// game never arrives.
+    private func shouldersChanged(left: Bool, right: Bool) {
+        guard console != .gameBoyAdvance else { return }
+        for (button, pressed) in [(ControllerShortcutButton.leftShoulder, left), (.rightShoulder, right)]
+        where pressed != heldShoulders.contains(button) {
+            if pressed { heldShoulders.insert(button) } else { heldShoulders.remove(button) }
+            shortcutButtonChanged(button, pressed: pressed)
+        }
+    }
+
+    /// Runs the button's shortcut in a running game. On the paused overlay it resumes instead, as any
+    /// other button does.
+    func shortcutButtonChanged(_ button: ControllerShortcutButton, pressed: Bool) {
+        guard pressed else {
+            if fastForwardHolds.remove(button) != nil, fastForwardHolds.isEmpty { applyEmulationSpeed() }
+            return
+        }
+        guard !canResumeFromButtons else { return resumeTapped() }
+        guard isExposed, rewindHolds.isEmpty else { return }
+        switch controllerShortcuts.action(for: button, on: console) {
+        case .none: break
+        case .holdFastForward, .fastForward:
+            guard nearbyLink == nil else { return showTransientMessage("Unplug the link cable to use Fast Forward.") }
+            guard controllerShortcuts[button] == .holdFastForward else { return toggleFastForward() }
+            fastForwardHolds.insert(button)
+            applyEmulationSpeed()
+        case .quickSave, .quickLoad:
+            guard !isLinked else { return showTransientMessage("Unplug the link cable to use states.") }
+            guard let states = playableStates else { return showTransientMessage("Add to Library to save states.") }
+            guard controllerShortcuts[button] == .quickLoad else { return saveState(quick: true) }
+            do {
+                guard let quick = Self.quickState(in: try states.saveStates()) else {
+                    return showTransientMessage("There’s no Quick Save to load.")
+                }
+                loadState(quick)
+            } catch {
+                showTransientMessage(Self.stateLoadFailure(error))
+            }
+        }
+    }
+
+    /// Lets go of every held shortcut, since a button let go while the app is inactive isn't reported.
+    private func releaseShortcuts() {
+        guard !fastForwardHolds.isEmpty else { return }
+        fastForwardHolds.removeAll()
+        applyEmulationSpeed()
     }
 
     private func updateControlStyle() {
@@ -1772,7 +1848,7 @@ final class GameplayViewController: UIViewController {
         if fastForwardSpeed != self.fastForwardSpeed || fastForwardAudio != self.fastForwardAudio {
             self.fastForwardSpeed = fastForwardSpeed
             self.fastForwardAudio = fastForwardAudio
-            if fastForward { applyEmulationSpeed() }
+            if isFastForwarding { applyEmulationSpeed() }
         }
         if slowMotionAudio != self.slowMotionAudio {
             self.slowMotionAudio = slowMotionAudio
@@ -1820,8 +1896,9 @@ final class GameplayViewController: UIViewController {
     }
 
     private func returnToNormalSpeed() {
-        guard fastForward || slowMotion != nil else { return }
+        guard isFastForwarding || slowMotion != nil else { return }
         fastForward = false
+        fastForwardHolds.removeAll()
         slowMotion = nil
         applyEmulationSpeed()
     }
@@ -1922,11 +1999,7 @@ final class GameplayViewController: UIViewController {
         try? runtime.shrinkRewindHistory()
     }
 
-    private var canRewind: Bool {
-        activeRewindLength != .off && !pauseReasons.inactive && pauseReasons.holds == 0
-            && !coveredBySheet && layoutEditor == nil && !isGameMenuOpen && presentedViewController == nil
-            && !stopped && !halted
-    }
+    private var canRewind: Bool { activeRewindLength != .off && isExposed }
 
     private func setRewindHold(_ hold: RewindHold, held: Bool) {
         guard held else {
@@ -2032,13 +2105,13 @@ final class GameplayViewController: UIViewController {
 
     /// Sets the game's speed and what its sound does at that speed.
     private func applyEmulationSpeed() {
-        let speed: EmulationSpeed = if fastForward {
+        let speed: EmulationSpeed = if isFastForwarding {
             fastForwardSpeed.multiplier.map { .multiplier($0) } ?? .unlimited
         } else {
             slowMotion.map { .multiplier($0.rawValue) } ?? .normal
         }
         driver.setSpeed(speed)
-        audio.setSpeed(speed, soundFollows: fastForward ? fastForwardAudio == .accelerated : slowMotionAudio == .slowed)
+        audio.setSpeed(speed, soundFollows: isFastForwarding ? fastForwardAudio == .accelerated : slowMotionAudio == .slowed)
         updateMenuActivity()
     }
 
@@ -2084,6 +2157,7 @@ final class GameplayViewController: UIViewController {
         touchControls.cancelInput()
         input.resetTouch()
         input.resetController()
+        releaseShortcuts()
         pauseReasons.inactive = true
         applyPauseReasons()
     }

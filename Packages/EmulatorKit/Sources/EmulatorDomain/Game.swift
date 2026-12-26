@@ -19,6 +19,8 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
     public var aliases: [String]
     public var hasPlayerTitle: Bool
     public var isFavorite: Bool
+    /// The player's labels, in name order, each spelled one way.
+    public private(set) var tags: [String]
     public let systemFamily: String
     public var preferredBuildID: UUID?
     public var preferredSaveProfileID: UUID?
@@ -35,6 +37,7 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
         aliases: [String] = [],
         hasPlayerTitle: Bool = false,
         isFavorite: Bool = false,
+        tags: [String] = [],
         preferredBuildID: UUID? = nil,
         preferredSaveProfileID: UUID? = nil,
         artworkAssetID: UUID? = nil,
@@ -47,6 +50,7 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
         self.aliases = aliases
         self.hasPlayerTitle = hasPlayerTitle
         self.isFavorite = isFavorite
+        self.tags = GameTag.cleaned(tags)
         self.systemFamily = systemFamily
         self.preferredBuildID = preferredBuildID
         self.preferredSaveProfileID = preferredSaveProfileID
@@ -65,6 +69,7 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
             aliases: try values.decodeIfPresent([String].self, forKey: .aliases) ?? [],
             hasPlayerTitle: try values.decodeIfPresent(Bool.self, forKey: .hasPlayerTitle) ?? true,
             isFavorite: try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            tags: try values.decodeIfPresent([String].self, forKey: .tags) ?? [],
             preferredBuildID: try values.decodeIfPresent(UUID.self, forKey: .preferredBuildID),
             preferredSaveProfileID: try values.decodeIfPresent(UUID.self, forKey: .preferredSaveProfileID),
             artworkAssetID: try values.decodeIfPresent(UUID.self, forKey: .artworkAssetID),
@@ -84,8 +89,13 @@ public struct Game: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
+    /// Keeps the spelling of a tag the Game already has.
+    public mutating func addTags(_ names: [String]) { tags = GameTag.cleaned(tags + names) }
+
+    public mutating func removeTag(_ name: String) { tags.removeAll { GameTag.key($0) == GameTag.key(name) } }
+
     public func matchesSearch(_ query: String) -> Bool {
-        ([primaryTitle] + aliases).contains { $0.localizedStandardContains(query) }
+        ([primaryTitle] + aliases + tags).contains { $0.localizedStandardContains(query) }
     }
 
 }

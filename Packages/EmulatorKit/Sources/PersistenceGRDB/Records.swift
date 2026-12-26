@@ -39,6 +39,14 @@ enum PersistenceCodec {
         return result
     }
 
+    static func strings(_ values: [String]) throws -> String {
+        String(decoding: try JSONEncoder().encode(values), as: UTF8.self)
+    }
+
+    static func strings(_ json: String) throws -> [String] {
+        try JSONDecoder().decode([String].self, from: Data(json.utf8))
+    }
+
     static func optionalDate(_ value: String?) throws -> Date? {
         guard let value else { return nil }
         return try date(value)
@@ -52,6 +60,7 @@ struct GameRecord: Codable, FetchableRecord, PersistableRecord {
     var primaryTitle: String
     var hasPlayerTitle: Bool
     var isFavorite: Bool
+    var tagsJSON: String
     var systemFamily: String
     var preferredBuildID: String?
     var preferredSaveProfileID: String?
@@ -66,6 +75,7 @@ struct GameRecord: Codable, FetchableRecord, PersistableRecord {
         case primaryTitle = "primary_title"
         case hasPlayerTitle = "has_player_title"
         case isFavorite = "is_favorite"
+        case tagsJSON = "tags_json"
         case systemFamily = "system_family"
         case preferredBuildID = "preferred_build_id"
         case preferredSaveProfileID = "preferred_save_profile_id"
@@ -76,11 +86,12 @@ struct GameRecord: Codable, FetchableRecord, PersistableRecord {
         case modifiedAt = "modified_at"
     }
 
-    init(_ value: Game) {
+    init(_ value: Game) throws {
         id = PersistenceCodec.uuid(value.id)
         primaryTitle = value.primaryTitle
         hasPlayerTitle = value.hasPlayerTitle
         isFavorite = value.isFavorite
+        tagsJSON = try PersistenceCodec.strings(value.tags)
         systemFamily = value.systemFamily
         preferredBuildID = value.preferredBuildID.map(PersistenceCodec.uuid)
         preferredSaveProfileID = value.preferredSaveProfileID.map(PersistenceCodec.uuid)
@@ -99,6 +110,7 @@ struct GameRecord: Codable, FetchableRecord, PersistableRecord {
             aliases: aliases,
             hasPlayerTitle: hasPlayerTitle,
             isFavorite: isFavorite,
+            tags: try PersistenceCodec.strings(tagsJSON),
             preferredBuildID: try PersistenceCodec.optionalUUID(preferredBuildID),
             preferredSaveProfileID: try PersistenceCodec.optionalUUID(preferredSaveProfileID),
             artworkAssetID: try PersistenceCodec.optionalUUID(artworkAssetID),

@@ -17,6 +17,10 @@ final class LibraryViewModel: ObservableObject {
     /// The collection the library shows, or nil for All Games. One set before the first load is kept
     /// if it still exists.
     @Published var collectionID: UUID?
+    /// Every tag a Game has, in name order.
+    @Published private(set) var tags: [GameTag] = []
+    /// The tags a Game must have, all of them, to be shown. Kept until the library is next opened.
+    @Published var tagFilter: Set<GameTag.ID> = []
     @Published var sort: LibrarySort = .title
     /// Kept while a search, Favorites Only or another collection hides some of the chosen Games.
     @Published var selection = ItemSelection<UUID>()
@@ -36,6 +40,7 @@ final class LibraryViewModel: ObservableObject {
     private let buildOperations: BuildOperations
     private let deletion: LibraryDeletionOperations
     private let collectionOperations: GameCollectionOperations
+    private let tagOperations: GameTagOperations
 
     init(
         gameRepository: any GameRepository,
@@ -44,7 +49,8 @@ final class LibraryViewModel: ObservableObject {
         launchResolver: ResolvePreferredLaunchContext,
         buildOperations: BuildOperations,
         deletion: LibraryDeletionOperations,
-        collections: GameCollectionOperations
+        collections: GameCollectionOperations,
+        tags: GameTagOperations
     ) {
         self.gameRepository = gameRepository
         self.buildRepository = buildRepository
@@ -53,6 +59,7 @@ final class LibraryViewModel: ObservableObject {
         self.buildOperations = buildOperations
         self.deletion = deletion
         self.collectionOperations = collections
+        self.tagOperations = tags
     }
 
     /// One Game from its long-press menu or swipe, confirmed the way a selection is.
@@ -89,6 +96,11 @@ final class LibraryViewModel: ObservableObject {
         collections.first { $0.id == collectionID }
     }
 
+    /// The tags the library is showing, in name order.
+    var filterTags: [GameTag] {
+        tags.filter { tagFilter.contains($0.id) }
+    }
+
     /// Every Game, in the order the library shows them.
     var sortedGames: [Game] { ordered(by: sort) }
 
@@ -100,9 +112,9 @@ final class LibraryViewModel: ObservableObject {
     }
 
     var visibleGames: [Game] {
-        let members = currentCollection.map { Set($0.gameIDs) }
-        return sortedGames.filter {
-            (!favoritesOnly || $0.isFavorite) && members?.contains($0.id) != false
+        let members = ([currentCollection?.gameIDs].compactMap { $0 } + filterTags.map(\.gameIDs)).map(Set.init)
+        return sortedGames.filter { game in
+            (!favoritesOnly || game.isFavorite) && members.allSatisfy { $0.contains(game.id) }
         }.matching(searchText)
     }
 
@@ -119,6 +131,8 @@ final class LibraryViewModel: ObservableObject {
             self.games = games
             self.collections = collections
             if currentCollection == nil { collectionID = nil }
+            self.tags = GameTag.all(in: games)
+            if filterTags.count != tagFilter.count { tagFilter = Set(filterTags.map(\.id)) }
             self.systems = preferredBuilds.mapValues(\.system)
             self.statistics = statistics
             self.preferredBuilds = preferredBuilds
@@ -137,6 +151,7 @@ final class LibraryViewModel: ObservableObject {
         guard !added.isSubset(of: visibleGames.map(\.id)) else { return }
         searchText = ""
         favoritesOnly = false
+        tagFilter = []
         if let collection = currentCollection, !added.isSubset(of: collection.gameIDs) { collectionID = nil }
     }
 
@@ -144,13 +159,13 @@ final class LibraryViewModel: ObservableObject {
     /// is shown at once.
     func createCollection(named name: String, gameIDs: Set<UUID> = []) throws {
         let collection = try collectionOperations.create(name: name, gameIDs: gameIDs)
-        collectionsChanged()
+        libraryChanged()
         if gameIDs.isEmpty { collectionID = collection.id }
     }
 
     func renameCollection(_ collection: GameCollection, to name: String) throws {
         try collectionOperations.rename(collectionID: collection.id, to: name)
-        collectionsChanged()
+        libraryChanged()
     }
 
     func deleteCollection(_ collection: GameCollection) {
@@ -158,7 +173,7 @@ final class LibraryViewModel: ObservableObject {
             try collectionOperations.delete(collectionID: collection.id)
             // Undo would have nowhere to put the Games back.
             if notice?.removal?.collectionID == collection.id { notice = nil }
-            collectionsChanged()
+            libraryChanged()
         } catch {
             report(error.localizedDescription)
         }
@@ -170,7 +185,28 @@ final class LibraryViewModel: ObservableObject {
         } else {
             try collectionOperations.remove(gameIDs, from: collection.id)
         }
-        collectionsChanged()
+        libraryChanged()
+    }
+
+    func setTag(_ name: String, on gameIDs: Set<UUID>, _ isTagged: Bool) throws {
+        if isTagged {
+            try tagOperations.add(name, to: gameIDs)
+        } else {
+            try tagOperations.remove(name, from: gameIDs)
+        }
+        libraryChanged()
+    }
+
+    /// The library goes on showing the tag under its new name.
+    func renameTag(_ tag: GameTag, to name: String) throws {
+        try tagOperations.rename(tag.name, to: name)
+        if tagFilter.remove(tag.id) != nil { tagFilter.insert(GameTag.key(name)) }
+        libraryChanged()
+    }
+
+    func deleteTag(_ tag: GameTag) throws {
+        try tagOperations.delete(tag.name)
+        libraryChanged()
     }
 
     /// Whether Add Games has any to offer. When the collection holds them all, a message says so.
@@ -204,7 +240,7 @@ final class LibraryViewModel: ObservableObject {
     func undo(_ removal: LibraryNotice.Removal) {
         do {
             try collectionOperations.add(removal.gameIDs.intersection(games.map(\.id)), to: removal.collectionID)
-            collectionsChanged()
+            libraryChanged()
         } catch {
             report(error.localizedDescription)
         }
@@ -214,7 +250,7 @@ final class LibraryViewModel: ObservableObject {
         if selection.isSelecting { selection.toggleMode() }
     }
 
-    private func collectionsChanged() {
+    private func libraryChanged() {
         reload()
         NotificationCenter.default.post(name: .libraryDidChange, object: nil)
     }

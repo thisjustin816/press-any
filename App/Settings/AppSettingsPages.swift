@@ -90,10 +90,12 @@ struct ControlsSettingsPage: View {
 
             Section {
                 Toggle("Hide Touch Controls", isOn: $hidesTouchControlsWithController)
+                NavigationLink("Shortcuts") { ControllerShortcutsPage(storage: storage) }
+                    .accessibilityIdentifier("controllerShortcuts")
             } header: {
                 Text("With a Controller")
             } footer: {
-                Text("A touch on the screen brings them back until the controller’s next button press. Haptics stay off while a controller is in use.")
+                Text("A touch on the screen brings them back until the controller’s next button press. Haptics stay off while a controller is in use. Shortcuts save, load and fast forward from the controller’s spare buttons.")
             }
 
             if let errorMessage {
@@ -138,6 +140,71 @@ struct ControlsSettingsPage: View {
 
     private func save(_ value: some Encodable, _ key: SettingKey) {
         errorMessage = storage.save(value, key)
+    }
+}
+
+/// What a controller's spare buttons do in a game.
+struct ControllerShortcutsPage: View {
+    private let storage: AppSettingsStorage
+
+    @State private var shortcuts: ControllerShortcuts
+    @State private var errorMessage: String?
+
+    init(storage: AppSettingsStorage) {
+        self.storage = storage
+        _shortcuts = State(initialValue: storage.value(ControllerShortcuts.self, .controllerShortcuts) ?? .init())
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach([ControllerShortcutButton.rightTrigger, .leftStick, .rightStick], id: \.self, content: picker)
+            } footer: {
+                Text("Hold to Fast Forward runs fast until you let go. Quick Save and Quick Load use the same state as the game menu.")
+            }
+            Section {
+                ForEach([ControllerShortcutButton.leftShoulder, .rightShoulder], id: \.self, content: picker)
+            } footer: {
+                Text("The shoulder buttons play as L and R in Game Boy Advance games, so their shortcuts work only in Game Boy and Game Boy Color games.")
+            }
+            if let errorMessage {
+                Section { Text(errorMessage).foregroundStyle(.red) }
+            }
+        }
+        .scrollOverflowCue()
+        .navigationTitle("Controller Shortcuts")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: shortcuts) { _, newValue in errorMessage = storage.save(newValue, .controllerShortcuts) }
+    }
+
+    private func picker(_ button: ControllerShortcutButton) -> some View {
+        Picker(button.displayName, selection: $shortcuts[button]) {
+            ForEach(ControllerShortcut.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        }
+    }
+}
+
+private extension ControllerShortcutButton {
+    var displayName: String {
+        switch self {
+        case .leftShoulder: "Left Shoulder"
+        case .rightShoulder: "Right Shoulder"
+        case .rightTrigger: "Right Trigger"
+        case .leftStick: "Left Stick Press"
+        case .rightStick: "Right Stick Press"
+        }
+    }
+}
+
+private extension ControllerShortcut {
+    var displayName: String {
+        switch self {
+        case .none: "None"
+        case .holdFastForward: "Hold to Fast Forward"
+        case .fastForward: "Toggle Fast Forward"
+        case .quickSave: "Quick Save"
+        case .quickLoad: "Quick Load"
+        }
     }
 }
 

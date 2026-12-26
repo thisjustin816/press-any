@@ -7,7 +7,11 @@ import UIKit
 @MainActor
 final class PhysicalControllerMonitor: ObservableObject {
     var onMenuChanged: ((Bool) -> Void)?
+    /// A button with no part in play or shortcuts was pressed.
     var onAuxiliaryButtonPressed: (() -> Void)?
+    /// A button that only shortcuts use was pressed or let go. The shoulders arrive as L and R in
+    /// `onInputChanged`, since a Game Boy Advance game plays with them.
+    var onShortcutButtonChanged: ((ControllerShortcutButton, Bool) -> Void)?
     /// The left trigger was pressed or let go.
     var onLeftTriggerChanged: ((Bool) -> Void)?
     var onInputChanged: ((EmulatorInputState) -> Void)?
@@ -70,8 +74,7 @@ final class PhysicalControllerMonitor: ObservableObject {
             return
         }
         activeController = controller
-        onMenuChanged?(false)
-        onLeftTriggerChanged?(false)
+        releaseButtons()
         installHandlers(on: controller)
         onConnectionChanged?(true)
         publish(from: controller)
@@ -80,8 +83,7 @@ final class PhysicalControllerMonitor: ObservableObject {
     private func handleDisconnect(_ controller: GCController) {
         guard activeController === controller else { return }
         activeController = nil
-        onMenuChanged?(false)
-        onLeftTriggerChanged?(false)
+        releaseButtons()
         onInputChanged?(.init())
         onConnectionChanged?(false)
         onUnexpectedDisconnect?()
@@ -91,11 +93,29 @@ final class PhysicalControllerMonitor: ObservableObject {
         }
     }
 
+    private func releaseButtons() {
+        onMenuChanged?(false)
+        onLeftTriggerChanged?(false)
+        for button in Self.shortcutButtons { onShortcutButtonChanged?(button, false) }
+    }
+
+    private static let shortcutButtons: [ControllerShortcutButton] = [.rightTrigger, .leftStick, .rightStick]
+
+    private static func input(_ button: ControllerShortcutButton, on pad: GCExtendedGamepad) -> GCControllerButtonInput? {
+        switch button {
+        case .leftShoulder: pad.leftShoulder
+        case .rightShoulder: pad.rightShoulder
+        case .rightTrigger: pad.rightTrigger
+        case .leftStick: pad.leftThumbstickButton
+        case .rightStick: pad.rightThumbstickButton
+        }
+    }
+
     private func installHandlers(on controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
         let mappedButtons = Set([pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY, pad.buttonMenu,
                                  pad.leftShoulder, pad.rightShoulder, pad.leftTrigger]
-            + [pad.buttonOptions].compactMap { $0 })
+            + [pad.buttonOptions].compactMap { $0 } + Self.shortcutButtons.compactMap { Self.input($0, on: pad) })
         let directionalButtons = Set(pad.allDpads.flatMap { [$0.up, $0.down, $0.left, $0.right] })
         for button in pad.allButtons.subtracting(mappedButtons).subtracting(directionalButtons) {
             button.pressedChangedHandler = { [weak self, weak controller] _, _, pressed in
@@ -116,6 +136,14 @@ final class PhysicalControllerMonitor: ObservableObject {
             Task { @MainActor in
                 guard let self, let controller, self.activeController === controller else { return }
                 self.onLeftTriggerChanged?(pressed)
+            }
+        }
+        for shortcut in Self.shortcutButtons {
+            Self.input(shortcut, on: pad)?.pressedChangedHandler = { [weak self, weak controller] _, _, pressed in
+                Task { @MainActor in
+                    guard let self, let controller, self.activeController === controller else { return }
+                    self.onShortcutButtonChanged?(shortcut, pressed)
+                }
             }
         }
         pad.valueChangedHandler = { [weak self, weak controller] _, _ in

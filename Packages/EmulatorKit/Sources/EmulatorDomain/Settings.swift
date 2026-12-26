@@ -86,6 +86,9 @@ public enum SettingKey: String, Sendable, CaseIterable {
     /// Bool, unset means true. With a controller connected the touch controls hide, and a touch
     /// brings them back until the next controller button press.
     case hideTouchControlsWithController
+    /// What a controller's spare buttons do (GameplayInput's `ControllerShortcuts`), App scope only;
+    /// unset means the built-in shortcuts.
+    case controllerShortcuts
     /// `TouchHaptics`, unset means `.light`.
     case touchHaptics
     /// Which way gameplay faces (GameplayInput's `ScreenOrientation`), unset means `automatic`.
@@ -133,7 +136,8 @@ public enum SettingKey: String, Sendable, CaseIterable {
 
     public var isAppOnly: Bool {
         switch self {
-        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes, .customLayouts: true
+        case .saveStateSlots, .nameNewStates, .keepSaveStates, .keepAutoStates, .keepPrints, .customPalettes, .customLayouts,
+             .controllerShortcuts: true
         default: false
         }
     }

@@ -33,7 +33,8 @@ import Testing
     @Test func exactSnapshotPersistsWithoutPlayerOverridesAndRollsBackFinalFailure() throws {
         let db = try database(), repos = db.makeRepositories()
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", aliases: ["Alias"], isFavorite: true, createdAt: date, modifiedAt: date)
+        let game = Game(id: UUID(), primaryTitle: "Example", systemFamily: "gameboy", aliases: ["Alias"], isFavorite: true, tags: ["RPG"],
+            createdAt: date, modifiedAt: date)
         var snapshot = LibraryBackupSnapshot()
         snapshot.games = [game]
         snapshot.manualPositions = [BackupManualPosition(gameID: game.id, position: 3)]
@@ -51,7 +52,7 @@ import Testing
         #expect(actual.gameProvenance == input.gameProvenance)
         #expect(actual.settings == input.settings)
         #expect(try repos.backup.lastRestoreReport() == report)
-        #expect(actual.migrationID == "v1-v26-collections")
+        #expect(actual.migrationID == "v1-v27-game-tags")
         try db.writer.write { try $0.execute(sql: """
             CREATE TRIGGER fail_restore BEFORE INSERT ON settings_overrides
             WHEN NEW.key = 'backup.lastRestoreReport'

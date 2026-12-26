@@ -21,6 +21,12 @@ extension MenuScreenshots {
         try open("Controls", in: app)
         scrollTo(app.switches["Hold Game to Rewind"].firstMatch, in: app)
         try save("settings-controls-rewind")
+        let shortcuts = app.buttons["controllerShortcuts"].firstMatch
+        scrollTo(shortcuts, in: app)
+        try save("settings-controls-lower")
+        shortcuts.tap()
+        try step("Left Shoulder", in: app, then: "settings-controller-shortcuts")
+        back(in: app)
         back(in: app)
         try open("Playing", in: app)
         scrollTo(app.staticTexts["Rewind"].firstMatch, in: app)

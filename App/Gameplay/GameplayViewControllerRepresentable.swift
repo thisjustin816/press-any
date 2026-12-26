@@ -16,6 +16,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     let soundMode: SoundMode
     let hidesTouchControlsWithController: Bool
     let touchHaptics: TouchHaptics
+    let controllerShortcuts: ControllerShortcuts
     let controllerMonitor: PhysicalControllerMonitor
     /// A sheet is open over the game, which pauses it.
     var isCoveredBySheet = false
@@ -71,6 +72,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             soundMode: soundMode,
             hidesTouchControlsWithController: hidesTouchControlsWithController,
             touchHaptics: touchHaptics,
+            controllerShortcuts: controllerShortcuts,
             controllerMonitor: controllerMonitor,
             camera: display.camera
         )
