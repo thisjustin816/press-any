@@ -555,21 +555,22 @@ for (const [name, message, expected] of [
 }
 
 test("brings a game's colors in with a glint, unless the player asked for less motion", async (t) => {
-  // Draws two moments of the change at once, so the test doesn't depend on when frames land.
-  const glints = (page) =>
-    page.evaluate(() => {
-      const { player } = window;
-      const drawn = (since) => {
-        player.colorsArrived = performance.now() - since;
-        player.drawControls();
-        return player.controller.toDataURL();
-      };
-      player.pause();
-      return drawn(450) !== drawn(10000);
-    });
-  for (const [reducedMotion, expected] of [["no-preference", true], ["reduce", false]]) {
+  /** A's color as the glint would be `since` milliseconds in, past the end of the fade. */
+  const drawnAt = async (page, since) => {
+    await page.evaluate((elapsed) => {
+      window.player.colorsArrived = performance.now() - elapsed;
+      window.player.drawControls();
+    }, since);
+    return (await controlColors(page)).a;
+  };
+  for (const reducedMotion of ["no-preference", "reduce"]) {
     const page = await play(t, { device: { ...PHONE, reducedMotion }, rom: "knock.gbc", theme: "light" });
     await page.waitForFunction(() => window.player.gameColors);
-    assert.equal(await glints(page), expected, reducedMotion);
+    await page.evaluate(() => window.player.pause());
+    const plain = await drawnAt(page, 10000);
+    const reds = [];
+    for (let since = 400; since < 900; since += 50) reds.push((await drawnAt(page, since))[0] - plain[0]);
+    if (reducedMotion === "reduce") assert.ok(Math.max(...reds) <= 12, `A lights up by ${reds}`);
+    else assert.ok(Math.max(...reds) >= 60, `A lights up by only ${reds}`);
   }
 });
