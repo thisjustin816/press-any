@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>My Game</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #16171d; overflow: hidden; }
+    #game { height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <script type="module">
+    import { PressAnyPlayer } from "./press-any/player.js";
+
+    PressAnyPlayer.mount(document.getElementById("game"), {
+      rom: "game.gbc",
+      keysFrom: "page",
+    });
+  </script>
+</body>
+</html>

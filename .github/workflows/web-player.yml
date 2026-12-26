@@ -1,0 +1,84 @@
+name: Web player
+
+# Builds WebPlayer/ and plays it in headless Chromium, and in WebKit, which iPhones use. The website goes
+# to GitHub Pages only when someone runs this on main with Publish the website checked.
+on:
+  pull_request:
+    paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
+  push:
+    branches: [main]
+    paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
+  workflow_dispatch:
+    inputs:
+      publish-site:
+        description: Publish the website to GitHub Pages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and play the web player
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends bison cmake g++ libpng-dev make pkg-config
+          git clone -q --depth 1 --branch v0.9.0 https://github.com/gbdev/rgbds /tmp/rgbds
+          cmake -S /tmp/rgbds -B /tmp/rgbds/build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build /tmp/rgbds/build -j "$(nproc)" >/dev/null
+          sudo cmake --install /tmp/rgbds/build >/dev/null
+          git clone -q --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk /tmp/emsdk
+          /tmp/emsdk/emsdk install 7.0.5
+          /tmp/emsdk/emsdk activate 7.0.5
+          printf '%s\n' /tmp/emsdk /tmp/emsdk/upstream/emscripten >>"$GITHUB_PATH"
+      - name: Check the build script
+        run: shellcheck --severity=error WebPlayer/build.sh
+      - name: Build
+        run: WebPlayer/build.sh
+      - name: Play it
+        working-directory: WebPlayer
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium webkit
+          node --test tests/player.test.js
+      - name: Play it in WebKit
+        working-directory: WebPlayer
+        env:
+          BROWSER: webkit
+        run: node --test tests/player.test.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-player
+          path: WebPlayer/dist/*.zip
+          if-no-files-found: error
+      - if: inputs.publish-site && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: WebPlayer/build/press-any-site
+
+  publish-site:
+    name: Publish the website
+    if: inputs.publish-site && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

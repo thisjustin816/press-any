@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>___PROJECT_NAME___</title>
+  <meta name="author" content="___AUTHOR___">
+  <style>
+    html, body { height: 100%; margin: 0; background: #031921; overflow: hidden; }
+    #game { height: 100%; }
+  </style>
+  ___COLORS_HEAD___
+  ___PROJECT_HEAD___
+</head>
+<body>
+  <div id="game"></div>
+  <script type="module">
+    import { PressAnyPlayer } from "./press-any/player.js";
+
+    PressAnyPlayer.mount(document.getElementById("game"), {
+      config: "gbstudio.json",
+      keysFrom: "page",
+      // Where GB Studio's own player keeps saves, so players keep theirs when a game moves to this one.
+      importSaves: ["extram"],
+    });
+  </script>
+</body>
+</html>
