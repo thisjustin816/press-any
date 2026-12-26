@@ -1500,6 +1500,9 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertNil(runtime.quick, "nothing saves under a sheet")
         gameplay.setCoveredBySheet(false)
         monitor.onShortcutButtonChanged?(.leftStick, true)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNil(runtime.quick, "the sheet left the game paused, so this press resumes it")
+        monitor.onShortcutButtonChanged?(.leftStick, true)
         XCTAssertNotNil(runtime.quick)
     }
 
