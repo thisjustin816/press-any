@@ -378,7 +378,7 @@ final class MenuScreenshots: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         try step("library", showing: notice)
         tap(app.buttons["library.priceNotice.seePlus"])
-        try step("plus-screen", showing: app.buttons["Restore Purchases"])
+        try step("plus-screen", showing: app.navigationBars.buttons["Done"])
         tap(app.navigationBars.buttons["Done"])
         XCTAssertTrue(notice.waitForNonExistence(timeout: 5), "opening Plus closes the notice")
 

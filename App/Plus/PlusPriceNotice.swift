@@ -47,7 +47,6 @@ struct PlusPriceNoticeView: View {
                         .font(.headline)
                     Text(PlusPriceNotice.message)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -68,7 +67,8 @@ struct PlusPriceNoticeView: View {
             Button { isClosed = true } label: {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    // A hierarchical style would take the button's tint.
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
