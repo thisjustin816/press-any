@@ -386,8 +386,9 @@ final class MenuScreenshots: XCTestCase {
 
         tap(app.buttons["library.viewMenu"])
         pick(app.buttons["Select"])
-        choose(game: "GB Studio DMG", in: app)
+        // Topmost first, since choosing scrolls only down.
         choose(game: "GB Studio color", in: app)
+        choose(game: "GB Studio DMG", in: app)
         try step("select", showing: app.buttons["library.selectionTags"])
         tap(app.buttons["library.selectionTags"])
         try step("select-tags", showing: row("tagMembership", "Homebrew", in: app))
@@ -405,7 +406,7 @@ final class MenuScreenshots: XCTestCase {
         tap(app.navigationBars.buttons.firstMatch)
 
         tap(app.buttons["library.viewMenu"])
-        try step("more-menu", showing: app.buttons["library.tagFilter"])
+        try step("more-menu", showing: app.buttons["Select"])
         pick(app.buttons["library.tagFilter"])
         try step("filter", showing: row("tagChoice", "Homebrew", in: app))
         tap(row("tagChoice", "Homebrew", in: app))
