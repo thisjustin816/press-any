@@ -1,0 +1,58 @@
+name: Web player
+
+# Builds WebPlayer/ and plays it in headless Chromium, and in WebKit, which iPhones use.
+on:
+  pull_request:
+    paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
+  push:
+    branches: [main]
+    paths: ['WebPlayer/**', '.github/workflows/web-player.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and play the web player
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends bison cmake g++ libpng-dev make pkg-config
+          git clone -q --depth 1 --branch v0.9.0 https://github.com/gbdev/rgbds /tmp/rgbds
+          cmake -S /tmp/rgbds -B /tmp/rgbds/build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build /tmp/rgbds/build -j "$(nproc)" >/dev/null
+          sudo cmake --install /tmp/rgbds/build >/dev/null
+          git clone -q --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk /tmp/emsdk
+          /tmp/emsdk/emsdk install 7.0.5
+          /tmp/emsdk/emsdk activate 7.0.5
+          printf '%s\n' /tmp/emsdk /tmp/emsdk/upstream/emscripten >>"$GITHUB_PATH"
+      - name: Check the build script
+        run: shellcheck --severity=error WebPlayer/build.sh
+      - name: Build
+        run: WebPlayer/build.sh
+      - name: Play it
+        working-directory: WebPlayer
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium webkit
+          node --test tests/player.test.js
+      - name: Play it in WebKit
+        working-directory: WebPlayer
+        env:
+          BROWSER: webkit
+        run: node --test tests/player.test.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-player
+          path: WebPlayer/dist/*.zip
+          if-no-files-found: error

@@ -46,6 +46,11 @@ matching variables by name. Ship a ZIP with the ROM, its `globals.i` and a first
 have the game write a no-progress save as soon as it boots, and a player's old save migrates the
 moment they import the new build. [GB Studio builds](docs/gb-studio-builds.md) has the details.
 
+## For any web page
+
+The [web player](WebPlayer/README.md) puts a Game Boy or Game Boy Color game in a web page with Press
+Any's emulator and touch controls, for an itch.io page, a site of your own, or GB Studio's web export.
+
 ## Building
 
 Clone with submodules, since SameBoy and mGBA are two:
@@ -89,6 +94,7 @@ screenshots without a Mac, follow [TestFlight and App Store screenshots](docs/te
 - [Device checks](docs/mvp-verification.md): physical-iPhone regression checks.
 - [GB Studio builds](docs/gb-studio-builds.md): what to ship so a player's save migrates.
 - [App detection](docs/app-detection.md): how a game can tell it's running in Press Any.
+- [Web player](WebPlayer/README.md): adding it to a page, its options, and building it.
 - [Screen recording](docs/screen-recording.md): what a recording keeps and its file layout.
 - [File types and other emulators](docs/file-types.md): which types Press Any registers, and why
   it lists other emulators' types.
