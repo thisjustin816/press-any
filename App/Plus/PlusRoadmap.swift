@@ -28,11 +28,10 @@ enum PlusRoadmap {
     static let upcoming = [
         Item(title: "iCloud Sync", detail: "Saves, states, settings and library details on all your devices. ROMs stay on each device."),
         Item(title: "Community Catalog", detail: "Game details, expected hashes and patch links from a shared catalog and other sources. Never ROMs."),
-        Item(title: "Tags", detail: "Label Games your own way and filter the library by them."),
         Item(title: "More Imports", detail: "7z archives, and a game with its saves, patches, artwork and manuals in one step."),
         Item(title: "Artwork and Documents", detail: "Multiple artwork images, regional covers, and manuals and guides that open over a paused game."),
         Item(title: "Frame Advance", detail: "Move a game on one frame at a time, with a frame counter."),
-        Item(title: "Quick Actions", detail: "Save, load, rewind and more from the game menu, controller buttons and touch controls."),
+        Item(title: "Quick Actions", detail: "More actions for controller buttons, and buttons for them on the touch controls."),
         Item(title: "Shader Library", detail: "More screen effects, downloaded from license-checked sources and chosen with the community."),
         Item(title: "Gameplay Notes", detail: "Timestamped notes kept with each Build."),
         Item(title: "External Displays", detail: "Play on an AirPlay or wired display, with the phone as the controller."),

@@ -53,7 +53,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
             deletion: container.libraryDeletion,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
         library.reload()
         library.favoritesOnly = true
@@ -146,6 +147,55 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         library.deleteCollection(hacks)
         XCTAssertNil(library.collectionID, "deleting the collection on screen shows All Games")
         XCTAssertEqual(library.visibleGames.count, 3)
+    }
+
+    func testTagsNarrowTheLibraryWithTheOtherFilters() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let alpha = try importROM(into: container, root: root, title: "Alpha").gameID
+        let beta = try importROM(into: container, root: root, title: "Beta", byte: 1).gameID
+        let gamma = try importROM(into: container, root: root, title: "Gamma", byte: 2).gameID
+        let library = libraryModel(container)
+        library.reload()
+        try library.setTag("RPG", on: [alpha, beta], true)
+        try library.setTag("Short", on: [beta, gamma], true)
+        XCTAssertEqual(library.tags.map(\.name), ["RPG", "Short"])
+        XCTAssertEqual(library.visibleGames.count, 3, "tagging hides nothing")
+
+        let rpg = library.tags[0], short = library.tags[1]
+        library.tagFilter = [rpg.id]
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+        library.tagFilter = [rpg.id, short.id]
+        XCTAssertEqual(library.visibleGames.map(\.id), [beta], "a Game needs every chosen tag")
+        library.tagFilter = [rpg.id]
+        try library.createCollection(named: "Hacks", gameIDs: [beta, gamma])
+        library.collectionID = library.collections.first?.id
+        XCTAssertEqual(library.visibleGames.map(\.id), [beta], "tags narrow the collection on screen")
+        library.collectionID = nil
+
+        try library.renameTag(rpg, to: "Role-Playing")
+        XCTAssertEqual(library.filterTags.map(\.name), ["Role-Playing"], "a renamed tag goes on filtering")
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta])
+        XCTAssertThrowsError(try library.renameTag(library.tags[0], to: "short"))
+
+        let details = detailModel(container, gameID: gamma)
+        details.reload()
+        XCTAssertEqual(details.game?.tags, ["Short"])
+        try details.setTag("role-playing", true)
+        XCTAssertEqual(details.game?.tags, ["Role-Playing", "Short"])
+        try details.setTag("Short", false)
+        library.reload()
+        XCTAssertEqual(library.visibleGames.map(\.id), [alpha, beta, gamma])
+
+        let delta = try importROM(into: container, root: root, title: "Delta", byte: 3).gameID
+        library.reload()
+        XCTAssertTrue(library.tagFilter.isEmpty, "a new Game isn't hidden by the tags")
+        XCTAssertTrue(library.visibleGames.contains { $0.id == delta })
+        library.tagFilter = Set(library.tags.map(\.id))
+        try library.deleteTag(library.tags[0])
+        XCTAssertEqual(library.filterTags.map(\.name), ["Short"], "a deleted tag stops filtering")
+        XCTAssertEqual(library.games.count, 4)
     }
 
     func testAddGamesFillsACollectionAndRemovingCanBeUndone() throws {
@@ -312,7 +362,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
             deletion: container.libraryDeletion,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
         library.reload()
         XCTAssertEqual(library.visibleGames.map(\.id), [first.gameID, second.gameID])
@@ -389,7 +440,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             profiles: container.repositories.saveProfiles,
             launchResolver: container.preferredLaunchResolver, buildOperations: container.buildOperations,
             deletion: container.libraryDeletion,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
     }
 
@@ -414,7 +466,8 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
             evictImage: container.evictGeneratedImage, artwork: container.gameArtwork,
             variableMaps: container.attachVariableMap, replaceSave: container.replaceBatterySave, putBack: container.putBackSafetyCopy,
             exporter: container.exportFiles,
-            collections: container.collections
+            collections: container.collections,
+            tags: container.tags
         )
     }
 }

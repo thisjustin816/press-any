@@ -42,6 +42,8 @@ final class GameDetailViewModel: ObservableObject {
     @Published private(set) var saveProfiles: [SaveProfile] = []
     @Published private(set) var otherGames: [Game] = []
     @Published private(set) var collections: [GameCollection] = []
+    /// Every tag in the library, in name order.
+    @Published private(set) var tags: [GameTag] = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var infoMessage: String?
     /// Set once a move leaves this Game deleted, so the screen can close.
@@ -86,6 +88,7 @@ final class GameDetailViewModel: ObservableObject {
     private let safetyCopyPutBack: PutBackSafetyCopy
     private let exporter: ExportLibraryFiles
     private let collectionOperations: GameCollectionOperations
+    private let tagOperations: GameTagOperations
 
     init(
         gameID: UUID,
@@ -106,7 +109,8 @@ final class GameDetailViewModel: ObservableObject {
         replaceSave: ReplaceBatterySave,
         putBack: PutBackSafetyCopy,
         exporter: ExportLibraryFiles,
-        collections: GameCollectionOperations
+        collections: GameCollectionOperations,
+        tags: GameTagOperations
     ) {
         self.gameID = gameID
         self.games = games
@@ -127,6 +131,7 @@ final class GameDetailViewModel: ObservableObject {
         self.safetyCopyPutBack = putBack
         self.exporter = exporter
         self.collectionOperations = collections
+        self.tagOperations = tags
     }
 
     var preferredBuild: Build? {
@@ -169,7 +174,9 @@ final class GameDetailViewModel: ObservableObject {
                 $0.createdAt < $1.createdAt
             }
             selection.reconcile(with: selectableItems)
-            otherGames = try games.fetchGames()
+            let library = try games.fetchGames()
+            tags = GameTag.all(in: library)
+            otherGames = library
                 .filter { $0.id != gameID && $0.isOfSameFamily(as: fetched) }
                 .sorted { $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending }
             errorMessage = nil
@@ -274,6 +281,16 @@ final class GameDetailViewModel: ObservableObject {
     /// Creates a collection holding this Game.
     func createCollection(named name: String) throws {
         try collectionOperations.create(name: name, gameIDs: [gameID])
+        reload()
+        NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+    }
+
+    func setTag(_ name: String, _ isTagged: Bool) throws {
+        if isTagged {
+            try tagOperations.add(name, to: [gameID])
+        } else {
+            try tagOperations.remove(name, from: [gameID])
+        }
         reload()
         NotificationCenter.default.post(name: .libraryDidChange, object: nil)
     }

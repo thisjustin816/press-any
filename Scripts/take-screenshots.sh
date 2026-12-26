@@ -11,7 +11,7 @@ set -euo pipefail
 # Optional environment: SHOTS (`listing`, the default: the ten App Store screenshots, numbered in
 # listing order; `summary`: one of each screen and every menu, for review; `every-rom`: summary
 # plus each ROM's game, Technical Info and gameplay; `collections`: each step of making, filling and
-# deleting a collection; `import`: choosing where an import goes in a large library;
+# deleting a collection, and tagging Games; `import`: choosing where an import goes in a large library;
 # `version2`: Game Boy Advance play, rewind, slow motion, palettes, borders, the link cable and shared
 # recordings, with the ROMs they need), DEVICE (simulator name), APPEARANCE (light or dark),
 # TEXT_SIZE (`default`, or a `simctl ui content_size` value such as
@@ -185,9 +185,9 @@ if shots == "version2":
     print("\n".join(lines))
     sys.exit()
 if shots == "collections":
-    # One launch seeds the library; the UI test takes every shot of the walkthrough.
+    # One launch seeds the library; the UI tests take every shot of the walkthroughs.
     shot("library", 8, "library")
-    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testCollections")
+    lines += [f"only\tPressAnyScreenshotTests/MenuScreenshots/{test}" for test in ("testCollections", "testTags")]
     print("\n".join(lines))
     sys.exit()
 if shots == "import":

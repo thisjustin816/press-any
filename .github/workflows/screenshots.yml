@@ -17,7 +17,7 @@ on:
         default: hero
         required: true
       shots:
-        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections; import chooses where an import goes in a large library; version2 is Game Boy Advance play, rewind, palettes, borders, linking and shared recordings
+        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections and tags; import chooses where an import goes in a large library; version2 is Game Boy Advance play, rewind, palettes, borders, linking and shared recordings
         type: choice
         options: [listing, summary, every-rom, collections, import, version2]
         default: listing

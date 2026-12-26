@@ -82,7 +82,7 @@ v1.0 also includes clean screenshot sharing and artwork from a game frame chosen
 The v1.1 artwork work adds automatic Libretro lookup after import and a reviewed manual
 check. The rest waits for v2.0: 7z and multi-asset import, additional artwork providers and documents with the
 manual reader, frame advance and Quick Actions,
-shaders, gameplay notes, external displays, tags and smart collections, iCloud sync once the schema has
+shaders, gameplay notes, external displays, smart collections, iCloud sync once the schema has
 settled, the Community Catalog and metadata providers, crash reporting and usage counts, Developer
 Mode, editable patch stacks, the Build timeline and comparison screen, in-game Build switching,
 RTC offsets, rumble routing, Undo, core updates, and the internal registries and descriptors.
@@ -185,7 +185,7 @@ recently played first, when less than 500 MB is free, at launch and before a pat
 | done | Per-Build playtime | v1.0 | session time added to Build and Save Profile together on background and close, without double counting; shown in Build Details and Game rollups; a separate statistics screen comes later |
 | missing | Documents model (Game/Build/both; Manual/README/Changelog/Guide/Map/Other) | v2.0 |  |
 | missing | Typed multi-artwork model with primary selection | v2.0 | Game.artworkAssetID is a single image |
-| partial | Tags and collections | v1.2 collections / v2.0 tags | collections hold Games by ID and follow Game merges and Recently Deleted (#231); tags and smart collections remain v2.0 |
+| partial | Tags and collections | v1.2 collections / v2.0 tags | collections hold Games by ID and follow Game merges and Recently Deleted (#231); tags on Games filter the library; smart collections remain v2.0 |
 
 Done: Game: UUID, primary title, system family, preferred Build/Profile, timestamps; Build: UUID,
 gameID, system, concise name, immutable hash, sourceKind, parent lineage, Base marker, preferred
@@ -204,7 +204,7 @@ ManagedAsset: hash, kind, length, relative path, original filename, provenance, 
 | missing | Optional Developer view (Build/version/profile details) | v2.0 |  |
 | done | Manual collections/folders | v1.2 | #231: name, fill and browse collections with search, Sort By and Favorites Only; add several Games from Select; in backups and Game packages |
 | missing | Smart collections (GB, GBC, Homebrew, ROM Hacks, Favorites, Recently Played, Builds with updates) | v2.0 |  |
-| missing | Tags on Games/Builds via long-press/overflow | v2.0 |  |
+| partial | Tags on Games/Builds via long-press/overflow | v2.0 | Games have tags from long press, Game Details and Select; Builds have none |
 | done | Sorting | v1.0 | remembered Sort By in the More menu: title, recent play, added, last Build change, playtime, system, hack author, Build version and date, and manual order; Recently Played uses the later of date added and last played so new imports appear at the top; list second lines follow the sort; Reorder drags Games in the list under Manual, positions survive Recently Deleted; release year/developer/publisher move to v2.0 with metadata providers |
 | missing | Sorting by release year, developer and publisher | v2.0 | needs the metadata provider chain for its data |
 | done | Multi-select deletion | v1.0 | Select in library grid/list, Game Builds and Save Profiles, Save States, Quick Play Sessions and Recently Deleted; one confirmation with skipped counts and reasons, separate restorable entries, and dependency-ordered Restore |
@@ -220,7 +220,7 @@ play another Build/Save; Build preferred Save Profile falling back to Game prefe
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | SQLite FTS5 live index (aliases, filenames, hack title/author/version, system, region, Build names, tags, doc titles) with title-first ranking | v2.0 | no FTS table; v1.0 searches titles and aliases |
+| missing | SQLite FTS5 live index (aliases, filenames, hack title/author/version, system, region, Build names, tags, doc titles) with title-first ranking | v2.0 | no FTS table; the library searches titles, aliases and tags |
 
 Done: Search by primary title and Game aliases.
 
@@ -277,7 +277,7 @@ mid-name "v5" or "0.3.0" word in a hyphenated or underscored filename becomes th
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| partial | Import-Review-style inheritance step (artwork, docs, tags, compatible profiles; deselectable) on promote/merge | v1.0 (mvp says merge "with review") | review sheet copies artwork and chosen Save Profiles; docs and tags don't exist yet |
+| partial | Import-Review-style inheritance step (artwork, docs, tags, compatible profiles; deselectable) on promote/merge | v1.0 (mvp says merge "with review") | review sheet copies artwork and chosen Save Profiles; tags follow promotion and merging without a choice; docs don't exist yet |
 | missing | Lightweight Build timeline (versions, hashes, parents, notes, import/activation history) | v2.0 |  |
 | partial | Build comparison (changed bytes/ranges, size, banks, header) | v2.0 | the comparison engine and its tests are in Importing; the Build Details screen remains |
 
@@ -417,7 +417,7 @@ the temporary file after sharing. Free, with no gallery or capture metadata.
 |---|---|---|---|
 | done | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, silent, survives brief background | v2.0 | #221: `GameRewind` keeps a state about every four frames as differences within 64 MB, for GB, GBC and GBA; the left trigger, the paused screen's Rewind button and Hold Game to Rewind (off by default); Plus; rewinding past a save keeps the newer one as "<profile> before rewinding"; time spent rewinding counts as playtime through `PlaytimeClock`; package and app tests, device checks in docs/mvp-verification.md |
 | missing | Rewind audio | v2.0 | rewinding is silent |
-| partial | Fast-forward | MVP basic / v2.0 full | menu toggle at the Fast Forward Speed setting (1.5x/2x/3x/4x/8x/Unlimited, default 2x, inheritable, changes live from the game menu's Settings); Fast Forward Audio setting Muted (default) or Accelerated up to 4x; hold vs toggle waits for Quick Actions |
+| partial | Fast-forward | MVP basic / v2.0 full | menu toggle at the Fast Forward Speed setting (1.5x/2x/3x/4x/8x/Unlimited, default 2x, inheritable, changes live from the game menu's Settings); Fast Forward Audio setting Muted (default) or Accelerated up to 4x; a controller shortcut holds or toggles it; layouts and gestures wait for Quick Actions |
 | done | Slow motion 0.25x/0.5x/0.75x | v2.0 | #234: Slow Motion in the game menu; Slow Motion Audio setting Muted (default) or Slowed; Plus; `PlaytimeClock` counts a slowed frame's real time as playtime; app tests, device checks in docs/mvp-verification.md |
 
 Done: Pause / Resume from menu with paused overlay; any fresh non-directional controller button
@@ -494,7 +494,7 @@ diagonals, sliding A/B, multitouch A+B; Subtle pressed-state visuals.
 Done: Apple GameController input (extendedGamepad), D-pad and left thumbstick with a radial dead
 zone and eight equal sectors; A and B by the controller's letters (Circle = A and Cross = B on PlayStation),
 Menu opens the game menu and closes it with Resume; any non-directional button resumes the exposed pause overlay;
-X = START, Options or Y = SELECT (Triangle and Square on PlayStation), shoulders = L and R in GBA games, triggers free; iOS controller customizations, including per-app ones, are the only button mapping; Connected controllers use Game
+X = START, Options or Y = SELECT (Triangle and Square on PlayStation), shoulders = L and R in GBA games; Settings gives the right trigger, stick presses and, in GB and GBC games, shoulders an action (Fast Forward held or toggled, Quick Save, Quick Load); iOS controller customizations, including per-app ones, are the only other button mapping; Connected controllers use Game
 Boy and follow Orientation even with Playtiles chosen; Disconnect releases input, restores the
 chosen layout, pauses and shows a notice without restarting; A controller hides the touch
 controls, a touch brings them back until its next button press, and Settings can keep them;
@@ -506,7 +506,7 @@ passed and remain as regression coverage in mvp-verification.md.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| missing | One shared action registry for menu, controller hotkeys and layout buttons | v2.0 |  |
+| partial | One shared action registry for menu, controller hotkeys and layout buttons | v2.0 | controller shortcuts cover Fast Forward, Quick Save and Quick Load; no layout buttons |
 | missing | Reorderable/customizable Quick Actions with favorites | v2.0 |  |
 | missing | Remaining actions: rewind, slow-mo, screenshot, note, manual, cheats, shader, Build/Profile switch, Build info, watches, frame advance, layout edit | v2.0 |  |
 

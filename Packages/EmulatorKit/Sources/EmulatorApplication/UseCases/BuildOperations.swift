@@ -275,6 +275,7 @@ public struct BuildOperations: Sendable {
                 systemFamily: sourceBuild.system.family,
                 hasPlayerTitle: true,
                 isFavorite: sourceGame?.isFavorite ?? false,
+                tags: sourceGame?.tags ?? [],
                 lineage: sourceGame.map { GameLineage(sourceGameID: $0.id, sourceTitle: restoredTitle ?? $0.primaryTitle) },
                 createdAt: timestamp,
                 modifiedAt: timestamp
@@ -427,6 +428,7 @@ public struct BuildOperations: Sendable {
         try transactions.run { [games, builds, profiles, targetGame, replacements] in
             var updatedTargetGame = targetGame
             updatedTargetGame.isFavorite = targetGame.isFavorite || sourceGame.isFavorite
+            updatedTargetGame.addTags(sourceGame.tags)
             var firstMergedBuildID: UUID?
             var played: [UUID: UUID?] = [:]
             var targetHasBase = targetBuilds.contains { $0.isBase }

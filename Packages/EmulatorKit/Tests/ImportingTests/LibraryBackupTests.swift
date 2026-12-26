@@ -814,7 +814,7 @@ private struct BackupFixture {
         let map = try asset(kind: .variableMap, path: store.variableMapURL(sha256: store.hashData(Data([10])), extension: "sym"), bytes: Data([10]), storage: .source)
         value.assets = [source, generated, battery, state, thumbnail, patch, art, map]
         value.games = [Game(id: gameID, primaryTitle: "Backup Game", systemFamily: "gameboy", aliases: ["Other Title"],
-            hasPlayerTitle: true, isFavorite: true, preferredBuildID: patchedID, preferredSaveProfileID: profileID,
+            hasPlayerTitle: true, isFavorite: true, tags: ["Puzzle", "Short"], preferredBuildID: patchedID, preferredSaveProfileID: profileID,
             artworkAssetID: art.id, createdAt: date, modifiedAt: date)]
         value.manualPositions = [BackupManualPosition(gameID: gameID, position: 2)]
         value.collections = [GameCollection(id: UUID(), name: "Hacks", gameIDs: [gameID], createdAt: date, modifiedAt: date),

@@ -1413,6 +1413,99 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(gameplay.heldInput, .init())
     }
 
+    private func makeShortcutGameplay(
+        console: TouchConsole = .gameBoy, _ choices: [ControllerShortcutButton: ControllerShortcut] = [:]
+    ) -> (GameplayViewController, StateMenuRuntime, PhysicalControllerMonitor) {
+        var shortcuts = ControllerShortcuts()
+        for (button, shortcut) in choices { shortcuts[button] = shortcut }
+        let runtime = StateMenuRuntime()
+        let monitor = PhysicalControllerMonitor(connectedControllers: { [] })
+        let gameplay = GameplayViewController(
+            runtime: runtime, autoResumePolicy: .always, console: console, controllerShortcuts: shortcuts, controllerMonitor: monitor
+        )
+        gameplay.loadViewIfNeeded()
+        return (gameplay, runtime, monitor)
+    }
+
+    func testTheRightTriggerFastForwardsWhileHeld() {
+        let (gameplay, _, monitor) = makeShortcutGameplay()
+        monitor.onShortcutButtonChanged?(.rightTrigger, true)
+        XCTAssertTrue(gameplay.isFastForwarding)
+        monitor.onShortcutButtonChanged?(.rightTrigger, false)
+        XCTAssertFalse(gameplay.isFastForwarding)
+
+        monitor.onShortcutButtonChanged?(.rightTrigger, true)
+        gameplay.sceneWillDeactivate()
+        gameplay.sceneDidActivate()
+        XCTAssertFalse(gameplay.isFastForwarding, "a trigger let go while the app was away isn't reported")
+    }
+
+    func testLettingGoOfFastForwardReturnsToSlowMotion() {
+        let (gameplay, _, monitor) = makeShortcutGameplay()
+        gameplay.plus = .fixed(ownsPlus: true)
+        gameplay.chooseSlowMotion(.half)
+        monitor.onShortcutButtonChanged?(.rightTrigger, true)
+        XCTAssertTrue(gameplay.isFastForwarding)
+        monitor.onShortcutButtonChanged?(.rightTrigger, false)
+        XCTAssertFalse(gameplay.isFastForwarding)
+        XCTAssertEqual(gameplay.slowMotionSpeed, .half)
+    }
+
+    func testAFastForwardShortcutStaysOnUntilPressedAgain() {
+        let (gameplay, _, monitor) = makeShortcutGameplay([.rightStick: .fastForward])
+        for isOn in [true, false] {
+            monitor.onShortcutButtonChanged?(.rightStick, true)
+            monitor.onShortcutButtonChanged?(.rightStick, false)
+            XCTAssertEqual(gameplay.isFastForwarding, isOn)
+        }
+    }
+
+    func testShoulderShortcutsQuickSaveAndQuickLoadOncePerPress() {
+        let (gameplay, runtime, monitor) = makeShortcutGameplay([.leftShoulder: .quickLoad, .rightShoulder: .quickSave])
+        monitor.onInputChanged?(.init(l: true))
+        XCTAssertNil(runtime.loaded, "there is no Quick Save yet")
+        monitor.onInputChanged?(.init(r: true))
+        let saved = runtime.quick
+        XCTAssertNotNil(saved)
+        monitor.onInputChanged?(.init(a: true, r: true))
+        XCTAssertEqual(runtime.quick, saved, "a held shoulder saves once")
+        monitor.onInputChanged?(.init(l: true))
+        XCTAssertEqual(runtime.loaded, saved)
+        XCTAssertTrue(gameplay.isRunningFrames)
+    }
+
+    func testShouldersStayLAndRInAGameBoyAdvanceGame() {
+        let (gameplay, runtime, monitor) = makeShortcutGameplay(console: .gameBoyAdvance, [.leftShoulder: .fastForward, .rightShoulder: .quickSave])
+        monitor.onInputChanged?(.init(l: true, r: true))
+        XCTAssertEqual(gameplay.heldInput, .init(l: true, r: true))
+        XCTAssertFalse(gameplay.isFastForwarding)
+        XCTAssertNil(runtime.quick)
+    }
+
+    func testAShortcutButtonOnThePausedOverlayOnlyResumes() {
+        let (gameplay, runtime, monitor) = makeShortcutGameplay([.rightShoulder: .quickSave, .leftStick: .quickSave])
+        let presses: [() -> Void] = [
+            { monitor.onInputChanged?(.init(r: true)) },
+            { monitor.onShortcutButtonChanged?(.leftStick, true) },
+        ]
+        for press in presses {
+            _ = gameplay.prepareGameMenu()
+            press()
+            XCTAssertTrue(gameplay.isRunningFrames)
+            XCTAssertNil(runtime.quick)
+            monitor.onInputChanged?(.init())
+        }
+        gameplay.setCoveredBySheet(true)
+        monitor.onShortcutButtonChanged?(.leftStick, true)
+        XCTAssertNil(runtime.quick, "nothing saves under a sheet")
+        gameplay.setCoveredBySheet(false)
+        monitor.onShortcutButtonChanged?(.leftStick, true)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNil(runtime.quick, "the sheet left the game paused, so this press resumes it")
+        monitor.onShortcutButtonChanged?(.leftStick, true)
+        XCTAssertNotNil(runtime.quick)
+    }
+
     func testPhysicalStartMenuButtonResumesTheExposedOverlayOncePerPress() {
         let (gameplay, _, monitor) = makeGameplay()
         _ = gameplay.prepareGameMenu()
@@ -1698,11 +1791,21 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
     func saveTimedStateIfDue() throws -> Bool { false }
     func resetTimedStateInterval() {}
     func saveManualState(label: String?) throws -> SaveState { throw NotRunning() }
-    func saveQuickState() throws -> SaveState { throw NotRunning() }
+    private(set) var quick: SaveState?
+    func saveQuickState() throws -> SaveState {
+        let state = SaveState(id: UUID(), buildID: UUID(), saveProfileID: UUID(), core: .init(identifier: "test", version: "1"),
+            stateSerializationVersion: "1", stateAssetID: UUID(), kind: .quick, playtimeSeconds: 0, createdAt: Date())
+        quick = state
+        return state
+    }
     func saveSlotState(slot: Int) throws -> SaveState { throw NotRunning() }
-    func saveStates() throws -> [SaveState] { saved }
+    func saveStates() throws -> [SaveState] { saved + [quick].compactMap { $0 } }
+    private(set) var loaded: SaveState?
     private(set) var refreshesBeforeLoad: Int?
-    func loadState(_ saveState: SaveState) throws { refreshesBeforeLoad = pictureRefreshes }
+    func loadState(_ saveState: SaveState) throws {
+        refreshesBeforeLoad = pictureRefreshes
+        loaded = saveState
+    }
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
     func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? { throw NotRunning() }
     func thumbnailData(for state: SaveState) -> Data? { nil }

@@ -178,6 +178,7 @@ struct RootView: View {
                 soundMode: bootstrap.container?.soundMode() ?? .followSilentSwitch,
                 hidesTouchControlsWithController: bootstrap.container?.hidesTouchControlsWithController() ?? true,
                 touchHaptics: bootstrap.container?.touchHaptics() ?? .light,
+                controllerShortcuts: bootstrap.container?.controllerShortcuts() ?? .init(),
                 controllerMonitor: controllerMonitor,
                 isCoveredBySheet: sharedFile != nil || showsGameplaySettings || showsGameplayCheats,
                 closeRequested: closesGameForSharedQuickPlay,
