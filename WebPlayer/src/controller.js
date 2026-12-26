@@ -2,10 +2,12 @@
 import { center } from "./layout.js";
 
 const rgb = (r, g, b, a = 1) => `rgba(${r}, ${g}, ${b}, ${a})`;
+const WHITE = [255, 255, 255];
+const BLACK = [0, 0, 0];
 const mix = (color, target, amount) =>
-  rgb(...color.map((channel) => Math.round(channel + (target - channel) * amount)));
-const lighter = (color, amount = 0.12) => mix(color, 255, amount);
-const darker = (color, amount) => mix(color, 0, amount);
+  color.map((channel, index) => Math.round(channel + (target[index] - channel) * amount));
+const lighter = (color, amount = 0.12) => rgb(...mix(color, WHITE, amount));
+const darker = (color, amount) => rgb(...mix(color, BLACK, amount));
 
 const SHARED = {
   button: { top: [176, 33, 101], bottom: [145, 27, 84], pressed: [123, 23, 71] },
@@ -18,7 +20,7 @@ export const THEMES = {
     body: [rgb(208, 206, 200), rgb(189, 187, 181)],
     bezel: [rgb(128, 126, 132), rgb(112, 110, 116)],
     dpad: [48, 48, 50],
-    dpadDimple: rgb(38, 38, 40),
+    dpadDimple: [38, 38, 40],
     dpadTilt: 0.5,
     edgeLight: rgb(255, 255, 255, 0.3),
     edgeShade: rgb(0, 0, 0, 0.35),
@@ -33,7 +35,7 @@ export const THEMES = {
     body: [rgb(36, 39, 47), rgb(23, 25, 31)],
     bezel: [rgb(56, 56, 60), rgb(48, 48, 52)],
     dpad: [70, 70, 75],
-    dpadDimple: rgb(58, 58, 62),
+    dpadDimple: [58, 58, 62],
     dpadTilt: 0.55,
     edgeLight: rgb(255, 255, 255, 0.16),
     edgeShade: rgb(0, 0, 0, 0.45),
@@ -48,9 +50,30 @@ export const THEMES = {
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const PRESS_DEPTH = 1;
 
-/** Draws the body, bezel and controls in CSS pixels on a context already scaled by `scale`. */
-export function drawController(context, { layout, held, theme, width, height, scale }) {
-  const colors = THEMES[theme];
+/** ControllerPalette.swift's `wearing`, `amount` of the way from the theme's colors to the game's. */
+function wearing(theme, { buttons, pad }, amount) {
+  const toward = (color, target, shade = 0) => mix(color, mix(target, BLACK, shade), amount);
+  return {
+    ...theme,
+    button: {
+      top: toward(theme.button.top, buttons),
+      bottom: toward(theme.button.bottom, buttons, 0.28),
+      pressed: toward(theme.button.pressed, buttons, 0.38),
+    },
+    dpad: toward(theme.dpad, pad),
+    dpadDimple: toward(theme.dpadDimple, pad, 0.2),
+    pill: toward(theme.pill, pad),
+    pillPressed: toward(theme.pillPressed, pad, 0.2),
+  };
+}
+
+/**
+ * Draws the body, bezel and controls in CSS pixels on a context already scaled by `scale`.
+ * `gameColors` are the ones the game gave, faded in by `fade`. `glint`, from 0 to 1, is how far a
+ * band of light has swept across the controls.
+ */
+export function drawController(context, { layout, held, theme, gameColors, fade = 1, glint, width, height, scale }) {
+  const colors = gameColors ? wearing(THEMES[theme], gameColors, fade) : THEMES[theme];
   const draw = { context, colors, scale };
   context.clearRect(0, 0, width, height);
   verticalGradient(context, 0, height, colors.body);
@@ -65,6 +88,36 @@ export function drawController(context, { layout, held, theme, width, height, sc
     if (layout.plates) drawPlatedButton(draw, layout, name, label, held[name]);
     else drawTiltedPill(draw, layout, name, label, held[name]);
   }
+  if (glint !== undefined) drawGlint(context, layout, width, height, glint);
+}
+
+/** A band of light across the controls, and nowhere else. */
+function drawGlint(context, layout, width, height, progress) {
+  const controls = new Path2D(crossPath(layout.dpad));
+  const round = layout.plates ? ["a", "b", "start", "select"] : ["a", "b"];
+  for (const name of round) {
+    const { x, y } = center(layout[name]);
+    controls.addPath(circlePath(x, y, layout[name].width / 2));
+  }
+  if (!layout.plates) {
+    for (const box of [layout.start, layout.select]) {
+      const { x, y } = center(box);
+      const pill = new Path2D();
+      pill.roundRect(-box.width / 2, -box.height / 2, box.width, box.height, box.height / 2);
+      controls.addPath(pill, new DOMMatrix().translate(x, y).rotate((layout.pillTilt * 180) / Math.PI));
+    }
+  }
+  const band = width * 0.35;
+  const left = (width + band) * progress - band;
+  const light = context.createLinearGradient(left, height * 0.45, left + band, height * 0.55);
+  light.addColorStop(0, rgb(255, 255, 255, 0));
+  light.addColorStop(0.5, rgb(255, 255, 255, 0.65));
+  light.addColorStop(1, rgb(255, 255, 255, 0));
+  context.save();
+  context.clip(controls);
+  context.fillStyle = light;
+  context.fillRect(0, 0, width, height);
+  context.restore();
 }
 
 function verticalGradient(context, top, bottom, [from, to]) {
@@ -92,7 +145,7 @@ function drawDPad(draw, pad, held) {
   const { context, colors } = draw;
   const arm = pad.width / 3;
   const middle = center(pad);
-  drawRaised(draw, crossPath(pad, arm, arm * 0.18), pad, lighter(colors.dpad), rgb(...colors.dpad), null, false);
+  drawRaised(draw, crossPath(pad), pad, lighter(colors.dpad), rgb(...colors.dpad), null, false);
 
   const sides = [
     [middle.x, pad.y, -Math.PI / 2, held.up],
@@ -107,14 +160,14 @@ function drawDPad(draw, pad, held) {
   const dimple = arm * 0.31;
   const dip = new Path2D();
   dip.arc(middle.x, middle.y, dimple, 0, Math.PI * 2);
-  context.fillStyle = colors.dpadDimple;
+  context.fillStyle = rgb(...colors.dpadDimple);
   context.fill(dip);
   const dipBox = { x: middle.x - dimple, y: middle.y - dimple, width: dimple * 2, height: dimple * 2 };
   drawEdges(draw, dip, dipBox, colors.edgeShade, colors.edgeLight);
 
   // The pad tips toward a pressed arm, whose end goes into shade that fades toward the center.
   context.save();
-  context.clip(crossPath(pad, arm, arm * 0.18));
+  context.clip(crossPath(pad));
   for (const [x, y, , pressed] of sides) {
     if (!pressed) continue;
     const shade = context.createLinearGradient(x, y, middle.x, middle.y);
@@ -127,7 +180,9 @@ function drawDPad(draw, pad, held) {
 }
 
 /** One outline, so the rim follows the cross and not the two bars inside it. */
-function crossPath({ x, y, width }, arm, corner) {
+function crossPath({ x, y, width }) {
+  const arm = width / 3;
+  const corner = arm * 0.18;
   const path = new Path2D();
   const points = [
     [arm, 0], [2 * arm, 0], [2 * arm, arm, true], [3 * arm, arm], [3 * arm, 2 * arm], [2 * arm, 2 * arm, true],
@@ -154,7 +209,7 @@ function drawArrow({ context, colors }, x, y, angle, size) {
     context.closePath();
     context.fill();
   };
-  for (const [offset, color] of [[1, colors.edgeLight], [0, colors.dpadDimple]]) {
+  for (const [offset, color] of [[1, colors.edgeLight], [0, rgb(...colors.dpadDimple)]]) {
     context.save();
     context.translate(x, y + offset);
     context.fillStyle = color;

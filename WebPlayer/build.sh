@@ -54,7 +54,7 @@ mkdir -p "$player"
 emcc -std=gnu11 -D_GNU_SOURCE -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_REWIND -DGB_DISABLE_CHEAT_SEARCH \
   -DGB_VERSION='"1.0.5"' -DGB_COPYRIGHT_YEAR='"2026"' -Wno-pointer-sign \
   -O3 -flto -I"$sameboy" -I"$sameboy/Core" -I"$build" -I"$build/bridge" -I"$build/bridge/include" \
-  "${sources[@]}" "$build/bridge/SameBoyBridge.c" "$build/bridge/SBGameBoyPrinter.c" "$here/src/web_bridge.c" \
+  "${sources[@]}" "$build/bridge/SBGameBoyPrinter.c" "$here/src/web_bridge.c" \
   -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=32MB \
   -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16 \
   -o "$player/emulator.js"

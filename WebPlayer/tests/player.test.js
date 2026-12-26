@@ -45,6 +45,18 @@ const STUDIO_CONFIG = {
   customControls: { up: ["i"], down: ["k"], left: ["j"], right: ["l"], a: ["Space", " "], b: ["b"], start: ["p"], select: ["o"] },
 };
 
+/** A game that writes `message` to the address where the app listens, then does nothing. */
+function gameThatSends(message) {
+  const rom = fs.readFileSync(path.join(ROMS, "knock.gbc"));
+  const code = 0x150;
+  const text = 0x200;
+  rom.set([0x00, 0xc3, code & 0xff, code >> 8], 0x100);
+  // ld hl, text; ld b, length; loop: ld a, [hl+]; ldh [$64], a; dec b; jr nz, loop; jr @
+  rom.set([0x21, text & 0xff, text >> 8, 0x06, message.length, 0x2a, 0xe0, 0x64, 0x05, 0x20, 0xfa, 0x18, 0xfe], code);
+  rom.set(message, text);
+  return rom;
+}
+
 let server, browser, origin;
 before(async () => {
   server = http.createServer((request, response) => {
@@ -54,6 +66,9 @@ before(async () => {
     if (url.pathname === "/studio/") return send("text/html", studioPage());
     if (url.pathname === "/studio/gbstudio.json") return send("application/json", JSON.stringify(STUDIO_CONFIG));
     if (url.pathname === "/studio/rom/game.gbc") return send("application/octet-stream", fs.readFileSync(path.join(ROMS, "gbstudio-gbc.gbc")));
+    if (url.pathname.startsWith("/sends/")) {
+      return send("application/octet-stream", gameThatSends(Buffer.from(path.basename(url.pathname), "hex")));
+    }
     const file = url.pathname.startsWith("/roms/")
       ? path.join(ROMS, path.basename(url.pathname))
       : path.join(BUILD, "press-any", path.basename(url.pathname));
@@ -79,7 +94,7 @@ async function play(t, { device = DESKTOP, rom = "mbc5-battery.gb", setUp, start
   page.on("pageerror", (error) => page.errors.push(error.message));
   t.after(() => assert.deepEqual(page.errors, []));
   if (setUp) await page.addInitScript(setUp);
-  await page.goto(`${origin}/?options=${encodeURIComponent(JSON.stringify({ rom: `/roms/${rom}`, title: "Test Game", keysFrom: "page", ...options }))}`);
+  await page.goto(`${origin}/?options=${encodeURIComponent(JSON.stringify({ rom: rom.startsWith("/") ? rom : `/roms/${rom}`, title: "Test Game", keysFrom: "page", ...options }))}`);
   await page.evaluate(() => window.ready);
   if (start) await begin(page);
   return page;
@@ -493,4 +508,68 @@ test("works as a GB Studio web template, with the project's own keys", async (t)
     await sentBits(page);
   }
   assert.deepEqual(errors, []);
+});
+
+/** The controls' colors: the middle of A, and the foot of the D-pad. */
+const controlColors = (page) =>
+  page.evaluate(() => {
+    const { controller, layout, size } = window.player;
+    const at = (x, y) => [...controller.getContext("2d").getImageData(Math.round(x * size.scale), Math.round(y * size.scale), 1, 1).data.slice(0, 3)];
+    const { a, dpad } = layout;
+    return { a: at(a.x + a.width / 2, a.y + a.height / 2), dpad: at(dpad.x + dpad.width / 2, dpad.y + dpad.height * 0.92) };
+  });
+const isNear = (color, expected) =>
+  assert.ok(color.every((channel, index) => Math.abs(channel - expected[index]) <= 12), `${color} isn't close to ${expected}`);
+const OWN = { a: [161, 30, 93], dpad: [48, 48, 50] };
+
+test("colors the controls for a game that finds the app, and keeps them after a restart", async (t) => {
+  // knock.gbc sends its colors only after reading the whole of PRESS ANY.
+  const page = await play(t, { device: PHONE, rom: "knock.gbc", theme: "light" });
+  await page.waitForFunction(() => window.player.gameColors && window.player.colorsArrived === undefined);
+  const check = async () => {
+    const { a, dpad } = await controlColors(page);
+    isNear(a, [40, 138, 103]);
+    isNear(dpad, [75, 65, 134]);
+  };
+  await check();
+  // Paused, the game can't send them again, and the controls are drawn afresh.
+  await page.evaluate(() => (window.player.restart(null), window.player.pause()));
+  await check();
+});
+
+for (const [name, message, expected] of [
+  ["no message", "00", null],
+  ["a message cut short", "434f4c4f520102030405", null],
+  ["a wrong letter", "434f4c584f52010203040506", null],
+  ["a message after a false start", "43434f4c4f52010203040506", { buttons: [1, 2, 3], pad: [4, 5, 6] }],
+  ["a second message", "434f4c4f52010203040506434f4c4f52060504030201", { buttons: [6, 5, 4], pad: [3, 2, 1] }],
+]) {
+  test(`${expected ? "takes" : "keeps its own"} colors after ${name}`, async (t) => {
+    const page = await play(t, { device: PHONE, rom: `/sends/${message}`, theme: "light" });
+    assert.deepEqual(await page.evaluate(() => window.player.gameColors ?? null), expected);
+    if (expected) return;
+    const { a, dpad } = await controlColors(page);
+    isNear(a, OWN.a);
+    isNear(dpad, OWN.dpad);
+  });
+}
+
+test("brings a game's colors in with a glint, unless the player asked for less motion", async (t) => {
+  // Draws two moments of the change at once, so the test doesn't depend on when frames land.
+  const glints = (page) =>
+    page.evaluate(() => {
+      const { player } = window;
+      const drawn = (since) => {
+        player.colorsArrived = performance.now() - since;
+        player.drawControls();
+        return player.controller.toDataURL();
+      };
+      player.pause();
+      return drawn(450) !== drawn(10000);
+    });
+  for (const [reducedMotion, expected] of [["no-preference", true], ["reduce", false]]) {
+    const page = await play(t, { device: { ...PHONE, reducedMotion }, rom: "knock.gbc", theme: "light" });
+    await page.waitForFunction(() => window.player.gameColors);
+    assert.equal(await glints(page), expected, reducedMotion);
+  }
 });

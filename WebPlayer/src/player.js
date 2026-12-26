@@ -15,6 +15,9 @@ const SAVE_CHECK_MS = 1000;
 const LOGO_SHOWN_MS = 2500;
 /** After a stall longer than this many frames, the game carries on instead of racing to catch up. */
 const MAXIMUM_LAG_FRAMES = 4;
+/** A game's colors fade in under a glint of light, as in the app. */
+const FADE_MS = 350;
+const GLINT_MS = 900;
 
 const LOGO = `
   <svg viewBox="0 0 ${WORDMARK.width} ${WORDMARK.height + 1}" aria-hidden="true">
@@ -89,6 +92,7 @@ export class PressAnyPlayer {
     this.held = {};
     this.usesTouch = matchMedia("(pointer: coarse)").matches;
     this.darkMode = matchMedia("(prefers-color-scheme: dark)");
+    this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     this.theme = "auto";
     this.owed = 0;
     this.running = false;
@@ -154,6 +158,8 @@ export class PressAnyPlayer {
     this.running = false;
     cancelAnimationFrame(this.refreshes);
     clearInterval(this.saveChecks);
+    this.colorsArrived = undefined;
+    this.drawnButtons = undefined;
     this.releaseButtons();
     this.sound.suspend();
     this.keepSave();
@@ -187,6 +193,8 @@ export class PressAnyPlayer {
       const shake = this.core.takeRumble();
       if (shake > 0) rumble(Math.min(shake, 1));
     } while (this.owed >= this.frameLength);
+    const colors = this.core.takeColors();
+    if (colors) this.wear(colors);
     this.screen.show(this.core.pixels);
     this.drawControls();
   }
@@ -420,13 +428,32 @@ export class PressAnyPlayer {
     this.drawControls();
   }
 
+  /** Puts the controls in the colors the game gave. The first time, they fade in with a glint and a tap. */
+  wear(colors) {
+    if (!this.gameColors && this.controls) {
+      this.colorsArrived = performance.now();
+      rumble(0.5);
+    }
+    this.gameColors = colors;
+    this.drawnButtons = undefined;
+  }
+
   drawControls() {
     if (!this.controls) return;
     const bits = toBits(this.held);
-    if (bits === this.drawnButtons) return;
+    if (bits === this.drawnButtons && this.colorsArrived === undefined) return;
     this.drawnButtons = bits;
-    const context = this.controller.getContext("2d");
-    drawController(context, { layout: this.layout, held: this.held, theme: this.stage.dataset.theme, ...this.size });
+    const since = performance.now() - (this.colorsArrived ?? -Infinity);
+    if (since >= GLINT_MS) this.colorsArrived = undefined;
+    drawController(this.controller.getContext("2d"), {
+      layout: this.layout,
+      held: this.held,
+      theme: this.stage.dataset.theme,
+      gameColors: this.gameColors,
+      fade: Math.min(since / FADE_MS, 1),
+      glint: since < GLINT_MS && !this.reducedMotion.matches ? easeInOut(since / GLINT_MS) : undefined,
+      ...this.size,
+    });
   }
 
   safeArea() {
@@ -455,6 +482,8 @@ export class PressAnyPlayer {
       location.protocol === "file:" ? "Browsers only run this player from a web server." : `The game didn't load. ${error.message}`;
   }
 }
+
+const easeInOut = (progress) => (1 - Math.cos(progress * Math.PI)) / 2;
 
 async function fetchGame(rom) {
   if (rom instanceof ArrayBuffer) return new Uint8Array(rom);

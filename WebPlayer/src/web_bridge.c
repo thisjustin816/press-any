@@ -1,5 +1,6 @@
 // The few calls the page needs, over the app's SameBoyBridge. One game runs at a time.
-#include "SameBoyBridge.h"
+// The source itself, for the core inside an SBInstance.
+#include "SameBoyBridge.c"
 #include "boot_roms.h"
 
 #include <emscripten.h>
@@ -23,6 +24,71 @@ static size_t audio_count;
 static uint8_t *battery;
 static size_t battery_size;
 static bool has_clock;
+
+// A game's exchange with the app at 0xFF64, as docs/app-detection.md describes. The version is that of
+// the app APP_COMMIT names.
+#define KNOCK_ADDRESS 0xff64u
+static const uint8_t knock[] = {'K', 'N', 'O', 'C', 'K'};
+static const uint8_t answer[] = {'P', 'R', 'E', 'S', 'S', ' ', 'A', 'N', 'Y', 1, 1, 2, 0};
+static const uint8_t color_word[] = {'C', 'O', 'L', 'O', 'R'};
+// The bytes of the knock heard so far, then of the answer given.
+static size_t knock_progress;
+// The bytes of the color message heard so far.
+static size_t color_progress;
+static uint8_t heard_colors[6];
+static uint8_t colors[sizeof(heard_colors)];
+static bool has_new_colors;
+
+static uint8_t knock_read(GB_gameboy_t *gb, uint16_t address, uint8_t data);
+
+// The core calls back for every read while this is set, so it is only set during an exchange.
+static void set_knock_progress(GB_gameboy_t *gb, size_t progress)
+{
+    knock_progress = progress;
+    GB_set_read_memory_callback(gb, progress ? knock_read : NULL);
+}
+
+static uint8_t knock_read(GB_gameboy_t *gb, uint16_t address, uint8_t data)
+{
+    if (address != KNOCK_ADDRESS) return data;
+    if (knock_progress < sizeof(knock)) {
+        set_knock_progress(gb, 0);
+        return data;
+    }
+    size_t given = knock_progress - sizeof(knock);
+    set_knock_progress(gb, given + 1 < sizeof(answer) ? knock_progress + 1 : 0);
+    return answer[given];
+}
+
+// Returns whether the byte belongs to a color message.
+static bool color_write(uint8_t value)
+{
+    if (color_progress < sizeof(color_word)) {
+        if (value == color_word[color_progress]) color_progress++;
+        else color_progress = value == color_word[0];
+        return color_progress > 0;
+    }
+    heard_colors[color_progress++ - sizeof(color_word)] = value;
+    if (color_progress == sizeof(color_word) + sizeof(heard_colors)) {
+        memcpy(colors, heard_colors, sizeof(colors));
+        has_new_colors = true;
+        color_progress = 0;
+    }
+    return true;
+}
+
+static bool knock_write(GB_gameboy_t *gb, uint16_t address, uint8_t value)
+{
+    if (address != KNOCK_ADDRESS) return true;
+    size_t heard = knock_progress;
+    // The C in KNOCK doesn't start a color.
+    bool is_knocking = heard > 0 && heard < sizeof(knock) && value == knock[heard];
+    if (!is_knocking && color_write(value)) heard = 0;
+    else if (heard < sizeof(knock) && value == knock[heard]) heard++;
+    else heard = value == knock[0];
+    set_knock_progress(gb, heard);
+    return true;
+}
 
 // Automatic's rules in the app's CartridgeHints, by header alone.
 static SBModel model_for(const uint8_t *rom)
@@ -55,6 +121,10 @@ EMSCRIPTEN_KEEPALIVE bool web_load(const uint8_t *rom, size_t size, int color_co
     SBSetColorCorrection(game, (SBColorCorrection)color_correction);
     SBSetDMGPalette(game, (SBDMGPalette)palette);
     SBSetJoypadBouncing(game, false);
+    set_knock_progress(game->gb, 0);
+    GB_set_write_memory_callback(game->gb, knock_write);
+    color_progress = 0;
+    has_new_colors = false;
     blends_frames = blend;
     has_previous = false;
     has_clock = rom[0x147] == 0x0f || rom[0x147] == 0x10;
@@ -102,6 +172,15 @@ EMSCRIPTEN_KEEPALIVE const uint32_t *web_pixels(void) { return shown; }
 EMSCRIPTEN_KEEPALIVE const SBStereoSample *web_audio(void) { return audio; }
 EMSCRIPTEN_KEEPALIVE size_t web_audio_count(void) { return audio_count; }
 EMSCRIPTEN_KEEPALIVE double web_rumble(void) { return SBConsumeRumbleAmplitude(game); }
+
+// The colors the game has given the controls since the last call, or NULL.
+EMSCRIPTEN_KEEPALIVE const uint8_t *web_new_colors(void)
+{
+    if (!has_new_colors) return NULL;
+    has_new_colors = false;
+    return colors;
+}
+
 EMSCRIPTEN_KEEPALIVE const uint8_t *web_battery(void) { return battery; }
 EMSCRIPTEN_KEEPALIVE size_t web_battery_size(void) { return battery_size; }
 

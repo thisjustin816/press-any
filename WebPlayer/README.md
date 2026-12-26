@@ -6,6 +6,7 @@ own site, or GB Studio's web export.
 
 - Touch controls laid out like a Game Boy in portrait and a Game Boy Advance in landscape, in light
   and dark.
+- Controls that take a game's own colors, for a game that sends them.
 - Keyboard and game controllers, with rumble where the browser has it.
 - Battery saves kept in the browser, with Download Save and Open Save for `.sav` files.
 - A menu with full screen, sound, and restart. The Press Any button opens it, and so does Escape.
@@ -63,6 +64,15 @@ different build of itself, whichever player it runs in.
 
 GB Studio's player rewinds with Backspace, switches palettes with `[` and `]`, and can show a
 Super Game Boy border. This one doesn't.
+
+## Colors for the controls
+
+A game can put the touch controls in its own colors, as in the app.
+[App detection](https://github.com/thisjustin816/press-any/blob/main/docs/app-detection.md) has the
+code to add to it. A game that sends no colors keeps the usual ones.
+
+The player answers a game as the app version it's built from, 1.2.0. The app itself doesn't answer
+in that version, so a game can tell the two apart.
 
 ## Options
 

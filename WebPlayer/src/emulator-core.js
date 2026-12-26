@@ -57,6 +57,12 @@ export class EmulatorCore {
     return this.module._web_rumble();
   }
 
+  /** The colors the game has given the controls since the last call, or null. */
+  takeColors() {
+    const at = this.module._web_new_colors();
+    return at ? { buttons: [...this.module.HEAPU8.subarray(at, at + 3)], pad: [...this.module.HEAPU8.subarray(at + 3, at + 6)] } : null;
+  }
+
   get saveSize() {
     return this.module._web_battery_size();
   }
