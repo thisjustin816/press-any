@@ -173,6 +173,8 @@ test("leaves the keys to a page it's embedded in until it's clicked", async (t) 
   assert.equal(await page.evaluate(() => window.player.running), false);
   await page.mouse.click(480, 320);
   await page.waitForFunction(() => window.player.running);
+  assert.equal(await page.evaluate(() => window.player.root.activeElement === window.player.stage), true, "has the focus");
+  await page.waitForFunction(() => window.sent.length > 5);
   await page.keyboard.press("z", { delay: 80 });
   assert.equal(await sentBits(page), BITS.a);
 });
