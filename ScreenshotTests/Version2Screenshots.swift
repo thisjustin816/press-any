@@ -308,7 +308,10 @@ extension MenuScreenshots {
     }
 
     private func openLayoutEditor(from menu: XCUIElement, in app: XCUIApplication) throws {
-        try openSubmenu("Settings", openedFrom: menu, in: app)
+        XCTAssertTrue(app.buttons["Close Game"].waitForExistence(timeout: 5), "the menu opens")
+        // The library behind the game has a Settings button of its own, which can't be tapped.
+        let settings = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first(where: \.isHittable)
+        try XCTUnwrap(settings).tap()
         let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit Layout")).firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 5), "the settings over the game offer the editor")
         try save("settings-over-game")
