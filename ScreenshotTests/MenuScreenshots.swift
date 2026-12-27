@@ -370,6 +370,24 @@ final class MenuScreenshots: XCTestCase {
     /// Chooses where an import goes in a large library: the list with its likely match, a search with
     /// and without results, then an existing Game and a new one. It starts from the file the script
     /// keeps out of the library.
+    func testPriceNotice() throws {
+        walkthrough = "price-notice"
+        let arguments = ["-ScreenshotPriceNotice", "YES"]
+        var app = try launch("library", arguments: arguments)
+        let notice = app.descendants(matching: .any)["library.priceNotice"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        try step("library", showing: notice)
+        tap(app.buttons["library.priceNotice.seePlus"])
+        try step("plus-screen", showing: app.navigationBars.buttons["Done"])
+        tap(app.navigationBars.buttons["Done"])
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5), "opening Plus closes the notice")
+
+        app = try launch("library", arguments: arguments)
+        XCTAssertTrue(app.buttons["library.addMenu"].waitForExistence(timeout: 10))
+        XCTAssertFalse(notice.waitForExistence(timeout: 3), "it stays closed after a relaunch")
+        try step("closed")
+    }
+
     func testImportDestination() throws {
         continueAfterFailure = true
         walkthrough = "import"

@@ -29,6 +29,7 @@ for the larger roadmap; its final scope and timing are not fixed.
 - **v1.2:** screen recording (#257), screenshots kept in a Game's Captures (#235), GB Studio
   save migration (#251), collections in the library (#231), and ROM and save export through the
   share sheet.
+- **v1.2.1:** a notice in the library that the Plus price is going up (see Pricing in product.md).
 - **Later 1.x:** minor features before v2.0: rewind (#221), slow motion (#234), local link cable
   play between two emulated systems (#222), infrared between those linked games (#223),
   custom Game Boy palettes (#236) and Super Game Boy borders (#195).

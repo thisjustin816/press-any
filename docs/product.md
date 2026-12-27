@@ -107,7 +107,10 @@ planned for a later version and free.
 
 Plus follows these rules:
 
-- No pop-up at launch or during play, no countdowns and no fake discounts.
+- No pop-up at launch or during play, no countdowns and no fake discounts. A coming price
+  increase is told in a notice above the library's Games, which covers nothing, names no amount and
+  shows only to people known not to own Plus. Closing it or opening its Plus screen puts it away for
+  good. An empty library, Select, Reorder and a search hide it.
 - Nothing that's free is taken away.
 - Data safety is never gated: saves, states, backups and exports stay free, and losing Plus never
   deletes or hides anything the player made.
