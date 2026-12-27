@@ -1,0 +1,260 @@
+import XCTest
+
+/// Walks through the whole app as a new player would, from the first launch to a full library, and
+/// saves each screen, its accessibility elements in order and what Xcode's accessibility audit
+/// finds on it. `SHOTS=journeys` seeds a large library and runs only these. Like the other
+/// walkthroughs it goes on past a step that fails.
+extension MenuScreenshots {
+    /// Needs the empty library it runs on first.
+    func testJourney1FirstLaunch() throws {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-welcome.shownVersion", "0"]
+        app.launch()
+        try record("first-1-welcome", in: app)
+        for page in 2...4 {
+            app.swipeUp()
+            try record("first-\(page)-welcome", in: app, audits: false)
+        }
+        press(app.buttons["welcome.getStarted"])
+        try record("first-5-empty-library", in: app)
+        press(app.buttons["library.addMenu"])
+        try record("first-6-add-menu", in: app, audits: false)
+    }
+
+    func testJourney2Library() throws {
+        continueAfterFailure = true
+        let app = try launchJourney("library")
+        // The first scene seeds the library before it shows.
+        _ = app.buttons["library.addMenu"].waitForExistence(timeout: 120)
+        try record("library-1-grid", in: app)
+        app.swipeUp()
+        try record("library-2-scrolled", in: app, audits: false)
+        app.swipeDown()
+        app.swipeDown()
+        press(app.buttons["library.viewMenu"])
+        try record("library-3-more-menu", in: app, audits: false)
+        press(app.buttons["List"])
+        try record("library-4-list", in: app)
+        press(app.buttons["library.viewMenu"])
+        press(app.buttons["library.sortMenu"])
+        try record("library-5-sort", in: app, audits: false)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        let again = try launchJourney("library")
+        let tile = again.buttons.matching(NSPredicate(format: "label CONTAINS 'Acorn Alley'")).firstMatch
+        if tile.waitForExistence(timeout: 10) { tile.press(forDuration: 1) }
+        try record("library-6-long-press", in: again, audits: false)
+    }
+
+    func testJourney3Game() throws {
+        continueAfterFailure = true
+        let settings = try settings()
+        let app = try launchJourney("game:\(settings.gameROM)")
+        _ = app.buttons["game.moreMenu"].waitForExistence(timeout: 60)
+        try record("game-1-top", in: app)
+        app.swipeUp()
+        try record("game-2-middle", in: app, audits: false)
+        app.swipeUp()
+        try record("game-3-bottom", in: app, audits: false)
+        let more = try launchJourney("game:\(settings.gameROM)")
+        press(more.buttons["game.moreMenu"])
+        try record("game-4-more-menu", in: more, audits: false)
+        press(more.buttons["Game Settings"])
+        try pages("game-5-settings", count: 3, in: more)
+        let build = try launchJourney("game:\(settings.gameROM)")
+        let row = build.staticTexts["Original"].firstMatch
+        if row.waitForExistence(timeout: 10) { row.press(forDuration: 1) }
+        try record("game-6-build-menu", in: build, audits: false)
+    }
+
+    func testJourney4Import() throws {
+        continueAfterFailure = true
+        let app = try launchJourney("import:unimported/gba-clock.gba")
+        sleep(5)
+        try pages("import-gba", count: 2, in: app)
+    }
+
+    func testJourney5Settings() throws {
+        continueAfterFailure = true
+        for plus in [false, true] {
+            let owned = plus ? "-with-plus" : ""
+            let app = try launchJourney("settings", plus: plus)
+            _ = app.navigationBars["Settings"].waitForExistence(timeout: 60)
+            if !plus { try pages("settings-0", count: 2, in: app) }
+            let titles = plus
+                ? ["Game Boy", "Press Any Plus"]
+                : ["Game Boy", "Game Boy Color", "Game Boy Advance", "Display", "Controls", "Playing", "App Icon",
+                   "Library", "Press Any Plus", "How Press Any Works"]
+            for (index, title) in titles.enumerated() {
+                let page = try launchJourney("settings", plus: plus)
+                _ = page.navigationBars["Settings"].waitForExistence(timeout: 30)
+                press(row(starting: title, in: page))
+                let count = ["Playing", "Press Any Plus", "Game Boy"].contains(title) ? 4 : title == "Controls" ? 3 : 2
+                let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
+                try pages("settings-\(index + 1)-\(slug)\(owned)", count: count, in: page)
+            }
+        }
+        for title in ["Storage", "Artwork", "Recently Deleted"] {
+            let page = try launchJourney("settings")
+            press(row(starting: "Library", in: page))
+            press(row(starting: title, in: page))
+            try record("settings-library-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))", in: page, audits: false)
+        }
+        let presets = try launchJourney("settings")
+        press(row(starting: "Game Boy", in: presets))
+        press(row(starting: "Preset", in: presets))
+        try pages("settings-preset", count: 2, in: presets)
+        let shortcuts = try launchJourney("settings")
+        press(row(starting: "Controls", in: shortcuts))
+        press(shortcuts.buttons["controllerShortcuts"].firstMatch)
+        try pages("settings-shortcuts", count: 2, in: shortcuts)
+    }
+
+    func testJourney6Playing() throws {
+        continueAfterFailure = true
+        for (rom, name) in [("sgb-packets.gb", "gb"), ("gbdk450-link.gbc", "gbc"), ("gba-buttons.gba", "gba")] {
+            let app = try launchJourney("play:\(rom)")
+            let menu = app.buttons["Game Menu"]
+            _ = menu.waitForExistence(timeout: 60)
+            sleep(8)
+            try record("play-\(name)-1", in: app)
+            press(menu)
+            try pages("play-\(name)-2-menu", count: 2, in: app, audits: false)
+            guard name == "gb" else { continue }
+            press(row(starting: "States", in: app))
+            press(row(starting: "Save New State", in: app))
+            sleep(1)
+            try record("play-gb-3-state-saved", in: app, audits: false)
+            press(menu)
+            press(row(starting: "States", in: app))
+            try record("play-gb-4-states-menu", in: app, audits: false)
+        }
+        for (submenu, name) in [("Capture", "capture"), ("Sound", "sound"), ("Game Boy Printer", "printer"),
+                                ("Link Cable", "link"), ("Slow Motion", "slow-motion")] {
+            let app = try launchJourney("play:sgb-packets.gb")
+            _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
+            sleep(3)
+            press(app.buttons["Game Menu"])
+            press(row(starting: submenu, in: app))
+            try record("play-menu-\(name)", in: app, audits: false)
+        }
+        for (item, name) in [("Settings", "settings"), ("Cheats", "cheats"), ("Edit Layout", "edit-layout"), ("Rewind", "rewind-plus")] {
+            let app = try launchJourney("play:sgb-packets.gb")
+            _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
+            sleep(3)
+            press(app.buttons["Game Menu"])
+            press(row(starting: item, in: app))
+            sleep(1)
+            try pages("play-opens-\(name)", count: 3, in: app)
+        }
+    }
+
+    func testJourney7Paused() throws {
+        continueAfterFailure = true
+        for gamepad in [false, true] {
+            let app = try launch(
+                "play:gba-buttons.gba", arguments: ["-GrantPlus", "YES"] + (gamepad ? ["-ScreenshotGamepad", "YES"] : [])
+            )
+            let menu = app.buttons["Game Menu"]
+            _ = menu.waitForExistence(timeout: 60)
+            sleep(6)
+            press(menu)
+            try record("paused\(gamepad ? "-gamepad" : "")-1-menu", in: app, audits: false)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            try record("paused\(gamepad ? "-gamepad" : "")-2", in: app)
+        }
+    }
+
+    func testJourney8Landscape() throws {
+        continueAfterFailure = true
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (rom, name) in [("sgb-packets.gb", "gb"), ("gba-buttons.gba", "gba")] {
+            let app = try launchJourney("play:\(rom)", plus: true)
+            let menu = app.buttons["Game Menu"]
+            _ = menu.waitForExistence(timeout: 60)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            waitForOrientation(in: app, landscape: true)
+            sleep(6)
+            try record("landscape-\(name)-1", in: app)
+            press(menu)
+            try record("landscape-\(name)-2-menu", in: app, audits: false)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+            try record("landscape-\(name)-3-paused", in: app, audits: false)
+            XCUIDevice.shared.orientation = .portrait
+        }
+    }
+
+    func testJourney9QuickPlay() throws {
+        continueAfterFailure = true
+        let app = try launchJourney("quick-play:sgb-packets.gb")
+        let menu = app.buttons["Game Menu"]
+        _ = menu.waitForExistence(timeout: 60)
+        sleep(4)
+        press(menu)
+        try record("quick-play-1-menu", in: app, audits: false)
+        press(row(starting: "Close Game", in: app))
+        sleep(2)
+        try record("quick-play-2-closed", in: app, audits: false)
+    }
+
+    // MARK: - Steps
+
+    /// Skips unless the run seeded the journeys' library.
+    private func launchJourney(_ scene: String, plus: Bool = false) throws -> XCUIApplication {
+        let library = URL(fileURLWithPath: try settings().roms).appendingPathComponent("library-00.gb")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: library.path), "Run with SHOTS=journeys.")
+        return try launch(scene, arguments: plus ? ["-GrantPlus", "YES"] : [])
+    }
+
+    private func row(starting title: String, in app: XCUIApplication) -> XCUIElement {
+        let exact = app.buttons[title].firstMatch
+        return exact.exists ? exact : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// Taps an element when it shows up, scrolling to it first, and records a failure when it doesn't,
+    /// since a tap on a missing one would end the walkthrough.
+    private func press(_ element: XCUIElement) {
+        guard element.waitForExistence(timeout: 8) else { return XCTFail("\(element) isn't on screen") }
+        for _ in 0..<6 where !element.isHittable {
+            XCUIApplication().swipeUp(velocity: .slow)
+        }
+        guard element.isHittable else { return XCTFail("\(element) can't be tapped") }
+        element.tap()
+        sleep(1)
+    }
+
+    private func pages(_ name: String, count: Int, in app: XCUIApplication, audits: Bool = true) throws {
+        for page in 1...count {
+            try record("\(name)-p\(page)", in: app, audits: audits && page == 1)
+            if page < count {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+                sleep(1)
+            }
+        }
+    }
+
+    /// Saves `<name>.png`, and beside it `<name>.elements.txt`, and `<name>.audit.txt` when audited.
+    private func record(_ name: String, in app: XCUIApplication, audits: Bool = true) throws {
+        sleep(1)
+        try expect(app, then: name)
+        let output = try settings().output
+        try app.debugDescription.write(to: output.appendingPathComponent("\(name).elements.txt"), atomically: true, encoding: .utf8)
+        guard audits else { return }
+        var issues: [String] = []
+        do {
+            try app.performAccessibilityAudit { issue in
+                let element = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
+                issues.append("\(issue.compactDescription) | \(element) | \(issue.detailedDescription)")
+                return true
+            }
+        } catch {
+            issues.append("The audit didn't finish: \(error)")
+        }
+        try issues.joined(separator: "\n").write(
+            to: output.appendingPathComponent("\(name).audit.txt"), atomically: true, encoding: .utf8
+        )
+    }
+}
