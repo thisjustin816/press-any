@@ -33,7 +33,7 @@ struct ImportReviewView: View {
                         NavigationLink("Details") { ImportDetailsView(model: model) }
                             .accessibilityIdentifier("importReview.details")
                     } footer: {
-                        Text("The Build’s name, version and region, and the ROM’s own header. They’re filled in for you.")
+                        Text("The Build’s name, version, and region, and the ROM’s own header. They’re filled in for you.")
                     }
                 }
 
