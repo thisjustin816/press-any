@@ -511,8 +511,8 @@ passed and remain as regression coverage in mvp-verification.md.
 | missing | Remaining actions: rewind, slow-mo, screenshot, note, manual, cheats, shader, Build/Profile switch, Build info, watches, frame advance, layout edit | v2.0 |  |
 
 Done: In-game menu from the wordmark with or without a controller: Pause/Resume, Fast Forward,
-States, Cheats, Speed, Capture, Accessories, Settings, Restart and Close; Quick Play offers Add to
-Library in place of States and Cheats. An app test keeps it to eight rows, and one for a cartridge's hardware.
+States, Cheats, Speed, Capture, Link Cable, Settings, Restart and Close; Quick Play offers Add to
+Library in place of States and Cheats. An app test keeps it to six rows between its buttons, and one for a cartridge's hardware.
 Close and Add to Library wait for the menu's dismissal animation to finish before leaving gameplay.
 The Press Any button closes the menu into a capsule preview of itself, against a crash in the system's closing morph on iOS 27.2 when Reduce Motion or Reduce Transparency changed under an open menu (issue #199).
 

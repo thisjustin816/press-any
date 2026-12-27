@@ -163,7 +163,7 @@ extension MenuScreenshots {
         try record("play-gb-4-states-menu", in: states, audits: false)
         press(row(starting: "Save State", in: states))
         try record("play-gb-5-state-loaded", in: states, audits: false)
-        for (submenu, name) in [("Capture", "capture"), ("Accessories", "accessories"), ("Speed", "speed")] {
+        for (submenu, name) in [("Capture", "capture"), ("Link Cable", "link-cable"), ("Speed", "speed")] {
             let app = try launchJourney("play:sgb-packets.gb")
             _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
             sleep(3)
