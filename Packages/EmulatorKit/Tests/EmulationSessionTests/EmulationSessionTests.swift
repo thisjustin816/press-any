@@ -1896,6 +1896,51 @@ extension EmulationSessionTests {
         XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([1]), "the state's save, as chosen")
     }
 
+    func testUndoGoesBackToWhereTheGameWasBeforeAStateWasLoaded() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        let core = try XCTUnwrap(harness.factory.cores.last)
+        let state = try session.saveManualState()
+        XCTAssertFalse(session.canUndoLoadingState)
+
+        core.writeBattery(Data([2]))
+        XCTAssertNotNil(try session.loadStateKeepingCopy(state))
+        XCTAssertEqual(try core.persistentSaveData(), Data([1]))
+        XCTAssertTrue(session.canUndoLoadingState)
+        try session.undoLoadingState()
+        XCTAssertFalse(session.canUndoLoadingState)
+        XCTAssertEqual(try core.persistentSaveData(), Data([2]))
+        XCTAssertEqual(try session.saveStates().map(\.id), [state.id], "the moment is not a state in the list")
+        try session.stop()
+        XCTAssertEqual(try harness.batteryData(of: harness.profile), Data([2]))
+    }
+
+    func testUndoKeepsASaveMadeSinceTheStateWasLoaded() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        let core = try XCTUnwrap(harness.factory.cores.last)
+        let state = try session.saveManualState()
+        try session.loadState(state)
+        core.writeBattery(Data([7]))
+        try session.undoLoadingState()
+        XCTAssertEqual(try core.persistentSaveData(), Data([1]))
+        let copy = try XCTUnwrap(harness.profiles.fetchSaveProfiles(gameID: harness.profile.gameID)
+            .first { $0.safetyCopyKind == .beforeLoadingState })
+        XCTAssertEqual(try harness.batteryData(of: copy), Data([7]))
+    }
+
+    func testRestartingTheGameEndsUndo() throws {
+        let harness = try SessionHarness.make(seedBattery: Data([1]))
+        let session = harness.makeSession()
+        try session.start(context: harness.contextA)
+        try session.loadState(session.saveManualState())
+        XCTAssertTrue(session.canUndoLoadingState)
+        try session.restart()
+        XCTAssertFalse(session.canUndoLoadingState)
+    }
+
     func testASaveTheGameDidNotChangeKeepsItsModifiedTimeWhenBackgroundedOrClosed() throws {
         let harness = try SessionHarness.make(seedBattery: Data([1]))
         let clock = TimedStateClock()

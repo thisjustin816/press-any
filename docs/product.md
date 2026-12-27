@@ -964,6 +964,11 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   each such load refreshes with the save it replaces. A game with no save makes no copy. A state that
   fails partway puts the latest save back in the game, and removes
   a copy that load made but keeps one an earlier load made.
+- **Undoing a load.** Every load keeps where the game was, and its message offers Undo for eight
+  seconds, or until it's dismissed when VoiceOver is on. Undo puts the game and its save back. A save
+  the game made since the load goes to "<profile> before loading state" first. The moment is in memory
+  only: it isn't listed in States, doesn't count toward Keep Auto States, needs no Plus, and goes when
+  another state loads, the game restarts or it closes.
 - **Save modified time.** A profile's modified time moves only when its save changes. Backgrounding or
   closing a game whose save didn't change leaves it alone, so a state is older than the save only when
   the game saved after the state was taken. The save is still written each time, since a cartridge clock

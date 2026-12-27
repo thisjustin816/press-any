@@ -39,6 +39,7 @@ final class GameplayViewController: UIViewController {
     private var noticesAreCompact = false
     /// The brief message showing, which a newer one replaces.
     private weak var briefNotice: GameplayBanner?
+    private weak var undoNotice: GameplayBanner?
     private let camera: GameplayCamera
     private var renderer: MetalRenderer?
     private let autoResumePolicy: AutoResumePolicy
@@ -395,6 +396,7 @@ final class GameplayViewController: UIViewController {
     /// Whether something is held that rewinds the game, for tests.
     var isRewinding: Bool { !rewindHolds.isEmpty }
     /// What the rewind badge says while it shows, for tests.
+    var undoLoadedState: (() -> Void)? { undoNotice?.onAction }
     var rewindBadgeText: String? { rewindBadge.isHidden ? nil : rewindBadge.text }
     /// Holds or lets go of the paused overlay's Rewind button, or nil when it isn't showing, for tests.
     var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }
@@ -1422,7 +1424,7 @@ final class GameplayViewController: UIViewController {
                 try states.loadState(state)
                 showLoadedPicture()
                 releaseFrames()
-                showTransientMessage("State loaded.")
+                offerUndo("State loaded.")
                 return
             }
         } catch {
@@ -1446,12 +1448,34 @@ final class GameplayViewController: UIViewController {
                 self.gameJumped()
                 let kept = try states.loadStateKeepingCopy(state)
                 self.showLoadedPicture()
-                self.showTransientMessage(kept == nil ? "State loaded." : "State loaded. The newer save was kept as a copy.")
+                self.offerUndo(kept == nil ? "State loaded." : "State loaded. The newer save was kept as a copy.")
             } catch {
                 self.showTransientMessage(Self.stateLoadFailure(error))
             }
         })
         present(alert, animated: true)
+    }
+
+    /// Says that a state was loaded, with a way back to where the game was.
+    private func offerUndo(_ message: String) {
+        showTransientMessage(message, seconds: 8, action: (title: "Undo", image: "arrow.uturn.backward", run: { [weak self] in
+            self?.undoLoadingState()
+        }))
+        undoNotice = briefNotice
+    }
+
+    private func undoLoadingState() {
+        guard !halted, let states = runtime as? any SaveStateRuntime else { return }
+        holdFrames()
+        defer { releaseFrames() }
+        do {
+            gameJumped()
+            try states.undoLoadingState()
+            showLoadedPicture()
+            showTransientMessage("Back to where you were.")
+        } catch {
+            showTransientMessage("Couldn’t go back: \(error)")
+        }
     }
 
     private func configureRuntimeLoop() {
@@ -2297,6 +2321,7 @@ final class GameplayViewController: UIViewController {
     /// A state loaded or the game restarted: a print in progress ends, and a recording takes the
     /// state on its next frame, so a later export can replay from there.
     private func gameJumped() {
+        undoNotice?.removeFromSuperview()
         printerFeed.endRoll()
         recordings?.requestState()
     }
@@ -2492,7 +2517,7 @@ final class GameplayViewController: UIViewController {
     /// A brief message in the notice area, replacing any brief one showing. One without an action
     /// fades after `seconds`; one with an action, or that `stays`, does so until it is used or closed.
     private func showTransientMessage(
-        _ text: String, seconds: TimeInterval = 2, stays: Bool = false, action: (title: String, image: String, run: () -> Void)? = nil
+        _ text: String, seconds: TimeInterval? = nil, stays: Bool = false, action: (title: String, image: String, run: () -> Void)? = nil
     ) {
         briefNotice?.removeFromSuperview()
         let notice = GameplayBanner()
@@ -2510,6 +2535,12 @@ final class GameplayViewController: UIViewController {
                 action.run()
             }
             notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
+            // One with a time leaves by itself. VoiceOver needs longer to reach it, so then it stays.
+            guard let seconds, !UIAccessibility.isVoiceOverRunning else { return }
+            Task { [weak notice] in
+                try? await Task.sleep(for: .seconds(seconds))
+                notice?.removeFromSuperview()
+            }
             return
         }
         if stays {
@@ -2517,7 +2548,7 @@ final class GameplayViewController: UIViewController {
             notice.onDismiss = { [weak notice] in notice?.removeFromSuperview() }
             return
         }
-        UIView.animate(withDuration: 0.25, delay: seconds, options: []) {
+        UIView.animate(withDuration: 0.25, delay: seconds ?? 2, options: []) {
             notice.alpha = 0
         } completion: { _ in
             notice.removeFromSuperview()
