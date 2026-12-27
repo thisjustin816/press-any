@@ -2138,18 +2138,34 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Di
   screen. A row under the collection's bar names the chosen tags: tapping it opens the list again and
   its button clears them, as Clear Tags does when no Game matches. The library opens with none chosen.
   Touching and holding a tag in the list renames it on all its Games or deletes it, which keeps them.
-- Game Details lists Builds and Save Profiles, and Play starts the preferred Build with its
-  preferred save. A row names the Game's tags once it has any, and tapping it opens the Tags sheet. Builds list the Base first, then newest first: higher versions, then Builds
-  without a version, most recently added first. The toolbar has a Favorite star, Select and More (Game Settings, Rename Game,
-  Collections, Tags, Artwork, Merge Into Another Game, Delete Game). Select edits the Builds and Save Profiles
-  sections with one selection across both and Delete (n) in the bottom bar. Build taps select
+- Game Details starts with the artwork, or the cartridge for a Game without any, beside the title, the
+  system, and when and how long it was played; then Play, which starts the preferred Build with its
+  preferred save. The title moves to the bar once it scrolls away.
+- A Game with one Build and one save has no lists. Under Play come its Captures and two rows. **Save**, with
+  when it was last played, opens a page with Save States and their number, Export Save, Replace from
+  File, any Kept Copies, and New Save… and Import Save File… under Another Save; its More menu has
+  Rename, Badge, Duplicate and Delete. **Versions and Patches** opens a page with the Build, its version
+  and size and its menu; Apply Patch… and Import Another Version…, which opens Import Review with the
+  Game chosen; and ROM Details and Export ROM…. A second Build or save closes the page and brings the
+  lists.
+- With more than one Build or save, Play names the two it starts, and Builds and Save Profiles are listed
+  under it, before Captures. The Build and the save Play starts come first and are marked **Plays**. Each
+  row has a More button with its menu. The other Builds follow with the Base first, marked "Clean ROM for
+  patches", then newest first: higher versions, then Builds without a version, most recently added first.
+  Tapping a Build plays it. **Add a Save…** offers New Save… and Import Save File….
+- After that, a last section names the Game's tags, whose row opens the Tags sheet, the base game of a
+  hack, and the Game it was split from, each only when there is one.
+- The toolbar has a Favorite star and More (Game Settings, Rename Game, Collections, Tags, Artwork, Merge
+  Into Another Game, Delete Game), and Select while the lists show. Select edits the Builds and Save
+  Profiles sections with one selection across both and Delete (n) in the bottom bar. Build taps select
   instead of playing.
-- Save Profiles are listed with the one played most recently first; a save never played counts from
-  when it was made, and the Play with Save and Default Save menus use the same order. Each row shows
-  when it was created, the Build that saved it ("No save yet" before the first save, or "Waiting
-  for its first save" for a migrated copy whose Build hasn't saved yet), and a "Migrated from",
-  "Will carry over progress from" (a migration still waiting on its first save) or "Copied from"
-  line, so saves that share a name can be told apart.
+- Save Profiles are listed with the one Play starts first, then the one played most recently; a save never
+  played counts from when it was made, and the Play with Save and Default Save menus use the same order by
+  play. Each row shows the Build that saved it when there are several ("No save yet" before the first
+  save, or "Waiting for its first save" for a migrated copy whose Build hasn't saved yet) and when it was
+  last played, or when it was made if it never was or shares its name. Further lines say which other
+  Builds it plays with, and "Migrated from", "Will carry over progress from" (a migration still waiting on
+  its first save) or "Copied from", so saves that share a name can be told apart.
 - A Build's menu has eight entries, with an icon on each: Play, Play Options, Build Info, Cheats,
   Build Preferences, ROM and Patches, Organize and Delete Build. Play Options groups Start Over
   and Play with Save; Play with Save appears only when the Game has Save Profiles. Build
@@ -2162,8 +2178,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Di
   States, Set as Preferred Save, Rename, Badge and Duplicate; Replace from File and Export Save,
   which asks for a size when the save can change size; then Delete Save Profile. Duplicate names the copy
   "<profile> Copy", then "<profile> Copy 2" and on; a copy of "Main Copy" is the next free "Main Copy
-  N", never "Main Copy Copy". New Save Profile… in the list makes a blank one. A star marks the Game's preferred save, which Play uses unless a Build
-  picks its own.
+  N", never "Main Copy Copy". Play uses the Game's preferred save unless a Build picks its own.
 - Build Info opens Build Details, which links to Technical Info. Technical Info shows hashes (four
   groups of 16 on two lines, copied by touch and hold), the stored metadata, verification, when
   the Build was added, the cartridge header, read-only, and Made With: an engine such as GB
@@ -2174,8 +2189,8 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Di
   such as "MBC5 + RAM + Battery", ROM and RAM size, revision number, and the header and global
   checksums with their stored value and Valid or Invalid. An unreadable header shows one row,
   "Header unavailable".
-- When a Game has prints, recordings or screenshots, a **Captures** section after Save Profiles shows
-  the newest as thumbnails with **Show All**. Captures shows them newest first in a grid, each print
+- When a Game has prints, recordings or screenshots, a **Captures** section shows
+  the newest three as thumbnails with **Show All**. Captures shows them newest first in a grid, each print
   with its paper and margins, each recording with its first frame and length and each screenshot as
   it was taken, with a Build menu when captures came from more than one Build and a kind menu (All
   Captures, Prints, Recordings, Screenshots) when there is more than one kind. Tapping a print opens
@@ -2202,10 +2217,9 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Di
   count. Changing Keep Prints, losing Plus or unpinning removes nothing until then. Deleting a Game
   takes its captures; deleting a Build or profile leaves them with the Game. Storage lists them as
   Captures.
-- Once a Game has been played, a Statistics section after Save Profiles shows Playtime, Sessions
-  and Last Played. Playtime uses the same abbreviated hours, minutes and seconds as Build Details.
-  Played Save Profiles show their playtime and relative last played under their names. These
-  statistics refresh when the library changes and when a game closes.
+- Game Details shows when the Game was last played and its playtime under its title, and played Save
+  Profiles their last play under their names. A day or so back reads "yesterday". These refresh when the
+  library changes and when a game closes. Build Details has each Build's playtime.
 - Favorites appear as a small star on grid tiles and list rows, including tiles with titles hidden.
   The star in Game Details' toolbar and Add to Favorites or Remove from Favorites in the library's
   long-press menu change the same Game flag. Favorites Only in the More menu works with title and

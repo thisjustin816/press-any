@@ -70,9 +70,30 @@ extension MenuScreenshots {
         press(more.buttons["scopedSettings.all"])
         try pages("game-5-settings-all", count: 3, in: more)
         let build = try launchJourney("game:\(settings.gameROM)")
-        let row = build.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch
-        if row.waitForExistence(timeout: 10) { row.press(forDuration: 1) }
-        try record("game-6-build-menu", in: build, audits: false)
+        press(build.buttons["game.versions"])
+        try record("game-6-versions", in: build)
+        press(build.buttons["build.moreMenu"].firstMatch)
+        try record("game-6-versions-menu", in: build, audits: false)
+        // Each opens over the page from the Game's own screen under it.
+        let details = try launchJourney("game:\(settings.gameROM)")
+        press(details.buttons["game.versions"])
+        press(row(starting: "ROM Details", in: details))
+        try record("game-6-rom-details", in: details, audits: false)
+        press(details.navigationBars.buttons["Done"].firstMatch)
+        press(row(starting: "Import Another Version", in: details))
+        sleep(2)
+        try record("game-6-import-version", in: details, audits: false)
+        let saves = try launchJourney("game:\(settings.gameROM)")
+        press(saves.buttons["game.save"])
+        try record("game-7-save-none", in: saves)
+        for step in ["game-7-save", "game-8-lists"] {
+            press(row(starting: "New Save", in: saves))
+            press(saves.alerts.buttons["Create"])
+            sleep(1)
+            try record(step, in: saves)
+        }
+        press(saves.buttons["build.moreMenu"].firstMatch)
+        try record("game-8-build-menu", in: saves, audits: false)
     }
 
     func testJourney4Import() throws {

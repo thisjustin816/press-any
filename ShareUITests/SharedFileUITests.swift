@@ -30,7 +30,9 @@ final class SharedFileUITests: XCTestCase {
 
         importBaseROM()
         openGameDetails()
-        expect(buildRow(baseBuildName))
+        app.buttons["game.versions"].tap()
+        expect(app.navigationBars["Versions and Patches"])
+        expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", baseBuildName)).firstMatch)
     }
 
     func testSharedROMOpensOverQuickPlayAndPausesIt() {
@@ -109,7 +111,7 @@ final class SharedFileUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Apply Patch"].isEnabled, "the BPS checksum picks the Game and base Build")
         app.buttons["Cancel"].tap()
         expect(app.navigationBars[gameTitle])
-        expect(buildRow(baseBuildName))
+        expect(app.buttons["game.versions"], message: "no second Build was made")
         XCTAssertFalse(app.staticTexts["gbdk450-rev-v1.0-to-v1.1"].exists)
     }
 
@@ -149,7 +151,7 @@ final class SharedFileUITests: XCTestCase {
     private func openGameDetails() {
         gameTile.tap()
         expect(app.navigationBars[gameTitle])
-        expect(buildRow(baseBuildName))
+        expect(app.buttons["game.versions"], message: "one Build and no save need no lists")
     }
 
     private func closeGameplay() {

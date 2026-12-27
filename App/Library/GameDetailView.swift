@@ -1,6 +1,7 @@
 import EmulationSession
 import EmulatorApplication
 import EmulatorDomain
+import Importing
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -11,6 +12,7 @@ struct GameDetailView: View {
         case variableMap(Build)
         case batterySave
         case replacementSave(SaveProfile)
+        case anotherVersion
         case artwork
 
         var contentTypes: [UTType] {
@@ -19,9 +21,20 @@ struct GameDetailView: View {
             // `.i`, `.sym` and `.noi` files have no system type; the import checks the contents.
             case .variableMap: [.data]
             case .batterySave, .replacementSave: UTType.saveFileTypes
+            case .anotherVersion: UTType.quickPlayFileTypes
             case .artwork: [.image]
             }
         }
+    }
+
+    /// The pages a Game with one Build and one save keeps its actions on, in place of the lists.
+    private enum Page: Hashable {
+        case save, versions
+    }
+
+    private struct ReviewedVersion: Identifiable {
+        let id = UUID()
+        let review: ImportReviewViewModel
     }
 
     @StateObject private var model: GameDetailViewModel
@@ -57,6 +70,12 @@ struct GameDetailView: View {
     @State private var gameTitle = ""
     @State private var showCollections = false
     @State private var showTags = false
+    @State private var page: Page?
+    /// Whether the title over the list is on screen, so the bar repeats it only once it isn't.
+    @State private var showsHeader = true
+    @State private var saveStateCount = 0
+    /// Another version of the Game, picked on its page and waiting in Import Review.
+    @State private var reviewedVersion: ReviewedVersion?
 
     private struct SettingsTarget: Identifiable {
         let id = UUID()
@@ -113,7 +132,12 @@ struct GameDetailView: View {
             .navigationTitle(model.game?.primaryTitle ?? "Game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
-            .selectionControls(selection: $model.selection, available: model.selectableItems) {
+            .navigationDestination(item: $page) { pageContent($0) }
+            // A second Build or save brings the lists back, so its page closes onto them.
+            .onChange(of: model.showsLists) { _, showsLists in if showsLists { page = nil } }
+            .selectionControls(
+                selection: $model.selection, available: model.selectableItems, isOffered: model.showsLists
+            ) {
                 model.requestSelectedDeletion()
             }
             .batchDeletionAlert(plan: $model.pendingBatchDeletion, noun: "Items", confirm: model.confirm)
@@ -137,18 +161,18 @@ struct GameDetailView: View {
     // it does not type-check in reasonable time.
     private var list: some View {
         List(selection: model.selection.isSelecting ? $model.selection.ids : nil) {
-            if !model.selection.isSelecting {
-                artworkSection
-                lineageSection
-                baseGameSection
-                playSection
-                tagsSection
-            }
-            buildsSection
-            profilesSection
-            if !model.selection.isSelecting {
+            if model.selection.isSelecting {
+                buildsSection
+                profilesSection
+            } else {
+                headerSection
+                if model.showsLists {
+                    buildsSection
+                    profilesSection
+                }
                 CapturesSection(preview: capturesPreview) { showAllCaptures = true }
-                statisticsSection
+                if !model.showsLists { pagesSection }
+                detailsSection
             }
         }
         .scrollOverflowCue()
@@ -158,110 +182,282 @@ struct GameDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var artworkSection: some View {
-        if let game = model.game, let artworkURL = container.artworkURL(for: game) {
-            Section {
-                AsyncImage(url: artworkURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView()
-                }
-                .frame(maxWidth: .infinity, maxHeight: 220)
-            }
-            .listRowBackground(Color.clear)
-        }
-    }
-
-    @ViewBuilder
-    private var lineageSection: some View {
-        if let lineage = model.game?.lineage {
-            Section {
-                LabeledContent("Split From", value: lineage.sourceTitle)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var baseGameSection: some View {
-        let titles = Array(Set(model.builds.compactMap { $0.baseGameReference?.title })).sorted()
-        if !titles.isEmpty {
-            Section("Base Game") {
-                ForEach(titles, id: \.self) { Text($0) }
-            }
-        }
-    }
-
-    private var playSection: some View {
+    private var headerSection: some View {
         Section {
-            Button {
-                launch(build: model.preferredBuild)
-            } label: {
-                VStack(spacing: 2) {
-                    Label("Play", systemImage: "play.fill")
-                        .labelStyle(.titleAndIcon)
-                    if let summary = model.playSummary {
-                        Text(summary)
-                            .font(.caption)
-                            .opacity(0.85)
+            header
+                .onAppear { showsHeader = true }
+                .onDisappear { showsHeader = false }
+            playButton
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 16, trailing: 0))
+    }
+
+    private var header: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            GameArtworkView(url: model.game.flatMap { container.artworkURL(for: $0) }, system: system, title: model.game?.primaryTitle ?? "")
+                .frame(width: 112, height: 112)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.game?.primaryTitle ?? "")
+                    .font(.title2.bold())
+                Text(system.displayName)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(playedSummary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("game.header")
+        }
+    }
+
+    private var system: GameSystem { model.preferredBuild?.system ?? .gameBoy }
+
+    private var playedSummary: String {
+        guard let statistics = model.statistics, statistics.hasBeenPlayed else { return PlayStatisticsDisplay.played(nil) }
+        return "\(PlayStatisticsDisplay.played(statistics.lastPlayedAt, hasBeenPlayed: true)) · "
+            + BuildPlaytime.formatted(statistics.totalPlaytimeSeconds, style: .short)
+    }
+
+    private var playButton: some View {
+        Button {
+            launch(build: model.preferredBuild)
+        } label: {
+            VStack(spacing: 2) {
+                Label("Play", systemImage: "play.fill")
+                    .labelStyle(.titleAndIcon)
+                // With one Build and one save there's nothing to tell apart.
+                if model.showsLists, let summary = model.playSummary {
+                    Text(summary)
+                        .font(.caption)
+                        .opacity(0.85)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(Color(uiColor: AppBrand.Colors.button))
+        .accessibilityIdentifier("game.play")
+        .disabled(model.preferredBuild == nil)
+        .contextMenu {
+            Button("Start Over", systemImage: "arrow.counterclockwise") {
+                launch(build: model.preferredBuild, start: .startOver)
+            }
+        }
+    }
+
+    /// The two rows of a Game with one Build and one save.
+    private var pagesSection: some View {
+        Section {
+            pageRow("Save", systemImage: "square.and.arrow.down", value: model.playedSave?.lastPlayedAt.map(Self.savedAt)) {
+                page = .save
+            }
+            .accessibilityIdentifier("game.save")
+            pageRow("Versions and Patches", systemImage: "square.stack.3d.up") { page = .versions }
+                .accessibilityIdentifier("game.versions")
+        }
+    }
+
+    /// What a Game has beyond its Builds and saves, only when it has some.
+    @ViewBuilder
+    private var detailsSection: some View {
+        let tags = model.game?.tags ?? []
+        let baseGames = Array(Set(model.builds.compactMap { $0.baseGameReference?.title })).sorted()
+        if !tags.isEmpty || !baseGames.isEmpty || model.game?.lineage != nil {
+            Section {
+                if !tags.isEmpty {
+                    Button { showTags = true } label: {
+                        LabeledContent("Tags", value: tags.formatted(.list(type: .and, width: .narrow)))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Changes the Game’s tags")
+                    .accessibilityIdentifier("game.tagList")
+                }
+                if !baseGames.isEmpty {
+                    LabeledContent("Base Game", value: baseGames.formatted(.list(type: .and, width: .narrow)))
+                }
+                if let lineage = model.game?.lineage {
+                    LabeledContent("Split From", value: lineage.sourceTitle)
+                }
+            }
+        }
+    }
+
+    /// "Yesterday at 9:14 PM", or a date once it isn't recent.
+    private static func savedAt(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: date)
+    }
+
+    /// A row that opens a page or a sheet.
+    private func pageRow(
+        _ title: String, systemImage: String, value: String? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                SettingRowLayout {
+                    Label { Text(title).foregroundStyle(Color.primary) } icon: { Image(systemName: systemImage) }
+                } value: {
+                    if let value { Text(value).foregroundStyle(Color.secondary) }
+                }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: - Pages
+
+    @ViewBuilder
+    private func pageContent(_ page: Page) -> some View {
+        switch page {
+        case .save: savePage
+        case .versions: versionsPage
+        }
+    }
+
+    private var savePage: some View {
+        let profile = model.playedSave
+        return List {
+            if let profile {
+                Section {
+                    pageRow("Save States", systemImage: "square.stack", value: saveStateCount.formatted()) {
+                        statesProfile = profile
+                    }
+                    if profile.persistentSaveAssetID != nil {
+                        Button { model.exportSave(of: profile) } label: { actionLabel("Export Save", systemImage: "square.and.arrow.up") }
+                    }
+                    Button { request(.replacementSave(profile)) } label: { actionLabel("Replace from File…", systemImage: "doc") }
+                }
+                let copies = model.keptCopies(of: profile)
+                if !copies.isEmpty {
+                    Section("Kept Copies") { ForEach(copies) { profileRow($0) } }
+                }
+            }
+            Section {
+                Button("New Save…") { askForNewSave() }
+                Button("Import Save File…") { request(.batterySave) }
+            } header: {
+                Text(profile == nil ? "Add a Save" : "Another Save")
+            } footer: {
+                Text(profile == nil
+                     ? "Play makes a save by itself."
+                     : "A second save starts the game fresh and leaves this one alone.")
+            }
+        }
+        .scrollOverflowCue()
+        .navigationTitle("Save")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let profile {
+                Menu {
+                    Button("Rename…", systemImage: "pencil") { rename(profile) }
+                    Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
+                    Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(profile) }
+                    Divider()
+                    Button("Delete Save Profile", systemImage: "trash", role: .destructive) { model.requestDeletion(of: profile) }
+                } label: {
+                    Label("More", systemImage: "ellipsis")
+                }
+                .accessibilityIdentifier("save.moreMenu")
+            }
+        }
+        .onAppear(perform: countSaveStates)
+        // Again after the states' sheet, which can delete some.
+        .onChange(of: statesProfile?.id) { countSaveStates() }
+    }
+
+    @ViewBuilder
+    private var versionsPage: some View {
+        if let build = model.preferredBuild {
+            List {
+                Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(build.displayName)
+                            Text(versionDetail(build))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer()
+                        moreMenu(for: build)
                     }
                 }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Color(uiColor: AppBrand.Colors.button))
-            .accessibilityIdentifier("game.play")
-            .disabled(model.preferredBuild == nil)
-            .contextMenu {
-                Button("Start Over", systemImage: "arrow.counterclockwise") {
-                    launch(build: model.preferredBuild, start: .startOver)
+                Section {
+                    Button("Apply Patch…", systemImage: "plus") { request(.patch(build)) }
+                    Button("Import Another Version…", systemImage: "doc") { request(.anotherVersion) }
+                } footer: {
+                    Text("A patch makes a new version and keeps the original.")
+                }
+                Section {
+                    pageRow("ROM Details", systemImage: "info.circle") { buildDetails = build }
+                    Button { model.exportROM(of: build) } label: { actionLabel("Export ROM…", systemImage: "square.and.arrow.up") }
                 }
             }
+            .scrollOverflowCue()
+            .navigationTitle("Versions and Patches")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
-    @ViewBuilder
-    private var tagsSection: some View {
-        if let tags = model.game?.tags, !tags.isEmpty {
-            Section {
-                Button { showTags = true } label: {
-                    LabeledContent("Tags", value: tags.formatted(.list(type: .and, width: .narrow)))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Changes the Game’s tags")
-                .accessibilityIdentifier("game.tagList")
-            }
-        }
+    private func actionLabel(_ title: String, systemImage: String) -> some View {
+        Label { Text(title).foregroundStyle(Color.primary) } icon: { Image(systemName: systemImage) }
     }
 
-    @ViewBuilder
-    private var statisticsSection: some View {
-        if let statistics = model.statistics, statistics.hasBeenPlayed {
-            Section("Statistics") {
-                LabeledContent("Playtime", value: BuildPlaytime.formatted(statistics.totalPlaytimeSeconds))
-                LabeledContent("Sessions", value: statistics.sessionCount.formatted())
-                LabeledContent("Last Played", value: PlayStatisticsDisplay.lastPlayed(statistics.lastPlayedAt))
-            }
-            .accessibilityIdentifier("game.statistics")
-        }
+    private func versionDetail(_ build: Build) -> String {
+        let size = (try? container.repositories.assets.fetchAsset(id: build.imageAssetID))
+            .map { GBROMHeader.sizeDescription(Int($0.byteLength)) }
+        let version = build.versionString.map { $0.first?.isNumber == true ? "v\($0)" : $0 }
+        return [version == build.displayName ? nil : version, size].compactMap(\.self).joined(separator: " · ")
     }
+
+    private func countSaveStates() {
+        saveStateCount = model.playedSave.flatMap {
+            try? container.repositories.saveStates.fetchSaveStates(saveProfileID: $0.id).count
+        } ?? 0
+    }
+
+    private func askForNewSave() {
+        newProfileName = "New Save"
+        showNewProfile = true
+    }
+
+    private func rename(_ profile: SaveProfile) {
+        profileName = profile.displayName
+        renamingProfile = profile
+    }
+
+    // MARK: - Lists
 
     private var buildsSection: some View {
-        Section {
-            ForEach(model.builds) { build in
+        Section("Builds") {
+            ForEach(model.listedBuilds) { build in
                 buildRow(build).tag(LibraryDeletionTarget(kind: .build, id: build.id))
             }
-        } header: {
-            Text("Builds")
-        } footer: {
-            Text("\(Image(systemName: "star.fill")) Play starts this Build. BASE is a clean ROM patches apply to. Touch and hold for more.")
         }
     }
 
     private var profilesSection: some View {
         Section {
-            ForEach(model.listedSaveProfiles) { profile in
+            ForEach(model.savesWithPlayedFirst) { profile in
                 profileRow(profile).tag(LibraryDeletionTarget(kind: .saveProfile, id: profile.id))
                 // A save's safety copies sit under it, folded away, so they don't crowd the list.
                 let copies = model.keptCopies(of: profile)
@@ -279,27 +475,32 @@ struct GameDetailView: View {
             }
 
             if !model.selection.isSelecting {
-                Button {
-                    newProfileName = "New Save"
-                    showNewProfile = true
+                Menu {
+                    Button("New Save…", systemImage: "plus") { askForNewSave() }
+                    Button("Import Save File…", systemImage: "square.and.arrow.down") { request(.batterySave) }
                 } label: {
-                    Label("New Save Profile…", systemImage: "plus.circle")
+                    Label("Add a Save…", systemImage: "plus.circle")
                 }
-                Button {
-                    request(.batterySave)
-                } label: {
-                    Label("Import Save File…", systemImage: "square.and.arrow.down")
-                }
+                .accessibilityIdentifier("game.addSave")
             }
         } header: {
             Text("Save Profiles")
         } footer: {
-            Text("\(Image(systemName: "star.fill")) The preferred save, which Play uses unless a Build picks its own. Tap a save for more.")
+            Text("Play starts the Build and save marked Plays.")
         }
     }
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        // The title is over the list, so the bar shows it only once that has scrolled away.
+        ToolbarItem(placement: .principal) {
+            let isShown = !showsHeader || model.selection.isSelecting
+            Text(model.game?.primaryTitle ?? "")
+                .font(.headline)
+                .lineLimit(1)
+                .opacity(isShown ? 1 : 0)
+                .accessibilityHidden(!isShown)
+        }
         ToolbarItem(placement: .topBarTrailing) {
             if !model.selection.isSelecting {
                 let isFavorite = model.game?.isFavorite ?? false
@@ -432,6 +633,11 @@ struct GameDetailView: View {
                     importingSave = nil
                     model.discardStagedSave(file)
                 }
+            }
+            .sheet(item: $reviewedVersion) { version in
+                ImportReviewView(model: version.review, onImported: { _ in
+                    NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+                }, onCancel: {})
             }
             .sheet(item: $buildDetails) { build in
                 BuildDetailView(build: build, container: container)
@@ -607,55 +813,75 @@ struct GameDetailView: View {
         if model.selection.isSelecting {
             buildLabel(build)
         } else {
-            Button { launch(build: build) } label: { buildLabel(build).contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .accessibilityHint("Plays this Build")
-                .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: build) } }
-                .contextMenu { buildMenu(build) }
+            HStack {
+                Button { launch(build: build) } label: { buildLabel(build).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Plays this Build")
+                moreMenu(for: build)
+            }
+            .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: build) } }
+            .contextMenu { buildMenu(build) }
         }
     }
 
-    private func buildLabel(_ build: Build) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                // At accessibility sizes BASE gets its own line, so the name isn't squeezed.
-                let nameLayout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
-                    : AnyLayout(HStackLayout(spacing: 5))
-                nameLayout {
-                    Text(build.displayName)
-                    if build.isBase {
-                        Text("BASE")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if build.sourceKind == .patchRecipe, let parent = model.buildName(id: build.parentBuildID) {
-                    Text("Patched from \(parent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                // Names alone can't tell these Builds apart.
-                if model.builds.contains(where: {
-                    $0.id != build.id && $0.displayName.caseInsensitiveCompare(build.displayName) == .orderedSame
-                }) {
-                    Text("Added \(build.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if let save = model.profileName(id: build.preferredSaveProfileID) {
-                    Text("Plays \(save)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if model.preferredBuild?.id == build.id {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
-                    .accessibilityLabel("Preferred Build")
+    private func moreMenu(for build: Build) -> some View {
+        Menu {
+            buildMenu(build)
+        } label: {
+            moreIcon
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("More for \(build.displayName)")
+        .accessibilityIdentifier("build.moreMenu")
+    }
+
+    private var moreIcon: some View {
+        Image(systemName: "ellipsis").foregroundStyle(Color.accentColor)
+    }
+
+    /// A name with a Plays mark on what Play starts, the mark under it at the accessibility sizes.
+    private func markedName(_ name: String, isPlayed: Bool) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Text(name)
+            if isPlayed {
+                Text("Plays")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+                    .accessibilityLabel("Play starts this")
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private func buildLabel(_ build: Build) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            markedName(build.displayName, isPlayed: model.preferredBuild?.id == build.id)
+            if build.sourceKind == .patchRecipe, let parent = model.buildName(id: build.parentBuildID) {
+                note("Patched from \(parent)")
+            }
+            if build.isBase { note("Clean ROM for patches") }
+            // Names alone can't tell these Builds apart.
+            if model.builds.contains(where: {
+                $0.id != build.id && $0.displayName.caseInsensitiveCompare(build.displayName) == .orderedSame
+            }) {
+                note("Added \(build.createdAt.formatted(date: .abbreviated, time: .shortened))")
+            }
+            if let save = model.profileName(id: build.preferredSaveProfileID) { note("With its own save, \(save)") }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -775,59 +1001,46 @@ struct GameDetailView: View {
         }
     }
 
+    /// The Build that saved it and when it was played, or that it has no save yet, and the date it was
+    /// made when nothing else tells it apart.
     private func profileDetail(_ profile: SaveProfile) -> String {
-        var parts = ["Created \(profile.createdAt.formatted(date: .abbreviated, time: .shortened))"]
+        var parts: [String] = []
         if profile.persistentSaveAssetID != nil {
-            if let name = model.buildName(id: profile.saveWrittenByBuildID) { parts.append("Saved by \(name)") }
-        } else if profile.pendingMigrationFromProfileID != nil {
-            parts.append("Waiting for its first save")
+            if model.builds.count > 1, let name = model.buildName(id: profile.saveWrittenByBuildID) { parts.append(name) }
         } else {
-            parts.append("No save yet")
+            parts.append(profile.pendingMigrationFromProfileID == nil ? "No save yet" : "Waiting for its first save")
+        }
+        let sharesItsName = model.saveProfiles.contains {
+            $0.id != profile.id && $0.displayName.caseInsensitiveCompare(profile.displayName) == .orderedSame
+        }
+        if let played = profile.lastPlayedAt { parts.append(PlayStatisticsDisplay.lastPlayed(played)) }
+        if sharesItsName {
+            parts.append("Created \(profile.createdAt.formatted(date: .abbreviated, time: .shortened))")
+        } else if profile.lastPlayedAt == nil {
+            parts.append("Created \(profile.createdAt.formatted(date: .abbreviated, time: .omitted))")
         }
         return parts.joined(separator: " · ")
     }
 
     private func profileLabel(_ profile: SaveProfile) -> some View {
         HStack {
-            VStack(alignment: .leading) {
-                Text(profile.title)
-                if profile.totalPlaytimeSeconds > 0 || profile.sessionCount > 0 || profile.lastPlayedAt != nil {
-                    Text("\(BuildPlaytime.formatted(profile.totalPlaytimeSeconds)) · \(PlayStatisticsDisplay.played(profile.lastPlayedAt, hasBeenPlayed: true))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                // Saves made by importing, copying or migrating can share a name and have never been
-                // played, so the date it was made and the Build that saved it tell them apart.
-                Text(profileDetail(profile))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                // A Build can play its own save, which the star for the Game's preferred save misses.
-                let pinned = model.builds.filter { $0.preferredSaveProfileID == profile.id }.map(\.displayName)
-                if !pinned.isEmpty {
-                    Text("Preferred save for \(pinned.formatted())")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                markedName(profile.title, isPlayed: model.playedSave?.id == profile.id)
+                note(profileDetail(profile))
+                if let builds = model.otherBuilds(playing: profile) { note("Plays with \(builds)") }
                 // A copy brought from another Game by a promote or merge has its original there.
                 if let parent = model.profileName(id: profile.migratedFromProfileID) {
-                    Text("Migrated from \(parent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    note("Migrated from \(parent)")
                 } else if let parent = model.profileName(id: profile.pendingMigrationFromProfileID) {
-                    Text("Will carry over progress from \(parent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    note("Will carry over progress from \(parent)")
                 } else if let parent = model.profileName(id: profile.copiedFromProfileID) {
-                    Text("Copied from \(parent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    note("Copied from \(parent)")
                 }
             }
+            .multilineTextAlignment(.leading)
             Spacer()
-            if model.defaultSaveProfile?.id == profile.id {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
-                    .accessibilityLabel("Preferred Save")
+            if !model.selection.isSelecting {
+                moreIcon.accessibilityHidden(true)
             }
         }
     }
@@ -843,10 +1056,7 @@ struct GameDetailView: View {
             Button("Save States", systemImage: "square.stack") { statesProfile = profile }
             Button("Set as Preferred Save", systemImage: "star") { model.setPreferredSave(profile) }
                 .disabled(model.defaultSaveProfile?.id == profile.id)
-            Button("Rename…", systemImage: "pencil") {
-                profileName = profile.displayName
-                renamingProfile = profile
-            }
+            Button("Rename…", systemImage: "pencil") { rename(profile) }
             Button("Badge…", systemImage: "face.smiling") { badgeTarget = profile }
             if profile.persistentSaveAssetID != nil, model.builds.count > 1 {
                 if (try? container.migrateGBStudioSave.isMigrationCandidate(profile)) == true {
@@ -917,10 +1127,25 @@ struct GameDetailView: View {
             } else {
                 pendingReplacement = PendingReplacement(profile: profile, url: url)
             }
+        case .anotherVersion:
+            if let url = urls.first { reviewVersion(at: url) }
         case .artwork:
             if let url = urls.first { model.setArtwork(from: url) }
         case nil:
             break
+        }
+    }
+
+    /// Import Review for another version, with this Game already chosen.
+    private func reviewVersion(at url: URL) {
+        do {
+            let coordinator = ImportCoordinator(
+                analyzer: container.importAnalyzer, committer: container.importCommitter, assetStore: container.fileStore
+            )
+            let analysis = try coordinator.analyzeROM(at: url, targetGameID: model.gameID)
+            reviewedVersion = ReviewedVersion(review: try container.importReview(of: analysis))
+        } catch {
+            model.report(error)
         }
     }
 

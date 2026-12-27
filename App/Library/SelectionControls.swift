@@ -7,12 +7,13 @@ extension View {
         available: Set<ID>,
         action: String = "Delete",
         selectAll: Bool = false,
+        isOffered: Bool = true,
         share: (() -> Void)? = nil,
         perform: @escaping () -> Void
     ) -> some View {
         modifier(SelectionControls(
             selection: selection, available: available, action: action, selectAll: selectAll,
-            share: share, perform: perform
+            isOffered: isOffered, share: share, perform: perform
         ))
     }
 
@@ -43,6 +44,8 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
     let available: Set<ID>
     let action: String
     let selectAll: Bool
+    /// False where there is too little to select, which leaves Select out.
+    let isOffered: Bool
     /// Nil offers no Share beside the action.
     let share: (() -> Void)?
     let perform: () -> Void
@@ -52,8 +55,10 @@ private struct SelectionControls<ID: Hashable>: ViewModifier {
             .environment(\.editMode, .constant(selection.isSelecting ? .active : .inactive))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(selection.isSelecting ? "Done" : "Select") { selection.toggleMode() }
-                        .disabled(available.isEmpty && !selection.isSelecting)
+                    if isOffered || selection.isSelecting {
+                        Button(selection.isSelecting ? "Done" : "Select") { selection.toggleMode() }
+                            .disabled(available.isEmpty && !selection.isSelecting)
+                    }
                 }
                 if selection.isSelecting {
                     ToolbarItemGroup(placement: .bottomBar) {

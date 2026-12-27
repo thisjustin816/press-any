@@ -150,12 +150,43 @@ final class GameDetailViewModel: ObservableObject {
         saveProfiles.first { $0.id == game?.preferredSaveProfileID } ?? saveProfiles.first
     }
 
+    /// The save Play starts, or nil before the Game has any.
+    var playedSave: SaveProfile? {
+        let own = preferredBuild?.preferredSaveProfileID
+        return saveProfiles.first { $0.id == own } ?? defaultSaveProfile
+    }
+
     /// The Build and save Play starts, without creating the blank profile Play makes when the
     /// Game has none.
     var playSummary: String? {
         guard let build = preferredBuild else { return nil }
-        let save = profileName(id: build.preferredSaveProfileID) ?? defaultSaveProfile?.title ?? "New Save"
-        return "\(build.displayName) · \(save)"
+        return "\(build.displayName) · \(playedSave?.title ?? "New Save")"
+    }
+
+    /// Whether the Game's page lists its Builds and saves, which one of each has no use for.
+    var showsLists: Bool { builds.count > 1 || listedSaveProfiles.count > 1 || selection.isSelecting }
+
+    /// The Builds with the one Play starts first.
+    var listedBuilds: [Build] {
+        let played = preferredBuild?.id
+        return builds.filter { $0.id == played } + builds.filter { $0.id != played }
+    }
+
+    /// The listed saves with the one Play starts first.
+    var savesWithPlayedFirst: [SaveProfile] {
+        let played = playedSave?.id
+        return listedSaveProfiles.filter { $0.id == played } + listedSaveProfiles.filter { $0.id != played }
+    }
+
+    /// The Builds that start with `profile` though Play doesn't mark it for them: the ones that pick
+    /// it, and for the Game's preferred save, every other Build when the played one picks its own.
+    func otherBuilds(playing profile: SaveProfile) -> String? {
+        let others = builds.filter { $0.id != preferredBuild?.id }
+        let picking = others.filter { $0.preferredSaveProfileID == profile.id }
+        if !picking.isEmpty { return picking.map(\.displayName).formatted() }
+        guard profile.id == defaultSaveProfile?.id, playedSave?.id != profile.id else { return nil }
+        let following = others.filter { profileName(id: $0.preferredSaveProfileID) == nil }
+        return following.isEmpty ? nil : following.map(\.displayName).formatted()
     }
 
     func reload() {

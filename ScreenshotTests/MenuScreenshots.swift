@@ -50,7 +50,7 @@ final class MenuScreenshots: XCTestCase {
     func test4BuildMenu() throws {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch.press(forDuration: 1)
+        openBuildMenu(in: app)
         try expect(app.buttons["Build Info"], then: "menu-build")
     }
 
@@ -70,10 +70,22 @@ final class MenuScreenshots: XCTestCase {
         try buildSubmenu("Organize", expecting: "Rename Build…", then: "menu-build-organize")
     }
 
+    /// A Game with one Build and one save has its Build under Versions and Patches.
+    private func openBuildMenu(in app: XCUIApplication) {
+        let versions = app.buttons["game.versions"]
+        if versions.waitForExistence(timeout: 10) {
+            scrollTo(versions, in: app)
+            versions.tap()
+        }
+        let more = app.buttons["build.moreMenu"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "the Build has a menu")
+        more.tap()
+    }
+
     private func buildSubmenu(_ title: String, expecting item: String, then name: String) throws {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch.press(forDuration: 1)
+        openBuildMenu(in: app)
         let submenu = app.buttons[title]
         scrollTo(submenu, in: app)
         submenu.tap()
@@ -83,13 +95,24 @@ final class MenuScreenshots: XCTestCase {
     func test5SaveProfileMenu() throws {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
-        // A seeded Game has no profile until one is played or made, so make one.
-        let newSave = app.buttons["New Save Profile…"]
-        scrollTo(newSave, in: app)
-        newSave.tap()
-        let create = app.alerts.buttons["Create"]
-        XCTAssertTrue(create.waitForExistence(timeout: 5), "the New Save Profile alert opens")
-        create.tap()
+        // A seeded Game has no save until one is played or made, and a second one lists them, so make
+        // two.
+        let save = app.buttons["game.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "a Game with one save has a Save row")
+        scrollTo(save, in: app)
+        save.tap()
+        for name in ["Main", "New Save"] {
+            tap(app.buttons["New Save…"])
+            let create = app.alerts.buttons["Create"]
+            XCTAssertTrue(create.waitForExistence(timeout: 5), "the New Save Profile alert opens")
+            if name != "New Save" {
+                let field = app.alerts.textFields.firstMatch
+                field.tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + name)
+            }
+            create.tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
         // A tap opens a profile's menu, so its name sits inside the row's menu button and isn't
         // hittable alone. Tap the row that holds the name.
         let profile = app.cells.containing(.staticText, identifier: "New Save").firstMatch
