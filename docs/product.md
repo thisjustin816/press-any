@@ -698,6 +698,9 @@ isn't stored.
   follows another Build, or the day a Build was added when its filename gives a version or tag. A
   Game's first "Original" and a lone "Hack" look right. Both kinds can be accepted, edited or skipped; nothing changes until Rename. With neither kind to suggest, review says
   Game titles and Build names look right.
+- At launch, an imported Build with an empty Version gets the one its original filename gives, with
+  Filename as its source. It is skipped when No-Intro lists the Build or when a Version was ever
+  recorded, so one the player cleared stays empty. The Build's name doesn't change.
 
 ### Planned (v1)
 

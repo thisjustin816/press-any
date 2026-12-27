@@ -384,6 +384,8 @@ final class AppContainer {
         let clearGBDKRevisions = ClearGBDKHeaderRevisions(builds: repositories.builds, assets: repositories.assets,
             reports: repositories.toolchainReports, images: launchImageResolver, knownDumps: knownDumps,
             transactions: repositories.transactions)
+        let fillVersions = FillFilenameVersions(builds: repositories.builds, assets: repositories.assets,
+            knownDumps: knownDumps, transactions: repositories.transactions)
         let recordings = recordingCaptures
         let launchedAt = Date()
         let leftOpen = (try? launchHistory.reopeningContext()).flatMap {
@@ -398,6 +400,7 @@ final class AppContainer {
             try metadataRefresh?.execute()
             // After the No-Intro refresh, which can replace a header Revision with No-Intro's.
             try clearGBDKRevisions.execute()
+            try fillVersions.execute()
         }
         try? fileStore.removeStagedFiles()
     }
