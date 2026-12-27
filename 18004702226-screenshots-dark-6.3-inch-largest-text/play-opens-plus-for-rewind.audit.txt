@@ -1,0 +1,2 @@
+Contrast failed | 48 'One purchase that unlocks extra features, now and later. Everything that’s free stays free: playing Game Boy, Game Boy Color and Game Boy Advance games, saves, save states, backups and exports.' (16.0, 708.3333333333334, 370.0, 1023.3333333333334) | Contrast failed for SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 9 'Done' (307.3333333333333, 92.0, 74.66666666666669, 36.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode

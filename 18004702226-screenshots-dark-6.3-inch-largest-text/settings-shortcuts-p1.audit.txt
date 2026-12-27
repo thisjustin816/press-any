@@ -1,0 +1,2 @@
+Contrast failed | no element | Contrast failed for SwiftUI.AccessibilityNode
+Text clipped | 48 'Hold to Fast Forward' (44.0, 256.3333333333333, 284.0, 63.333333333333314) | Text of this UILabel may be clipped at larger Dynamic Type sizes.

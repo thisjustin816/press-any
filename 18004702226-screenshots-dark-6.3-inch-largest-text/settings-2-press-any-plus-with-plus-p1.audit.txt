@@ -1,0 +1,1 @@
+Text clipped | 48 'Thank you for buying Press Any Plus. Everything below is yours, and so is everything on the roadmap as it arrives.' (16.0, 167.0, 370.0, 651.3333333333334) | Text of this SwiftUI.AccessibilityNode may be clipped at larger Dynamic Type sizes.

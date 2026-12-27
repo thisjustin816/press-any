@@ -1,0 +1,3 @@
+Contrast failed | no element | Contrast failed for SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 9 'Select' (185.66666666666663, 66.0, 71.66666666666663, 36.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode
+Text clipped | 48 'Revision pair v1.0' (72.0, 71.33333333333334, 97.66666666666669, 25.33333333333333) | Text of this UILabel may be clipped at larger Dynamic Type sizes.

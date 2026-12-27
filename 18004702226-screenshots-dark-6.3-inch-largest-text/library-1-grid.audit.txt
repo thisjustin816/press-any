@@ -1,0 +1,4 @@
+Contrast failed | 45 'Search games' (32.99999999999994, 782.3333333333334, 336.0, 79.0) | Contrast failed for UISearchBarTextField
+Contrast failed | 48 'Attic Lantern' (125.83333333333336, 769.5649122807017, 150.33333333333331, 30.0) | Contrast failed for SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 48 'Attic Lantern' (125.83333333333336, 769.5649122807017, 150.33333333333331, 30.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 48 'Acorn Alley' (134.66666666666669, 308.23157894736846, 132.66666666666669, 30.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode

@@ -1,0 +1,2 @@
+Contrast failed | no element | Contrast failed for SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 9 'Done' (307.3333333333333, 82.0, 74.66666666666669, 36.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode

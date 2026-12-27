@@ -1,0 +1,5 @@
+Contrast failed | 48 'Cheats can change a game’s save. A backup, or a second Save Profile for playing with cheats, keeps the save safe.' (23.36318407960199, 793.6650082918737, 355.27363184079604, 400.0829187396354) | Contrast failed for SwiftUI.AccessibilityNode
+Potentially inaccessible text | no element | This element appears to display text that should be represented using the accessibility API.
+Dynamic Type font sizes are partially unsupported | 9 'Done' (303.10116086235485, 439.67164179104475, 71.69485903814262, 34.567164179104395) | User will not be able to change the font size of this SwiftUI.AccessibilityNode
+Text clipped | 48 'Cheats On' (38.72636815920398, 718.4494195688225, 230.12769485903814, 60.812603648424556) | Text of this SwiftUI.AccessibilityNode may be clipped at larger Dynamic Type sizes.
+Text clipped | 48 'Add Cheat…' (54.72968673706055, 535.6915283203125, 164.1940155029297, 120.344970703125) | Text of this SwiftUI.AccessibilityNode may be clipped at larger Dynamic Type sizes.

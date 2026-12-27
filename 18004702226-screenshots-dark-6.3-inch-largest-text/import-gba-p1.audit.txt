@@ -1,0 +1,3 @@
+Contrast failed | 48 'The Build’s name, version and region, and the ROM’s own header. They’re filled in for you.' (16.0, 814.0, 370.0, 316.66666666666674) | Contrast failed for SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 9 'Import' (294.0, 82.0, 88.0, 36.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode
+Dynamic Type font sizes are partially unsupported | 9 'Cancel' (20.000000000000004, 82.0, 87.66666666666667, 36.0) | User will not be able to change the font size of this SwiftUI.AccessibilityNode

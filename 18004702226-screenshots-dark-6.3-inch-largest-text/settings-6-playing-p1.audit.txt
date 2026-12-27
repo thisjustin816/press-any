@@ -1,0 +1,1 @@
+Text clipped | 48 'Follow Silent Switch' (44.0, 256.3333333333333, 284.0, 63.333333333333314) | Text of this UILabel may be clipped at larger Dynamic Type sizes.

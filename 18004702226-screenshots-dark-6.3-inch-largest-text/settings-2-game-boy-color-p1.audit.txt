@@ -1,0 +1,1 @@
+Contrast failed | no element | Contrast failed for SwiftUI.AccessibilityNode

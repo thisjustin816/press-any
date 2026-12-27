@@ -1,0 +1,6 @@
+Contrast failed | no element | Contrast failed for SwiftUI.AccessibilityNode
+Contrast failed | 48 'Edit Layout' (38.72636815920398, 749.8159203980099, 147.23051409618571, 120.34494195688228) | Contrast failed for SwiftUI.AccessibilityNode
+Potentially inaccessible text | no element | This element appears to display text that should be represented using the accessibility API.
+Dynamic Type font sizes are partially unsupported | 9 'Done' (303.10116086235485, 439.67164179104475, 71.69485903814262, 34.567164179104395) | User will not be able to change the font size of this SwiftUI.AccessibilityNode
+Text clipped | 48 'Follow Silent Switch' (50.24875621890547, 653.4759535655057, 272.69651741293535, 60.812603648424556) | Text of this UILabel may be clipped at larger Dynamic Type sizes.
+Text clipped | 48 'Edit Layout' (38.72636815920398, 749.8159203980099, 147.23051409618571, 120.34494195688228) | Text of this SwiftUI.AccessibilityNode may be clipped at larger Dynamic Type sizes.

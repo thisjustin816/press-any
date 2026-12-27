@@ -1,0 +1,1 @@
+Contrast failed | 48 'Nostalgic, Accurate and Clean each set the screen and frame blending. Every preset is free. Customize changes the settings a preset sets, one by one, with Press Any Plus.' (16.0, 760.0, 370.0, 616.6666666666667) | Contrast failed for SwiftUI.AccessibilityNode
