@@ -61,7 +61,8 @@ public enum FilenameMetadataParser {
 
     public static func parse(filename: String) -> FilenameMetadata {
         let decodedFilename = filename.removingPercentEncoding ?? filename
-        let base = (decodedFilename as NSString).deletingPathExtension
+        let originalBase = (decodedFilename as NSString).deletingPathExtension
+        let base = restoringVersionDots(originalBase)
         let parenthetical = captures(in: base, pattern: #"\(([^()]*)\)"#).map(spacedCredit)
         let bracketed = captures(in: base, pattern: #"\[([^\[\]]*)\]"#).map(spacedCredit)
         let metadataStart = [base.firstIndex(of: "("), base.firstIndex(of: "[")]
@@ -200,8 +201,8 @@ public enum FilenameMetadataParser {
             }
             // A dotted number needs no "v", unless it is a year and month as in "(1994.4)", and words
             // after either name the variant: "[v1.2 beta]".
-            if let parts = optionalMatchGroups(in: group, pattern: #"(?i)^\s*v(?:er(?:sion)?)?\.?\s*("# + versionPattern + #")(?:\s+(.+?))?\s*$"#)
-                ?? optionalMatchGroups(in: group, pattern: #"^\s*(?!(?:19|20)[0-9]{2}\.[0-9]{1,2}\s*$)("# + dottedVersionPattern + #")(?:\s+(.+?))?\s*$"#) {
+            if let parts = optionalMatchGroups(in: group, pattern: #"(?i)^\s*v(?:er(?:sion)?)?\.?\s*("# + versionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#)
+                ?? optionalMatchGroups(in: group, pattern: #"^\s*(?!(?:19|20)[0-9]{2}\.[0-9]{1,2}\s*$)("# + dottedVersionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#) {
                 version = version ?? parts[0]
                 status = status ?? parts[1].map { canonicalStatus($0) ?? $0 }
                 recognizedGroups.insert(group)
@@ -329,7 +330,7 @@ public enum FilenameMetadataParser {
         let releaseKind: FilenameReleaseKind = isHack
             ? .romHack
             : (version == nil && status == nil ? .standard : .development)
-        let suggestedTitle = (hackTitle ?? cleanTitle).isEmpty ? base : (hackTitle ?? cleanTitle)
+        let suggestedTitle = (hackTitle ?? cleanTitle).isEmpty ? originalBase : (hackTitle ?? cleanTitle)
         let unknownGroups = (parenthetical + bracketed).filter { !recognizedGroups.contains($0) }
         let confidence: NamingSuggestionConfidence
         if releaseKind == .standard, metadata == BuildImportMetadata() {
@@ -348,7 +349,7 @@ public enum FilenameMetadataParser {
         )
 
         return FilenameMetadata(
-            originalBaseName: base,
+            originalBaseName: originalBase,
             suggestedTitle: suggestedTitle,
             suggestedBuildName: suggestedBuildName,
             normalizedFilename: normalizedFilename,
@@ -455,6 +456,23 @@ public enum FilenameMetadataParser {
     private static func spacedCredit(_ group: String) -> String {
         !group.contains(" ") && group.range(of: "_by_", options: .caseInsensitive) != nil
             ? group.replacingOccurrences(of: "_", with: " ") : group
+    }
+
+    /// The dots of a version that another app saved as underscores, "[v1_4_0-rc1]". Numbers
+    /// need a "v", to fill the start of a tag, or to be three or more after a space or hyphen, so
+    /// other underscores stay.
+    private static func restoringVersionDots(_ name: String) -> String {
+        let suffix = #"(?:-[0-9A-Za-z]+(?:_[0-9]{1,3})?)?(?:\+[0-9A-Za-z-]+(?:_[0-9]{1,3})?)?(?![0-9A-Za-z])"#
+        let pattern = #"(?i)(?:(?<![0-9A-Z])v[0-9]+(?:_[0-9]{1,3}){1,3}|(?<=[\[(])[0-9]{1,3}(?:_[0-9]{1,3}){1,3}"#
+            + #"|(?<=[ -])[0-9]{1,3}(?:_[0-9]{1,3}){2,3})"# + suffix
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return name }
+        var restored = name
+        // One character replaces another, so each match keeps its place in the name.
+        for match in expression.matches(in: name, range: NSRange(name.startIndex..<name.endIndex, in: name)) {
+            guard let range = Range(match.range, in: restored) else { continue }
+            restored.replaceSubrange(range, with: restored[range].replacingOccurrences(of: "_", with: "."))
+        }
+        return restored
     }
 
     /// A name joined by dots, as GitHub renames release files, "Moon.Garden.v1.2", with underscores

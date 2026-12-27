@@ -569,6 +569,36 @@ final class FilenameMetadataParserTests: XCTestCase {
         XCTAssertEqual(FilenameMetadataParser.parse(filename: "Moon Garden [v0.16.1+trial].gb").buildMetadata.versionString, "0.16.1+trial")
     }
 
+    func testAVersionWhoseDotsBecameUnderscoresIsRead() {
+        for (filename, version, name) in [
+            ("Moon Garden [v1_4_0-rc1].gbc", "1.4.0-rc1", "v1.4.0-rc1"),
+            ("Moon Garden [v1_1].gbc", "1.1", "v1.1"),
+            ("Moon Garden [v1_13-dx_7].gbc", "1.13-dx.7", "v1.13-dx.7"),
+            ("Moon Garden [v1_0_0-rc3+round20].gbc", "1.0.0-rc3+round20", "v1.0.0-rc3+round20"),
+            ("Moon Garden [v1_0_0-rc3_round20].gbc", "1.0.0-rc3", "v1.0.0-rc3 · round20"),
+            ("Moon Garden [v1_4_0] (1).gbc", "1.4.0", "v1.4.0"),
+            ("Moon Garden [1_4_0].gbc", "1.4.0", "v1.4.0"),
+            ("Moon Garden (Rev 0_2_0).gbc", "0.2.0", "v0.2.0"),
+            ("Moon Garden v1_4_0.gbc", "1.4.0", "v1.4.0"),
+            ("moon-garden-0_3_0+live1.gbc", "0.3.0+live1", "v0.3.0+live1"),
+            ("Moon_Garden_v1_4_0_beta.gbc", "1.4.0", "v1.4.0 · Beta"),
+        ] {
+            let parsed = FilenameMetadataParser.parse(filename: filename)
+            XCTAssertEqual(parsed.suggestedTitle, "Moon Garden", filename)
+            XCTAssertEqual(parsed.buildMetadata.versionString, version, filename)
+            XCTAssertEqual(parsed.suggestedBuildName, name, filename)
+            XCTAssertEqual(parsed.unknownGroups, [], filename)
+        }
+        let hack = FilenameMetadataParser.parse(filename: "Moon Garden (USA) [Night patch by Jane v0_3].gb")
+        XCTAssertEqual(hack.buildMetadata, BuildImportMetadata(
+            region: "USA", versionString: "0.3", baseTitle: "Moon Garden", hackTitle: "Night patch", author: "Jane"
+        ))
+        for filename in ["Moon_Garden_2.gb", "Moon_Garden_1_2.gb", "Level 1_2.gb", "Moon Garden [b1].gb", "Moon Garden (v1_6b).gb"] {
+            XCTAssertNil(FilenameMetadataParser.parse(filename: filename).buildMetadata.versionString, filename)
+        }
+        XCTAssertEqual(FilenameMetadataParser.parse(filename: "Moon Garden [v1_4_0].gbc").originalBaseName, "Moon Garden [v1_4_0]")
+    }
+
     func testAVersionAfterTheTagsIsRead() {
         let region = FilenameMetadataParser.parse(filename: "Moon Garden (USA) v1.2.gb")
         XCTAssertEqual(region.buildMetadata, BuildImportMetadata(region: "USA", versionString: "1.2"))

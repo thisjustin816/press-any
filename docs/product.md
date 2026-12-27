@@ -651,7 +651,8 @@ isn't stored.
   title.
 - A version is still read when a download changes the name around it: dots for spaces, as GitHub
   names release files ("Moon.Garden.v1.4.0"), brackets turned into underscores, hyphens or nothing,
-  and a copy's "(1)", " 2" or " copy", which is dropped. A dotted name with no version keeps its
+  dots in the version turned into underscores ("[v1_4_0-rc1]"), and a copy's "(1)", " 2" or
+  " copy", which is dropped. A dotted name with no version keeps its
   dots, so "Dr.Mario" keeps its title.
 - Words after the first tag are read as one more tag: "Moon Garden (USA) v1.2" is version 1.2. When
   a tag already gives the version, they are the status, so "Moon Garden [v1.0] night fix" is
