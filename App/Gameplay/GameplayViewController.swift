@@ -396,7 +396,7 @@ final class GameplayViewController: UIViewController {
     /// Whether something is held that rewinds the game, for tests.
     var isRewinding: Bool { !rewindHolds.isEmpty }
     /// What the rewind badge says while it shows, for tests.
-    var undoLoadedState: (() -> Void)? { undoNotice?.onAction }
+    var undoLoadedState: (() -> Void)? { undoNotice?.superview == nil ? nil : undoNotice?.onAction }
     var rewindBadgeText: String? { rewindBadge.isHidden ? nil : rewindBadge.text }
     /// Holds or lets go of the paused overlay's Rewind button, or nil when it isn't showing, for tests.
     var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }

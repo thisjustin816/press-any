@@ -290,10 +290,12 @@ final class RewindGameplayTests: XCTestCase {
         defer { window.isHidden = true }
         _ = gameplay.prepareGameMenu()
         window.layoutIfNeeded()
-        let button = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? RewindButton }.first)
+        let button = try XCTUnwrap(gameplay.view.subviews.flatMap { $0.subviews }.compactMap { $0 as? RewindButton }.first)
         XCTAssertFalse(button.isHidden)
+        let controls = try XCTUnwrap(button.superview)
         XCTAssertGreaterThan(button.frame.width, 0)
-        XCTAssertGreaterThanOrEqual(button.frame.minX, 0)
+        XCTAssertGreaterThanOrEqual(controls.frame.minX, 0)
+        XCTAssertLessThanOrEqual(controls.frame.maxX, 320, "Resume, beside it, stays on the screen too")
     }
 
     func testAChosenSlowSpeedStaysUntilNormalOrFastForward() throws {
