@@ -33,3 +33,4 @@ Also new
 - Import Files takes several ROMs at once and shows them in one list, each with the save named after it
 - Loading a state offers Undo, which takes you back to where you were
 - One Preset at the top of Settings covers every game on every system
+- Settings is easier to find your way around, and a game's own settings start with what you changed for it

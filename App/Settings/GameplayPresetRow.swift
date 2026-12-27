@@ -3,8 +3,8 @@ import EmulatorDomain
 import Foundation
 import SwiftUI
 
-/// The Gameplay preset for one scope, or for every game when it has no system. Every built-in preset is free; Custom is shown when the
-/// settings under Customize match none of them.
+/// The Gameplay preset for one scope, or for every game when it has no system. Every built-in preset
+/// is free; Custom is shown when the settings under Customize match none of them.
 struct GameplayPresetRow: View {
     let scope: SettingsScope
     let system: GameSystem?
@@ -16,12 +16,16 @@ struct GameplayPresetRow: View {
     let store: any SettingsStore
     @ObservedObject var plus: PlusStore
     let refreshToken: Int
+    /// On a Game's or Build's short page: the row says only what it changed from.
+    var isShort = false
     let onChange: () -> Void
 
     /// The systems whose own settings win over the preset for every game.
     var systems: [GameSystem] = []
 
     @State private var preset: GameplayPreset = .standard
+    /// The preset this scope would play without its own choice, on the short page once it has one.
+    @State private var changedFrom: GameplayPreset?
     @State private var systemsWithTheirOwn: [GameSystem] = []
     @State private var errorMessage: String?
 
@@ -50,9 +54,11 @@ struct GameplayPresetRow: View {
                     PlusTitle(showsBadge: preset == .custom && !plus.isUnlocked) {
                         Text("Preset").foregroundStyle(Color.primary)
                     }
-                    Text(errorMessage ?? note)
-                        .font(.subheadline)
-                        .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
+                    if let text = errorMessage ?? note {
+                        Text(text)
+                            .font(.subheadline)
+                            .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
+                    }
                 }
                 // A menu's label is centered otherwise.
                 .multilineTextAlignment(.leading)
@@ -66,7 +72,7 @@ struct GameplayPresetRow: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Gameplay Preset")
-        .accessibilityValue("\(preset.displayName), \(errorMessage ?? note)")
+        .accessibilityValue([preset.displayName, errorMessage ?? note].compactMap { $0 }.joined(separator: ", "))
         .onAppear(perform: load)
         .onChange(of: refreshToken) { load() }
         .onChange(of: hardware) { load() }
@@ -82,7 +88,8 @@ struct GameplayPresetRow: View {
         }
     }
 
-    private var note: String {
+    private var note: String? {
+        if isShort { return changedFrom.map { "Default is \($0.displayName)" } }
         let detail = Self.detail(preset, plusUnlocked: plus.isUnlocked)
         guard !systemsWithTheirOwn.isEmpty else { return detail }
         let names = systemsWithTheirOwn.map(\.displayName).formatted(.list(type: .and))
@@ -131,10 +138,20 @@ struct GameplayPresetRow: View {
         }
     }
 
+    private func inheritedPreset(_ settings: GameplayPresetSettings, system: GameSystem) -> GameplayPreset {
+        switch scope {
+        case .app, .system: settings.presetForAllGames(hardware: hardware)
+        case .game: settings.resolvedPreset(system: system, hardware: hardware)
+        case .build: settings.resolvedPreset(system: system, gameID: gameID, hardware: hardware)
+        }
+    }
+
     private func load() {
         let settings = GameplayPresetSettings(store: store)
         if let system {
             preset = settings.resolvedPreset(system: system, gameID: gameID, buildID: buildID, hardware: hardware)
+            guard isShort else { return }
+            changedFrom = settings.setsItsOwn(at: scope) ? inheritedPreset(settings, system: system) : nil
         } else {
             preset = settings.presetForAllGames(hardware: hardware)
             systemsWithTheirOwn = systems.filter { settings.setsItsOwn(at: .system($0)) }

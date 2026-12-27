@@ -28,9 +28,11 @@ extension MenuScreenshots {
         try step("Left Shoulder", in: app, then: "settings-controller-shortcuts")
         back(in: app)
         back(in: app)
-        try open("Playing", in: app)
-        scrollTo(app.staticTexts["Rewind"].firstMatch, in: app)
-        try save("settings-playing")
+        try open("Sound and Speed", in: app)
+        try save("settings-sound-and-speed")
+        back(in: app)
+        try open("Saves and States", in: app)
+        try save("settings-saves-and-states")
         back(in: app)
         try open("Press Any Plus", in: app)
         try save("plus")
@@ -38,9 +40,8 @@ extension MenuScreenshots {
 
     func testVersion2SettingsWithoutPlus() throws {
         let app = try launchVersion2("settings", plus: false)
-        try open("Playing", in: app)
-        scrollTo(app.staticTexts["Rewind"].firstMatch, in: app)
-        try save("settings-playing-without-plus")
+        try open("Saves and States", in: app)
+        try save("settings-saves-and-states-without-plus")
         back(in: app)
         try open("Press Any Plus", in: app)
         try save("plus-locked")
@@ -313,8 +314,10 @@ extension MenuScreenshots {
         let settings = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first(where: \.isHittable)
         try XCTUnwrap(settings).tap()
         let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit Layout")).firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 5), "the settings over the game offer the editor")
+        sleep(1)
         try save("settings-over-game")
+        // At the end of the settings, under Every Game.
+        scrollTo(edit, in: app)
         edit.tap()
     }
 

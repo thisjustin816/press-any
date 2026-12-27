@@ -60,7 +60,15 @@ extension MenuScreenshots {
         press(more.buttons["game.moreMenu"])
         try record("game-4-more-menu", in: more, audits: false)
         press(more.buttons["Game Settings"])
-        try pages("game-5-settings", count: 3, in: more)
+        try record("game-5-settings", in: more)
+        press(row(starting: "Fast Forward Speed", in: more))
+        press(more.buttons["4×"].firstMatch)
+        press(more.navigationBars.buttons["Done"])
+        press(more.buttons["game.moreMenu"])
+        press(more.buttons["Game Settings"])
+        try record("game-5-settings-changed", in: more, audits: false)
+        press(more.buttons["scopedSettings.all"])
+        try pages("game-5-settings-all", count: 3, in: more)
         let build = try launchJourney("game:\(settings.gameROM)")
         let row = build.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch
         if row.waitForExistence(timeout: 10) { row.press(forDuration: 1) }
@@ -101,13 +109,13 @@ extension MenuScreenshots {
             if !plus { try pages("settings-0", count: 2, in: app) }
             let titles = plus
                 ? ["Game Boy", "Press Any Plus"]
-                : ["Game Boy", "Game Boy Color", "Game Boy Advance", "Display", "Controls", "Playing", "App Icon",
+                : ["Game Boy", "Game Boy Color", "Game Boy Advance", "Display", "Controls", "Sound and Speed", "Saves and States", "App Icon",
                    "Library", "Press Any Plus", "What’s New", "How Press Any Works"]
             for (index, title) in titles.enumerated() {
                 let page = try launchJourney("settings", plus: plus)
                 _ = page.navigationBars["Settings"].waitForExistence(timeout: 30)
                 press(row(starting: title, in: page))
-                let count = ["Playing", "Press Any Plus", "Game Boy"].contains(title) ? 4 : title == "Controls" ? 3 : 2
+                let count = ["Saves and States", "Display", "Press Any Plus", "Game Boy"].contains(title) ? 4 : title == "Controls" ? 3 : 2
                 let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
                 try pages("settings-\(index + 1)-\(slug)\(owned)", count: count, in: page)
             }
@@ -165,7 +173,7 @@ extension MenuScreenshots {
             press(app.buttons["Game Menu"])
             press(row(starting: item, in: app))
             sleep(1)
-            try pages("play-opens-\(name)", count: name == "cheats" ? 1 : 3, in: app)
+            try pages("play-opens-\(name)", count: name == "cheats" ? 1 : 2, in: app)
         }
         let app = try launchJourney("play:sgb-packets.gb")
         _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
