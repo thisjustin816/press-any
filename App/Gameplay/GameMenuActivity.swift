@@ -17,6 +17,8 @@ struct GameMenuActivity: Equatable {
         case linkedNearby
         /// The cable to a nearby iPhone came out by itself, until the game menu has been open.
         case linkLost
+        /// For as long as the game runs fast.
+        case fastForward
         /// For as long as the game runs slowed.
         case slowMotion
     }
@@ -36,7 +38,7 @@ struct GameMenuActivity: Equatable {
         case .recording:
             return Action(title: nil, image: "stop.fill", compactImage: "stop.fill", label: "Stop Recording",
                           identifier: "gameMenu.stopRecording", color: .systemRed)
-        case .recordingSaving, .printing, .linkedNearby, .linkLost, .slowMotion:
+        case .recordingSaving, .printing, .linkedNearby, .linkLost, .fastForward, .slowMotion:
             return nil
         case .recordingSaved:
             return Action(title: "View", image: nil, compactImage: "photo.on.rectangle", label: "View Recording",
@@ -150,7 +152,7 @@ final class GameMenuActivityFace: UIView {
         case .printing, .recordingSaving:
             mark.isHidden = true
             spinner.startAnimating()
-        case .recording, .recordingSaved, .printReady, .linked, .linkedNearby, .linkLost, .slowMotion:
+        case .recording, .recordingSaved, .printReady, .linked, .linkedNearby, .linkLost, .fastForward, .slowMotion:
             spinner.stopAnimating()
             let saved = activity.kind == .recordingSaved
             mark.isHidden = isCompact && !recording && !saved
@@ -159,6 +161,7 @@ final class GameMenuActivityFace: UIView {
             case .recordingSaved: "checkmark.circle.fill"
             case .linked, .linkedNearby: "cable.connector"
             case .linkLost: "exclamationmark.triangle.fill"
+            case .fastForward: "forward.fill"
             case .slowMotion: "tortoise.fill"
             default: "printer.fill"
             }

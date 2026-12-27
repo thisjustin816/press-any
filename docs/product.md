@@ -946,7 +946,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   the game saved after the state was taken. The save is still written each time, since a cartridge clock
   keeps time in it. A state loaded while the game is paused shows its
   own picture at once, without the game moving on.
-- **Quick Save and Quick Load.** In the game menu's icon row, Quick Save replaces the exact
+- **Quick Save and Quick Load.** In the game menu's top row, Quick Save replaces the exact
   Build + Save Profile's Quick State in place, with no naming prompt, and confirms "State saved."
   Quick Load uses the same load checks and backup prompt as loading any state, and is disabled
   when there is no Quick State. Quick States appear as "Quick Save" with their date in the game
@@ -1015,8 +1015,9 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
 - **Resume Games** (Always by default; Ask or Never; App, System, Game or Build) decides whether a
   restorable Auto State is used, offered or ignored, at launch, on a background-session reopen,
   and when returning to the app. Crash recovery is a separate, explicit choice.
-- **Menu order.** The game menu keeps one order however it opens: the icon row, States, Cheats,
-  Speed, Capture, Accessories, Settings, then Restart and Close Game last (see Game menu). iOS reverses a menu that opens upward
+- **Menu order.** The game menu keeps one order however it opens: Fast Forward, Quick Save and
+  Quick Load, States, Cheats, Speed, Capture, Link Cable, Settings, then Close Game, Restart and Resume.
+  In landscape those three come second (see Game menu). iOS reverses a menu that opens upward
   unless told otherwise, so the menu's button asks for a fixed order: it sits in one place and always
   opens upward. Every other menu keeps the system's default, which puts the first item nearest
   where it was opened, as in Photos and Files.
@@ -1317,22 +1318,24 @@ fingers reach them over the top while the thumbs stay on the tiles.
   > Tap Game for Menu (off by default) lets a tap on the picture open it too, but only for a touch
   that lands there, so a sliding thumb doesn't. VoiceOver finds it as the Game Menu button. The
   first game played says "Tap Press Any for the menu" once.
-- Opening the menu stops frames and audio and releases held input. A row of icons at the top
-  holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
+- Opening the menu stops frames and audio and releases held input. A row of buttons at the top,
+  each with a word under its icon, holds Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
-  pictures and dates; then Cheats, Speed (see Speed), Capture, Accessories, Settings, and Restart
-  beside Close Game, in red, in their own section. Speed names a speed other than normal, and
-  Accessories a link.
-- **Accessories** holds what plugs into the console, Link Cable and Game Boy Printer, each under its own
-  heading. A Game Boy Advance game has only Link Cable, so that is the row itself.
+  pictures and dates; then Cheats, Speed (see Speed), Capture, Link Cable and Settings, and a second
+  row of buttons with Close Game, Restart and Resume. Speed names a speed other than normal, and
+  Link Cable a link.
+- **Link Cable** is one row on every console. On a Game Boy it also has Game Boy Printer, which plugs into
+  the same port, under its own heading.
+- In landscape the menu is taller than a small iPhone's screen, so the row with Close Game comes right
+  after the top one, where it shows without scrolling.
 - A cartridge with its own hardware adds one row above States: Recenter Tilt, Sunlight or Game Boy
   Camera.
-- The menu has at most eight rows below the icons, and nine with a cartridge's own, which keeps
+- The menu has at most six rows between its rows of buttons, and seven with a cartridge's own, which keeps
   Close Game on screen in portrait at the default text size. A new feature goes inside a row: a moment to go back to
   in States, how the game runs in Speed, something to keep in Capture, something plugged in under
-  Accessories, codes and memory in Cheats, and a choice made once in Settings.
-- The game stays paused after the menu closes, after changing the speed and after returning from
-  another app, until the player chooses Resume. A paused game's Resume
+  Link Cable, codes and memory in Cheats, and a choice made once in Settings.
+- Choosing a speed plays on, and so does Quick Save once the state is saved. Otherwise the game stays
+  paused after the menu closes and after returning from another app, until the player chooses Resume. A paused game's Resume
   button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
   controller button press resumes too: face buttons, Start/Menu, Select/Options, shoulders,
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
@@ -1349,7 +1352,7 @@ fingers reach them over the top while the thumbs stay on the tiles.
 
 ### Link cable
 
-**Link Cable**, under Accessories in the game menu, links the open library game to a game on a nearby iPhone, or to
+**Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
 another game on the same one. Link play is free, infrared included.
 
 #### Nearby iPhone
@@ -1707,7 +1710,7 @@ emulation is later work.
 - **Speed** in the game menu lists 0.25×, 0.5×, 0.75×, Normal and Fast Forward with a check mark on
   the one in use. Normal ends either of the others. With two linked games on one iPhone the slow
   speeds are off, and with a nearby iPhone all of Speed is.
-- **Fast Forward**, in Speed and the icon row, runs at Fast Forward Speed: 1.5×, 2× (default), 3×, 4×, 8× or
+- **Fast Forward**, in Speed and the menu's top row, runs at Fast Forward Speed: 1.5×, 2× (default), 3×, 4×, 8× or
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
@@ -1729,7 +1732,7 @@ emulation is later work.
   picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
   about two seconds each time, and VoiceOver says how far the game went and how much is left. A
   touch of the button too short to see says to hold it.
-- Without Plus, Speed in the game menu lists **Rewind (Plus)**, which opens the Plus screen, and the paused game
+- Without Plus, Speed in the game menu lists **Slow Motion (Plus)** and **Rewind (Plus)**, which open the Plus screen, and the paused game
   shows no Rewind button.
 - **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
   applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
@@ -2358,7 +2361,7 @@ Game notes and timestamped gameplay notes; each Build already has a plain-text n
 
 ### Game Boy Printer (v1.1)
 
-Accessories in the game menu has **Game Boy Printer** in library play and Quick Play. **Connect Printer**
+Link Cable in the game menu has **Game Boy Printer** in library play and Quick Play. **Connect Printer**
 toggles the attachment for the current session; it starts connected. The game prints through its normal link-port
 commands. The logo shows **Receiving print...** and **Printing...** with a spinner while data is
 transferred and printed. When output arrives it shows **Print ready** and a **View** button, which
@@ -2371,7 +2374,7 @@ until the print is viewed or the next one starts.
 While something is going on, the wordmark logo on the controller turns into a dark capsule that
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
-recording first, then the printer, or which of two linked games is on screen, then a link, a lost link and Slow Motion's speed, with **+1** when two are going on; the game menu shows both.
+recording first, then the printer, or which of two linked games is on screen, then a link, a lost link and Fast Forward's or Slow Motion's speed, with **+1** when two are going on; the game menu shows both.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
 where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape
@@ -2471,7 +2474,7 @@ and a bit that follows a quiet longer than 5.12 ms starts a new byte, so the gam
 is read correctly and a game that retries prints. The timings come from the printer's firmware run in an emulator; how far
 a margin unit feeds the paper was not measured on a printer.
 
-**Printer Log**, under Game Boy Printer in the game menu's Accessories, lists what the printer made of the game's
+**Printer Log**, under Game Boy Printer in the game menu's Link Cable, lists what the printer made of the game's
 traffic this session, newest first: each packet with its command, size and the status byte the
 game read back, its flags named (busy, image full, unprocessed data, packet error and the rest), and
 a status check only when its answer changes. Packets the printer dropped or refused carry a line

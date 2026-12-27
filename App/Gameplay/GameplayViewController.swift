@@ -517,13 +517,16 @@ final class GameplayViewController: UIViewController {
         ])
     }
 
-    /// Eight rows at most, and one more for a cartridge with its own hardware, which keeps Close Game on
-    /// screen. A new feature goes inside the row it fits, or in Settings when it's chosen once.
+    /// Six rows at most between two rows of buttons, and one more for a cartridge with its own hardware,
+    /// which keeps Close Game on screen. In landscape the menu is taller than the screen, so there the
+    /// buttons that leave come before the list. A new feature goes inside the row it fits, or in Settings when it's chosen once.
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
         let states = playableStates
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: Self.quickState(in: saved))]
+        let exitsFirst = traitCollection.verticalSizeClass == .compact
+        if exitsFirst { elements.append(makeExitControls()) }
         elements += makeCartridgeElements()
         if onAddToLibrary != nil {
             elements.append(UIAction(
@@ -544,27 +547,18 @@ final class GameplayViewController: UIViewController {
         }
         elements.append(makeSpeedMenu())
         elements.append(makeCaptureMenu())
-        if let accessories = makeAccessoriesElement() { elements.append(accessories) }
+        if let linkCable = makeLinkCableElement() { elements.append(linkCable) }
         if onOpenSettings != nil {
             elements.append(UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in
                 self?.openSettings()
             })
-        }
-        let restart = UIAction(
-            title: "Restart", subtitle: nearbyLink == nil ? nil : Self.offWhileLinkedNote,
-            image: UIImage(systemName: "arrow.counterclockwise"), attributes: nearbyLink == nil ? [] : .disabled
-        ) { [weak self] _ in
-            self?.restartTapped()
-        }
-        let close = UIAction(title: "Close Game", image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
-            self?.finishFromMenu(.close)
         }
         #if DEBUG
         elements.append(UIAction(title: "Crash App (Debug)", attributes: .destructive) { _ in
             fatalError("Device crash-recovery check")
         })
         #endif
-        elements.append(UIMenu(options: .displayInline, children: [restart, close]))
+        if !exitsFirst { elements.append(makeExitControls()) }
         return elements
     }
 
@@ -598,31 +592,25 @@ final class GameplayViewController: UIViewController {
         return elements
     }
 
-    /// What plugs into the console: the link cable and the printer, each in its own section. Only the
-    /// link cable plugs into a Game Boy Advance game here, so there it is the row itself.
-    private func makeAccessoriesElement() -> UIMenuElement? {
-        let title = "Link Cable", image = UIImage(systemName: "cable.connector")
-        let linkStatus: String? = nearbyLink != nil ? "Linked" : linkedGames.map { "Linked to \($0.otherName)" }
-        let linkItems = makeLinkCableItems()
-        let needsLibrary: UIAction? = linkItems.isEmpty && onAddToLibrary != nil
-            ? UIAction(title: title, subtitle: "Add to Library to link games", image: image, attributes: .disabled) { _ in }
-            : nil
-        guard console != .gameBoyAdvance else {
-            return linkItems.isEmpty ? needsLibrary : UIMenu(title: title, subtitle: linkStatus, image: image, children: linkItems)
-        }
-        var sections: [UIMenuElement] = []
-        if let needsLibrary {
-            sections.append(needsLibrary)
-        } else if !linkItems.isEmpty {
-            sections.append(UIMenu(title: title, options: .displayInline, children: linkItems))
-        }
+    /// What plugs into the link port: a cable to another game, and the printer where the console has one.
+    private func makeLinkCableElement() -> UIMenuElement? {
+        let title = "Link Cable", image = UIImage(systemName: "cable.connector"), addToLibrary = "Add to Library to link games"
+        var sections = makeLinkCableItems()
         if runtime.supportsPrinter {
+            if sections.isEmpty, onAddToLibrary != nil {
+                sections = [UIAction(
+                    title: "Nearby iPhone…", subtitle: addToLibrary,
+                    image: UIImage(systemName: "iphone.gen3.radiowaves.left.and.right"), attributes: .disabled
+                ) { _ in }]
+            }
             sections.append(UIMenu(title: "Game Boy Printer", options: .displayInline, children: makePrinterItems()))
         }
-        guard !sections.isEmpty else { return nil }
-        return UIMenu(
-            title: "Accessories", subtitle: linkStatus, image: image, children: sections
-        )
+        guard !sections.isEmpty else {
+            guard onAddToLibrary != nil else { return nil }
+            return UIAction(title: title, subtitle: addToLibrary, image: image, attributes: .disabled) { _ in }
+        }
+        let status: String? = nearbyLink != nil ? "Linked" : linkedGames.map { "Linked to \($0.otherName)" }
+        return UIMenu(title: title, subtitle: status, image: image, children: sections)
     }
 
     /// Empty where the game can't link.
@@ -1042,7 +1030,13 @@ final class GameplayViewController: UIViewController {
             ))
         }
         if let linkLoss { activities.append(linkLoss) }
-        if let slowMotion, !isFastForwarding {
+        if isFastForwarding {
+            let speed = fastForwardSpeed.displayName
+            activities.append(GameMenuActivity(
+                kind: .fastForward, text: "\(speed) speed", shortText: fastForwardSpeed == .unlimited ? "Fast" : speed,
+                spokenText: "Fast Forward, \(speed)"
+            ))
+        } else if let slowMotion {
             let speed = slowMotion.displayName
             activities.append(GameMenuActivity(kind: .slowMotion, text: "\(speed) speed", shortText: speed, spokenText: "Slow Motion, \(speed)"))
         }
@@ -1059,7 +1053,7 @@ final class GameplayViewController: UIViewController {
             showCaptures()
         case .printReady: showPrinterPrints()
         case .linked: finish(.switchGames)
-        case .recordingSaving, .printing, .linkedNearby, .linkLost, .slowMotion: break
+        case .recordingSaving, .printing, .linkedNearby, .linkLost, .fastForward, .slowMotion: break
         }
     }
 
@@ -1229,40 +1223,59 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    /// The row of icons at the top of the game menu: pause or resume, fast forward, Quick Save and
-    /// Quick Load. Quick Play has no states, so its Quick Save and Quick Load are disabled.
+    /// The buttons at the top of the game menu. Fast Forward and Quick Save play on; a loaded state waits
+    /// for Resume. Quick Play has no states, so its Quick Save and Quick Load are disabled.
     private func makeQuickControls(canSave: Bool, quick: SaveState?) -> UIMenu {
-        let pauseOrResume = pausedOverlay.isHidden
-            ? UIAction(title: "Pause", image: UIImage(systemName: "pause.fill")) { [weak self] _ in
-                self?.pauseGameplay()
-            }
-            : UIAction(title: "Resume", image: UIImage(systemName: "play.fill")) { [weak self] _ in
+        Self.buttonRow([
+            UIAction(
+                title: "Fast Forward",
+                image: UIImage(systemName: "forward.fill"),
+                attributes: nearbyLink == nil ? [] : .disabled,
+                state: fastForward ? .on : .off
+            ) { [weak self] _ in
+                self?.toggleFastForward()
                 self?.resumeTapped()
-            }
-        let fastForwardToggle = UIAction(
-            title: "Fast Forward",
-            image: UIImage(systemName: "forward.fill"),
-            attributes: nearbyLink == nil ? [] : .disabled,
-            state: fastForward ? .on : .off
-        ) { [weak self] _ in
-            self?.toggleFastForward()
-        }
-        let quickSave = UIAction(
-            title: "Quick Save",
-            image: UIImage(systemName: "tray.and.arrow.down"),
-            attributes: canSave ? [] : .disabled
-        ) { [weak self] _ in
-            self?.saveState(quick: true)
-        }
-        let quickLoad = UIAction(
-            title: "Quick Load",
-            image: UIImage(systemName: "tray.and.arrow.up"),
-            attributes: quick == nil ? .disabled : []
-        ) { [weak self] _ in
-            if let quick { self?.loadState(quick) }
-        }
-        let row = UIMenu(options: .displayInline, children: [pauseOrResume, fastForwardToggle, quickSave, quickLoad])
-        row.preferredElementSize = .small
+            },
+            UIAction(
+                title: "Quick Save",
+                image: UIImage(systemName: "tray.and.arrow.down"),
+                attributes: canSave ? [] : .disabled
+            ) { [weak self] _ in
+                self?.saveState(quick: true, resumes: true)
+            },
+            UIAction(
+                title: "Quick Load",
+                image: UIImage(systemName: "tray.and.arrow.up"),
+                attributes: quick == nil ? .disabled : []
+            ) { [weak self] _ in
+                if let quick { self?.loadState(quick) }
+            },
+        ])
+    }
+
+    /// Leaves the paused game, or goes back to it. Restart, which asks first, keeps Close Game and
+    /// Resume apart.
+    private func makeExitControls() -> UIMenu {
+        Self.buttonRow([
+            UIAction(title: "Close Game", image: UIImage(systemName: "xmark")) { [weak self] _ in
+                self?.finishFromMenu(.close)
+            },
+            UIAction(
+                title: "Restart", image: UIImage(systemName: "arrow.counterclockwise"),
+                attributes: nearbyLink == nil ? [] : .disabled
+            ) { [weak self] _ in
+                self?.restartTapped()
+            },
+            UIAction(title: "Resume", image: UIImage(systemName: "play.fill")) { [weak self] _ in
+                self?.resumeTapped()
+            },
+        ])
+    }
+
+    /// Buttons side by side with a word under each, which the system does for three at most.
+    private static func buttonRow(_ actions: [UIAction]) -> UIMenu {
+        let row = UIMenu(options: .displayInline, children: actions)
+        row.preferredElementSize = .medium
         return row
     }
 
@@ -1275,32 +1288,42 @@ final class GameplayViewController: UIViewController {
         saved.first { $0.kind == .quick }
     }
 
-    /// The speeds the game can run at, slowest first, and Rewind where it needs Plus. With Plus, Rewind
-    /// is a button on the paused game.
+    /// The speeds the game can run at, slowest first; choosing one plays on. Without Plus, Slow Motion and
+    /// Rewind are one row each. With it, Rewind is a button on the paused game.
     private func makeSpeedMenu() -> UIMenuElement {
         let title = "Speed", image = "gauge.with.dots.needle.50percent"
         guard nearbyLink == nil else { return Self.offWhileLinked(title, image: image) }
-        let gate = plusGate
-        let slowed = SlowMotionSpeed.allCases.map { speed in
+        let gate = plusGate, needsPlus = gate.isLocked(true)
+        let slowed = needsPlus ? [] : SlowMotionSpeed.allCases.map { speed in
             UIAction(
-                title: gate.label(speed.displayName, needsPlus: true), subtitle: isLinked ? Self.offWhileLinkedNote : nil,
+                title: speed.displayName, subtitle: isLinked ? Self.offWhileLinkedNote : nil,
                 attributes: isLinked ? .disabled : [], state: speed == slowMotion ? .on : .off
-            ) { [weak self] _ in self?.chooseSlowMotion(speed) }
+            ) { [weak self] _ in
+                self?.chooseSlowMotion(speed)
+                self?.resumeTapped()
+            }
         }
         let normal = UIAction(title: "Normal", state: slowMotion == nil && !fastForward ? .on : .off) { [weak self] _ in
             self?.returnToNormalSpeed()
+            self?.resumeTapped()
         }
         let fast = UIAction(
             title: "Fast Forward (\(fastForwardSpeed.displayName))", state: fastForward ? .on : .off
         ) { [weak self] _ in
-            guard let self, !self.fastForward else { return }
-            self.toggleFastForward()
+            guard let self else { return }
+            if !self.fastForward { self.toggleFastForward() }
+            self.resumeTapped()
         }
         var children: [UIMenuElement] = [UIMenu(options: [.displayInline, .singleSelection], children: slowed + [normal, fast])]
-        if plus != nil, gate.isLocked(true), !isLinked {
-            children.append(UIAction(
-                title: gate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")
-            ) { [weak self] _ in self?.openPlus(for: .rewind) })
+        if plus != nil, needsPlus, !isLinked {
+            children.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: gate.label("Slow Motion", needsPlus: true), image: UIImage(systemName: "tortoise.fill")) { [weak self] _ in
+                    self?.openPlus(for: .slowMotion)
+                },
+                UIAction(title: gate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")) { [weak self] _ in
+                    self?.openPlus(for: .rewind)
+                },
+            ]))
         }
         return UIMenu(
             title: title, subtitle: slowMotion?.displayName ?? (fastForward ? fastForwardSpeed.displayName : nil),
@@ -1362,7 +1385,8 @@ final class GameplayViewController: UIViewController {
         }
     }
 
-    private func saveState(quick: Bool = false, slot: Int? = nil) {
+    /// `resumes` plays on once the state is saved.
+    private func saveState(quick: Bool = false, slot: Int? = nil, resumes: Bool = false) {
         guard runtime is any SaveStateRuntime else { return }
         holdFrames()
         if !quick, slot == nil, nameNewStates {
@@ -1375,11 +1399,11 @@ final class GameplayViewController: UIViewController {
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.releaseFrames() })
             present(alert, animated: true)
         } else {
-            finishSavingState(quick: quick, slot: slot)
+            finishSavingState(quick: quick, slot: slot, resumes: resumes)
         }
     }
 
-    private func finishSavingState(quick: Bool = false, slot: Int? = nil, label: String? = nil) {
+    private func finishSavingState(quick: Bool = false, slot: Int? = nil, label: String? = nil, resumes: Bool = false) {
         defer { releaseFrames() }
         guard let states = runtime as? any SaveStateRuntime else { return }
         do {
@@ -1390,6 +1414,7 @@ final class GameplayViewController: UIViewController {
                 _ = try quick ? states.saveQuickState() : states.saveManualState(label: label)
                 showTransientMessage("State saved.")
             }
+            if resumes { resumeTapped() }
         } catch {
             showTransientMessage("Couldn’t save the state: \(error)")
         }

@@ -204,8 +204,8 @@ extension MenuScreenshots {
         _ = menu.waitForExistence(timeout: 10)
         sleep(4)
         menu.tap()
-        try openSubmenu("Accessories", openedFrom: menu, in: app)
-        try save("menu-accessories")
+        try openSubmenu("Link Cable", openedFrom: menu, in: app)
+        try save("menu-link-cable")
         app.buttons["Nearby iPhone…"].firstMatch.tap()
         // The first search asks for the local network, over the sheet that says why.
         sleep(4)
