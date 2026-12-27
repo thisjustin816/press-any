@@ -314,7 +314,7 @@ final class RewindGameplayTests: XCTestCase {
 
         gameplay.chooseSlowMotion(.threeQuarters)
         let row = try XCTUnwrap(gameplay.prepareGameMenu().first as? UIMenu)
-        let fastForward = try XCTUnwrap(row.children.compactMap { $0 as? UIAction }.first { $0.title == "Fast Forward" })
+        let fastForward = try XCTUnwrap(row.children.compactMap { $0 as? UIAction }.first { $0.title == "2× Speed" })
         let button = UIButton(type: .system)
         button.addAction(fastForward, for: .touchUpInside)
         button.sendActions(for: .touchUpInside)

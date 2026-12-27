@@ -1319,7 +1319,8 @@ fingers reach them over the top while the thumbs stay on the tiles.
   that lands there, so a sliding thumb doesn't. VoiceOver finds it as the Game Menu button. The
   first game played says "Tap Press Any for the menu" once.
 - Opening the menu stops frames and audio and releases held input. A row of buttons at the top,
-  each with a word under its icon, holds Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
+  each with a name under its icon, holds Fast Forward (named by its speed, "2× Speed", and highlighted
+  while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
   pictures and dates; then Cheats, Speed (see Speed), Capture, Link Cable and Settings, and a second
   row of buttons with Close Game, Restart and Resume. Speed names a speed other than normal, and

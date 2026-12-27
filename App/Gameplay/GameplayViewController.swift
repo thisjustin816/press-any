@@ -1228,7 +1228,8 @@ final class GameplayViewController: UIViewController {
     private func makeQuickControls(canSave: Bool, quick: SaveState?) -> UIMenu {
         Self.buttonRow([
             UIAction(
-                title: "Fast Forward",
+                // "Fast Forward" is too wide for a third of the row and would be hyphenated.
+                title: fastForwardSpeed == .unlimited ? "Unlimited" : "\(fastForwardSpeed.displayName) Speed",
                 image: UIImage(systemName: "forward.fill"),
                 attributes: nearbyLink == nil ? [] : .disabled,
                 state: fastForward ? .on : .off

@@ -641,7 +641,7 @@ final class MenuScreenshots: XCTestCase {
         func state(_ element: XCUIElement) -> String {
             element.exists ? (element.isHittable ? "shown" : "offscreen") : "missing"
         }
-        let first = app.buttons["Fast Forward"]
+        let first = app.buttons["2× Speed"]
         var steps: [String] = []
         for step in 1...4 {
             _ = first.waitForExistence(timeout: 5)
@@ -697,7 +697,7 @@ final class MenuScreenshots: XCTestCase {
         // Past the boot logo, so the menu opens over the game's own picture.
         sleep(4)
         menu.tap()
-        XCTAssertTrue(app.buttons["Fast Forward"].waitForExistence(timeout: 10), "the game menu opens")
+        XCTAssertTrue(app.buttons["2× Speed"].waitForExistence(timeout: 10), "the game menu opens")
         try expect(menuRow(item, in: app), then: name)
     }
 

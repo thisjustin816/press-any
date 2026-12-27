@@ -493,7 +493,7 @@ final class GameplayLifecycleTests: XCTestCase {
             return rows
         }
         let (gameplay, _, _) = makeGameplay()
-        let quick = ["Fast Forward", "Quick Save", "Quick Load"], exits = ["Close Game", "Restart", "Resume"]
+        let quick = ["2× Speed", "Quick Save", "Quick Load"], exits = ["Close Game", "Restart", "Resume"]
         gameplay.traitOverrides.verticalSizeClass = .regular
         XCTAssertEqual(buttonRows(gameplay), [0: quick, gameplay.prepareGameMenu().count - 1: exits])
         gameplay.traitOverrides.verticalSizeClass = .compact
@@ -543,7 +543,7 @@ final class GameplayLifecycleTests: XCTestCase {
         gameplay.onAddToLibrary = {}
         let items = gameplay.prepareGameMenu()
         let row = try XCTUnwrap(items.first as? UIMenu)
-        XCTAssertEqual(row.children.map(\.title), ["Fast Forward", "Quick Save", "Quick Load"])
+        XCTAssertEqual(row.children.map(\.title), ["2× Speed", "Quick Save", "Quick Load"])
         for title in ["Quick Save", "Quick Load"] {
             let action = try XCTUnwrap(items.allActions.first { $0.title == title })
             XCTAssertTrue(action.attributes.contains(.disabled), "\(title) needs a library game")

@@ -115,7 +115,7 @@ final class LinkCableTests: XCTestCase {
         gameplay.loadViewIfNeeded()
         gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         gameplay.view.layoutIfNeeded()
-        XCTAssertEqual(action("Fast Forward", in: gameplay)?.state, .on)
+        XCTAssertEqual(action("2× Speed", in: gameplay)?.state, .on)
         try logo(of: gameplay).onActivityAction?(.linked)
         XCTAssertEqual(carried, true)
         XCTAssertTrue(games.first.isLinked, "the games stay open for the next screen")
@@ -145,7 +145,7 @@ final class LinkCableTests: XCTestCase {
         XCTAssertEqual(menu("Link Cable", in: gameplay)?.subtitle, "Linked")
         XCTAssertNil(action("View Prints", in: gameplay))
         for title in [
-            "States", "Fast Forward", "Speed", "Quick Save", "Restart", "Start Recording", "Connect Printer",
+            "States", "2× Speed", "Speed", "Quick Save", "Restart", "Start Recording", "Connect Printer",
         ] {
             XCTAssertTrue(try XCTUnwrap(action(title, in: gameplay)).attributes.contains(.disabled), title)
         }
