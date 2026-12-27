@@ -131,8 +131,7 @@ extension MenuScreenshots {
             press(row(starting: "States", in: app))
             try record("play-gb-4-states-menu", in: app, audits: false)
         }
-        for (submenu, name) in [("Capture", "capture"), ("Sound", "sound"), ("Game Boy Printer", "printer"),
-                                ("Link Cable", "link"), ("Slow Motion", "slow-motion")] {
+        for (submenu, name) in [("Capture", "capture"), ("Accessories", "accessories"), ("Speed", "speed")] {
             let app = try launchJourney("play:sgb-packets.gb")
             _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
             sleep(3)
@@ -140,15 +139,22 @@ extension MenuScreenshots {
             press(row(starting: submenu, in: app))
             try record("play-menu-\(name)", in: app, audits: false)
         }
-        for (item, name) in [("Settings", "settings"), ("Cheats", "cheats"), ("Edit Layout", "edit-layout"), ("Rewind", "rewind-plus")] {
+        for (item, name) in [("Settings", "settings"), ("Cheats", "cheats")] {
             let app = try launchJourney("play:sgb-packets.gb")
             _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
             sleep(3)
             press(app.buttons["Game Menu"])
             press(row(starting: item, in: app))
             sleep(1)
-            try pages("play-opens-\(name)", count: 3, in: app)
+            try pages("play-opens-\(name)", count: name == "cheats" ? 1 : 3, in: app)
         }
+        let app = try launchJourney("play:sgb-packets.gb")
+        _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
+        sleep(3)
+        press(app.buttons["Game Menu"])
+        press(row(starting: "Speed", in: app))
+        press(row(starting: "Rewind", in: app))
+        try record("play-opens-plus-for-rewind", in: app)
     }
 
     func testJourney7Paused() throws {
