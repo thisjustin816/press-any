@@ -165,8 +165,14 @@ struct ImportListView: View {
         }
     }
 
+    /// The version read from the filename first, as two versions of a game share a title.
     private func detail(of row: ImportListModel.Row) -> String {
         guard let review = row.review else { return row.file.originalFilename }
+        let version = review.version.first?.isNumber == true ? "v\(review.version)" : review.version
+        return [version, destination(of: row, review: review)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func destination(of row: ImportListModel.Row, review: ImportReviewViewModel) -> String {
         switch row.role {
         case .sameFile(let first): return "Same file as \(model.title(of: first))"
         case .build(let first): return "Another Build of \(model.title(of: first))"
