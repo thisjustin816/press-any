@@ -99,6 +99,30 @@ public struct SettingsResolver: Sendable {
         return try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 
+    /// The settings a system, Game or Build can set for itself, the ones players change most first.
+    /// The settings the gameplay presets control count as the preset.
+    public static func ownKeys(for system: GameSystem) -> [SettingKey] {
+        let keys: [SettingKey] = [
+            .gameplayPreset, .dmgPalette, .controllerLayout, .fastForwardSpeed, .hardwareModel, .orientation,
+            .screenScaling, .superGameBoyBorders, .fastForwardAudio, .slowMotionAudio, .rewindLength,
+            .timedStates, .autoResumePolicy, .skipBootAnimation, .gameBoyCamera,
+        ]
+        guard system == .gameBoyAdvance else { return keys }
+        let gameBoyOnly: Set<SettingKey> = [
+            .dmgPalette, .hardwareModel, .superGameBoyBorders, .skipBootAnimation, .gameBoyCamera,
+        ]
+        return keys.filter { !gameBoyOnly.contains($0) }
+    }
+
+    /// Which of `ownKeys(for:)` `scope` sets for itself, in the same order.
+    public func keysSet(at scope: SettingsScope, system: GameSystem) -> [SettingKey] {
+        Self.ownKeys(for: system).filter { key in
+            key == .gameplayPreset
+                ? GameplayPresetSettings(store: store).setsItsOwn(at: scope)
+                : (try? value(key: key.rawValue, scope: scope)) != nil
+        }
+    }
+
     /// What `scope` stores for `key`. Screen Colors set to a custom palette that has since been
     /// deleted count as unset, so the scope inherits again.
     private func value(key: String, scope: SettingsScope) throws -> String? {

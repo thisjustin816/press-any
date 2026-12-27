@@ -138,6 +138,37 @@ final class SettingsResolverTests: XCTestCase {
         XCTAssertNil(try resolver.decode(DMGPalette.self, key: paletteKey, system: .gameBoy))
     }
 
+    func testKeysSetListsOnlyWhatAScopeSetsForItself() throws {
+        let store = InMemorySettingsStore()
+        let resolver = SettingsResolver(store: store)
+        let game = SettingsScope.game(UUID())
+        try store.set(FastForwardSpeed.x4, key: SettingKey.fastForwardSpeed.rawValue, scope: .app)
+        XCTAssertEqual(resolver.keysSet(at: game, system: .gameBoy), [], "an inherited value isn't the Game's own")
+
+        try store.set(AutoResumePolicy.ask, key: SettingKey.autoResumePolicy.rawValue, scope: game)
+        try store.set(FastForwardSpeed.x2, key: SettingKey.fastForwardSpeed.rawValue, scope: game)
+        try GameplayPresetSettings(store: store).apply(
+            .clean, at: game, hardware: [PresetHardware(.gameBoyPocket)], system: .gameBoy, gameID: UUID(), buildID: nil
+        )
+        XCTAssertEqual(
+            resolver.keysSet(at: game, system: .gameBoy), [.gameplayPreset, .fastForwardSpeed, .autoResumePolicy],
+            "the settings a preset controls count once, as the preset"
+        )
+
+        try store.removeValue(key: SettingKey.fastForwardSpeed.rawValue, scope: game)
+        XCTAssertEqual(resolver.keysSet(at: game, system: .gameBoy), [.gameplayPreset, .autoResumePolicy])
+        try store.set(SaveStateSlots.off, key: SettingKey.saveStateSlots.rawValue, scope: .system(.gameBoy))
+        XCTAssertEqual(resolver.keysSet(at: .system(.gameBoy), system: .gameBoy), [], "app-only settings don't count")
+    }
+
+    func testAGameBoyAdvanceSystemHasNoGameBoyHardwareSettings() throws {
+        let store = InMemorySettingsStore()
+        try store.set(HardwareModel.gameBoy, key: SettingKey.hardwareModel.rawValue, scope: .system(.gameBoyAdvance))
+        XCTAssertEqual(SettingsResolver(store: store).keysSet(at: .system(.gameBoyAdvance), system: .gameBoyAdvance), [])
+        XCTAssertFalse(SettingsResolver.ownKeys(for: .gameBoyAdvance).contains(.dmgPalette))
+        XCTAssertTrue(SettingsResolver.ownKeys(for: .gameBoyAdvance).contains(.rewindLength))
+    }
+
     func testRemovingAllOverridesReturnsNil() throws {
         let store = InMemorySettingsStore()
         let resolver = SettingsResolver(store: store)
