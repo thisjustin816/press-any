@@ -115,7 +115,7 @@ extension MenuScreenshots {
             _ = menu.waitForExistence(timeout: 10)
             sleep(4)
             menu.tap()
-            try openSubmenu("Edit Layout", openedFrom: menu, in: app)
+            try openLayoutEditor(from: menu, in: app)
             let done = app.buttons["Done"].firstMatch
             XCTAssertTrue(done.waitForExistence(timeout: 5), "the editor opens")
             try save("\(name)-layout-editor")
@@ -140,7 +140,7 @@ extension MenuScreenshots {
             try save("\(name)-layout-edited-play")
             // The other walkthroughs show the built-in layouts.
             menu.tap()
-            try openSubmenu("Edit Layout", openedFrom: menu, in: app)
+            try openLayoutEditor(from: menu, in: app)
             app.buttons["Reset"].firstMatch.tap()
             done.tap()
         }
@@ -152,10 +152,10 @@ extension MenuScreenshots {
         _ = menu.waitForExistence(timeout: 10)
         sleep(8)
         menu.tap()
-        try openSubmenu("Slow Motion", openedFrom: menu, in: app)
-        try save("menu-slow-motion")
+        try openSubmenu("Speed", openedFrom: menu, in: app)
+        try save("menu-speed")
         // One tap outside closes the submenu and another the menu, which leaves the game paused.
-        for _ in 0..<3 where app.buttons["Slow Motion"].exists {
+        for _ in 0..<3 where app.buttons["Speed"].exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
             sleep(1)
         }
@@ -167,7 +167,7 @@ extension MenuScreenshots {
         rewind.tap()
         try save("rewind-tapped")
         menu.tap()
-        try openSubmenu("Slow Motion", openedFrom: menu, in: app)
+        try openSubmenu("Speed", openedFrom: menu, in: app)
         app.buttons["0.5×"].firstMatch.tap()
         sleep(2)
         try save("slow-motion-play")
@@ -179,7 +179,9 @@ extension MenuScreenshots {
         _ = menu.waitForExistence(timeout: 10)
         sleep(4)
         menu.tap()
-        try openSubmenu("Rewind (Plus)", openedFrom: menu, in: app)
+        try openSubmenu("Speed", openedFrom: menu, in: app)
+        try save("menu-speed-without-plus")
+        app.buttons["Rewind (Plus)"].firstMatch.tap()
         sleep(2)
         try save("plus-for-rewind")
     }
@@ -202,8 +204,8 @@ extension MenuScreenshots {
         _ = menu.waitForExistence(timeout: 10)
         sleep(4)
         menu.tap()
-        try openSubmenu("Link Cable", openedFrom: menu, in: app)
-        try save("menu-link-cable")
+        try openSubmenu("Accessories", openedFrom: menu, in: app)
+        try save("menu-accessories")
         app.buttons["Nearby iPhone…"].firstMatch.tap()
         // The first search asks for the local network, over the sheet that says why.
         sleep(4)
@@ -303,6 +305,14 @@ extension MenuScreenshots {
         scrollMenu(to: item, openedFrom: menu, in: app)
         item.tap()
         sleep(1)
+    }
+
+    private func openLayoutEditor(from menu: XCUIElement, in app: XCUIApplication) throws {
+        try openSubmenu("Settings", openedFrom: menu, in: app)
+        let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit Layout")).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "the settings over the game offer the editor")
+        try save("settings-over-game")
+        edit.tap()
     }
 
     /// Section headers can be shown in capitals, so this matches without case.
