@@ -479,8 +479,8 @@ changes the library; review shows what will happen; commit is all or nothing.
 Import Files opens one list when it's given two or more ROMs, counting those inside zips. Every ROM
 gets the same analysis and plan as in Import Review, and one tap on Import All takes them.
 
-- A row shows the title and what the ROM becomes: a new Game, another Build of a Game in the
-  library, or another Build of a Game earlier in the list. A ROM already in the library, or the
+- A row shows the title, the version read from the filename, and what the ROM becomes: a new Game,
+  another Build of a Game in the library, or another Build of a Game earlier in the list. A ROM already in the library, or the
   same file twice, says so and adds nothing. A row that may belong to a Game in the library asks
   for a look and stays a new Game until the player chooses.
 - ROMs with the same No-Intro family, or the same system and title, join the first one's Game. Tapping
