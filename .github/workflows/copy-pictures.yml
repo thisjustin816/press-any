@@ -1,0 +1,43 @@
+name: Copy pictures
+on:
+  push:
+    branches: [temp/copy-pictures]
+permissions:
+  actions: read
+  contents: write
+concurrency: copy-pictures
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Copy the artifacts' pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null
+          out="$RUNNER_TEMP/pictures"
+          mkdir -p "$out"
+          for id in $(cat artifacts.txt); do
+            [[ $id =~ ^[0-9]+$ ]]
+            name="$(gh api "repos/$REPO/actions/artifacts/$id" --jq '.name')"
+            dir="$out/$id-$name"
+            mkdir -p "$dir" "$RUNNER_TEMP/$id"
+            gh api "repos/$REPO/actions/artifacts/$id/zip" >"$RUNNER_TEMP/$id.zip"
+            unzip -q "$RUNNER_TEMP/$id.zip" -d "$RUNNER_TEMP/$id"
+            find "$RUNNER_TEMP/$id" -name '*.png' -print0 | while IFS= read -r -d '' png; do
+              convert "$png" -resize '750x>' -quality 85 "$dir/$(basename "$png" .png).jpg"
+            done
+            find "$RUNNER_TEMP/$id" -name '*.audit.txt' -exec cp {} "$dir/" \;
+          done
+          cd "$out"
+          git init -q -b temp/pictures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Pictures of the 2.0 screens"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push -qf "https://github.com/$REPO.git" temp/pictures
