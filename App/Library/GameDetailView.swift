@@ -607,9 +607,9 @@ struct GameDetailView: View {
         if model.selection.isSelecting {
             buildLabel(build)
         } else {
-            buildLabel(build)
-                .contentShape(Rectangle())
-                .onTapGesture { launch(build: build) }
+            Button { launch(build: build) } label: { buildLabel(build).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Plays this Build")
                 .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: build) } }
                 .contextMenu { buildMenu(build) }
         }

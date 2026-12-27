@@ -30,7 +30,7 @@ final class SharedFileUITests: XCTestCase {
 
         importBaseROM()
         openGameDetails()
-        expect(app.staticTexts[baseBuildName])
+        expect(buildRow(baseBuildName))
     }
 
     func testSharedROMOpensOverQuickPlayAndPausesIt() {
@@ -70,9 +70,9 @@ final class SharedFileUITests: XCTestCase {
         openGameDetails()
         sharePatchAndApply("ips", name: "Shared IPS Build")
         expect(app.navigationBars[gameTitle])
-        expect(app.staticTexts["Shared IPS Build"], message: "the new Build appears without leaving Game Details")
-        expect(app.staticTexts[baseBuildName])
-        expect(app.staticTexts["Patched from \(baseBuildName)"])
+        expect(buildRow("Shared IPS Build"), message: "the new Build appears without leaving Game Details")
+        expect(buildRow(baseBuildName))
+        expect(buildRow("Shared IPS Build", containing: "Patched from \(baseBuildName)"))
     }
 
     func testSharedBPSRefreshesOpenGameDetails() {
@@ -81,8 +81,8 @@ final class SharedFileUITests: XCTestCase {
         openGameDetails()
         sharePatchAndApply("bps", name: "Shared BPS Build")
         expect(app.navigationBars[gameTitle])
-        expect(app.staticTexts["Shared BPS Build"], message: "the new Build appears without leaving Game Details")
-        expect(app.staticTexts[baseBuildName])
+        expect(buildRow("Shared BPS Build"), message: "the new Build appears without leaving Game Details")
+        expect(buildRow(baseBuildName))
     }
 
     func testSharedPatchOpensOverLibraryGameplay() {
@@ -97,7 +97,7 @@ final class SharedFileUITests: XCTestCase {
         expect(app.buttons["Resume Game"], message: "the game stays paused after the patch is applied")
         closeGameplay()
         expect(app.navigationBars[gameTitle])
-        expect(app.staticTexts["Mid-Game Patch Build"])
+        expect(buildRow("Mid-Game Patch Build"))
     }
 
     func testSharedPatchCancellationKeepsTheBaseBuild() {
@@ -109,7 +109,7 @@ final class SharedFileUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Apply Patch"].isEnabled, "the BPS checksum picks the Game and base Build")
         app.buttons["Cancel"].tap()
         expect(app.navigationBars[gameTitle])
-        expect(app.staticTexts[baseBuildName])
+        expect(buildRow(baseBuildName))
         XCTAssertFalse(app.staticTexts["gbdk450-rev-v1.0-to-v1.1"].exists)
     }
 
@@ -141,10 +141,15 @@ final class SharedFileUITests: XCTestCase {
         expect(gameTile)
     }
 
+    /// A Build's row in Game Details, which is one button.
+    private func buildRow(_ name: String, containing detail: String = "") -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, detail.isEmpty ? name : detail)).firstMatch
+    }
+
     private func openGameDetails() {
         gameTile.tap()
         expect(app.navigationBars[gameTitle])
-        expect(app.staticTexts[baseBuildName])
+        expect(buildRow(baseBuildName))
     }
 
     private func closeGameplay() {

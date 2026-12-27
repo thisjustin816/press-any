@@ -62,7 +62,7 @@ extension MenuScreenshots {
         press(more.buttons["Game Settings"])
         try pages("game-5-settings", count: 3, in: more)
         let build = try launchJourney("game:\(settings.gameROM)")
-        let row = build.staticTexts["Original"].firstMatch
+        let row = build.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch
         if row.waitForExistence(timeout: 10) { row.press(forDuration: 1) }
         try record("game-6-build-menu", in: build, audits: false)
     }

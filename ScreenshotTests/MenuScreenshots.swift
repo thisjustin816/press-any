@@ -50,7 +50,7 @@ final class MenuScreenshots: XCTestCase {
     func test4BuildMenu() throws {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
-        app.staticTexts["Original"].firstMatch.press(forDuration: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch.press(forDuration: 1)
         try expect(app.buttons["Build Info"], then: "menu-build")
     }
 
@@ -73,7 +73,7 @@ final class MenuScreenshots: XCTestCase {
     private func buildSubmenu(_ title: String, expecting item: String, then name: String) throws {
         let settings = try settings()
         let app = try launch("game:\(settings.gameROM)")
-        app.staticTexts["Original"].firstMatch.press(forDuration: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Original'")).firstMatch.press(forDuration: 1)
         let submenu = app.buttons[title]
         scrollTo(submenu, in: app)
         submenu.tap()
