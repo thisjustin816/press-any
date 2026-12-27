@@ -7,24 +7,11 @@ struct WelcomeView: View {
     let onDone: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 8) {
-                    WordmarkView(size: 34)
-                        .accessibilityLabel(AppBrand.displayName)
-                    Text("Every version, every save, one library.")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                HelpTopicList(topics: Self.topics)
-                Text("Settings has more, under How \(AppBrand.displayName) Works.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(24)
-            .padding(.top, 24)
+        // Scrolls only where it doesn't fit, as at the largest text, so nothing hints at more below it.
+        ViewThatFits(in: .vertical) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ScrollView { content }.scrollOverflowCue()
         }
-        .scrollOverflowCue()
         .safeAreaInset(edge: .bottom) {
             Button(action: onDone) {
                 Text("Get Started")
@@ -38,6 +25,24 @@ struct WelcomeView: View {
             .background(.bar)
             .accessibilityIdentifier("welcome.getStarted")
         }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 8) {
+                WordmarkView(size: 34)
+                    .accessibilityLabel(AppBrand.displayName)
+                Text("Every version, every save, one library.")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            HelpTopicList(topics: Self.topics)
+            Text("Settings has more, under How \(AppBrand.displayName) Works.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .padding(.top, 24)
     }
 
     private static let topics = [
