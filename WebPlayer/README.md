@@ -150,8 +150,16 @@ npm install --no-save playwright && npx playwright install chromium
 node --test tests/player.test.js
 ```
 
-A release is the two ZIPs on a GitHub release tagged `web-player-v<VERSION>`, marked as not the
-latest so the app's release stays on top.
+## Releasing
+
+1. Set the new version in `VERSION`, and add its section to `CHANGELOG.md`. `release-notes.sh` prints
+   the notes the release will have.
+2. Merge that into `main`.
+3. Run the [Web player workflow](https://github.com/thisjustin816/press-any/actions/workflows/web-player.yml)
+   on `main` with the version in **release**.
+
+The workflow tests the build, tags the commit `web-player-v<version>`, and publishes both ZIPs and
+their SHA-256 sums. The app's release stays the latest one. A version is released only once.
 
 ## Licenses
 
