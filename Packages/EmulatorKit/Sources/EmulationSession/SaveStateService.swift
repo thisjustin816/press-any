@@ -272,7 +272,13 @@ public struct SaveStateService: Sendable {
         } else {
             policy = AutoStateRetention(keepCount: 1)
         }
-        for state in policy.expiredStates(from: all) {
+        let expired = policy.expiredStates(from: all)
+        // Each write replaces the oldest state, which goes for good. More than one means that fewer are
+        // kept than before, as when Plus ends, and those can still be brought back.
+        if expired.count > 1, let deletion {
+            return try deletion.moveToRecentlyDeleted(expired, title: "Older Auto States", gameID: context.gameID)
+        }
+        for state in expired {
             let thumbnail = try state.screenshotAssetID.flatMap { try assets.fetchAsset(id: $0) }
             if let asset = try assets.fetchAsset(id: state.stateAssetID) {
                 let url = try assetStore.managedURL(relativePath: asset.relativePath)

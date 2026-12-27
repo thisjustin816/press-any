@@ -130,7 +130,7 @@ Plus follows these rules:
   filter plays as Off, Timed States stops writing, Keep Auto States reads 1, a stored print
   background shows and exports as Transparent, and Keep Prints reads 10.
 - Losing Plus, through a refund, a revocation or leaving Family Sharing, deletes nothing at that
-  moment. The next Auto State write prunes to the latest unpinned one, as pruning always does, and
+  moment. The next Auto State write keeps the latest unpinned one and moves the rest to Recently Deleted, and
   a Game's next print moves its unpinned prints past the latest 10 to Recently Deleted. The
   chosen app icon stays until the player changes it, since iOS shows an alert for every icon
   change; the picker just locks.
@@ -1013,7 +1013,10 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   1 with a Plus badge, and choosing a number opens the Plus screen. The stored choice is kept for
   when Plus returns. Pruning runs at each Auto State write, so losing Plus deletes nothing until
   the next one. Pinning is free, and pinned Auto States survive and do not count toward the
-  limit. Pruned Auto States are removed permanently. Each step is attempted even if an earlier
+  limit. Each write past the limit replaces the oldest unpinned Auto State, which is removed
+  permanently. When fewer are kept than before, as after losing Plus or lowering Keep Auto States, the next
+  write moves all the extra ones to Recently Deleted in one entry named "Older Auto States". A
+  restored Auto State comes back pinned. Each step is attempted even if an earlier
   one fails, so the Auto State can recover progress a failed battery write lost. A close that
   fails keeps the game open, to retry or close without saving.
   Timed States in Settings > Playing is Off by default, or every 1, 2, 5 or 10 minutes, inherited

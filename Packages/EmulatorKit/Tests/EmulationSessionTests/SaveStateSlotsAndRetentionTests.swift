@@ -268,10 +268,18 @@ struct SaveStateSlotsAndRetentionTests {
         let newest = try f.save(.auto, time: 6)
         #expect(try f.all().filter { $0.kind == .auto && !$0.isPinned }.map(\.id) == [newest.id])
         #expect(try f.states.fetchSaveState(id: pinned.id) == pinned)
-        for state in older {
-            #expect(try f.assets.fetchAsset(id: state.stateAssetID) == nil)
-            #expect(!f.store.fileExists(at: f.store.stateURL(stateID: state.id)))
-        }
+        let deletion = try #require(try f.operations.recentlyDeleted().first)
+        #expect(deletion.title == "Older Auto States")
+        #expect(Set(deletion.records.saveStateIDs) == Set(older.map(\.id)))
+        for state in older { #expect(f.store.fileExists(at: f.store.stateURL(stateID: state.id))) }
+
+        let next = try f.save(.auto, time: 6.5)
+        #expect(try f.operations.recentlyDeleted().count == 1, "replacing the one state kept adds no entry")
+        #expect(try f.states.fetchSaveState(id: newest.id) == nil)
+        try f.operations.restore(deletionID: deletion.id)
+        _ = try f.save(.auto, time: 6.75)
+        #expect(try f.all().filter(\.isPinned).count == older.count + 1, "restored states stay, pinned")
+        #expect(try f.states.fetchSaveState(id: next.id) == nil)
         #expect(try SettingsResolver(store: f.settings).appValue(KeepAutoStates.self, key: .keepAutoStates) == .ten,
             "the stored choice is kept")
 

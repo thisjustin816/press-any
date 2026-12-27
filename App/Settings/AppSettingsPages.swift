@@ -588,7 +588,7 @@ struct PlayingSettingsPage: View {
     }
 
     static func saveStatesFooter(_ gate: PlusGate) -> String {
-        let cleanup = "Pinned states are never cleaned up. Cleaned-up save states go to Recently Deleted. Auto States are removed permanently. Changes apply after the next save of that kind. Timed States uses running play time. Pausing restarts its interval."
+        let cleanup = "Pinned states are never cleaned up. Cleaned-up save states go to Recently Deleted. A new Auto State replaces the oldest one. When you keep fewer, the extra ones go to Recently Deleted. Changes apply after the next save of that kind. Timed States uses running play time. Pausing restarts its interval."
         guard gate.isLocked(KeepAutoStates.five.needsPlus) else { return cleanup }
         return "Without Plus, \(AppBrand.displayName) keeps your latest Auto State. " + cleanup
     }
