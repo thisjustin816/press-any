@@ -54,7 +54,8 @@ final class TouchControllerView: UIView {
     private var resolver = TouchInputResolver(layout: .make(.gameBoy, width: 0, height: 0))
     private var touchIDs: [ObjectIdentifier: Int] = [:]
     private var nextTouchID = 1
-    private var lastInput = EmulatorInputState()
+    /// The input the controls are drawn holding.
+    var lastInput = EmulatorInputState()
     private let feedback = UIImpactFeedbackGenerator(style: .light)
 
     override init(frame: CGRect) {
@@ -487,49 +488,59 @@ final class TouchControllerView: UIView {
     }
 
     /// A Game Boy's D-pad: one raised cross with an arrow pressed into each arm and a shallow dip
-    /// at the center. The pad doesn't sink when pressed; it tips, so the pressed arm's end goes into
-    /// shade that fades out toward the center, with no edge between pressed and unpressed.
+    /// at the center. Held, the whole pad tilts toward the held side: that end sinks away from the
+    /// well around it and darkens, and the far end comes up and catches the light.
     private func drawCrossDPad(_ touchRect: TouchRect, face: UIColor, input: EmulatorInputState, palette: ControllerPalette, in context: CGContext) {
         let rect = cgRect(touchRect)
-        let arm = rect.width / 3
         let center = CGPoint(x: rect.midX, y: rect.midY)
-        let path = crossPath(in: rect)
+        let tilt = DPadTilt(input: input, rect: rect)
+        let level = crossPath(in: rect)
+        let path = tilt?.tilting(level) ?? level
+        if tilt != nil {
+            context.setFillColor(Self.dpadWell.cgColor)
+            context.addPath(level.cgPath)
+            context.fillPath()
+            drawEdges(level, top: palette.edgeShade, bottom: nil, in: context)
+            drawRim(level, palette: palette, in: context)
+        }
         drawRaised(path, top: lighter(face), bottom: face, pressedFace: face, pressed: false, palette: palette, in: context)
 
         let dimpleColor = face == palette.dpad ? palette.dpadDimple : darker(face, by: 0.2)
         // Each arm's outer end, and the angle its arrow points.
-        let sides: [(end: CGPoint, angle: CGFloat, pressed: Bool)] = [
-            (CGPoint(x: rect.midX, y: rect.minY), -.pi / 2, input.up),
-            (CGPoint(x: rect.midX, y: rect.maxY), .pi / 2, input.down),
-            (CGPoint(x: rect.minX, y: rect.midY), .pi, input.left),
-            (CGPoint(x: rect.maxX, y: rect.midY), 0, input.right),
+        let sides: [(end: CGPoint, angle: CGFloat)] = [
+            (CGPoint(x: rect.midX, y: rect.minY), -.pi / 2),
+            (CGPoint(x: rect.midX, y: rect.maxY), .pi / 2),
+            (CGPoint(x: rect.minX, y: rect.midY), .pi),
+            (CGPoint(x: rect.maxX, y: rect.midY), 0),
         ]
         // Each arrow sits in the middle of its arm, two thirds of the way out from the center.
         for side in sides {
             let point = CGPoint(x: (side.end.x * 2 + center.x) / 3, y: (side.end.y * 2 + center.y) / 3)
-            drawArrow(pointing: side.angle, at: point, size: rect.width / 7, color: dimpleColor, palette: palette, in: context)
+            drawArrow(pointing: side.angle, at: tilt?.tilting(point) ?? point, size: rect.width / 7, color: dimpleColor, palette: palette, in: context)
         }
 
-        let dimple = arm * 0.62
+        if let tilt, let light = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: [
+                UIColor.black.withAlphaComponent(0.3).cgColor, UIColor.black.withAlphaComponent(0.22).cgColor, UIColor.black.withAlphaComponent(0).cgColor,
+                UIColor.white.withAlphaComponent(0).cgColor, UIColor.white.withAlphaComponent(0.12).cgColor,
+            ] as CFArray,
+            locations: [0, 0.32, 0.5, 0.5, 1]
+        ) {
+            context.saveGState()
+            context.addPath(path.cgPath)
+            context.clip()
+            context.drawLinearGradient(light, start: tilt.lowEnd, end: tilt.highEnd, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            context.restoreGState()
+        }
+
+        let dimple = rect.width / 3 * 0.62
         let dip = UIBezierPath(ovalIn: CGRect(x: center.x - dimple / 2, y: center.y - dimple / 2, width: dimple, height: dimple))
         context.setFillColor(dimpleColor.cgColor)
         context.addPath(dip.cgPath)
         context.fillPath()
         // Hollowed out, so lit the other way round: shade under its top edge, light along its bottom.
         drawEdges(dip, top: palette.edgeShade, bottom: palette.edgeLight, in: context)
-
-        context.saveGState()
-        context.addPath(path.cgPath)
-        context.clip()
-        for side in sides where side.pressed {
-            guard let tip = CGGradient(
-                colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                colors: [palette.dpadTilt.cgColor, palette.dpadTilt.withAlphaComponent(0).cgColor] as CFArray,
-                locations: [0, 1]
-            ) else { continue }
-            context.drawLinearGradient(tip, start: side.end, end: center, options: [])
-        }
-        context.restoreGState()
     }
 
     /// An arrow pressed into a D-pad arm, pointing outward. Like the menu button's wordmark, lit from
@@ -738,6 +749,9 @@ final class TouchControllerView: UIView {
     /// How far a pressed control's face sinks, as the menu button's wordmark does.
     private static let pressDepth: CGFloat = 1
 
+    /// The hole a tilted D-pad's held side leaves in the body.
+    private static let dpadWell = UIColor.black.withAlphaComponent(0.42)
+
     /// A control raised from the body like the menu button: a face lit from above, with light along
     /// its top edge and shade along its bottom, a thin rim, and a shadow below. Pressed, the face goes flat and the shadow shrinks; callers move the path
     /// down by `pressDepth` so it sinks too.
@@ -775,6 +789,10 @@ final class TouchControllerView: UIView {
         } else {
             drawEdges(path, top: palette.edgeLight, bottom: palette.edgeShade, in: context)
         }
+        drawRim(path, palette: palette, in: context)
+    }
+
+    private func drawRim(_ path: UIBezierPath, palette: ControllerPalette, in context: CGContext) {
         context.setStrokeColor(palette.logo.withAlphaComponent(0.35).cgColor)
         context.setLineWidth(1)
         context.addPath(path.cgPath)
@@ -844,6 +862,58 @@ final class TouchControllerView: UIView {
 
     private func cgRect(_ rect: TouchRect) -> CGRect {
         CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    }
+}
+
+/// A D-pad tilted about its center toward the held side, seen from above: the held end is farther
+/// away, so it's drawn smaller, and the far end is nearer, so it's drawn bigger.
+private struct DPadTilt {
+    /// How much smaller the held end is drawn, and how much bigger the far end is.
+    private static let depth: CGFloat = 0.06
+    /// How far down the held end moves, like a pressed button.
+    private static let sink: CGFloat = 1
+
+    private let center: CGPoint
+    private let radius: CGFloat
+    /// Points from the center to the held side. Its length is 1.
+    private let direction: CGVector
+
+    /// Nil when no direction is held, or when opposite ones cancel out.
+    init?(input: EmulatorInputState, rect: CGRect) {
+        let across: CGFloat = (input.right ? 1 : 0) - (input.left ? 1 : 0)
+        let along: CGFloat = (input.down ? 1 : 0) - (input.up ? 1 : 0)
+        let length = hypot(across, along)
+        guard length > 0 else { return nil }
+        center = CGPoint(x: rect.midX, y: rect.midY)
+        radius = rect.width / 2
+        direction = CGVector(dx: across / length, dy: along / length)
+    }
+
+    var lowEnd: CGPoint { CGPoint(x: center.x + direction.dx * radius, y: center.y + direction.dy * radius) }
+    var highEnd: CGPoint { CGPoint(x: center.x - direction.dx * radius, y: center.y - direction.dy * radius) }
+
+    func tilting(_ point: CGPoint) -> CGPoint {
+        let x = point.x - center.x, y = point.y - center.y
+        // 1 at the held end, 0 across the center, -1 at the far end.
+        let lowness = (x * direction.dx + y * direction.dy) / radius
+        let scale = 1 - Self.depth * lowness
+        return CGPoint(x: center.x + x * scale, y: center.y + y * scale + Self.sink * max(lowness, 0))
+    }
+
+    func tilting(_ path: UIBezierPath) -> UIBezierPath {
+        let tilted = CGMutablePath()
+        path.cgPath.applyWithBlock { element in
+            let points = element.pointee.points
+            switch element.pointee.type {
+            case .moveToPoint: tilted.move(to: tilting(points[0]))
+            case .addLineToPoint: tilted.addLine(to: tilting(points[0]))
+            case .addQuadCurveToPoint: tilted.addQuadCurve(to: tilting(points[1]), control: tilting(points[0]))
+            case .addCurveToPoint: tilted.addCurve(to: tilting(points[2]), control1: tilting(points[0]), control2: tilting(points[1]))
+            case .closeSubpath: tilted.closeSubpath()
+            @unknown default: break
+            }
+        }
+        return UIBezierPath(cgPath: tilted)
     }
 }
 

@@ -21,7 +21,6 @@ export const THEMES = {
     bezel: [rgb(128, 126, 132), rgb(112, 110, 116)],
     dpad: [48, 48, 50],
     dpadDimple: [38, 38, 40],
-    dpadTilt: 0.5,
     edgeLight: rgb(255, 255, 255, 0.3),
     edgeShade: rgb(0, 0, 0, 0.35),
     groove: rgb(170, 168, 165),
@@ -36,7 +35,6 @@ export const THEMES = {
     bezel: [rgb(56, 56, 60), rgb(48, 48, 52)],
     dpad: [70, 70, 75],
     dpadDimple: [58, 58, 62],
-    dpadTilt: 0.55,
     edgeLight: rgb(255, 255, 255, 0.16),
     edgeShade: rgb(0, 0, 0, 0.45),
     groove: rgb(46, 46, 50),
@@ -49,6 +47,8 @@ export const THEMES = {
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const PRESS_DEPTH = 1;
+/** How much smaller a tilted D-pad's held end is drawn, and how much bigger its far end is. */
+const TILT = 0.06;
 
 /** ControllerPalette.swift's `wearing`, `amount` of the way from the theme's colors to the game's. */
 function wearing(theme, { buttons, pad }, amount) {
@@ -141,59 +141,101 @@ function drawBezel({ context, colors }, { bezel, screen }) {
   context.fillRect(screen.x, screen.y, screen.width, screen.height);
 }
 
+/** Held, the whole pad tilts toward the held side: that end sinks away from the well around it and
+ *  darkens, and the far end comes up and catches the light. */
 function drawDPad(draw, pad, held) {
   const { context, colors } = draw;
-  const arm = pad.width / 3;
   const middle = center(pad);
-  drawRaised(draw, crossPath(pad), pad, lighter(colors.dpad), rgb(...colors.dpad), null, false);
+  const tilt = tiltToward(held, pad);
+  const level = crossPath(pad);
+  const path = tilt ? crossPath(pad, tilt.place) : level;
+  if (tilt) {
+    context.fillStyle = rgb(0, 0, 0, 0.42);
+    context.fill(level);
+    drawEdges(draw, level, pad, colors.edgeShade, null);
+    drawRim(draw, level);
+  }
+  drawRaised(draw, path, pad, lighter(colors.dpad), rgb(...colors.dpad), null, false);
 
   const sides = [
-    [middle.x, pad.y, -Math.PI / 2, held.up],
-    [middle.x, pad.y + pad.height, Math.PI / 2, held.down],
-    [pad.x, middle.y, Math.PI, held.left],
-    [pad.x + pad.width, middle.y, 0, held.right],
+    [middle.x, pad.y, -Math.PI / 2],
+    [middle.x, pad.y + pad.height, Math.PI / 2],
+    [pad.x, middle.y, Math.PI],
+    [pad.x + pad.width, middle.y, 0],
   ];
   for (const [x, y, angle] of sides) {
-    drawArrow(draw, (x * 2 + middle.x) / 3, (y * 2 + middle.y) / 3, angle, pad.width / 7);
+    const point = [(x * 2 + middle.x) / 3, (y * 2 + middle.y) / 3];
+    drawArrow(draw, ...(tilt ? tilt.place(...point) : point), angle, pad.width / 7);
   }
 
-  const dimple = arm * 0.31;
-  const dip = new Path2D();
-  dip.arc(middle.x, middle.y, dimple, 0, Math.PI * 2);
+  if (tilt) {
+    const light = context.createLinearGradient(...tilt.lowEnd, ...tilt.highEnd);
+    light.addColorStop(0, rgb(0, 0, 0, 0.3));
+    light.addColorStop(0.32, rgb(0, 0, 0, 0.22));
+    light.addColorStop(0.5, rgb(0, 0, 0, 0));
+    light.addColorStop(0.5, rgb(255, 255, 255, 0));
+    light.addColorStop(1, rgb(255, 255, 255, 0.12));
+    context.fillStyle = light;
+    context.fill(path);
+  }
+
+  const dimple = (pad.width / 3) * 0.31;
+  const dip = circlePath(middle.x, middle.y, dimple);
   context.fillStyle = rgb(...colors.dpadDimple);
   context.fill(dip);
   const dipBox = { x: middle.x - dimple, y: middle.y - dimple, width: dimple * 2, height: dimple * 2 };
   drawEdges(draw, dip, dipBox, colors.edgeShade, colors.edgeLight);
-
-  // The pad tips toward a pressed arm, whose end goes into shade that fades toward the center.
-  context.save();
-  context.clip(crossPath(pad));
-  for (const [x, y, , pressed] of sides) {
-    if (!pressed) continue;
-    const shade = context.createLinearGradient(x, y, middle.x, middle.y);
-    shade.addColorStop(0, rgb(0, 0, 0, colors.dpadTilt));
-    shade.addColorStop(1, rgb(0, 0, 0, 0));
-    context.fillStyle = shade;
-    context.fillRect(pad.x, pad.y, pad.width, pad.height);
-  }
-  context.restore();
 }
 
-/** One outline, so the rim follows the cross and not the two bars inside it. */
-function crossPath({ x, y, width }) {
+/** The pad tilted about its center toward the held side, seen from above, so the held end is
+ *  farther away and smaller. Undefined when nothing is held or opposite directions cancel out. */
+function tiltToward(held, pad) {
+  const across = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+  const along = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+  const length = Math.hypot(across, along);
+  if (!length) return undefined;
+  const middle = center(pad);
+  const radius = pad.width / 2;
+  const [dx, dy] = [across / length, along / length];
+  return {
+    lowEnd: [middle.x + dx * radius, middle.y + dy * radius],
+    highEnd: [middle.x - dx * radius, middle.y - dy * radius],
+    place(px, py) {
+      const [x, y] = [px - middle.x, py - middle.y];
+      // 1 at the held end, 0 across the center, -1 at the far end.
+      const lowness = (x * dx + y * dy) / radius;
+      const scale = 1 - TILT * lowness;
+      return [middle.x + x * scale, middle.y + y * scale + PRESS_DEPTH * Math.max(lowness, 0)];
+    },
+  };
+}
+
+/** One outline, so the rim follows the cross and not the two bars inside it. `place` moves each of
+ *  its points. */
+function crossPath({ x, y, width }, place = (px, py) => [px, py]) {
   const arm = width / 3;
   const corner = arm * 0.18;
+  // How far a curve's control points sit from a round corner's ends, toward the corner.
+  const pull = 0.5523;
   const path = new Path2D();
   const points = [
     [arm, 0], [2 * arm, 0], [2 * arm, arm, true], [3 * arm, arm], [3 * arm, 2 * arm], [2 * arm, 2 * arm, true],
     [2 * arm, 3 * arm], [arm, 3 * arm], [arm, 2 * arm, true], [0, 2 * arm], [0, arm], [arm, arm, true],
   ];
-  path.moveTo(x + width / 2, y);
-  points.push(points.shift());
   points.forEach(([px, py, inner], index) => {
-    const [nx, ny] = points[(index + 1) % points.length];
-    if (inner) path.lineTo(x + px, y + py);
-    else path.arcTo(x + px, y + py, x + nx, y + ny, corner);
+    if (inner) {
+      path.lineTo(...place(x + px, y + py));
+      return;
+    }
+    // A point `distance` from the corner, toward the one before or after it.
+    const toward = ([nx, ny], distance) =>
+      place(x + px + Math.sign(nx - px) * distance, y + py + Math.sign(ny - py) * distance);
+    const before = points[(index + points.length - 1) % points.length];
+    const after = points[(index + 1) % points.length];
+    const start = toward(before, corner);
+    if (index === 0) path.moveTo(...start);
+    else path.lineTo(...start);
+    path.bezierCurveTo(...toward(before, corner * (1 - pull)), ...toward(after, corner * (1 - pull)), ...toward(after, corner));
   });
   path.closePath();
   return path;
@@ -323,6 +365,10 @@ function drawRaised(draw, path, box, top, bottom, pressedFace, pressed) {
     context.fill(path);
   }
   drawEdges(draw, path, box, pressed ? colors.edgeShade : colors.edgeLight, pressed ? null : colors.edgeShade);
+  drawRim(draw, path);
+}
+
+function drawRim({ context, colors }, path) {
   context.strokeStyle = colors.rim;
   context.lineWidth = 1;
   context.stroke(path);

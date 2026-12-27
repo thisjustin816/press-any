@@ -1197,8 +1197,9 @@ the menu button: a face lit from above, light along the inside of its top edge a
 bottom (deeper on bigger controls, up to 3 points), a thin rim and a shadow below. Pressed, it
 goes flat, sinks a point, its shadow shrinks and its top edge shades the face. In portrait, SELECT
 and START are rubber pills, so they shade more from top to bottom, and Playtiles presses their labels into
-them. The Game Boy D-pad never sinks: as in SameBoy's iOS app, it tips, so the held arm's end goes
-into shade that fades out toward the center with no hard edge. Each arm has an arrow pressed into
+them. The cross-shaped D-pad tilts as one piece toward the held side, diagonals included. That end is drawn
+a little smaller, sinks a point and darkens, and the well it sits in shows around it. The far end is
+drawn a little bigger and catches the light. Each arm has an arrow pressed into
 it, and the dip at the center is lit as a hollow. The Game Boy layout prints "A" and "B" below the
 buttons along their tilt and "SELECT" and "START" level below their pills; portrait Playtiles keeps
 unlabeled buttons and labeled pills. Landscape Playtiles labels each remapped button with the
