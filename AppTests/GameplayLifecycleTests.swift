@@ -703,7 +703,7 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(action.accessibilityIdentifier, "printer.viewPrint")
 
         gameplay.printerStatus.showActivity(.receiving)
-        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print...", shortText: "Printing", spokenText: "Receiving print..."))
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print…", shortText: "Printing", spokenText: "Receiving print…"))
         XCTAssertTrue(action.isHidden, "a printer at work has nothing to act on")
         gameplay.printerStatus.dismissReadyPrint()
         XCTAssertNil(logo.activity)

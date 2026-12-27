@@ -290,8 +290,8 @@ These checks cover the Capture submenu.
 
 ## Automatic artwork device checks
 
-- [ ] Settings opens Library as one page with Preferences, Organization, Files, and Backup and
-  Restore groups. Artwork contains its import toggle and Find Missing Artwork. Suggest Names,
+- [ ] Settings opens Library as one page with Backup and Restore, Preferences, Organization, and
+  Files groups. After Back Up Library, the first group names the time of the last backup. Artwork contains its import toggle and Find Missing Artwork. Suggest Names,
   Suggest Game Merges, file checking, Recently Deleted and backup/restore still open their tools.
   Resume a kept Quick Play session from Storage: Settings closes and gameplay opens.
 

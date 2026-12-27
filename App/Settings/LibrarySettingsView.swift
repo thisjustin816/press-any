@@ -16,12 +16,28 @@ struct LibrarySettingsView: View {
     @State private var showBackupPicker = false
     @State private var restoreSelection: BackupSelection?
     @State private var lastRestore: RestoreReport?
+    @State private var lastBackup: Date?
     @State private var backupError: String?
     @State private var showNameReview = false
     @State private var showFamilyMergeReview = false
 
     var body: some View {
         Form {
+            if libraryStorageContext != nil {
+                Section {
+                    Button("Back Up Library…") { showBackup = true }
+                    Button("Restore from Backup…") { showBackupPicker = true }
+                    if let lastRestore {
+                        NavigationLink("Last Restore") { RestoreReportView(report: lastRestore) }
+                    }
+                } header: {
+                    Text("Backup and Restore")
+                } footer: {
+                    // Backups made before this date was recorded are unknown here, so it never says there are none.
+                    Text(lastBackup.map { "Last backup: \($0.formatted(date: .abbreviated, time: .shortened))" }
+                        ?? "A backup holds your saves, states, artwork, and settings. Keep a copy outside \(AppBrand.displayName).")
+                }
+            }
             Section("Preferences") {
                 NavigationLink("Artwork") { ArtworkSettingsView(store: store) }
                 NavigationLink("Regions and Languages") { ReleasePreferenceView(store: store) }
@@ -55,20 +71,12 @@ struct LibrarySettingsView: View {
                     }
                 }
             }
-            if libraryStorageContext != nil {
-                Section("Backup and Restore") {
-                    Button("Back Up Library...") { showBackup = true }
-                    Button("Restore from Backup...") { showBackupPicker = true }
-                    if let lastRestore {
-                        NavigationLink("Last Restore") { RestoreReportView(report: lastRestore) }
-                    }
-                }
-            }
         }
         .scrollOverflowCue()
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showBackup) {
+        .onAppear { lastBackup = LibraryBackupViewModel.lastBackup() }
+        .sheet(isPresented: $showBackup, onDismiss: { lastBackup = LibraryBackupViewModel.lastBackup() }) {
             if let context = libraryStorageContext { LibraryBackupView(container: context.container) }
         }
         .sheet(item: $restoreSelection, onDismiss: loadLastRestore) { selection in

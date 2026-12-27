@@ -30,9 +30,9 @@ struct LibraryRestoreView: View {
                 } else {
                     reviewSections
                 }
-                if model.isLoading { ProgressView("Verifying backup...") }
-                if model.isMakingSafetyBackup { ProgressView("Backing up the current library...") }
-                if model.isRestoring { ProgressView("Restoring...", value: model.progress) }
+                if model.isLoading { ProgressView("Verifying backup…") }
+                if model.isMakingSafetyBackup { ProgressView("Backing up the current library…") }
+                if model.isRestoring { ProgressView("Restoring…", value: model.progress) }
                 if let message = model.errorMessage {
                     Section {
                         Text(message).foregroundStyle(.red)
@@ -83,7 +83,7 @@ struct LibraryRestoreView: View {
                                 get: { model.choices[conflict.id] },
                                 set: { model.choose($0, for: conflict.id) }
                             )) {
-                                Text("Choose...").tag(Optional<RestoreChoice>.none)
+                                Text("Choose…").tag(Optional<RestoreChoice>.none)
                                 Text("Library").tag(Optional(RestoreChoice.library))
                                 Text("Backup").tag(Optional(RestoreChoice.archive))
                                 if conflict.allowsKeepBoth { Text("Both").tag(Optional(RestoreChoice.keepBoth)) }
@@ -104,7 +104,7 @@ struct LibraryRestoreView: View {
             }
             if !prepared.manifest.isGamePackage {
                 Section {
-                    Button("Replace Entire Library...", role: .destructive) { Task { await model.prepareReplacement() } }
+                    Button("Replace Entire Library…", role: .destructive) { Task { await model.prepareReplacement() } }
                         .disabled(!model.canReplaceLibrary)
                 } footer: {
                     Text("Writes an automatic backup of this library with its ROMs to Exports, then asks to replace every Game, Build, and save. Recently Deleted is emptied for good.")

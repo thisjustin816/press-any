@@ -21,7 +21,7 @@ struct StorageView: View {
                     LabeledContent("Library Total", value: formatted(usage.totalBytes))
                     LabeledContent("Device Free Space", value: freeBytes.map(formatted) ?? "Unavailable")
                 } else if errorMessage == nil {
-                    ProgressView("Measuring storage...")
+                    ProgressView("Measuring storage…")
                 }
             }
 

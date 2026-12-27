@@ -540,7 +540,7 @@ The Press Any button closes the menu into a capsule preview of itself, against a
 | missing | Multiple typed assets (box front/back, cart, title, screenshots, logo, fan) | v2.0 |  |
 | missing | Non-destructive crop/reposition | v2.0 |  |
 | done | Manual "Check for New Artwork"; cache only selected primary | v1.1 | current/fetched preview with explicit Use Artwork and Cancel; works with automatic lookups off; no persistent HTTP cache |
-| done | Grouped Library settings | v1.1 | one Library page with Preferences, Organization, Files, and Backup and Restore; Artwork contains its import setting and the Find Missing Artwork review |
+| done | Grouped Library settings | v1.1 | one Library page with Backup and Restore first, then Preferences, Organization, and Files; Artwork contains its import setting and the Find Missing Artwork review |
 | done | Find Missing Artwork across the library | v1.1 | Settings > Library > Artwork; includes Games hidden by search/filters; progress, image previews and per-Game acceptance before saving; Cancel discards temporary proposals; works with import-time lookups off; preserves existing artwork; proposes previously removed artwork for explicit acceptance; newer choices and removals during search or review win |
 | done | Artwork provenance (provider, URL, fetch time, rights) | v1.1 | kept in ManagedAsset.provenanceJSON with inherited base name; backup/restore and artwork copies preserve it |
 

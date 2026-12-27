@@ -1875,9 +1875,10 @@ Game's or Build's settings use:
   (Slots, Name New States, Keep Save States and Keep Auto States, all App-only; Timed States is
   inheritable and needs Plus).
 - **App Icon** (Plus): the default icon and its colorways, each with a preview.
-- **Library**: a page grouped into Preferences (Artwork and Regions and Languages), Organization
-  (Suggest Names and Suggest Game Merges), Files (Storage, Check Library Files and Recently
-  Deleted), and Backup and Restore (Back Up Library, Restore from Backup and Last Restore).
+- **Library**: a page grouped into Backup and Restore (Back Up Library, Restore from Backup and Last
+  Restore, with the date of this iPhone's last backup), Preferences (Artwork and Regions and
+  Languages), Organization (Suggest Names and Suggest Game Merges), and Files (Storage, Check
+  Library Files and Recently Deleted).
   Artwork holds Find Artwork on Import and the Find Missing Artwork review.
 - **Press Any Plus**: the Plus screen, with Restore Purchases (see Pricing).
 - **About**: What's New, How Press Any Works, the Privacy Policy and Acknowledgements.

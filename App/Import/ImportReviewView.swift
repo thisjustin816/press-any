@@ -210,7 +210,7 @@ struct ImportArtworkSection: View {
             if model.canPreviewAutomaticArtwork, model.artwork == nil {
                 Toggle("Find Artwork Automatically", isOn: $model.useAutomaticArtwork)
                 if model.findingArtwork {
-                    ProgressView("Finding Artwork...")
+                    ProgressView("Finding Artwork…")
                 } else if let proposal = model.proposedAutomaticArtwork {
                     if let base = proposal.provenance.inheritedFrom {
                         Text("Artwork from the base game: \(base)")

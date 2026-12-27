@@ -333,7 +333,7 @@ struct GameDetailView: View {
                     Button("Tags…", systemImage: "tag") { showTags = true }
                         .accessibilityIdentifier("game.tags")
                     artworkMenu
-                    Button("Export Game...", systemImage: "square.and.arrow.up") {
+                    Button("Export Game…", systemImage: "square.and.arrow.up") {
                         showGameExport = true
                     }
                     Button {
