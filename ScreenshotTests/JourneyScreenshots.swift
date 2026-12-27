@@ -13,10 +13,8 @@ extension MenuScreenshots {
         app.launchArguments = ["-welcome.shownVersion", "0"]
         app.launch()
         try record("first-1-welcome", in: app)
-        for page in 2...4 {
-            app.swipeUp()
-            try record("first-\(page)-welcome", in: app, audits: false)
-        }
+        app.swipeUp()
+        try record("first-2-welcome", in: app, audits: false)
         press(app.buttons["welcome.getStarted"])
         try record("first-5-empty-library", in: app)
         press(app.buttons["library.addMenu"])
@@ -104,7 +102,7 @@ extension MenuScreenshots {
             let titles = plus
                 ? ["Game Boy", "Press Any Plus"]
                 : ["Game Boy", "Game Boy Color", "Game Boy Advance", "Display", "Controls", "Playing", "App Icon",
-                   "Library", "Press Any Plus", "How Press Any Works"]
+                   "Library", "Press Any Plus", "What’s New", "How Press Any Works"]
             for (index, title) in titles.enumerated() {
                 let page = try launchJourney("settings", plus: plus)
                 _ = page.navigationBars["Settings"].waitForExistence(timeout: 30)

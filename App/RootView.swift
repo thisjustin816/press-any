@@ -79,7 +79,6 @@ struct RootView: View {
     @State private var showsGameplayCheats = false
     @StateObject private var linkInvitations = LinkInvitations()
     @State private var showsWelcome = false
-    @State private var welcomeFollowsUpdate = false
 
     var body: some View {
         withLaunchAlerts(content)
@@ -151,9 +150,7 @@ struct RootView: View {
             WelcomeScreen.markShown()
             presentNextSharedFile()
         }) {
-            NavigationStack {
-                WelcomeView(showsUpdateNote: welcomeFollowsUpdate) { showsWelcome = false }
-            }
+            WelcomeView { showsWelcome = false }
         }
         .alert("Couldn’t Open the File", isPresented: sharedFileErrorBinding(overGameplay: false)) {
             Button("OK", role: .cancel) {}
@@ -351,7 +348,6 @@ struct RootView: View {
         guard bootstrap.container != nil, WelcomeScreen.showsAtLaunch(),
               gameplay == nil, pendingRecovery == nil, pendingResume == nil, riskyLaunch == nil, damagedSave == nil,
               sharedFile == nil, queuedSharedFiles.isEmpty else { return }
-        welcomeFollowsUpdate = WelcomeScreen.followsUpdate()
         showsWelcome = true
     }
 

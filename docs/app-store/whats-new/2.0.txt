@@ -30,3 +30,6 @@ Share for Press Any sends a recording as a small file. Anyone with Press Any can
 
 Also new
 - UPS patches, for games on all three systems
+- Import Files takes several ROMs at once and shows them in one list, each with the save named after it
+- Loading a state offers Undo, which takes you back to where you were
+- One Preset at the top of Settings covers every game on every system

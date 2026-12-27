@@ -15,21 +15,36 @@ final class WelcomeScreenTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testItShowsOnceUntilItsContentChanges() {
+    func testItShowsOnceAndNeverAfterAnUpdate() {
         XCTAssertTrue(WelcomeScreen.showsAtLaunch(defaults: defaults, environment: [:]))
         WelcomeScreen.markShown(defaults: defaults)
         XCTAssertFalse(WelcomeScreen.showsAtLaunch(defaults: defaults, environment: [:]))
 
-        defaults.set(WelcomeScreen.contentVersion - 1, forKey: WelcomeScreen.shownVersionKey)
-        XCTAssertTrue(WelcomeScreen.showsAtLaunch(defaults: defaults, environment: [:]), "new content shows again")
+        defaults.set(1, forKey: WelcomeScreen.shownVersionKey)
+        XCTAssertFalse(WelcomeScreen.showsAtLaunch(defaults: defaults, environment: [:]), "someone who saw the first version")
     }
 
-    func testOnlyAPlayerWhoSawAnEarlierVersionGetsTheUpdateNote() {
-        XCTAssertFalse(WelcomeScreen.followsUpdate(defaults: defaults), "a fresh install")
-        defaults.set(WelcomeScreen.contentVersion - 1, forKey: WelcomeScreen.shownVersionKey)
-        XCTAssertTrue(WelcomeScreen.followsUpdate(defaults: defaults), "someone who saw the version before")
+    func testWhatsNewIsUnreadOnlyAfterAnUpdate() {
+        defaults.set(3, forKey: WelcomeScreen.shownVersionKey)
+        XCTAssertTrue(WhatsNew.isUnread(defaults: defaults), "someone who had the app before")
+        WhatsNew.markRead(defaults: defaults)
+        XCTAssertFalse(WhatsNew.isUnread(defaults: defaults))
+
+        defaults.removeObject(forKey: WhatsNew.readVersionKey)
         WelcomeScreen.markShown(defaults: defaults)
-        XCTAssertFalse(WelcomeScreen.followsUpdate(defaults: defaults), "after this version was shown")
+        XCTAssertFalse(WhatsNew.isUnread(defaults: defaults), "a new player has nothing to catch up on")
+    }
+
+    func testWhatsNewReadsEveryVersionsNotesNewestFirst() throws {
+        let releases = WhatsNew.releases()
+        let version = try XCTUnwrap(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+        XCTAssertTrue(version.hasPrefix(try XCTUnwrap(releases.first).version), "this version has notes")
+        XCTAssertEqual(releases.map(\.version).last, "1.1")
+        XCTAssertTrue(releases.allSatisfy { !$0.notes.isEmpty })
+
+        XCTAssertEqual(WhatsNew.notes(in: "Prints\nThey work.\n\nFixes\n- One\n- Two\n"), [
+            .init(title: "Prints", text: "They work."), .init(title: "Fixes", text: "• One\n• Two"),
+        ])
     }
 
     func testAutomatedRunsNeverSeeItAndLaterLaunchesDont() {

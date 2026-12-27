@@ -14,6 +14,7 @@ struct AppSettingsView: View {
     private let games: (any GameRepository)?
     private let gameplayHardware: GameplayHardware?
 
+    @State private var hasUnreadNews = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.libraryStorageContext) private var libraryStorageContext
 
@@ -101,7 +102,20 @@ struct AppSettingsView: View {
                 }
 
                 Section {
-                    NavigationLink("How \(AppBrand.displayName) Works") { WelcomeView() }
+                    NavigationLink { WhatsNewView() } label: {
+                        HStack(spacing: 8) {
+                            Text("What’s New")
+                            if hasUnreadNews {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityLabel("Not read yet")
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .onAppear { hasUnreadNews = WhatsNew.isUnread() }
+                    NavigationLink("How \(AppBrand.displayName) Works") { HowItWorksView() }
                     if let privacyURL = URL(string: "https://github.com/thisjustin816/press-any/blob/main/PRIVACY.md") {
                         Link("Privacy Policy", destination: privacyURL)
                     }

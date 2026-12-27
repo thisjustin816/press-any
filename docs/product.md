@@ -437,8 +437,8 @@ deleting the app deletes it with the library. The outcome of Back Up sits in a c
 bottom of the screen, outside the list, so it shows however far the list is scrolled: progress
 while the archive is written, then either "Backup saved" with its filename, a share button and a
 note that the copy goes with the app and should be shared to iCloud Drive or another place to keep
-it, or "Backup failed" with the reason. A success or failure also taps the haptic. The welcome
-screen's Exports topic says where exports and backups go.
+it, or "Backup failed" with the reason. A success or failure also taps the haptic. How Press Any
+Works, in Settings, says where exports and backups go.
 
 ## Importing
 
@@ -1877,7 +1877,7 @@ Game's or Build's settings use:
   Deleted), and Backup and Restore (Back Up Library, Restore from Backup and Last Restore).
   Artwork holds Find Artwork on Import and the Find Missing Artwork review.
 - **Press Any Plus**: the Plus screen, with Restore Purchases (see Pricing).
-- **About**: How Press Any Works, the Privacy Policy and Acknowledgements.
+- **About**: What's New, How Press Any Works, the Privacy Policy and Acknowledgements.
 
 The settings for a system, a Game, a Build or the open game are one form: a page in App Settings
 for a system, and otherwise a sheet short enough to sit at half height over a paused game. They're
@@ -2200,14 +2200,15 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   alias search.
 - Menu items end in an ellipsis only when they ask for something more before acting: a file, a
   name, a choice in a form. Items that open a screen, and deletions that only confirm, have none.
-- A welcome screen on first launch explains the library, Builds, saves, Quick Play, the game
-  menu, how the screen looks (the gameplay presets), exports, and that the app comes with no
-  games. It shows once, again only when its content version rises, never in automated runs, and
-  never ahead of a shared file or game. v1.1 raises the content version, so players updating
-  from v1.0 see it again, with a "Games Look Different" note at the top: an untouched screen
-  setting now resolves to Nostalgic, and Clean gives unfiltered pixels. A fresh install and
-  Settings never show that note.
-  Settings > How Press Any Works reopens it, and the first game shows "Tap Press Any for the
+- A welcome screen on first launch says three things in one screen: the app comes with no games and
+  Import Files adds them, each game keeps its versions, patches and saves together, and tapping the
+  logo opens the game menu. It shows once, never after an update, never in automated runs, and never
+  ahead of a shared file or game.
+- Settings > What's New lists each version's App Store text, newest first, from the files in
+  `docs/app-store/whats-new`, which the app bundles. After an update its row has a dot until it's
+  opened. No pop-up announces it, and a new player's row starts without the dot.
+- Settings > How Press Any Works explains the library, Builds, saves, Quick Play, the game menu,
+  how the screen looks (the gameplay presets), linking and exports, and the first game shows "Tap Press Any for the
   menu" once. v1 has nothing to opt into; the v2.0 opt-ins (crash reports, usage counts) and
   Developer Mode bring their own introductions.
 - v1: a separate statistics screen (no permanent session log).

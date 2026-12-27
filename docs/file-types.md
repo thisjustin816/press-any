@@ -4,7 +4,7 @@ iOS gives each file one type, and the share sheet offers an app only when its `C
 lists that type. When another emulator is installed and declares the same extension under its own
 type, Files can give the file that type, and Press Any stays out of the share sheet unless it lists
 that type too. Import Files in the library's + menu doesn't depend on any of this, so it is the way
-around a missing share sheet entry. The Welcome screen says so.
+around a missing share sheet entry. How Press Any Works, in Settings, says so.
 
 The registrations live in `Config/PressAny-Info.plist`. `testAppRegistersTheFileTypesUsedByItsPickers`
 checks them.
