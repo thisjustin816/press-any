@@ -387,7 +387,7 @@ the Build's Auto State; 24 h default retention, expired sessions purged.
 | missing | Developer Mode performance overlay: frame time, dropped frames and audio underruns, recorded on the slowest supported iPhone as the device performance check | v2.0 | Reads the device's own clocks only: frame time per emulated frame, stalls the frame scheduler clamped (`FrameScheduler.maximumLagFrames`), and sound buffer shortfalls. A repeated frame from a refresh-rate mismatch, such as 59.73 Hz on a 60 or 120 Hz screen, is not a drop. A game whose own code overruns its frame budget still shows normal frame time, so a slowdown with clean readings points at the game. A game-side overrun counter would need a per-instruction callback, and its cost on a phone is unmeasured |
 | missing | Immediate Developer Mode memory writes with Undo Last Write, frozen indication | v2.0 |  |
 | missing | Frame advance + frame counter (bindable) | v2.0 |  |
-| missing | Developer Mode audio channel mute and solo: Pulse 1, Pulse 2, Wave and Noise toggles on the game menu's Sound page, for checking a hUGETracker or GB Studio track | v2.0 | SameBoy has `GB_set_channel_muted` and `GB_is_channel_muted`, so the audio side is a few calls; session-only, reset when the game closes so a game never comes back silent; could be offered outside Developer Mode for a player a harsh channel bothers |
+| missing | Developer Mode audio channel mute and solo: Pulse 1, Pulse 2, Wave and Noise toggles beside Sound in the open game's Settings, for checking a hUGETracker or GB Studio track | v2.0 | SameBoy has `GB_set_channel_muted` and `GB_is_channel_muted`, so the audio side is a few calls; session-only, reset when the game closes so a game never comes back silent; could be offered outside Developer Mode for a player a harsh channel bothers |
 | missing | Full debugger/disassembler/VRAM viewer | later |  |
 
 Done: Cheat management add/remove/enable/disable/persist in Game Genie and GameShark formats, v1.0:
@@ -418,7 +418,7 @@ the temporary file after sharing. Free, with no gallery or capture metadata.
 | done | Rewind, presets 5 s/15 s/30 s/1 m/2 m/5 m, memory-budgeted, effective duration shown, silent, survives brief background | v2.0 | #221: `GameRewind` keeps a state about every four frames as differences within 64 MB, for GB, GBC and GBA; the left trigger, the paused screen's Rewind button and Hold Game to Rewind (off by default); Plus; rewinding past a save keeps the newer one as "<profile> before rewinding"; time spent rewinding counts as playtime through `PlaytimeClock`; package and app tests, device checks in docs/mvp-verification.md |
 | missing | Rewind audio | v2.0 | rewinding is silent |
 | partial | Fast-forward | MVP basic / v2.0 full | menu toggle at the Fast Forward Speed setting (1.5x/2x/3x/4x/8x/Unlimited, default 2x, inheritable, changes live from the game menu's Settings); Fast Forward Audio setting Muted (default) or Accelerated up to 4x; a controller shortcut holds or toggles it; layouts and gestures wait for Quick Actions |
-| done | Slow motion 0.25x/0.5x/0.75x | v2.0 | #234: Slow Motion in the game menu; Slow Motion Audio setting Muted (default) or Slowed; Plus; `PlaytimeClock` counts a slowed frame's real time as playtime; app tests, device checks in docs/mvp-verification.md |
+| done | Slow motion 0.25x/0.5x/0.75x | v2.0 | #234: the slow speeds in the game menu's Speed; Slow Motion Audio setting Muted (default) or Slowed; Plus; `PlaytimeClock` counts a slowed frame's real time as playtime; app tests, device checks in docs/mvp-verification.md |
 
 Done: Pause / Resume from menu with paused overlay; any fresh non-directional controller button
 or on-screen A, B, START or SELECT press resumes the exposed overlay and is consumed until
@@ -462,7 +462,7 @@ the open picture from Settings, and survive reset and state loads.
 | done | Playtiles physical fit requirement | v1.1 | Requires a 68 mm-wide screen, checked by native iPhone screen class (short edge at least 1242 pixels), independent of rotation and Display Zoom. App and scoped pickers disable it on narrower phones; saved choices use Game Boy without being rewritten. Package and app compatibility regressions pass; additional physical-device checks remain |
 | missing | Minimal / Fullscreen / one-handed presets | v2.0 |  |
 | missing | GameBaby preset; per-accessory/device calibration screen | v2.0 |  |
-| done | Layout editor: Edit Layout in the game menu moves the buttons and the picture and resizes the picture on the paused game, per console and orientation (Plus) | v2.0 | Package tests cover bounds, the logo, touch areas, sizes and storage; app tests cover saving, canceling and Plus |
+| done | Layout editor: Edit Layout in the open game's Settings moves the buttons and the picture and resizes the picture on the paused game, per console and orientation (Plus) | v2.0 | Package tests cover bounds, the logo, touch areas, sizes and storage; app tests cover saving, canceling and Plus |
 | not planned | Layout editor extras: control sizes, opacity, touch areas, control styles, presets and layouts per game | none | The editor stays simple |
 | missing | Native layout import/export via Files/Share | v2.0 |  |
 | not planned | Delta and Manic skin import, and skin artwork authoring | none | Layouts are built in, and the layout editor changes them |
@@ -511,7 +511,8 @@ passed and remain as regression coverage in mvp-verification.md.
 | missing | Remaining actions: rewind, slow-mo, screenshot, note, manual, cheats, shader, Build/Profile switch, Build info, watches, frame advance, layout edit | v2.0 |  |
 
 Done: In-game menu from the wordmark with or without a controller: Pause/Resume, Fast Forward,
-Save State, Load State and Close; Quick Play offers Add to Library and explains disabled Save State.
+States, Cheats, Speed, Capture, Accessories, Settings, Restart and Close; Quick Play offers Add to
+Library in place of States and Cheats. An app test keeps it to eight rows, and one for a cartridge's hardware.
 Close and Add to Library wait for the menu's dismissal animation to finish before leaving gameplay.
 The Press Any button closes the menu into a capsule preview of itself, against a crash in the system's closing morph on iOS 27.2 when Reduce Motion or Reduce Transparency changed under an open menu (issue #199).
 

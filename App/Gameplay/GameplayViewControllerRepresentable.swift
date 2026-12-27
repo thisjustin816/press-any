@@ -22,13 +22,14 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var isCoveredBySheet = false
     /// Set once to close the game the normal way, saving first.
     var closeRequested = false
+    /// Goes up each time Edit Layout is chosen in the settings over the game.
+    var layoutEditRequests = 0
     let onClose: () -> Void
     var onAddToLibrary: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onOpenCheats: (() -> Void)?
     var customLayouts = CustomLayouts()
     var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
-    var onSoundModeChange: ((SoundMode) throws -> Void)?
     var artworkTarget: GameplayArtworkTarget?
     var prints: GameplayPrints?
     var recordings: GameplayRecordings?
@@ -82,7 +83,6 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.onOpenCheats = onOpenCheats
         controller.customLayouts = customLayouts
         controller.onCustomLayoutsChange = onCustomLayoutsChange
-        controller.onSoundModeChange = onSoundModeChange
         controller.artworkTarget = artworkTarget
         controller.prints = prints
         controller.recordings = recordings
@@ -94,6 +94,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.startsInFastForward = startsInFastForward
         controller.rememberedColors = rememberedColors
         controller.plus = plus
+        context.coordinator.layoutEdits = layoutEditRequests
         return controller
     }
 
@@ -120,6 +121,11 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
             rewindLength: display.rewindLength
         )
         uiViewController.applyCameraSetting(display.camera)
+        uiViewController.applySoundMode(soundMode)
+        if context.coordinator.layoutEdits != layoutEditRequests {
+            context.coordinator.layoutEdits = layoutEditRequests
+            uiViewController.editLayout()
+        }
         // Updates repeat, and a close that fails to save waits on the player, so ask only once.
         if closeRequested, !context.coordinator.closeSent {
             context.coordinator.closeSent = true
@@ -131,5 +137,6 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
 
     final class Coordinator {
         var closeSent = false
+        var layoutEdits = 0
     }
 }
