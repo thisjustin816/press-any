@@ -26,6 +26,27 @@ final class ImportCoordinator {
     }
 }
 
+extension AppContainer {
+    /// Import Review for an analyzed ROM, against the library as it is now.
+    func importReview(of analysis: ROMImportAnalysis, variableMapURL: URL? = nil) throws -> ImportReviewViewModel {
+        ImportReviewViewModel(
+            analysis: analysis,
+            games: try repositories.games.fetchGames(),
+            coordinator: ImportCoordinator(analyzer: importAnalyzer, committer: importCommitter, assetStore: fileStore),
+            existingBuilds: { self.builds(in: $0) },
+            artworkURL: { self.artworkURL(for: $0) },
+            setArtwork: { _ = try self.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
+            fetchArtwork: fetchArtworkAfterImport,
+            proposeArtwork: proposeImportArtwork,
+            applyArtworkProposal: applyImportArtworkProposal,
+            variableMapURL: variableMapURL,
+            attachVariableMap: { _ = try self.attachVariableMap.execute(buildID: $0, sourceURL: $1) },
+            knownDumps: knownDumps,
+            releasePreference: (try? ReleasePreferenceStore(store: repositories.settings).load()) ?? ReleasePreference()
+        )
+    }
+}
+
 extension UTType {
     static let gameBoyROM = UTType(importedAs: "com.thisjustin816.emulator.rom.gb", conformingTo: .data)
     static let gameBoyColorROM = UTType(importedAs: "com.thisjustin816.emulator.rom.gbc", conformingTo: .data)

@@ -27,6 +27,8 @@ struct SharedFileView: View {
             if file.kind == .backup {
                 LibraryRestoreView(container: container, url: file.url,
                     gameIsRunning: quickPlayClosesGame, onFinished: onFinished)
+            } else if file.kind == .list {
+                ImportListView(list: file, container: container, onFinished: onFinished)
             } else if file.kind == .patch {
                 SharedPatchView(file: file, container: container, onFinished: onFinished)
             } else if file.kind == .save {
@@ -204,29 +206,9 @@ struct SharedFileView: View {
     }
 
     private func prepareReview() {
-        let coordinator = ImportCoordinator(
-            analyzer: container.importAnalyzer,
-            committer: container.importCommitter,
-            assetStore: container.fileStore
-        )
         do {
-            let games = try container.repositories.games.fetchGames()
-            let analysis = try coordinator.analyzeROM(at: file.url)
-            review = ImportReviewViewModel(
-                analysis: analysis,
-                games: games,
-                coordinator: coordinator,
-                existingBuilds: { container.builds(in: $0) },
-                artworkURL: { container.artworkURL(for: $0) },
-                setArtwork: { _ = try container.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
-                fetchArtwork: container.fetchArtworkAfterImport,
-                proposeArtwork: container.proposeImportArtwork,
-                applyArtworkProposal: container.applyImportArtworkProposal,
-                variableMapURL: file.variableMapURL,
-                attachVariableMap: { _ = try container.attachVariableMap.execute(buildID: $0, sourceURL: $1) },
-                knownDumps: container.knownDumps,
-                releasePreference: (try? ReleasePreferenceStore(store: container.repositories.settings).load()) ?? ReleasePreference()
-            )
+            let analysis = try container.importAnalyzer.analyzeROM(at: file.url, targetGameID: nil)
+            review = try container.importReview(of: analysis, variableMapURL: file.variableMapURL)
         } catch {
             errorMessage = error.localizedDescription
         }

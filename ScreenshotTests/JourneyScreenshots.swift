@@ -74,6 +74,24 @@ extension MenuScreenshots {
         let app = try launchJourney("import:unimported/gba-clock.gba")
         sleep(5)
         try pages("import-gba", count: 2, in: app)
+        press(app.buttons["importReview.details"])
+        try pages("import-gba-details", count: 3, in: app)
+        let list = try launchJourney("import-list:" + [
+            "Lighthouse Keeper v1.0.gb", "Lighthouse Keeper v1.1.gb", "Lighthouse Keeper v1.1.sav",
+            "Teacup Racing.gb", "Marble Mines (Beta).gb", "Readme.txt", "gba-clock.gba",
+        ].map { "unimported/\($0)" }.joined(separator: ","))
+        _ = list.buttons["importList.import"].waitForExistence(timeout: 60)
+        sleep(3)
+        try pages("import-list", count: 2, in: list)
+        press(list.buttons.matching(identifier: "importList.row").element(boundBy: 0))
+        try record("import-list-review", in: list)
+        press(list.navigationBars.buttons["Done"])
+        press(list.buttons.matching(identifier: "importList.row").element(boundBy: 1))
+        try record("import-list-another-build", in: list, audits: false)
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        press(list.buttons["importList.import"])
+        sleep(4)
+        try record("import-list-finished", in: list)
     }
 
     func testJourney5Settings() throws {

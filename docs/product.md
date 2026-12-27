@@ -448,9 +448,9 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Sources and safety
 
 - Import Files in the library's + menu, and Share Sheet / Open In, for `.gb`, `.gbc`, `.ips`,
-  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files and handles each as if
-  it had been shared, except that a ROM goes straight to Import Review instead of offering Quick
-  Play first. The ROM, patch and save document types are registered in Info.plist with
+  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files. Two or more
+  ROMs open together as one list (see Import list). Any other file is handled as if it had been
+  shared, except that a ROM goes straight to Import Review instead of offering Quick Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
   `CFBundleTypeRole = Viewer`: opening stages a copy for play or import, so it needs no Editor
   role. Manic EMU's save type (`public.aoshuang.gamesave`, one type for `.sav` and `.srm` and other systems' saves), the system's `.ips` crash-report type (`com.apple.ips`, which iOS 27.2 gives `.ips` files) and zip are listed at Alternate, so Press Any is offered in the share sheet for those files and taps keep opening where they did. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
@@ -474,9 +474,32 @@ changes the library; review shows what will happen; commit is all or nothing.
   and hands battery saves to the core zero-padded, because SameBoy reads up to 48 bytes past the
   cartridge RAM.
 
+### Import list
+
+Import Files opens one list when it's given two or more ROMs, counting those inside zips. Every ROM
+gets the same analysis and plan as in Import Review, and one tap on Import All takes them.
+
+- A row shows the title and what the ROM becomes: a new Game, another Build of a Game in the
+  library, or another Build of a Game earlier in the list. A ROM already in the library, or the
+  same file twice, says so and adds nothing. A row that may belong to a Game in the library asks
+  for a look and stays a new Game until the player chooses.
+- ROMs with the same No-Intro family, or the same system and title, join the first one's Game. Tapping
+  such a row offers a Game of its own instead.
+- Tapping any other row opens its Import Review, where Done keeps the changes. The checkmark leaves a
+  ROM out.
+- A save named after a ROM in the list, or beside it in a zip, comes in with it. It becomes the
+  preferred save only in a Game that has none, and a save the Game already holds is skipped. Other
+  picked files open afterward, one at a time.
+- A file that fails doesn't stop the rest. The list then stays open and names each problem; otherwise
+  it closes by itself. Nothing is imported before the tap on Import.
+- The list doesn't offer to carry GB Studio progress over to a new Build. The launch prompt does
+  that when the Build is played.
+
 ### Import Review
 
-- The destination and Build details come first: a new Game or an existing one.
+- The first page is short: where the ROM goes, the Game's title, its artwork, and Details. Details
+  holds what import fills in by itself: the Build's name, roles and fields, Match Game, the variable
+  map, the ROM's header and what it was made with.
 - **Choosing the destination.** The first row opens a list with New Game at the top, then Likely
   Matches when there are any, then the rest of the library by title. Each Game shows its artwork,
   system and number of Builds, and search looks through titles and aliases. Choosing one returns to
@@ -559,7 +582,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 - 7z through libarchive, as a temporary container that isn't kept, with the same limits as zip.
   RAR is tentative.
 - Multi-asset review that groups ROMs, patches, saves, artwork, documents, READMEs, changelogs,
-  and variable maps, attaches several ROMs to one Game in one flow, and compares existing,
+  and variable maps in one review, and compares existing,
   fetched and packaged artwork visually.
 - Importing while a game plays shows New Build Ready with Switch Now or Later; Developer Mode adds
   Restart into New Build. ROM bytes are never swapped in a running core.

@@ -15,6 +15,8 @@ enum ScreenshotScene: Equatable {
     case game(romFile: String)
     case buildInfo(romFile: String)
     case importReview(romFile: String)
+    /// Several files, separated by commas, as Import Files hands them over.
+    case importList(files: [String])
     case printPreview(romFile: String)
     case play(romFile: String)
     case quickPlay(romFile: String)
@@ -140,6 +142,7 @@ enum ScreenshotScene: Equatable {
         case ("game", let file?): self = .game(romFile: file)
         case ("build-info", let file?): self = .buildInfo(romFile: file)
         case ("import", let file?): self = .importReview(romFile: file)
+        case ("import-list", let files?): self = .importList(files: files.split(separator: ",").map(String.init))
         case ("print", let file?): self = .printPreview(romFile: file)
         case ("play", let file?): self = .play(romFile: file)
         case ("quick-play", let file?): self = .quickPlay(romFile: file)

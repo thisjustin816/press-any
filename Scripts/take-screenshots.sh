@@ -379,6 +379,21 @@ PY
 fi
 # Kept out of the seeded folder so the review shows a new ROM rather than a duplicate.
 cp "TestROMs/roms/$import_rom" "$staging/unimported/"
+if [[ $shots == journeys ]]; then
+  # Files picked together for the import list: two versions of a new game with a save, a new game, and
+  # a file that may belong to a Game in the library.
+  python3 - "$staging/unimported" <<'PY'
+import sys
+from pathlib import Path
+folder = Path(sys.argv[1])
+for index, name in enumerate(["Lighthouse Keeper v1.0.gb", "Lighthouse Keeper v1.1.gb", "Teacup Racing.gb", "Marble Mines (Beta).gb"]):
+    data = bytearray(Path("TestROMs/roms/rgbds-dmg.gb").read_bytes())
+    data[-2:] = bytes([0x5A, index + 1])
+    (folder / name).write_bytes(data)
+(folder / "Lighthouse Keeper v1.1.sav").write_bytes(bytes(8192))
+(folder / "Readme.txt").write_text("Thanks for playing.")
+PY
+fi
 fixtures="$(xcrun simctl get_app_container "$udid" "$bundle_id" data)/Documents/ScreenshotROMs"
 mkdir -p "$fixtures"
 cp -R "$staging/." "$fixtures/"

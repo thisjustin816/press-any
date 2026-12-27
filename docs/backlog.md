@@ -253,17 +253,17 @@ altering a ROM.
 |---|---|---|---|
 | done | Files default-open handling with another emulator installed | v1.0 | Owner/Viewer declarations for .gb/.gbc/.ips/.bps; cited Delta, Provenance, SameBoy and RetroArch ROM identifiers accepted (see product.md, Shared files); hosted app test covers rank, role, extensions and identifiers; the Files tap and Share > Press Any checks passed on device alongside another emulator; iOS chooses the default between claiming apps |
 | partial | ZIP + 7z with archive safety (size limits, traversal, password detect) | v2.0 | shared zips open each ROM, patch and save inside, read in memory with the system zlib (stored and deflate, per-kind size limits, CRC checked, encrypted and Zip64 refused; other entries and links skipped); 7z remains |
-| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
+| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; v2.0 imports a picked save with the ROM it's named after; broader grouping remains |
 | partial | Duplicate ROM still inspects new saves/art/manuals/patches | v2.0 | duplicate path repairs the blob and can attach a matching ZIP globals file; other companions remain |
-| partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal in its second section; packaged comparison remains |
+| partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal on its first page; packaged comparison remains |
 | missing | Import while playing -> "New Build Ready" Switch Now/Later; Developer "Restart into New Build" | v2.0 |  |
-| missing | Multiple ROMs attached to one Game in one flow | v2.0 |  |
+| done | Multiple ROMs attached to one Game in one flow | v2.0 | Import Files opens two or more ROMs as one list; those of the same No-Intro family, or the same system and title, join one Game, and each row opens its Import Review |
 
 Done: Share Sheet / Open In for ROMs, patches and `.sav`/`.srm` saves, with the Quick Play or
 Import choice on open, a Game/base Build choice for patches and a Game choice for saves; Owner rank with Viewer copy imports, imported format
 declarations only, and compatibility identifiers from the public plists cited in product.md;
 Analyze -> ImportPlan -> Review -> transactional Commit; Game artwork from Photos or Files in
-Import Review, with an automatic proposal in the second section and a per-import opt-out; Files picker for .gb/.gbc; .sav and
+Import Review, with an automatic proposal and a per-import opt-out; Files picker for .gb/.gbc; .sav and
 .ips/.bps from Game detail; Exact duplicate: no second blob/Build, shows it's already there,
 re-import repairs damaged file; New Game vs Add Build choice, reviewable Base/Preferred suggestions
 (a file No-Intro doesn't know defaults to both unless its version is older than the Base's;

@@ -293,7 +293,9 @@ appear in search results.
 10. Gameplay in landscape with a controller connected
 
 **summary** takes every screen and menu for checking layouts, and **every-rom** adds each ROM's
-own screens. `gbdk450-badsum.gb` as the import ROM shows Import Review's checksum warning.
+own screens. `gbdk450-badsum.gb` as the import ROM shows the checksum warning in Import Review's Details.
+**journeys** walks through the whole app with a large library, from the first launch to the settings,
+and saves each screen with its accessibility audit.
 **version2** walks through Game Boy Advance play, rewind, slow motion, palettes, borders, the link
 cable and shared recordings.
 

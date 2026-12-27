@@ -113,7 +113,7 @@ struct RootView: View {
                     onPlay: { context, start in launch(context, container: container, start: start) },
                     onQuickPlay: { request in quickPlay(request, container: container) },
                     onResumeQuickPlay: { session in resumeQuickPlay(session, container: container) },
-                    onImportFiles: { urls in urls.forEach { receiveSharedFile($0, opensImportReview: true) } }
+                    onImportFiles: receiveImports
                 )
                 .environment(\.libraryStorageContext, LibraryStorageContext(container: container) { session in
                     Task { @MainActor in
@@ -341,7 +341,7 @@ struct RootView: View {
                 Button("Start a New Save") { startNewSave(for: damaged) }
                 Button("Cancel", role: .cancel) { damagedSave = nil }
             } message: { _ in
-                Text("Its save file changed after \(AppBrand.displayName) last wrote it. It may be damaged, or the app may have closed while saving. Use It Anyway keeps a copy of the file as it is first. Replace Save from File in the game’s Save Profiles can bring in another.")
+                Text("Its save file changed after \(AppBrand.displayName) last wrote it. It may be damaged, or the app may have closed while saving. Use It Anyway keeps a copy of the file as it is first. To bring in another, tap the save on the game’s page and choose Replace from File.")
             }
     }
 
@@ -355,14 +355,16 @@ struct RootView: View {
         showsWelcome = true
     }
 
-    private func receiveSharedFile(_ url: URL, opensImportReview: Bool = false) {
+    private func receiveImports(_ urls: [URL]) {
+        guard let container = bootstrap.container else { return }
+        queuedSharedFiles += container.sharedFileInbox.receiveImports(urls)
+        presentNextSharedFile()
+    }
+
+    private func receiveSharedFile(_ url: URL) {
         guard let container = bootstrap.container else { return }
         do {
-            queuedSharedFiles.append(contentsOf: try container.sharedFileInbox.receiveAll(url).map { file in
-                var file = file
-                file.opensImportReview = opensImportReview
-                return .file(file)
-            })
+            queuedSharedFiles += try container.sharedFileInbox.receiveAll(url).map(SharedArrival.file)
         } catch {
             // Reported when nothing else is on screen, as a file would be shown.
             queuedSharedFiles.append(.failure(error.localizedDescription))
@@ -618,6 +620,8 @@ struct RootView: View {
             } catch {
                 errorMessage = "Could not start \(file): \(error)"
             }
+        case .importList(let files):
+            receiveImports(files.map(ScreenshotScene.romURL))
         case .quickPlayInfo(let file):
             do {
                 endedQuickPlay = try container.quickPlayWorkspace.start(romURL: ScreenshotScene.romURL(file))
@@ -1044,11 +1048,6 @@ struct RootView: View {
         }
         gameplay = nil
     }
-}
-
-private enum SharedArrival {
-    case file(SharedFile)
-    case failure(String)
 }
 
 /// Two linked games, and which one is on screen.

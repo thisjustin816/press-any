@@ -13,6 +13,8 @@ struct ImportReviewView: View {
     /// Whether this view closes its sheet once the ROM is imported. A host that has more to show
     /// afterward, such as an offer to migrate a save, turns it off and closes the sheet itself.
     var dismissesAfterImport = true
+    /// Set in the import list, where Done keeps the changes and the list imports them later.
+    var onDone: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     /// Holds a successful ROM import until any attachment failure has been read.
@@ -21,43 +23,19 @@ struct ImportReviewView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // First, as in Quick Play promotion, so choosing an existing Game isn't missed below the ROM details.
                 ImportDestinationSection(model: model)
 
-                if model.canChooseArtwork {
-                    ImportArtworkSection(model: model)
-                }
-
-                ImportBuildDetailsSections(model: model)
-
-                if let url = model.variableMapURL {
+                if model.isExactDuplicate {
+                    if model.variableMapURL != nil { ImportVariableMapSection(model: model) }
+                } else {
+                    if model.canChooseArtwork { ImportArtworkLink(model: model) }
                     Section {
-                        Toggle("Attach Variable Map", isOn: $model.includeVariableMap)
-                        Text(url.lastPathComponent).foregroundStyle(.secondary)
+                        NavigationLink("Details") { ImportDetailsView(model: model) }
+                            .accessibilityIdentifier("importReview.details")
                     } footer: {
-                        Text("Found beside this ROM in the ZIP. Kept on this exact Build, including when the ROM is already in your library.")
+                        Text("The Build’s name, version and region, and the ROM’s own header. They’re filled in for you.")
                     }
                 }
-
-                Section {
-                    LabeledContent("File", value: model.analysis.originalFilename)
-                    LabeledContent("Suggested Filename", value: model.normalizedFilename)
-                    LabeledContent("Header title", value: model.analysis.header.title.isEmpty ? "Unknown" : model.analysis.header.title)
-                    LabeledContent("System", value: model.analysis.header.system.displayName)
-                    LabeledContent("SHA-256", value: model.shortHash + "…")
-                    if !model.analysis.header.headerChecksumValid {
-                        Label("Header checksum is not valid", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
-                    }
-                } header: {
-                    Text("ROM")
-                } footer: {
-                    if !model.analysis.header.headerChecksumValid {
-                        Text("The checksum covers the title and cartridge details at the start of the ROM. Homebrew and patched ROMs sometimes leave it wrong, and an original \(model.analysis.header.system == .gameBoyAdvance ? "Game Boy Advance" : "Game Boy") won’t start them.")
-                    }
-                }
-
-                ToolchainSection(reports: model.analysis.toolchainReports)
 
                 if let message = model.errorMessage {
                     Section {
@@ -69,31 +47,7 @@ struct ImportReviewView: View {
             .scrollOverflowCue()
             .navigationTitle("Import Review")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        model.cancel()
-                        onCancel()
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") {
-                        do {
-                            let result = try model.commit()
-                            if model.importWarning == nil {
-                                onImported(result)
-                                if dismissesAfterImport { dismiss() }
-                            } else {
-                                importedWithWarning = result
-                            }
-                        } catch {
-                            // The model owns the visible error message.
-                        }
-                    }
-                    .disabled(!model.canCommit)
-                }
-            }
+            .toolbar { toolbar }
         }
         .interactiveDismissDisabled()
         .alert(
@@ -106,11 +60,129 @@ struct ImportReviewView: View {
         }
     }
 
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if let onDone {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", action: onDone).disabled(!model.canCommit)
+            }
+        } else {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    model.cancel()
+                    onCancel()
+                    dismiss()
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Import", action: importROM).disabled(!model.canCommit)
+            }
+        }
+    }
+
+    private func importROM() {
+        // A failure shows in the form, from the model.
+        guard let result = try? model.commit() else { return }
+        guard model.importWarning == nil else {
+            importedWithWarning = result
+            return
+        }
+        onImported(result)
+        if dismissesAfterImport { dismiss() }
+    }
+
     private func finishWithWarning() {
         guard let result = importedWithWarning else { return }
         importedWithWarning = nil
         onImported(result)
         if dismissesAfterImport { dismiss() }
+    }
+}
+
+/// Everything about the ROM and its Build that import fills in by itself.
+private struct ImportDetailsView: View {
+    @ObservedObject var model: ImportReviewViewModel
+
+    var body: some View {
+        Form {
+            ImportBuildSection(model: model)
+            ImportBuildDetailsSections(model: model)
+            if model.variableMapURL != nil { ImportVariableMapSection(model: model) }
+
+            Section {
+                LabeledContent("File", value: model.analysis.originalFilename)
+                LabeledContent("Suggested Filename", value: model.normalizedFilename)
+                LabeledContent("Header title", value: model.analysis.header.title.isEmpty ? "Unknown" : model.analysis.header.title)
+                LabeledContent("System", value: model.analysis.header.system.displayName)
+                LabeledContent("SHA-256", value: model.shortHash + "…")
+                if !model.analysis.header.headerChecksumValid {
+                    Label("Header checksum is not valid", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            } header: {
+                Text("ROM")
+            } footer: {
+                if !model.analysis.header.headerChecksumValid {
+                    Text("The checksum covers the title and cartridge details at the start of the ROM. Homebrew and patched ROMs sometimes leave it wrong, and an original \(model.analysis.header.system == .gameBoyAdvance ? "Game Boy Advance" : "Game Boy") won’t start them.")
+                }
+            }
+
+            ToolchainSection(reports: model.analysis.toolchainReports)
+        }
+        .scrollOverflowCue()
+        .navigationTitle("Details")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Offered for a GB Studio variable map that sat beside the ROM in its ZIP.
+private struct ImportVariableMapSection: View {
+    @ObservedObject var model: ImportReviewViewModel
+
+    var body: some View {
+        Section {
+            Toggle("Attach Variable Map", isOn: $model.includeVariableMap)
+            Text(model.variableMapURL?.lastPathComponent ?? "").foregroundStyle(.secondary)
+        } footer: {
+            Text("Found beside this ROM in the ZIP. Kept on this exact Build, including when the ROM is already in your library.")
+        }
+    }
+}
+
+/// The artwork the Game will have, which opens the choices for changing it.
+private struct ImportArtworkLink: View {
+    @ObservedObject var model: ImportReviewViewModel
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                Form { ImportArtworkSection(model: model) }
+                    .scrollOverflowCue()
+                    .navigationTitle("Artwork")
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                HStack(spacing: 12) {
+                    if let data = model.artworkPreview, let image = UIImage(data: data) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .accessibilityHidden(true)
+                    }
+                    LabeledContent("Artwork", value: status)
+                }
+            }
+            .accessibilityIdentifier("importReview.artwork")
+        }
+        .task(id: model.artworkRequest) { await model.loadAutomaticArtwork() }
+    }
+
+    private var status: String {
+        if model.artwork != nil { return "Chosen" }
+        if model.proposedAutomaticArtwork != nil { return "Found" }
+        if model.findingArtwork { return "Looking…" }
+        return model.replacesArtwork ? "Kept" : "None"
     }
 }
 
@@ -241,12 +313,24 @@ struct ImportDestinationSection: View {
                             .multilineTextAlignment(.trailing)
                     }
                 }
+                if let title = model.offeredGameTitle {
+                    Toggle("Use Game Title: \(title)", isOn: $model.acceptProposedTitle)
+                }
+            }
+        }
+    }
+}
+
+/// The new Build's name and its roles in the Game.
+struct ImportBuildSection: View {
+    @ObservedObject var model: ImportReviewViewModel
+
+    var body: some View {
+        if !model.isExactDuplicate {
+            Section {
                 LabeledContent("Build Name") {
                     TextField("Build Name", text: $model.buildDisplayName)
                         .multilineTextAlignment(.trailing)
-                }
-                if let title = model.offeredGameTitle {
-                    Toggle("Use Game Title: \(title)", isOn: $model.acceptProposedTitle)
                 }
                 if model.offersBaseLink {
                     Text("This release matches the recorded base game. Mark it as Base to link it.")
@@ -254,12 +338,12 @@ struct ImportDestinationSection: View {
                 }
                 Toggle("Base Build", isOn: $model.markAsBase)
                 if model.destination == .newGame {
-                    LabeledContent("Preferred Build", value: "Yes — first Build")
+                    LabeledContent("Preferred Build", value: "Yes, the first Build")
                 } else {
                     Toggle("Preferred Build", isOn: $model.markAsPreferred)
                 }
             } header: {
-                Text("Destination")
+                Text("Build")
             } footer: {
                 Text("A Base Build is the clean, unmodified ROM that patches are applied to. Choosing it replaces this Game’s previous Base Build.")
             }
