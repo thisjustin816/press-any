@@ -35,7 +35,7 @@ extension MenuScreenshots {
         try record("library-3-more-menu", in: app, audits: false)
         press(app.buttons["List"])
         try record("library-4-list", in: app)
-        press(app.buttons["library.viewMenu"])
+        // Choosing a view leaves the menu open.
         press(app.buttons["library.sortMenu"])
         try record("library-5-sort", in: app, audits: false)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
@@ -120,7 +120,7 @@ extension MenuScreenshots {
         }
         let presets = try launchJourney("settings")
         press(row(starting: "Game Boy", in: presets))
-        press(row(starting: "Preset", in: presets))
+        press(row(starting: "Gameplay Preset", in: presets))
         try pages("settings-preset", count: 2, in: presets)
         let shortcuts = try launchJourney("settings")
         press(row(starting: "Controls", in: shortcuts))
@@ -138,15 +138,18 @@ extension MenuScreenshots {
             try record("play-\(name)-1", in: app)
             press(menu)
             try pages("play-\(name)-2-menu", count: 2, in: app, audits: false)
-            guard name == "gb" else { continue }
-            press(row(starting: "States", in: app))
-            press(row(starting: "Save New State", in: app))
-            sleep(1)
-            try record("play-gb-3-state-saved", in: app, audits: false)
-            press(menu)
-            press(row(starting: "States", in: app))
-            try record("play-gb-4-states-menu", in: app, audits: false)
         }
+        let states = try launchJourney("play:sgb-packets.gb")
+        _ = states.buttons["Game Menu"].waitForExistence(timeout: 30)
+        sleep(3)
+        press(states.buttons["Game Menu"])
+        press(row(starting: "States", in: states))
+        press(row(starting: "Save New State", in: states))
+        sleep(1)
+        try record("play-gb-3-state-saved", in: states, audits: false)
+        press(states.buttons["Game Menu"])
+        press(row(starting: "States", in: states))
+        try record("play-gb-4-states-menu", in: states, audits: false)
         for (submenu, name) in [("Capture", "capture"), ("Accessories", "accessories"), ("Speed", "speed")] {
             let app = try launchJourney("play:sgb-packets.gb")
             _ = app.buttons["Game Menu"].waitForExistence(timeout: 30)
@@ -231,8 +234,9 @@ extension MenuScreenshots {
     }
 
     private func row(starting title: String, in app: XCUIApplication) -> XCUIElement {
-        let exact = app.buttons[title].firstMatch
-        return exact.exists ? exact : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        // The library's own buttons stay in the tree under an open menu, whose rows come after them.
+        let exact = app.buttons.matching(NSPredicate(format: "label == %@", title))
+        return exact.count > 0 ? exact.element(boundBy: exact.count - 1) : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
     /// Taps an element when it shows up, scrolling to it first, and records a failure when it doesn't,
