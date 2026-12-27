@@ -32,6 +32,8 @@ struct ScopedSettingsView: View {
     /// What games here play on. Without it, as in previews, the Model setting decides, and
     /// Automatic counts as every model it picks among for the system.
     var gameplayHardware: GameplayHardware?
+    /// Set when the sheet opens over a game, which adds what applies to every game.
+    var openGame: OpenGameSettings?
 
     /// The Game Boy Advance core has one model and runs no Game Boy hardware options, so settings for
     /// those stay out.
@@ -61,6 +63,11 @@ struct ScopedSettingsView: View {
 
     private var form: some View {
         Form {
+            if let openGame {
+                OpenGameSection(openGame: openGame, isLocked: !plus.isUnlocked, onChange: { onChange?() }) {
+                    lockedFeature = .layoutEditor
+                }
+            }
             gameplayPresetSection
             if let presetError { Section { Text(presetError).foregroundStyle(.red) } }
             displaySection

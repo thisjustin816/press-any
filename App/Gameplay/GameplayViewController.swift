@@ -140,14 +140,12 @@ final class GameplayViewController: UIViewController {
     var onOpenSettings: (() -> Void)?
     /// The player's changes to the controller layouts, which play only with Plus.
     var customLayouts = CustomLayouts()
-    /// When set, the menu offers Edit Layout, which saves through this.
+    /// Saves what the player changes in the layout editor.
     var onCustomLayoutsChange: ((CustomLayouts) throws -> Void)?
     /// Over the paused game while the player edits its layout.
     private(set) var layoutEditor: LayoutEditorView?
     /// When set, the menu offers Cheats, which calls this. The game stays paused under the list.
     var onOpenCheats: (() -> Void)?
-    /// Saves a Sound choice made from the game menu, which applies it to the game at once.
-    var onSoundModeChange: ((SoundMode) throws -> Void)?
     /// The camera in use. A camera cartridge starts with the Game Boy Camera setting and asks for
     /// access then; the game menu changes it until the game closes.
     private var cameraChoice: GameBoyCamera
@@ -519,86 +517,41 @@ final class GameplayViewController: UIViewController {
         ])
     }
 
+    /// Eight rows at most, and one more for a cartridge with its own hardware, which keeps Close Game on
+    /// screen. A new feature goes inside the row it fits, or in Settings when it's chosen once.
     func prepareGameMenu() -> [UIMenuElement] {
         pauseGameplay()
         let states = playableStates
         let saved = (try? states?.saveStates()) ?? []
         var elements: [UIMenuElement] = [makeQuickControls(canSave: states != nil, quick: Self.quickState(in: saved))]
-        if isLinked {
+        elements += makeCartridgeElements()
+        if onAddToLibrary != nil {
             elements.append(UIAction(
-                title: "States",
-                subtitle: "Unplug the link cable to use states",
-                image: UIImage(systemName: "square.stack"),
-                attributes: .disabled
-            ) { _ in })
-        } else if states != nil || saveStateSlots != .off {
-            elements.append(makeStatesMenu(states, saved: saved))
+                title: "Add to Library…", subtitle: "To use states and cheats",
+                image: UIImage(systemName: "square.and.arrow.down.on.square")
+            ) { [weak self] _ in self?.finishFromMenu(.addToLibrary) })
         } else {
-            elements.append(UIAction(
-                title: "States",
-                subtitle: "Add to Library to save states",
-                image: UIImage(systemName: "square.stack"),
-                attributes: .disabled
-            ) { _ in })
-        }
-        if onOpenCheats != nil {
-            elements.append(UIAction(title: "Cheats", image: UIImage(systemName: "wand.and.stars")) { [weak self] _ in
-                self?.onOpenCheats?()
-            })
-        } else if onAddToLibrary != nil {
-            elements.append(UIAction(
-                title: "Cheats",
-                subtitle: "Add to Library to use cheats",
-                image: UIImage(systemName: "wand.and.stars"),
-                attributes: .disabled
-            ) { _ in })
-        }
-        elements.append(makeSlowMotionMenu())
-        if plus != nil, plusGate.isLocked(true), !isLinked {
-            elements.append(UIAction(
-                title: plusGate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")
-            ) { [weak self] _ in self?.openPlus(for: .rewind) })
-        }
-        if let motion = driver.tilt {
-            elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
-                motion.recenter()
-                self?.showTransientMessage("Tilt recentered. Hold the phone the way you want to play.")
-            })
-        }
-        if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
-        elements.append(makeCaptureMenu())
-        if runtime.hasCamera { elements.append(makeCameraMenu()) }
-        if runtime.supportsPrinter {
-            elements.append(nearbyLink == nil ? makePrinterMenu() : UIAction(
-                title: "Game Boy Printer", subtitle: "Unplug the link cable to use the printer",
-                image: UIImage(systemName: "printer"), attributes: .disabled
-            ) { _ in })
-        }
-        if let linkElement = makeLinkCableElement() { elements.append(linkElement) }
-        elements.append(UIMenu(
-            title: "Sound",
-            subtitle: soundMode.displayName,
-            image: UIImage(systemName: soundMode == .alwaysOff ? "speaker.slash.fill" : "speaker.wave.2.fill"),
-            options: .singleSelection,
-            children: SoundMode.allCases.map { mode in
-                UIAction(title: mode.displayName, state: mode == soundMode ? .on : .off) { [weak self] _ in
-                    self?.setSoundMode(mode)
-                }
+            if isLinked {
+                elements.append(Self.offWhileLinked("States", image: "square.stack"))
+            } else if let states {
+                elements.append(makeStatesMenu(states, saved: saved))
             }
-        ))
-        if let editLayout = makeEditLayoutElement() { elements.append(editLayout) }
+            if onOpenCheats != nil {
+                elements.append(UIAction(title: "Cheats", image: UIImage(systemName: "wand.and.stars")) { [weak self] _ in
+                    self?.onOpenCheats?()
+                })
+            }
+        }
+        elements.append(makeSpeedMenu())
+        elements.append(makeCaptureMenu())
+        if let accessories = makeAccessoriesElement() { elements.append(accessories) }
         if onOpenSettings != nil {
             elements.append(UIAction(title: "Settings", image: UIImage(systemName: "gearshape")) { [weak self] _ in
                 self?.openSettings()
             })
         }
-        if onAddToLibrary != nil {
-            elements.append(UIAction(title: "Add to Library…", image: UIImage(systemName: "square.and.arrow.down.on.square")) { [weak self] _ in
-                self?.finishFromMenu(.addToLibrary)
-            })
-        }
         let restart = UIAction(
-            title: "Restart", subtitle: nearbyLink == nil ? nil : "Unplug the link cable to restart",
+            title: "Restart", subtitle: nearbyLink == nil ? nil : Self.offWhileLinkedNote,
             image: UIImage(systemName: "arrow.counterclockwise"), attributes: nearbyLink == nil ? [] : .disabled
         ) { [weak self] _ in
             self?.restartTapped()
@@ -623,34 +576,83 @@ final class GameplayViewController: UIViewController {
     /// Whether a cable is in, to another game here or on a nearby iPhone.
     private var isLinked: Bool { linkedGames != nil || nearbyLink != nil }
 
-    private func makeLinkCableElement() -> UIMenuElement? {
+    private static let offWhileLinkedNote = "Off while linked"
+
+    private static func offWhileLinked(_ title: String, image: String) -> UIAction {
+        UIAction(
+            title: title, subtitle: offWhileLinkedNote, image: UIImage(systemName: image), attributes: .disabled
+        ) { _ in }
+    }
+
+    /// What this cartridge's own hardware needs in play, for the few that have any.
+    private func makeCartridgeElements() -> [UIMenuElement] {
+        var elements: [UIMenuElement] = []
+        if let motion = driver.tilt {
+            elements.append(UIAction(title: "Recenter Tilt", image: UIImage(systemName: "gyroscope")) { [weak self] _ in
+                motion.recenter()
+                self?.showTransientMessage("Tilt recentered. Hold the phone the way you want to play.")
+            })
+        }
+        if runtime.hasLightSensor { elements.append(makeSunlightMenu()) }
+        if runtime.hasCamera { elements.append(makeCameraMenu()) }
+        return elements
+    }
+
+    /// What plugs into the console: the link cable and the printer, each in its own section. Only the
+    /// link cable plugs into a Game Boy Advance game here, so there it is the row itself.
+    private func makeAccessoriesElement() -> UIMenuElement? {
         let title = "Link Cable", image = UIImage(systemName: "cable.connector")
+        let linkStatus: String? = nearbyLink != nil ? "Linked" : linkedGames.map { "Linked to \($0.otherName)" }
+        let linkItems = makeLinkCableItems()
+        let needsLibrary: UIAction? = linkItems.isEmpty && onAddToLibrary != nil
+            ? UIAction(title: title, subtitle: "Add to Library to link games", image: image, attributes: .disabled) { _ in }
+            : nil
+        guard console != .gameBoyAdvance else {
+            return linkItems.isEmpty ? needsLibrary : UIMenu(title: title, subtitle: linkStatus, image: image, children: linkItems)
+        }
+        var sections: [UIMenuElement] = []
+        if let needsLibrary {
+            sections.append(needsLibrary)
+        } else if !linkItems.isEmpty {
+            sections.append(UIMenu(title: title, options: .displayInline, children: linkItems))
+        }
+        if runtime.supportsPrinter {
+            sections.append(UIMenu(title: "Game Boy Printer", options: .displayInline, children: makePrinterItems()))
+        }
+        guard !sections.isEmpty else { return nil }
+        return UIMenu(
+            title: "Accessories", subtitle: linkStatus, image: image, children: sections
+        )
+    }
+
+    /// Empty where the game can't link.
+    private func makeLinkCableItems() -> [UIMenuElement] {
         if nearbyLink != nil {
-            let unplug = UIAction(title: "Unplug", image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
-                self?.unplugNearbyLink()
-            }
-            return UIMenu(title: title, subtitle: "Linked. Speed, states and rewind are off.", image: image, children: [unplug])
+            return [UIAction(
+                title: "Unplug", subtitle: "Speed, states and rewind are off until then", image: UIImage(systemName: "xmark.circle")
+            ) { [weak self] _ in self?.unplugNearbyLink() }]
         }
         switch linkCable {
         case .unplugged(let unplugged):
-            let nearby = UIAction(title: "Nearby iPhone…", image: UIImage(systemName: "iphone.gen3.radiowaves.left.and.right")) { [weak self] _ in
-                self?.showLinkFinder()
-            }
-            let here = UIAction(title: "Another Game on This iPhone…", image: UIImage(systemName: "iphone")) { [weak self] _ in
-                self?.showLinkCablePicker(unplugged)
-            }
-            return UIMenu(title: title, image: image, children: [nearby, here])
+            return [
+                UIAction(title: "Nearby iPhone…", image: UIImage(systemName: "iphone.gen3.radiowaves.left.and.right")) { [weak self] _ in
+                    self?.showLinkFinder()
+                },
+                UIAction(title: "Another Game on This iPhone…", image: UIImage(systemName: "iphone")) { [weak self] _ in
+                    self?.showLinkCablePicker(unplugged)
+                },
+            ]
         case .linked(let linked):
-            let switchGames = UIAction(
-                title: "Switch to \(linked.otherName)", image: UIImage(systemName: "arrow.left.arrow.right")
-            ) { [weak self] _ in self?.finishFromMenu(.switchGames) }
-            let unplug = UIAction(
-                title: "Unplug", subtitle: "Saves and closes \(linked.secondName)", image: UIImage(systemName: "xmark.circle")
-            ) { [weak self] _ in self?.finishFromMenu(.unplug) }
-            return UIMenu(title: title, subtitle: "Linked to \(linked.otherName)", image: image, children: [switchGames, unplug])
+            return [
+                UIAction(
+                    title: "Switch to \(linked.otherName)", image: UIImage(systemName: "arrow.left.arrow.right")
+                ) { [weak self] _ in self?.finishFromMenu(.switchGames) },
+                UIAction(
+                    title: "Unplug", subtitle: "Saves and closes \(linked.secondName)", image: UIImage(systemName: "xmark.circle")
+                ) { [weak self] _ in self?.finishFromMenu(.unplug) },
+            ]
         case nil:
-            guard onAddToLibrary != nil else { return nil }
-            return UIAction(title: title, subtitle: "Add to Library to link games", image: image, attributes: .disabled) { _ in }
+            return []
         }
     }
 
@@ -812,7 +814,8 @@ final class GameplayViewController: UIViewController {
         updateMenuActivity()
     }
 
-    private func makePrinterMenu() -> UIMenu {
+    private func makePrinterItems() -> [UIMenuElement] {
+        guard nearbyLink == nil else { return [Self.offWhileLinked("Connect Printer", image: "printer")] }
         let connect = UIAction(
             title: "Connect Printer", image: UIImage(systemName: "printer"),
             state: printerConnected ? .on : .off
@@ -831,8 +834,7 @@ final class GameplayViewController: UIViewController {
         let log = UIAction(title: "Printer Log", image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in
             self?.showPrinterLog()
         }
-        return UIMenu(title: "Game Boy Printer", subtitle: printerConnected ? "Connected" : "Off",
-                      image: UIImage(systemName: "printer"), children: [connect, prints, log])
+        return [connect, prints, log]
     }
 
     private func showPrinterPrints() {
@@ -1273,42 +1275,54 @@ final class GameplayViewController: UIViewController {
         saved.first { $0.kind == .quick }
     }
 
-    private func makeSlowMotionMenu() -> UIMenuElement {
-        guard !isLinked else {
-            return UIAction(
-                title: "Slow Motion", subtitle: "Unplug the link cable to use slow motion",
-                image: UIImage(systemName: "tortoise.fill"), attributes: .disabled
-            ) { _ in }
-        }
+    /// The speeds the game can run at, slowest first, and Rewind where it needs Plus. With Plus, Rewind
+    /// is a button on the paused game.
+    private func makeSpeedMenu() -> UIMenuElement {
+        let title = "Speed", image = "gauge.with.dots.needle.50percent"
+        guard nearbyLink == nil else { return Self.offWhileLinked(title, image: image) }
         let gate = plusGate
+        let slowed = SlowMotionSpeed.allCases.map { speed in
+            UIAction(
+                title: gate.label(speed.displayName, needsPlus: true), subtitle: isLinked ? Self.offWhileLinkedNote : nil,
+                attributes: isLinked ? .disabled : [], state: speed == slowMotion ? .on : .off
+            ) { [weak self] _ in self?.chooseSlowMotion(speed) }
+        }
+        let normal = UIAction(title: "Normal", state: slowMotion == nil && !fastForward ? .on : .off) { [weak self] _ in
+            self?.returnToNormalSpeed()
+        }
+        let fast = UIAction(
+            title: "Fast Forward (\(fastForwardSpeed.displayName))", state: fastForward ? .on : .off
+        ) { [weak self] _ in
+            guard let self, !self.fastForward else { return }
+            self.toggleFastForward()
+        }
+        var children: [UIMenuElement] = [UIMenu(options: [.displayInline, .singleSelection], children: slowed + [normal, fast])]
+        if plus != nil, gate.isLocked(true), !isLinked {
+            children.append(UIAction(
+                title: gate.label("Rewind", needsPlus: true), image: UIImage(systemName: "backward.fill")
+            ) { [weak self] _ in self?.openPlus(for: .rewind) })
+        }
         return UIMenu(
-            title: "Slow Motion", subtitle: slowMotion?.displayName,
-            image: UIImage(systemName: "tortoise.fill"),
-            children: [UIAction(title: "Off", state: slowMotion == nil ? .on : .off) { [weak self] _ in self?.chooseSlowMotion(nil) }]
-                + SlowMotionSpeed.allCases.map { speed in
-                    UIAction(
-                        title: gate.label(speed.displayName, needsPlus: true), state: speed == slowMotion ? .on : .off
-                    ) { [weak self] _ in self?.chooseSlowMotion(speed) }
-                }
+            title: title, subtitle: slowMotion?.displayName ?? (fastForward ? fastForwardSpeed.displayName : nil),
+            image: UIImage(systemName: image), children: children
         )
     }
 
-    private func makeStatesMenu(_ states: (any SaveStateRuntime)?, saved: [SaveState]) -> UIMenu {
+    private func makeStatesMenu(_ states: any SaveStateRuntime, saved: [SaveState]) -> UIMenu {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .medium
         let saveNew = UIAction(
-            title: "Save New State", image: UIImage(systemName: "plus"),
-            attributes: states == nil ? .disabled : []
+            title: "Save New State", image: UIImage(systemName: "plus")
         ) { [weak self] _ in self?.saveState() }
         var saves: [UIMenuElement] = [saveNew]
         if saveStateSlots != .off {
             let slots = (1...saveStateSlots.rawValue).map { slot in
                 let state = saved.first { $0.slot == slot }
-                let save = UIAction(title: "Save to Slot \(slot)", attributes: states == nil ? .disabled : []) { [weak self] _ in
+                let save = UIAction(title: "Save to Slot \(slot)") { [weak self] _ in
                     self?.saveState(slot: slot)
                 }
-                let load = UIAction(title: "Load Slot \(slot)", attributes: state == nil || states == nil ? .disabled : []) { [weak self] _ in
+                let load = UIAction(title: "Load Slot \(slot)", attributes: state == nil ? .disabled : []) { [weak self] _ in
                     if let state { self?.loadState(state) }
                 }
                 return UIMenu(
@@ -1328,12 +1342,11 @@ final class GameplayViewController: UIViewController {
                 title: state.displayName,
                 subtitle: [state.isPinned ? "Pinned" : nil, state.timingNote, formatter.string(from: state.createdAt)]
                     .compactMap { $0 }.joined(separator: " · "),
-                image: states?.thumbnailData(for: state).flatMap { Self.menuThumbnail($0) }
+                image: states.thumbnailData(for: state).flatMap { Self.menuThumbnail($0) }
             ) { [weak self] _ in self?.loadState(state) }
         }
         return UIMenu(
             title: "States",
-            subtitle: states == nil ? "Add to Library to save states" : nil,
             image: UIImage(systemName: "square.stack"),
             children: [UIMenu(options: .displayInline, children: saves)] + loads
         )
@@ -1879,13 +1892,8 @@ final class GameplayViewController: UIViewController {
         applyEmulationSpeed()
     }
 
-    /// Slows the game, or opens the Plus screen without Plus. Nil is Off, which leaves Fast Forward
-    /// as it is.
-    func chooseSlowMotion(_ speed: SlowMotionSpeed?) {
-        guard let speed else {
-            if slowMotion != nil { returnToNormalSpeed() }
-            return
-        }
+    /// Slows the game, or opens the Plus screen without Plus.
+    func chooseSlowMotion(_ speed: SlowMotionSpeed) {
         guard !plusGate.isLocked(true) else {
             openPlus(for: .slowMotion) { [weak self] in self?.chooseSlowMotion(speed) }
             return
@@ -1895,7 +1903,7 @@ final class GameplayViewController: UIViewController {
         applyEmulationSpeed()
     }
 
-    private func returnToNormalSpeed() {
+    func returnToNormalSpeed() {
         guard isFastForwarding || slowMotion != nil else { return }
         fastForward = false
         fastForwardHolds.removeAll()
@@ -1918,17 +1926,6 @@ final class GameplayViewController: UIViewController {
     // MARK: Layout editor
 
     private var playedLayouts: CustomLayouts { plusGate.isLocked(true) ? .init() : customLayouts }
-
-    private func makeEditLayoutElement() -> UIMenuElement? {
-        guard onCustomLayoutsChange != nil else { return nil }
-        let canEdit = touchControls.layout.screenMultiples != nil
-        return UIAction(
-            title: plusGate.label("Edit Layout", needsPlus: true),
-            subtitle: canEdit ? nil : "Playtiles buttons stay under the tiles",
-            image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right"),
-            attributes: canEdit ? [] : .disabled
-        ) { [weak self] _ in self?.editLayout() }
-    }
 
     /// Opens the editor over the paused game, or the Plus screen without Plus.
     func editLayout() {
@@ -2484,15 +2481,10 @@ final class GameplayViewController: UIViewController {
     }
 
     /// Plays the game's sound the new way at once, and saves it as the app-wide Sound setting.
-    func setSoundMode(_ mode: SoundMode) {
+    func applySoundMode(_ mode: SoundMode) {
         guard mode != soundMode else { return }
         soundMode = mode
         audio.apply(mode)
-        do {
-            try onSoundModeChange?(mode)
-        } catch {
-            showTransientMessage("Could not save the setting: \(error.localizedDescription)")
-        }
     }
 
     /// A brief message in the notice area, replacing any brief one showing. One without an action

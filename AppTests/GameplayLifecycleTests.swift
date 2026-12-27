@@ -445,16 +445,6 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(pinned.subtitle?.hasPrefix("Pinned · ") == true)
     }
 
-    func testQuickPlayShowsDisabledSlotsWhenEnabled() throws {
-        let gameplay = GameplayViewController(runtime: LifecycleRuntime(), autoResumePolicy: .always, saveStateSlots: .three)
-        let items = gameplay.prepareGameMenu()
-        XCTAssertEqual(items.allMenus.first { $0.title == "States" }?.subtitle, "Add to Library to save states")
-        let slots = try XCTUnwrap(items.allMenus.first { $0.title == "Slots" })
-        XCTAssertEqual(slots.children.count, 3)
-        XCTAssertEqual(slots.children.allActions.count, 6)
-        XCTAssertTrue(slots.children.allActions.allSatisfy { $0.attributes.contains(.disabled) })
-    }
-
     func testAGameBoyAdvanceGameHasItsControlsAndMenu() throws {
         let gameplay = GameplayViewController(
             runtime: LifecycleRuntime(), autoResumePolicy: .always, saveStateSlots: .three, console: .gameBoyAdvance
@@ -468,8 +458,58 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(gameplay.heldInput, .init(l: true, r: true))
 
         let items = gameplay.prepareGameMenu()
-        XCTAssertNotNil(items.first { $0.title == "States" })
-        XCTAssertNotNil(items.first { $0.title == "Cheats" })
+        XCTAssertEqual(items.menuRows.first?.title, "Add to Library…")
+        let link = try XCTUnwrap(items.first { $0.title == "Link Cable" } as? UIAction)
+        XCTAssertTrue(link.attributes.contains(.disabled))
+    }
+
+    func testTheGameMenuKeepsToItsRows() {
+        XCTAssertEqual(
+            menuRows(), ["States", "Cheats", "Speed", "Capture", "Accessories", "Settings", "Restart", "Close Game"]
+        )
+        XCTAssertEqual(
+            menuRows(console: .gameBoyAdvance),
+            ["States", "Cheats", "Speed", "Capture", "Link Cable", "Settings", "Restart", "Close Game"]
+        )
+        XCTAssertEqual(
+            menuRows(quickPlay: true), ["Add to Library…", "Speed", "Capture", "Accessories", "Settings", "Restart", "Close Game"]
+        )
+        XCTAssertEqual(menuRows(lightSensor: true).first, "Sunlight")
+    }
+
+    func testTheGameMenuNeverGrowsPastEightRowsAndOneForTheCartridge() {
+        for console in [TouchConsole.gameBoy, .gameBoyAdvance] {
+            for ownsPlus in [true, false] {
+                for quickPlay in [true, false] {
+                    for lightSensor in [true, false] {
+                        let rows = menuRows(console: console, ownsPlus: ownsPlus, quickPlay: quickPlay, lightSensor: lightSensor)
+                        XCTAssertLessThanOrEqual(rows.count, lightSensor ? 9 : 8, "put the new feature inside a row: \(rows)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The titles below the icon row, for a game that offers everything it can.
+    private func menuRows(
+        console: TouchConsole = .gameBoy, ownsPlus: Bool = true, quickPlay: Bool = false, lightSensor: Bool = false
+    ) -> [String] {
+        let runtime: LifecycleRuntime = quickPlay ? LifecycleRuntime() : StateMenuRuntime()
+        runtime.printerAvailable = console == .gameBoy
+        runtime.lightSensorAvailable = lightSensor
+        let gameplay = GameplayViewController(
+            runtime: runtime, autoResumePolicy: .always, saveStateSlots: .three, console: console
+        )
+        gameplay.plus = .fixed(ownsPlus: ownsPlus)
+        gameplay.onOpenSettings = {}
+        gameplay.onCustomLayoutsChange = { _ in }
+        if quickPlay {
+            gameplay.onAddToLibrary = {}
+        } else {
+            gameplay.onOpenCheats = {}
+            gameplay.linkCable = .unplugged(.init(makePicker: { _ in AnyView(EmptyView()) }, link: { _, _ in throw CancellationError() }))
+        }
+        return gameplay.prepareGameMenu().menuRows.map(\.title)
     }
 
     func testGameMenuOffersRestartBesideCloseGame() throws {
@@ -478,8 +518,9 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(group.children.compactMap { ($0 as? UIAction)?.title }, ["Restart", "Close Game"])
     }
 
-    func testGameMenuOpensWithAnIconRowThenStates() throws {
+    func testQuickPlayMenuOpensWithAnIconRowThenAddToLibrary() throws {
         let (gameplay, _, _) = makeGameplay()
+        gameplay.onAddToLibrary = {}
         let items = gameplay.prepareGameMenu()
         let row = try XCTUnwrap(items.first as? UIMenu)
         XCTAssertEqual(row.preferredElementSize, .small)
@@ -488,13 +529,13 @@ final class GameplayLifecycleTests: XCTestCase {
             let action = try XCTUnwrap(items.allActions.first { $0.title == title })
             XCTAssertTrue(action.attributes.contains(.disabled), "\(title) needs a library game")
         }
-        let states = try XCTUnwrap(items.dropFirst().first as? UIAction)
-        XCTAssertEqual(states.title, "States")
-        XCTAssertTrue(states.attributes.contains(.disabled))
-        XCTAssertEqual(states.subtitle, "Add to Library to save states")
+        let add = try XCTUnwrap(items.dropFirst().first as? UIAction)
+        XCTAssertEqual(add.title, "Add to Library…")
+        XCTAssertFalse(add.attributes.contains(.disabled))
+        XCTAssertEqual(add.subtitle, "To use states and cheats")
     }
 
-    func testGameMenuOffersCheatsAfterStatesAndQuickPlayShowsThemDisabled() throws {
+    func testGameMenuOffersCheatsAfterStatesInTheLibraryOnly() throws {
         let library = GameplayViewController(runtime: StateMenuRuntime(), autoResumePolicy: .always)
         library.onOpenCheats = {}
         let items = library.prepareGameMenu()
@@ -505,9 +546,7 @@ final class GameplayLifecycleTests: XCTestCase {
 
         let quickPlay = GameplayViewController(runtime: LifecycleRuntime(), autoResumePolicy: .always)
         quickPlay.onAddToLibrary = {}
-        let disabled = try XCTUnwrap(quickPlay.prepareGameMenu().allActions.first { $0.title == "Cheats" })
-        XCTAssertTrue(disabled.attributes.contains(.disabled))
-        XCTAssertEqual(disabled.subtitle, "Add to Library to use cheats")
+        XCTAssertFalse(quickPlay.prepareGameMenu().contains { ["States", "Cheats"].contains($0.title) })
     }
 
     func testCaptureMenuOffersRecordingOnlyWhereRecordingsAreKept() {
@@ -941,23 +980,14 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertFalse(runtime.failedFrame)
     }
 
-    func testTheGameMenuChangesSoundWhileTheGameStaysPaused() throws {
+    func testASoundChangeReachesThePausedGame() {
+        let session = AVAudioSession.sharedInstance()
         let (gameplay, _, _) = makeGameplay()
-        var saved: [SoundMode] = []
-        gameplay.onSoundModeChange = { saved.append($0) }
-        func soundMenu() throws -> UIMenu {
-            try XCTUnwrap(gameplay.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Sound" })
-        }
-        func selected(_ menu: UIMenu) -> [String] {
-            menu.children.compactMap { $0 as? UIAction }.filter { $0.state == .on }.map(\.title)
-        }
-        let menu = try soundMenu()
-        XCTAssertEqual(menu.children.map(\.title), ["Follow Silent Switch", "Always On", "Always Off"])
-        XCTAssertEqual(selected(menu), ["Follow Silent Switch"])
-        gameplay.setSoundMode(.alwaysOff)
-        gameplay.setSoundMode(.alwaysOff)
-        XCTAssertEqual(saved, [.alwaysOff], "choosing the current mode again saves nothing")
-        XCTAssertEqual(selected(try soundMenu()), ["Always Off"])
+        _ = gameplay.prepareGameMenu()
+        gameplay.applySoundMode(.alwaysOn)
+        XCTAssertEqual(session.category, .playback)
+        gameplay.applySoundMode(.followSilentSwitch)
+        XCTAssertEqual(session.category, .ambient)
         XCTAssertFalse(gameplay.isRunningFrames)
     }
 
@@ -1670,6 +1700,8 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var hasCamera: Bool { cameraAvailable }
     var lightSensorAvailable = false
     var hasLightSensor: Bool { lightSensorAvailable }
+    var printerAvailable = false
+    var supportsPrinter: Bool { printerAvailable }
     private(set) var sunlight: Sunlight?
     func setSunlight(_ sunlight: Sunlight) throws { self.sunlight = sunlight }
     private let lock = NSLock()
@@ -1812,6 +1844,14 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
 }
 
 private extension Array where Element == UIMenuElement {
+    /// The rows a player sees below the icon row, in release builds.
+    var menuRows: [UIMenuElement] {
+        dropFirst().flatMap { element -> [UIMenuElement] in
+            guard let menu = element as? UIMenu, menu.options.contains(.displayInline) else { return [element] }
+            return menu.children
+        }.filter { $0.title != "Crash App (Debug)" }
+    }
+
     var allMenus: [UIMenu] {
         flatMap { element -> [UIMenu] in
             guard let menu = element as? UIMenu else { return [] }

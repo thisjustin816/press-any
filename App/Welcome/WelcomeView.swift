@@ -123,7 +123,7 @@ struct WelcomeView: View {
         Topic(
             symbol: "cable.connector",
             title: "Playing Together",
-            text: "Choose Link Cable in the game menu to connect two iPhones, as a cable joins two Game Boys. Each of you plays your own game, with your own save."
+            text: "Link two nearby iPhones from the game menu, as a cable joins two Game Boys. Each of you plays your own game, with your own save."
         ),
         Topic(
             symbol: "tv",

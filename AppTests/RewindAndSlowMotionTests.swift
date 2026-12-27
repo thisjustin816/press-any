@@ -247,10 +247,18 @@ final class RewindGameplayTests: XCTestCase {
         XCTAssertEqual(taps, 1, "a hold rewound, so it needs no hint")
     }
 
-    func testWithoutPlusTheMenuOffersRewindAsAPlusFeature() {
-        func titles(_ gameplay: GameplayViewController) -> [String] { gameplay.prepareGameMenu().map(\.title) }
-        XCTAssertTrue(titles(makeGameplay(ownsPlus: false).0).contains("Rewind (Plus)"))
-        XCTAssertFalse(titles(makeGameplay().0).contains { $0.hasPrefix("Rewind") }, "with Plus the button is on the paused game")
+    func testWithoutPlusSpeedOffersRewindAsAPlusFeature() throws {
+        func titles(_ gameplay: GameplayViewController) throws -> [String] { try speedMenu(gameplay).children.map(\.title) }
+        XCTAssertEqual(try titles(makeGameplay(ownsPlus: false).0).last, "Rewind (Plus)")
+        XCTAssertFalse(try titles(makeGameplay().0).contains { $0.hasPrefix("Rewind") }, "with Plus the button is on the paused game")
+    }
+
+    private func speedMenu(_ gameplay: GameplayViewController) throws -> UIMenu {
+        try XCTUnwrap(gameplay.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Speed" })
+    }
+
+    private func speeds(_ gameplay: GameplayViewController) throws -> [UIAction] {
+        try XCTUnwrap(speedMenu(gameplay).children.first as? UIMenu).children.compactMap { $0 as? UIAction }
     }
 
     func testTheLogoShowsTheSlowSpeed() throws {
@@ -259,7 +267,7 @@ final class RewindGameplayTests: XCTestCase {
         gameplay.chooseSlowMotion(.half)
         XCTAssertEqual(logo.activity?.kind, .slowMotion)
         XCTAssertEqual(logo.activity?.shortText, "0.5×")
-        gameplay.chooseSlowMotion(nil)
+        gameplay.returnToNormalSpeed()
         XCTAssertNil(logo.activity)
     }
 
@@ -288,7 +296,7 @@ final class RewindGameplayTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(button.frame.minX, 0)
     }
 
-    func testAChosenSlowSpeedStaysUntilOffOrFastForward() throws {
+    func testAChosenSlowSpeedStaysUntilNormalOrFastForward() throws {
         let (gameplay, runtime) = makeGameplay()
         gameplay.chooseSlowMotion(.half)
         XCTAssertTrue(wait(until: { runtime.speeds.last == .multiplier(0.5) }))
@@ -296,7 +304,7 @@ final class RewindGameplayTests: XCTestCase {
         XCTAssertEqual(gameplay.slowMotionSpeed, .quarter)
         gameplay.chooseSlowMotion(.quarter)
         XCTAssertEqual(gameplay.slowMotionSpeed, .quarter)
-        gameplay.chooseSlowMotion(nil)
+        gameplay.returnToNormalSpeed()
         XCTAssertNil(gameplay.slowMotionSpeed)
         XCTAssertTrue(wait(until: { runtime.speeds.last == .normal }))
 
@@ -312,20 +320,40 @@ final class RewindGameplayTests: XCTestCase {
         XCTAssertTrue(wait(until: { runtime.speeds.last == .multiplier(0.5) }))
     }
 
-    func testTheGameMenuListsSlowMotionAndMarksItWithoutPlus() throws {
+    func testSpeedListsEverySpeedAndMarksSlowMotionWithoutPlus() throws {
         let (gameplay, _) = makeGameplay()
+        XCTAssertNil(try speedMenu(gameplay).subtitle)
+        XCTAssertEqual(try speeds(gameplay).map(\.title), ["0.25×", "0.5×", "0.75×", "Normal", "Fast Forward (2×)"])
+        XCTAssertEqual(try speeds(gameplay).map(\.state), [.off, .off, .off, .on, .off])
         gameplay.chooseSlowMotion(.half)
-        let menu = try XCTUnwrap(gameplay.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Slow Motion" })
-        XCTAssertEqual(menu.subtitle, "0.5×")
-        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.title }, ["Off", "0.25×", "0.5×", "0.75×"])
-        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.state }, [.off, .off, .on, .off])
+        XCTAssertEqual(try speedMenu(gameplay).subtitle, "0.5×")
+        XCTAssertEqual(try speeds(gameplay).map(\.state), [.off, .on, .off, .off, .off])
 
         let (locked, runtime) = makeGameplay(ownsPlus: false)
-        let lockedMenu = try XCTUnwrap(locked.prepareGameMenu().compactMap { $0 as? UIMenu }.first { $0.title == "Slow Motion" })
-        XCTAssertEqual(lockedMenu.children.compactMap { ($0 as? UIAction)?.title }, ["Off", "0.25× (Plus)", "0.5× (Plus)", "0.75× (Plus)"])
+        XCTAssertEqual(
+            try speeds(locked).map(\.title), ["0.25× (Plus)", "0.5× (Plus)", "0.75× (Plus)", "Normal", "Fast Forward (2×)"]
+        )
         locked.chooseSlowMotion(.half)
         XCTAssertNil(locked.slowMotionSpeed)
         XCTAssertEqual(runtime.speeds, [])
+    }
+
+    func testNormalInSpeedEndsFastForward() throws {
+        let (gameplay, runtime) = makeGameplay()
+        func choose(_ title: String) throws {
+            let button = UIButton(type: .system)
+            button.addAction(try XCTUnwrap(speeds(gameplay).first { $0.title == title }), for: .touchUpInside)
+            button.sendActions(for: .touchUpInside)
+        }
+        try choose("Fast Forward (2×)")
+        XCTAssertTrue(wait(until: { runtime.speeds.last == .multiplier(2) }))
+        XCTAssertEqual(try speedMenu(gameplay).subtitle, "2×")
+        XCTAssertEqual(try speeds(gameplay).map(\.state), [.off, .off, .off, .off, .on])
+        try choose("Fast Forward (2×)")
+        XCTAssertEqual(try speedMenu(gameplay).subtitle, "2×", "choosing the speed in use keeps it")
+        try choose("Normal")
+        XCTAssertTrue(wait(until: { runtime.speeds.last == .normal }))
+        XCTAssertEqual(try speeds(gameplay).map(\.state), [.off, .off, .off, .on, .off])
     }
 }
 

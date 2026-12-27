@@ -144,8 +144,8 @@ final class MenuScreenshots: XCTestCase {
         try waitForPlay(menu, before: "play-landscape-gamepad")
         try expect(menu, then: "play-landscape-gamepad")
         menu.tap()
-        scrollMenu(to: app.buttons["Add to Library…"], openedFrom: menu, in: app)
-        try expect(app.buttons["Add to Library…"], then: "menu-quick-play-landscape")
+        scrollMenu(to: menuRow("Add to Library…", in: app), openedFrom: menu, in: app)
+        try expect(menuRow("Add to Library…", in: app), then: "menu-quick-play-landscape")
     }
 
     func testPlaytilesUsesTwoTilesInBothLandscapeOrientations() throws {
@@ -700,7 +700,12 @@ final class MenuScreenshots: XCTestCase {
         sleep(4)
         menu.tap()
         XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 10), "opening the game menu pauses the game")
-        try expect(app.buttons[item], then: name)
+        try expect(menuRow(item, in: app), then: name)
+    }
+
+    /// A menu row by its title. Its label also reads the subtitle.
+    private func menuRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
     /// At large text sizes the save profiles start below the screen, and the list doesn't create
