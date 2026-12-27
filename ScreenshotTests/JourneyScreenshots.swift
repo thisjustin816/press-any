@@ -222,7 +222,11 @@ extension MenuScreenshots {
     /// Taps an element when it shows up, scrolling to it first, and records a failure when it doesn't,
     /// since a tap on a missing one would end the walkthrough.
     private func press(_ element: XCUIElement) {
-        guard element.waitForExistence(timeout: 8) else { return XCTFail("\(element) isn't on screen") }
+        // A row below the fold isn't in a list's elements until it scrolls near.
+        for _ in 0..<8 where !element.waitForExistence(timeout: 2) {
+            XCUIApplication().swipeUp(velocity: .slow)
+        }
+        guard element.exists else { return XCTFail("\(element) isn't on screen") }
         for _ in 0..<6 where !element.isHittable {
             XCUIApplication().swipeUp(velocity: .slow)
         }
