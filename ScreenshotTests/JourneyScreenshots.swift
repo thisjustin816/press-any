@@ -110,12 +110,15 @@ extension MenuScreenshots {
         _ = list.buttons["importList.import"].waitForExistence(timeout: 60)
         sleep(3)
         try pages("import-list", count: 2, in: list)
+        // The list starts over at its top, since rows above the screen aren't in its elements.
+        for _ in 0..<4 { scroll(from: 0.3, to: 0.85) }
         press(list.buttons.matching(identifier: "importList.row").element(boundBy: 0))
         try record("import-list-review", in: list)
         press(list.navigationBars.buttons["Done"])
         press(list.buttons.matching(identifier: "importList.row").element(boundBy: 1))
         try record("import-list-another-build", in: list, audits: false)
-        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // The choice it already has, so the list stays as it was.
+        press(list.buttons["Another Build of Lighthouse Keeper"])
         press(list.buttons["importList.import"])
         sleep(4)
         try record("import-list-finished", in: list)
@@ -274,13 +277,10 @@ extension MenuScreenshots {
     /// since a tap on a missing one would end the walkthrough.
     private func press(_ element: XCUIElement) {
         // A row below the fold isn't in a list's elements until it scrolls near.
-        for _ in 0..<8 where !element.waitForExistence(timeout: 2) {
-            XCUIApplication().swipeUp(velocity: .slow)
-        }
+        for _ in 0..<8 where !element.waitForExistence(timeout: 2) { scroll(from: 0.8, to: 0.5) }
         guard element.exists else { return XCTFail("\(element) isn't on screen") }
-        for _ in 0..<6 where !element.isHittable {
-            XCUIApplication().swipeUp(velocity: .slow)
-        }
+        for _ in 0..<6 where !element.isHittable { scroll(from: 0.8, to: 0.6) }
+        for _ in 0..<8 where !element.isHittable { scroll(from: 0.5, to: 0.7) }
         guard element.isHittable else { return XCTFail("\(element) can't be tapped") }
         element.tap()
         sleep(1)
@@ -290,11 +290,18 @@ extension MenuScreenshots {
         for page in 1...count {
             try record("\(name)-p\(page)", in: app, audits: audits && page == 1)
             if page < count {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+                scroll(from: 0.8, to: 0.25)
                 sleep(1)
             }
         }
+    }
+
+    /// Drags down the middle of the screen, by part of its height. A swipe at the largest text size
+    /// can carry a row from below the screen to above it.
+    private func scroll(from start: CGFloat, to end: CGFloat) {
+        let app = XCUIApplication()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: start))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: end)))
     }
 
     /// Saves `<name>.png`, and beside it `<name>.elements.txt`, and `<name>.audit.txt` when audited.

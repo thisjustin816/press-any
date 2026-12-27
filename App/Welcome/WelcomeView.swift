@@ -129,11 +129,21 @@ private struct HelpTopic: Identifiable {
 
 private struct HelpTopicList: View {
     let topics: [HelpTopic]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At the largest text sizes the symbol goes above its topic, which leaves the text the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         VStack(alignment: .leading, spacing: 28) {
             ForEach(topics) { topic in
-                Label {
+                layout {
+                    Image(systemName: topic.symbol)
+                        .font(.title2)
+                        .foregroundStyle(Color(uiColor: AppBrand.Wordmark.accent))
+                        .frame(minWidth: 36)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(topic.title)
                             .font(.headline)
@@ -141,11 +151,6 @@ private struct HelpTopicList: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                } icon: {
-                    Image(systemName: topic.symbol)
-                        .font(.title2)
-                        .foregroundStyle(Color(uiColor: AppBrand.Wordmark.accent))
-                        .frame(width: 36)
                 }
                 .accessibilityElement(children: .combine)
             }
