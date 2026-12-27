@@ -32,12 +32,12 @@ final class ImportListModel: ObservableObject {
         var id: UUID { file.id }
         /// Importing adds no Build. A ROM the library has is still imported, as that repairs a damaged
         /// file and attaches a variable map.
-        var addsNothing: Bool {
+        @MainActor var addsNothing: Bool {
             if case .sameFile = role { return true }
             return review?.isExactDuplicate ?? true
         }
         /// Import Review would leave the choice of Game to the player.
-        var isUncertain: Bool {
+        @MainActor var isUncertain: Bool {
             guard let review, role == .onItsOwn, !isReviewed, !review.isExactDuplicate else { return false }
             return review.destination == .newGame && !review.likelyGames.isEmpty
         }
