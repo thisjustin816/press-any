@@ -145,9 +145,7 @@ final class MenuScreenshots: XCTestCase {
         try waitForPlay(menu, before: "play-landscape")
         try expect(menu, then: "play-landscape")
         menu.tap()
-        let resume = app.buttons["Resume"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 5))
-        scrollMenu(to: app.buttons["Close Game"], openedFrom: menu, in: app)
+        XCTAssertTrue(app.buttons["Close Game"].waitForExistence(timeout: 5), "leaving needs no scrolling")
         try expect(app.buttons["Close Game"], then: "menu-gameplay-landscape")
         app.buttons["Close Game"].tap()
         XCTAssertTrue(app.buttons["library.addMenu"].waitForExistence(timeout: 10))
@@ -660,22 +658,22 @@ final class MenuScreenshots: XCTestCase {
 
     /// In landscape the game menu is taller than the screen, and a row below its bottom edge isn't
     /// in the accessibility tree until the menu scrolls to it. This lets the menu finish opening,
-    /// then swipes it up from its first row, Resume, until the item can be tapped, opening the menu
+    /// then swipes it up from its first row, Fast Forward, until the item can be tapped, opening the menu
     /// again from `button` if it has closed. A failure lists each step and the buttons on screen.
     func scrollMenu(to item: XCUIElement, openedFrom button: XCUIElement, in app: XCUIApplication) {
         func state(_ element: XCUIElement) -> String {
             element.exists ? (element.isHittable ? "shown" : "offscreen") : "missing"
         }
-        let resume = app.buttons["Resume"]
+        let first = app.buttons["2× Speed"]
         var steps: [String] = []
         for step in 1...4 {
-            _ = resume.waitForExistence(timeout: 5)
+            _ = first.waitForExistence(timeout: 5)
             Thread.sleep(forTimeInterval: 1)
-            steps.append("\(step): item \(state(item)), Resume \(state(resume))")
+            steps.append("\(step): item \(state(item)), Fast Forward \(state(first))")
             if state(item) == "shown" { return }
-            if state(resume) == "shown" {
-                resume.swipeUp()
-            } else if !resume.exists, !item.exists, !app.buttons["Restart"].exists {
+            if state(first) == "shown" {
+                first.swipeUp()
+            } else if !first.exists, !item.exists, !app.buttons["Restart"].exists {
                 steps.append("reopened")
                 button.tap()
             }
@@ -722,7 +720,7 @@ final class MenuScreenshots: XCTestCase {
         // Past the boot logo, so the menu opens over the game's own picture.
         sleep(4)
         menu.tap()
-        XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 10), "opening the game menu pauses the game")
+        XCTAssertTrue(app.buttons["2× Speed"].waitForExistence(timeout: 10), "the game menu opens")
         try expect(menuRow(item, in: app), then: name)
     }
 

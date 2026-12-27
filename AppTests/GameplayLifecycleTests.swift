@@ -464,33 +464,59 @@ final class GameplayLifecycleTests: XCTestCase {
     }
 
     func testTheGameMenuKeepsToItsRows() {
-        XCTAssertEqual(
-            menuRows(), ["States", "Cheats", "Speed", "Capture", "Accessories", "Settings", "Restart", "Close Game"]
-        )
-        XCTAssertEqual(
-            menuRows(console: .gameBoyAdvance),
-            ["States", "Cheats", "Speed", "Capture", "Link Cable", "Settings", "Restart", "Close Game"]
-        )
-        XCTAssertEqual(
-            menuRows(quickPlay: true), ["Add to Library…", "Speed", "Capture", "Accessories", "Settings", "Restart", "Close Game"]
-        )
+        XCTAssertEqual(menuRows(), ["States", "Cheats", "Speed", "Capture", "Link Cable", "Settings"])
+        XCTAssertEqual(menuRows(console: .gameBoyAdvance), menuRows(), "every console has the same rows")
+        XCTAssertEqual(menuRows(quickPlay: true), ["Add to Library…", "Speed", "Capture", "Link Cable", "Settings"])
         XCTAssertEqual(menuRows(lightSensor: true).first, "Sunlight")
     }
 
-    func testTheGameMenuNeverGrowsPastEightRowsAndOneForTheCartridge() {
+    func testTheGameMenuNeverGrowsPastSixRowsAndOneForTheCartridge() {
         for console in [TouchConsole.gameBoy, .gameBoyAdvance] {
             for ownsPlus in [true, false] {
                 for quickPlay in [true, false] {
                     for lightSensor in [true, false] {
                         let rows = menuRows(console: console, ownsPlus: ownsPlus, quickPlay: quickPlay, lightSensor: lightSensor)
-                        XCTAssertLessThanOrEqual(rows.count, lightSensor ? 9 : 8, "put the new feature inside a row: \(rows)")
+                        XCTAssertLessThanOrEqual(rows.count, lightSensor ? 7 : 6, "put the new feature inside a row: \(rows)")
                     }
                 }
             }
         }
     }
 
-    /// The titles below the icon row, for a game that offers everything it can.
+    func testTheButtonsThatLeaveComeLastAndBeforeTheListInLandscape() {
+        func buttonRows(_ gameplay: GameplayViewController) -> [Int: [String]] {
+            var rows: [Int: [String]] = [:]
+            for (index, element) in gameplay.prepareGameMenu().enumerated() {
+                guard let menu = element as? UIMenu, menu.preferredElementSize == .medium else { continue }
+                rows[index] = menu.children.map(\.title)
+            }
+            return rows
+        }
+        let (gameplay, _, _) = makeGameplay()
+        let quick = ["2× Speed", "Quick Save", "Quick Load"], exits = ["Close Game", "Restart", "Resume"]
+        gameplay.traitOverrides.verticalSizeClass = .regular
+        XCTAssertEqual(buttonRows(gameplay), [0: quick, gameplay.prepareGameMenu().count - 1: exits])
+        gameplay.traitOverrides.verticalSizeClass = .compact
+        XCTAssertEqual(buttonRows(gameplay), [0: quick, 1: exits])
+    }
+
+    func testQuickSavePlaysOnOnceTheStateIsKept() throws {
+        let runtime = StateMenuRuntime()
+        let gameplay = GameplayViewController(
+            runtime: runtime, autoResumePolicy: .always, controllerMonitor: PhysicalControllerMonitor(connectedControllers: { [] })
+        )
+        gameplay.loadViewIfNeeded()
+        runtime.refusesQuickSave = true
+        try selectMenuAction("Quick Save", in: gameplay)
+        XCTAssertFalse(gameplay.isRunningFrames, "a save that failed leaves the game where it was")
+        runtime.refusesQuickSave = false
+        try selectMenuAction("Quick Save", in: gameplay)
+        XCTAssertNotNil(runtime.quick)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertFalse(gameplay.isShowingPaused)
+    }
+
+    /// The titles between the rows of buttons, for a game that offers everything it can.
     private func menuRows(
         console: TouchConsole = .gameBoy, ownsPlus: Bool = true, quickPlay: Bool = false, lightSensor: Bool = false
     ) -> [String] {
@@ -512,19 +538,12 @@ final class GameplayLifecycleTests: XCTestCase {
         return gameplay.prepareGameMenu().menuRows.map(\.title)
     }
 
-    func testGameMenuOffersRestartBesideCloseGame() throws {
-        let (gameplay, _, _) = makeGameplay()
-        let group = try XCTUnwrap(gameplay.prepareGameMenu().last as? UIMenu)
-        XCTAssertEqual(group.children.compactMap { ($0 as? UIAction)?.title }, ["Restart", "Close Game"])
-    }
-
-    func testQuickPlayMenuOpensWithAnIconRowThenAddToLibrary() throws {
+    func testQuickPlayMenuOpensWithButtonsThenAddToLibrary() throws {
         let (gameplay, _, _) = makeGameplay()
         gameplay.onAddToLibrary = {}
         let items = gameplay.prepareGameMenu()
         let row = try XCTUnwrap(items.first as? UIMenu)
-        XCTAssertEqual(row.preferredElementSize, .small)
-        XCTAssertEqual(row.children.compactMap { ($0 as? UIAction)?.title }, ["Resume", "Fast Forward", "Quick Save", "Quick Load"])
+        XCTAssertEqual(row.children.map(\.title), ["2× Speed", "Quick Save", "Quick Load"])
         for title in ["Quick Save", "Quick Load"] {
             let action = try XCTUnwrap(items.allActions.first { $0.title == title })
             XCTAssertTrue(action.attributes.contains(.disabled), "\(title) needs a library game")
@@ -1828,7 +1847,9 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
     func resetTimedStateInterval() {}
     func saveManualState(label: String?) throws -> SaveState { throw NotRunning() }
     private(set) var quick: SaveState?
+    var refusesQuickSave = false
     func saveQuickState() throws -> SaveState {
+        if refusesQuickSave { throw NotRunning() }
         let state = SaveState(id: UUID(), buildID: UUID(), saveProfileID: UUID(), core: .init(identifier: "test", version: "1"),
             stateSerializationVersion: "1", stateAssetID: UUID(), kind: .quick, playtimeSeconds: 0, createdAt: Date())
         quick = state
@@ -1850,11 +1871,11 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
 }
 
 private extension Array where Element == UIMenuElement {
-    /// The rows a player sees below the icon row, in release builds.
+    /// The full rows a player sees, in release builds, without the rows of buttons.
     var menuRows: [UIMenuElement] {
-        dropFirst().flatMap { element -> [UIMenuElement] in
+        flatMap { element -> [UIMenuElement] in
             guard let menu = element as? UIMenu, menu.options.contains(.displayInline) else { return [element] }
-            return menu.children
+            return menu.preferredElementSize == .medium ? [] : menu.children
         }.filter { $0.title != "Crash App (Debug)" }
     }
 

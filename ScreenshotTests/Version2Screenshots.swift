@@ -172,6 +172,12 @@ extension MenuScreenshots {
         app.buttons["0.5×"].firstMatch.tap()
         sleep(2)
         try save("slow-motion-play")
+        menu.tap()
+        let fastForward = app.buttons["2× Speed"].firstMatch
+        XCTAssertTrue(fastForward.waitForExistence(timeout: 5), "Fast Forward is in the menu's top row")
+        fastForward.tap()
+        sleep(2)
+        try save("fast-forward-play")
     }
 
     func testVersion2RewindWithoutPlus() throws {
@@ -205,8 +211,8 @@ extension MenuScreenshots {
         _ = menu.waitForExistence(timeout: 10)
         sleep(4)
         menu.tap()
-        try openSubmenu("Accessories", openedFrom: menu, in: app)
-        try save("menu-accessories")
+        try openSubmenu("Link Cable", openedFrom: menu, in: app)
+        try save("menu-link-cable")
         app.buttons["Nearby iPhone…"].firstMatch.tap()
         // The first search asks for the local network, over the sheet that says why.
         sleep(4)
