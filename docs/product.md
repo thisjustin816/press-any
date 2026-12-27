@@ -1016,7 +1016,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   restorable Auto State is used, offered or ignored, at launch, on a background-session reopen,
   and when returning to the app. Crash recovery is a separate, explicit choice.
 - **Menu order.** The game menu keeps one order however it opens: the icon row, States, Cheats,
-  Capture, Sound, Settings, then Restart and Close Game last. iOS reverses a menu that opens upward
+  Speed, Capture, Accessories, Settings, then Restart and Close Game last (see Game menu). iOS reverses a menu that opens upward
   unless told otherwise, so the menu's button asks for a fixed order: it sits in one place and always
   opens upward. Every other menu keeps the system's default, which puts the first item nearest
   where it was opened, as in Photos and Files.
@@ -1079,8 +1079,9 @@ fresh build.
   logo unless Settings > Skip Boot Logo is on.
 - A Quick Play session lives in a temporary workspace and never writes a library save. Using an
   existing save copies it in.
-- The game menu shows Quick Save and Quick Load grayed out, States grayed out with "Add to
-  Library to save states", and Cheats grayed out with "Add to Library to use cheats". A promoted
+- The game menu shows Quick Save and Quick Load grayed out. **Add to Library…**, "To use states
+  and cheats", is its first row, where a library game has States and Cheats, and Link Cable is grayed
+  out with "Add to Library to link games". A promoted
   session's Build starts with no cheats. Add to Library closes the game and opens promotion. The session
   screen opens the ROM's Technical Info.
 - Closing offers Keep for Later. Sessions expire after 24 hours; v2.0 makes that Immediately,
@@ -1235,7 +1236,7 @@ its buttons move a focus through them, so the app can be used without taking the
 
 ### Layout editor
 
-Edit Layout in the game menu (Plus) pauses the game and outlines everything that moves: the D-pad,
+Edit Layout (Plus), in the open game's Settings, closes the settings and outlines everything that moves: the D-pad,
 each button and the game picture. Dragging one moves it, and the controller redraws under the
 finger. A small panel over the picture has Smaller and Larger for the picture, Cancel, Reset and
 Done. It fades while something is dragged, and sits where it hides the fewest controls. VoiceOver
@@ -1319,17 +1320,26 @@ fingers reach them over the top while the thumbs stay on the tiles.
 - Opening the menu stops frames and audio and releases held input. A row of icons at the top
   holds Resume, Fast Forward (highlighted while on), Quick Save and Quick Load. Below it, States
   opens Save New State, Slots when enabled, and the remaining states, newest first, with their
-  pictures and dates; then Cheats, Slow Motion, which opens its speeds and names the one in use,
-  Capture, Game Boy Camera for a camera cartridge, Link Cable (see Link cable), Sound, Edit Layout
-  (see Layout editor), Settings, and Restart beside Close Game, in red, in their own section. The game stays paused after the menu
-  closes, after changing Fast Forward or Slow Motion and after returning from another app, until the
-  player chooses Resume. A paused game's Resume
+  pictures and dates; then Cheats, Speed (see Speed), Capture, Accessories, Settings, and Restart
+  beside Close Game, in red, in their own section. Speed names a speed other than normal, and
+  Accessories a link.
+- **Accessories** holds what plugs into the console, Link Cable and Game Boy Printer, each under its own
+  heading. A Game Boy Advance game has only Link Cable, so that is the row itself.
+- A cartridge with its own hardware adds one row above States: Recenter Tilt, Sunlight or Game Boy
+  Camera.
+- The menu has at most eight rows below the icons, and nine with a cartridge's own, which keeps
+  Close Game on screen in portrait at the default text size. A new feature goes inside a row: a moment to go back to
+  in States, how the game runs in Speed, something to keep in Capture, something plugged in under
+  Accessories, codes and memory in Cheats, and a choice made once in Settings.
+- The game stays paused after the menu closes, after changing the speed and after returning from
+  another app, until the player chooses Resume. A paused game's Resume
   button sits centered on the game picture, with a Rewind button to hold beside it (see Rewind). With that overlay exposed, any fresh non-directional
   controller button press resumes too: face buttons, Start/Menu, Select/Options, shoulders,
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
   Directional input leaves it paused. The resume press is consumed until released.
 - **Cheats** opens the Build's cheats over the paused game at half height (see Cheats and memory tools).
-- **Settings** opens over the paused game at half height. A library game edits its Game's
+- **Settings** opens over the paused game at half height. All Games, its first section, has Sound and
+  Edit Layout (see Layout editor), which apply to every game. Below it, a library game edits its Game's
   settings; Quick Play edits its system's. Layout, scaling, the Gameplay preset, display filter,
   frame blending, Screen Colors, Button Bounce and the audio filter apply at once; the rest at the
   next launch.
@@ -1339,7 +1349,7 @@ fingers reach them over the top while the thumbs stay on the tiles.
 
 ### Link cable
 
-**Link Cable** in the game menu links the open library game to a game on a nearby iPhone, or to
+**Link Cable**, under Accessories in the game menu, links the open library game to a game on a nearby iPhone, or to
 another game on the same one. Link play is free, infrared included.
 
 #### Nearby iPhone
@@ -1376,7 +1386,7 @@ state is sent, only what a link cable would carry.
   until its game menu has been open.
 - States, Auto State, Timed States, session recovery, Restart, Fast Forward, Slow Motion, rewind,
   gameplay recording and the Game Boy Printer are off while linked. The game menu keeps their items,
-  disabled with the reason. A recording in progress stops and is kept. Plugging in
+  disabled, with "Off while linked". A recording in progress stops and is kept. Plugging in
   keeps an Auto State first. A changed Model waits for the game's next start.
 
 #### Two games on one iPhone
@@ -1686,20 +1696,22 @@ emulation is later work.
   Offset, isn't offered: in 1.0.5 it removes the wrong level when a game routes channels unevenly.
 - **Sound** (app-wide): Follow Silent Switch by default, Always On, or Always Off, which mutes the
   game. Every choice plays alongside other apps' audio, so music keeps playing under a game and a
-  system sound such as Background Sounds doesn't interrupt it. It's in App Settings and in the
-  game menu, where a change applies to the open game at once and becomes the app-wide setting.
+  system sound such as Background Sounds doesn't interrupt it. It's in App Settings and in
+  the open game's Settings, where a change applies to the open game at once and becomes the app-wide setting.
 - Genuine audio interruptions pause; route changes are handled without restarting. A started
   interruption, or an output device that goes away, pauses the game and leaves it paused for
   Resume. Other route changes, such as a device arriving, don't interrupt play.
 
 ### Speed
 
-- **Fast Forward** in the game menu runs at Fast Forward Speed: 1.5×, 2× (default), 3×, 4×, 8× or
+- **Speed** in the game menu lists 0.25×, 0.5×, 0.75×, Normal and Fast Forward with a check mark on
+  the one in use. Normal ends either of the others. With two linked games on one iPhone the slow
+  speeds are off, and with a nearby iPhone all of Speed is.
+- **Fast Forward**, in Speed and the icon row, runs at Fast Forward Speed: 1.5×, 2× (default), 3×, 4×, 8× or
   Unlimited, inheritable, applied at once when changed from the game's Settings.
 - **Fast Forward Audio**: Muted by default; Accelerated plays the sound sped up, pitch rising, up
   to 4×, and stays muted beyond.
-- **Slow Motion** (Plus) in the game menu runs at 0.25×, 0.5× or 0.75×. Off returns the game to
-  normal, and choosing Fast Forward replaces it. The logo's capsule shows the speed. It ends when the game closes
+- **Slow Motion** (Plus) is the 0.25×, 0.5× and 0.75× in Speed. Choosing Fast Forward replaces it. The logo's capsule shows the speed. It ends when the game closes
   and isn't part of a state.
 - **Slow Motion Audio**: Muted by default; Slowed plays the sound slowed down with the game, its
   pitch falling. Inheritable, applied at once when changed from the game's Settings.
@@ -1717,7 +1729,7 @@ emulation is later work.
   picture shows how far back the game is and how much is left. VoiceOver's Rewind button goes back
   about two seconds each time, and VoiceOver says how far the game went and how much is left. A
   touch of the button too short to see says to hold it.
-- Without Plus the game menu lists **Rewind (Plus)**, which opens the Plus screen, and the paused game
+- Without Plus, Speed in the game menu lists **Rewind (Plus)**, which opens the Plus screen, and the paused game
   shows no Rewind button.
 - **Rewind Length** (Plus): Off, 5, 15 or 30 seconds (default), or 1, 2 or 5 minutes, inheritable and
   applied to an open game at once. History takes at most 64 MB, so a game that changes a lot of
@@ -2346,7 +2358,7 @@ Game notes and timestamped gameplay notes; each Build already has a plain-text n
 
 ### Game Boy Printer (v1.1)
 
-The game menu offers **Game Boy Printer** in library play and Quick Play. **Connect Printer**
+Accessories in the game menu has **Game Boy Printer** in library play and Quick Play. **Connect Printer**
 toggles the attachment for the current session; it starts connected. The game prints through its normal link-port
 commands. The logo shows **Receiving print...** and **Printing...** with a spinner while data is
 transferred and printed. When output arrives it shows **Print ready** and a **View** button, which
@@ -2459,7 +2471,7 @@ and a bit that follows a quiet longer than 5.12 ms starts a new byte, so the gam
 is read correctly and a game that retries prints. The timings come from the printer's firmware run in an emulator; how far
 a margin unit feeds the paper was not measured on a printer.
 
-**Printer Log** in the game menu's Game Boy Printer menu lists what the printer made of the game's
+**Printer Log**, under Game Boy Printer in the game menu's Accessories, lists what the printer made of the game's
 traffic this session, newest first: each packet with its command, size and the status byte the
 game read back, its flags named (busy, image full, unprocessed data, packet error and the rest), and
 a status check only when its answer changes. Packets the printer dropped or refused carry a line

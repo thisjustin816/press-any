@@ -68,7 +68,7 @@ struct ControlsSettingsPage: View {
                     Text("Dark").tag(ControllerTheme.dark)
                 }
             } footer: {
-                Text("Game Boy puts the controls where they are on an original Game Boy, at its size. Playtiles fits one tile in portrait or two sideways tiles in landscape, with both D-pads at the top. Match System uses Classic in Light Mode and Dark in Dark Mode. To move the Game Boy layout’s buttons and resize the screen, choose Edit Layout in the game menu.")
+                Text("Game Boy puts the controls where they are on an original Game Boy, at its size. Playtiles fits one tile in portrait or two sideways tiles in landscape, with both D-pads at the top. Match System uses Classic in Light Mode and Dark in Dark Mode. To move the Game Boy layout’s buttons and resize the screen, open a game, then choose Settings and Edit Layout in the game menu.")
                 if !ControllerLayoutAvailability.supportsPlaytiles {
                     Text(ControllerLayoutAvailability.unavailableMessage)
                 }
@@ -342,7 +342,7 @@ struct PlayingSettingsPage: View {
                     }
                 }
             } footer: {
-                Text("Game sound plays alongside music from other apps. The game menu changes this too.")
+                Text("Game sound plays alongside music from other apps. Settings in the game menu changes this too.")
             }
 
             Section {
@@ -368,7 +368,7 @@ struct PlayingSettingsPage: View {
             } header: {
                 Text("Slow Motion")
             } footer: {
-                Text((plus.isUnlocked ? "The" : "With \(PlusProduct.name), the") + " game menu slows a game to 0.25×, 0.5× or 0.75×. Muted is silent while it does; Slowed plays the sound slowed down with the game.")
+                Text((plus.isUnlocked ? "The" : "With \(PlusProduct.name), the") + " game menu’s Speed slows a game to 0.25×, 0.5× or 0.75×. Muted is silent while it does; Slowed plays the sound slowed down with the game.")
             }
 
             Section {

@@ -72,6 +72,9 @@ struct RootView: View {
     @State private var sharedFileRetryScheduled = false
     /// The open game's settings, from its menu.
     @State private var showsGameplaySettings = false
+    /// Edit Layout was chosen in the open game's settings, so the editor opens once they have closed.
+    @State private var editsLayoutAfterSettings = false
+    @State private var layoutEditRequests = 0
     /// The open game's cheats, from its menu.
     @State private var showsGameplayCheats = false
     @StateObject private var linkInvitations = LinkInvitations()
@@ -182,6 +185,7 @@ struct RootView: View {
                 controllerMonitor: controllerMonitor,
                 isCoveredBySheet: sharedFile != nil || showsGameplaySettings || showsGameplayCheats,
                 closeRequested: closesGameForSharedQuickPlay,
+                layoutEditRequests: layoutEditRequests,
                 onClose: { endGameplay(presentation) },
                 onAddToLibrary: presentation.isQuickPlay
                     ? {
@@ -193,7 +197,6 @@ struct RootView: View {
                 onOpenCheats: presentation.cheatsBuildID == nil ? nil : { showsGameplayCheats = true },
                 customLayouts: bootstrap.container?.customLayouts() ?? .init(),
                 onCustomLayoutsChange: { try bootstrap.container?.setCustomLayouts($0) },
-                onSoundModeChange: { try bootstrap.container?.setSoundMode($0) },
                 artworkTarget: gameplayArtworkTarget(presentation),
                 prints: presentation.prints,
                 recordings: presentation.recordings,
@@ -211,7 +214,7 @@ struct RootView: View {
             .ignoresSafeArea()
             // The status bar sits on the controller's body: dark text on Classic, light on Dark.
             .preferredColorScheme(bootstrap.container?.controllerTheme().colorScheme)
-            .sheet(isPresented: $showsGameplaySettings, onDismiss: presentNextSharedFile) {
+            .sheet(isPresented: $showsGameplaySettings, onDismiss: gameplaySettingsClosed) {
                 gameplaySettingsView(presentation)
             }
             .sheet(isPresented: $showsGameplayCheats, onDismiss: presentNextSharedFile) {
@@ -395,6 +398,14 @@ struct RootView: View {
         )
     }
 
+    private func gameplaySettingsClosed() {
+        presentNextSharedFile()
+        guard editsLayoutAfterSettings else { return }
+        editsLayoutAfterSettings = false
+        // A file shared meanwhile covers the game.
+        if sharedFile == nil { layoutEditRequests += 1 }
+    }
+
     /// The open game's settings, at half height so the paused game shows each change above it.
     @ViewBuilder
     private func gameplaySettingsView(_ presentation: GameplayPresentation) -> some View {
@@ -413,7 +424,17 @@ struct RootView: View {
                 },
                 marksGameBoyColorOnly: container.marksGameBoyColorOnly(gameID: target.gameID, buildID: target.buildID),
                 hasCamera: presentation.runtime.hasCamera,
-                gameplayHardware: container.hardware
+                gameplayHardware: container.hardware,
+                openGame: OpenGameSettings(
+                    soundMode: container.soundMode(),
+                    saveSoundMode: { try container.setSoundMode($0) },
+                    canEditLayout: presentation.display.controlStyle
+                        .forGameplay(controllerConnected: controllerMonitor.isConnected) != .playtiles,
+                    editLayout: {
+                        editsLayoutAfterSettings = true
+                        showsGameplaySettings = false
+                    }
+                )
             )
             .presentationDetents([.medium, .large])
         }
