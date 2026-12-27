@@ -46,6 +46,11 @@ tap follows the Touch Haptics setting.
   point where it sends them, still gets them.
 - Send them only after finding the app.
 
+## On the web
+
+[Press Any's web player](../WebPlayer/README.md) gives the same answer, with the version of the app
+it's built from, and takes the same colors. It has no save states, so it doesn't remember them.
+
 ## Where it's safe
 
 0xFF64 has no register on any console. Mooneye's `unused_hwio` tests write to it and expect 0xFF back,

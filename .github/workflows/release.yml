@@ -8,6 +8,7 @@ run-name: Release ${{ github.event.release.tag_name || inputs.kind }}
 # Run workflow publishes the release too: it tags main's newest TestFlight upload with the next
 # version tag and ships it in the same run. A release made with the workflow's own token doesn't
 # start other workflows, so the published-release trigger covers only releases published by hand.
+# The web player's releases, tagged web-player-v*, aren't the app's, so every job skips them.
 on:
   release:
     types: [published]
@@ -125,7 +126,7 @@ jobs:
   # Kept apart from the App Store Connect secrets because it needs write access.
   notes:
     name: Fill an empty release description
-    if: github.event_name == 'release' && !github.event.release.body
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !github.event.release.body
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -160,7 +161,7 @@ jobs:
     if: >-
       !cancelled() && !failure() && (
         (github.event_name == 'workflow_dispatch' && inputs.kind == 'beta') ||
-        (github.event_name == 'release' && github.event.release.prerelease))
+        (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && github.event.release.prerelease))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -212,7 +213,7 @@ jobs:
     if: >-
       !cancelled() && !failure() && (
         (github.event_name == 'workflow_dispatch' && inputs.kind == 'stable') ||
-        (github.event_name == 'release' && !github.event.release.prerelease))
+        (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

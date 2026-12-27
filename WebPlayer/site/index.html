@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Play Game Boy and Game Boy Color games from your own files in a browser, with the emulator and touch controls of Press Any for iPhone.">
+  <meta name="color-scheme" content="light dark">
+  <title>Press Any web player</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <main>
+    <h1><svg role="img" aria-label="Press Any"></svg></h1>
+    <p>Play a Game Boy or Game Boy Color game from your own files.</p>
+    <button type="button" id="open">Open a Game</button>
+    <p id="problem" role="alert"></p>
+    <p class="detail">The game and its save stay in this browser. Browsers can clear old saves, so use Download Save
+      in the game's menu to keep a copy.</p>
+    <nav>
+      <a href="https://apps.apple.com/app/id6819330326">Press Any for iPhone</a>
+      <a href="https://github.com/thisjustin816/press-any/tree/main/WebPlayer">Add the player to your site</a>
+      <a href="press-any/licenses.txt">Licenses</a>
+    </nav>
+    <input type="file" id="file" hidden>
+  </main>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

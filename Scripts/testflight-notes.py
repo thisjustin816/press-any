@@ -21,7 +21,7 @@ from changelog import change_titles, fit, git, nearest_tag
 
 TAG_PREFIX = "testflight/"
 # Paths that never change the app, so a push touching only these needs no new build.
-NON_APP = re.compile(r"^(docs/|\.github/|LICENSE$)|\.md$")
+NON_APP = re.compile(r"^(docs/|\.github/|WebPlayer/|LICENSE$)|\.md$")
 
 
 def previous_tag(sha):

@@ -268,6 +268,21 @@ ported. libretro's `lcd1x`, `crt-geom`, `crt-easymode`, `crt-pi`, `crt-aperture`
 - The December 2025 community discussion with Gumpy Function, jmkdev and Wes of Playtiles led to
   the feature request by Press Any's developer.
 
+## In the web player
+
+`WebPlayer/` includes SameBoy and its boot ROMs at the commit the app version in
+`WebPlayer/APP_COMMIT` pins, the logo's outlined Corporatus lettering, and what its compiler adds:
+
+- Project: Emscripten
+- Authors: The Emscripten authors (`AUTHORS` in its repository); musl by Rich Felker and others
+- Upstream: https://github.com/emscripten-core/emscripten
+- Version: 7.0.5, set in `.github/workflows/web-player.yml`
+- Location: the generated `emulator.js` and `emulator.wasm`, which aren't in this repository
+- Usage: its JavaScript loader and its C library, which is musl
+- License: MIT or University of Illinois/NCSA for Emscripten, MIT for musl
+
+`WebPlayer/build.sh` gathers all of these licenses into the `licenses.txt` that ships with the player.
+
 ## In the app
 
 Settings > Acknowledgements lists the code, artwork and data used in the app. SameBoy's,
