@@ -357,7 +357,7 @@ final class SharedFileTests: XCTestCase {
             XCTAssertEqual(Set(games.map(\.primaryTitle)), ["Moon Garden", "Pixel Pond"])
             let garden = try XCTUnwrap(games.first { $0.primaryTitle == "Moon Garden" })
             let builds = container.builds(in: garden.id)
-            XCTAssertEqual(Set(builds.map(\.version)), ["1.0", "1.1"])
+            XCTAssertEqual(Set(builds.map(\.versionString)), ["1.0", "1.1"])
             let pond = try XCTUnwrap(games.first { $0.primaryTitle == "Pixel Pond" })
             XCTAssertEqual(container.builds(in: pond.id).count, 1)
             XCTAssertEqual(try container.repositories.saveProfiles.fetchSaveProfiles(gameID: pond.id).map(\.displayName), ["Pixel Pond"])
