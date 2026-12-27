@@ -130,6 +130,38 @@ final class BuildNamingTests: XCTestCase {
         XCTAssertEqual(suggestions.map(\.suggestedName), ["2026-10-04", "2026-10-06 · classic"])
     }
 
+    func testABuildNamedForTheDayItWasAddedIsOfferedTheVersionInItsFilename() throws {
+        let games = InMemoryGameRepository()
+        let builds = InMemoryBuildRepository()
+        let assets = InMemoryAssetRepository()
+        let game = Game(id: UUID(), primaryTitle: "Pixel Pond", systemFamily: "gb", createdAt: october6, modifiedAt: october6)
+        try games.insertGame(game)
+        for (name, filename) in [
+            ("v1.0", "Pixel Pond [v1.0].gb"),
+            ("2026-10-06", "Pixel.Pond.v1.1.gb"),
+            ("2026-10-06 12:00", "Pixel Pond (World) v1.2.gb"),
+            ("2026-10-06 13:00", "pixel-pond.gb"),
+            ("2026-10-06 14:00", "pixel-pond-2026-10-06.gb"),
+            ("2026-10-05", "Pixel Pond [v1.3].gb"),
+        ] {
+            let asset = ManagedAsset(
+                id: UUID(), kind: .sourceImage, storageClass: .source, contentSHA256: UUID().uuidString,
+                byteLength: 1, relativePath: UUID().uuidString, originalFilename: filename, createdAt: october6
+            )
+            try assets.insertAsset(asset)
+            try builds.insertBuild(Build(
+                id: UUID(), gameID: game.id, system: .gameBoy, displayName: name, imageAssetID: asset.id,
+                imageSHA256: asset.contentSHA256, sourceKind: .importedImage, createdAt: october6, modifiedAt: october6
+            ))
+        }
+        let suggestions = try BuildNameSuggester(games: games, builds: builds, assets: assets)
+            .suggestions(locale: locale, timeZone: utc)
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: suggestions.map { ($0.currentName, $0.suggestedName) }),
+            ["2026-10-06": "v1.1", "2026-10-06 12:00": "v1.2"]
+        )
+    }
+
     func testPatchNamesUseThePatchTitleInsteadOfGenericNames() {
         let hack = FilenameMetadataParser.parse(filename: "Super Mario Land 2 - DX (Hack by Foo).ips")
         XCTAssertEqual(hack.suggestedBuildName, "Hack")
