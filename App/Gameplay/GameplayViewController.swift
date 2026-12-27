@@ -46,9 +46,11 @@ final class GameplayViewController: UIViewController {
     var nameNewStates: Bool
     private let launchMessage: String?
     private let pausedOverlay = UIButton(type: .system)
+    /// Rewind and Resume, centered on the picture together.
+    private let pausedControls = UIStackView()
     /// Center the paused overlay on the game picture, which stays visible behind it.
-    private var pausedOverlayCenterX: NSLayoutConstraint?
-    private var pausedOverlayCenterY: NSLayoutConstraint?
+    private var pausedControlsCenterX: NSLayoutConstraint?
+    private var pausedControlsCenterY: NSLayoutConstraint?
     /// Beside Resume while the game is paused and can rewind.
     private let rewindButton = RewindButton(frame: .zero)
     private let rewindBadge = RewindBadge(frame: .zero)
@@ -384,7 +386,7 @@ final class GameplayViewController: UIViewController {
     /// Whether gameplay is paused behind the paused overlay, for tests.
     var isShowingPaused: Bool { !pausedOverlay.isHidden }
     /// Where the paused overlay sits, for tests.
-    var pausedOverlayFrame: CGRect { pausedOverlay.frame }
+    var pausedOverlayFrame: CGRect { pausedControls.frame }
     /// The game picture's frame in the controller layout, for tests.
     var gamePictureFrame: CGRect {
         let screen = touchControls.layout.screen
@@ -454,32 +456,32 @@ final class GameplayViewController: UIViewController {
         resumeConfiguration.buttonSize = .large
         pausedOverlay.configuration = resumeConfiguration
         pausedOverlay.accessibilityLabel = "Resume Game"
-        pausedOverlay.translatesAutoresizingMaskIntoConstraints = false
         pausedOverlay.isHidden = true
         pausedOverlay.addAction(UIAction { [weak self] _ in self?.resumeTapped() }, for: .touchUpInside)
-        view.addSubview(pausedOverlay)
-
-        let centerX = pausedOverlay.centerXAnchor.constraint(equalTo: view.leadingAnchor)
-        let centerY = pausedOverlay.centerYAnchor.constraint(equalTo: view.topAnchor)
-        NSLayoutConstraint.activate([centerX, centerY])
-        pausedOverlayCenterX = centerX
-        pausedOverlayCenterY = centerY
-        rewindButton.translatesAutoresizingMaskIntoConstraints = false
         rewindButton.isHidden = true
         rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
         rewindButton.onTapped = { [weak self] in self?.showRewindHint() }
-        // Side by side, the two still fit the narrowest iPhone at this size.
-        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .accessibilityMedium }
-        view.addSubview(rewindButton)
+        // Side by side, the two still fit the picture on the smallest iPhone at this size. A touch and
+        // hold shows them larger.
+        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .extraExtraExtraLarge }
+        pausedOverlay.showsLargeContentViewer = true
+        pausedOverlay.addInteraction(UILargeContentViewerInteraction())
+        pausedControls.addArrangedSubview(rewindButton)
+        pausedControls.addArrangedSubview(pausedOverlay)
+        pausedControls.spacing = 10
+        pausedControls.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pausedControls)
+        let centerX = pausedControls.centerXAnchor.constraint(equalTo: view.leadingAnchor)
+        let centerY = pausedControls.centerYAnchor.constraint(equalTo: view.topAnchor)
+        NSLayoutConstraint.activate([centerX, centerY])
+        pausedControlsCenterX = centerX
+        pausedControlsCenterY = centerY
         rewindBadge.translatesAutoresizingMaskIntoConstraints = false
         rewindBadge.isHidden = true
         view.addSubview(rewindBadge)
         let badgeBottom = rewindBadge.bottomAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([
-            rewindButton.trailingAnchor.constraint(equalTo: pausedOverlay.leadingAnchor, constant: -10),
-            rewindButton.centerYAnchor.constraint(equalTo: pausedOverlay.centerYAnchor),
-            rewindButton.heightAnchor.constraint(equalTo: pausedOverlay.heightAnchor),
-            rewindBadge.centerXAnchor.constraint(equalTo: pausedOverlay.centerXAnchor),
+            rewindBadge.centerXAnchor.constraint(equalTo: pausedControls.centerXAnchor),
             badgeBottom,
         ])
         rewindBadgeBottom = badgeBottom
@@ -1726,8 +1728,8 @@ final class GameplayViewController: UIViewController {
             ? CGRect(x: screen.x, y: screen.y, width: screen.width, height: screen.height)
             : nil
         if screen.width > 0 {
-            pausedOverlayCenterX?.constant = screen.x + screen.width / 2
-            pausedOverlayCenterY?.constant = screen.y + screen.height / 2
+            pausedControlsCenterX?.constant = screen.x + screen.width / 2
+            pausedControlsCenterY?.constant = screen.y + screen.height / 2
             rewindBadgeBottom?.constant = screen.y + screen.height - 8
             placeNotices(for: layout)
         }

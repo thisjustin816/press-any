@@ -39,17 +39,16 @@ struct GameplayPresetRow: View {
             Divider()
             Button("Reset to Inherited") { reset() }
         } label: {
-            HStack {
+            SettingRowLayout {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                    PlusTitle(showsBadge: preset == .custom && !plus.isUnlocked) {
                         Text("Preset").foregroundStyle(Color.primary)
-                        if preset == .custom, !plus.isUnlocked { PlusBadge() }
                     }
                     Text(errorMessage ?? Self.detail(preset, plusUnlocked: plus.isUnlocked))
                         .font(.subheadline)
                         .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
                 }
-                Spacer(minLength: 12)
+            } value: {
                 HStack(spacing: 4) {
                     Text(plus.gate.label(preset.displayName, needsPlus: preset == .custom))
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)

@@ -122,10 +122,7 @@ struct ControlsSettingsPage: View {
             plus.gate.choose(choice, needsPlus: true, openPlus: { lockedFeature = .rewind }, apply: { holdGameToRewind = $0 })
         })) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("Hold Game to Rewind")
-                    if !plus.isUnlocked { PlusBadge() }
-                }
+                PlusTitle(showsBadge: !plus.isUnlocked) { Text("Hold Game to Rewind") }
                 if tapGameForMenu {
                     Text("Turn off Tap Game for Menu to use this")
                         .font(.subheadline)
@@ -276,10 +273,7 @@ struct DisplaySettingsPage: View {
         Toggle(isOn: Binding(get: { plus.isUnlocked && superGameBoyBorders }, set: { choice in
             plus.gate.choose(choice, needsPlus: true, openPlus: { lockedFeature = .borders }, apply: { superGameBoyBorders = $0 })
         })) {
-            HStack(spacing: 6) {
-                Text("Super Game Boy Borders")
-                if !plus.isUnlocked { PlusBadge() }
-            }
+            PlusTitle(showsBadge: !plus.isUnlocked) { Text("Super Game Boy Borders") }
         }
         .accessibilityLabel("Super Game Boy Borders")
     }
@@ -472,10 +466,9 @@ struct PlayingSettingsPage: View {
         NavigationLink {
             hardwareModelList
         } label: {
-            HStack(spacing: 6) {
-                Text("Model")
-                if !plus.isUnlocked { PlusBadge() }
-                Spacer(minLength: 12)
+            SettingRowLayout {
+                PlusTitle(showsBadge: !plus.isUnlocked) { Text("Model") }
+            } value: {
                 Text(shownHardwareModel.displayName)
                     .foregroundStyle(Color.secondary)
             }
@@ -521,8 +514,9 @@ struct PlayingSettingsPage: View {
         } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.displayName)
-                        .foregroundStyle(Color.primary)
+                    PlusTitle(showsBadge: locked) {
+                        Text(model.displayName).foregroundStyle(Color.primary)
+                    }
                     if model == .automatic {
                         Text(HardwareModel.automaticSummary)
                             .font(.subheadline)
@@ -530,9 +524,6 @@ struct PlayingSettingsPage: View {
                     }
                 }
                 Spacer(minLength: 12)
-                if locked {
-                    PlusBadge()
-                }
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.accentColor)
                     .opacity(selected ? 1 : 0)
@@ -556,11 +547,9 @@ struct PlayingSettingsPage: View {
                     Button(plus.gate.label(name(choice), needsPlus: true)) { lockedFeature = feature }
                 }
             } label: {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .foregroundStyle(Color.primary)
-                    PlusBadge()
-                    Spacer()
+                SettingRowLayout {
+                    PlusTitle(showsBadge: true) { Text(title).foregroundStyle(Color.primary) }
+                } value: {
                     Text(String(kept))
                         .foregroundStyle(Color.secondary)
                 }
@@ -593,10 +582,7 @@ struct PlayingSettingsPage: View {
                 Text(plus.gate.label(name(choice), needsPlus: needsPlus(choice))).tag(choice)
             }
         } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                if !plus.isUnlocked { PlusBadge() }
-            }
+            PlusTitle(showsBadge: !plus.isUnlocked) { Text(title) }
         }
         .accessibilityLabel(title)
     }

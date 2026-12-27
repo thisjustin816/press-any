@@ -184,10 +184,7 @@ struct ScopedSettingsView: View {
                 .navigationTitle("Customize")
                 .navigationBarTitleDisplayMode(.inline)
             } label: {
-                HStack(spacing: 6) {
-                    Text("Customize")
-                    if !plus.isUnlocked { PlusBadge() }
-                }
+                PlusTitle(showsBadge: !plus.isUnlocked) { Text("Customize") }
             }
         } header: {
             Text("Gameplay")
@@ -647,6 +644,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     @State private var inherited: ResolvedSetting?
     @State private var errorMessage: String?
     @ScaledMetric(relativeTo: .body) private var checkmarkWidth: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var plusFeature: PlusRoadmap.Item {
         switch key {
@@ -694,22 +692,17 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
     }
 
     private var rowLabel: some View {
-        HStack {
+        SettingRowLayout {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .foregroundStyle(Color.primary)
-                    if context.plus.isLocked(editNeedsPlus)
-                        || options.contains(where: { context.plus.isLocked(needsPlus($0.0)) }) {
-                        PlusBadge()
-                    }
+                PlusTitle(showsBadge: context.plus.isLocked(editNeedsPlus)
+                    || options.contains { context.plus.isLocked(needsPlus($0.0)) }) {
+                    Text(title).foregroundStyle(Color.primary)
                 }
                 Text(errorMessage ?? note)
                     .font(.subheadline)
                     .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
             }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 12)
+        } value: {
             HStack(spacing: 4) {
                 Text(context.plus.label(label(for: effectiveValue), needsPlus: needsPlus(effectiveValue)))
                 if listSections == nil {
@@ -718,8 +711,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                 }
             }
             .foregroundStyle(Color.secondary)
-            .multilineTextAlignment(.trailing)
-            .fixedSize(horizontal: listSections == nil, vertical: true)
+            .fixedSize(horizontal: listSections == nil && !typeSize.isAccessibilitySize, vertical: true)
         }
         .contentShape(Rectangle())
     }
@@ -776,7 +768,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
         } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(Color.primary)
+                    PlusTitle(showsBadge: locked) { Text(title).foregroundStyle(Color.primary) }
                     if let subtitle {
                         Text(subtitle).font(.subheadline).foregroundStyle(Color.secondary)
                     }
@@ -784,9 +776,6 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
-                if locked {
-                    PlusBadge()
-                }
                 if let optionImage {
                     optionImage(value)
                         .resizable()

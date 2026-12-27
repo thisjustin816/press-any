@@ -78,10 +78,7 @@ struct AppSettingsView: View {
                     NavigationLink {
                         AppIconSettingsPage(plus: plus)
                     } label: {
-                        HStack(spacing: 6) {
-                            Label("App Icon", systemImage: "paintpalette")
-                            if !plus.isUnlocked { PlusBadge() }
-                        }
+                        PlusTitle(showsBadge: !plus.isUnlocked) { Label("App Icon", systemImage: "paintpalette") }
                     }
                 }
 
