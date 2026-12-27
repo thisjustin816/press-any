@@ -671,7 +671,7 @@ Nothing open.
 | missing | Narrow Save Profile overlay (cheats, RTC, autoresume, rewind) | v2.0 |  |
 
 Done: Resolver App -> System -> Game -> Build, only explicit overrides stored, inherited source
-shown, Reset to Inherited; Implemented keys; Settings screens for App, System (Game Boy, Game Boy
+shown, a choice that clears an override; Implemented keys; Settings screens for App, System (Game Boy, Game Boy
 Color), Game and Build; App Settings as Display, Controls and Playing pages with Systems pages, Library
 and About lists, and the scoped form grouped the same way with each setting's source under its
 name.

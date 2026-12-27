@@ -64,7 +64,12 @@ public struct GameplayPresetSettings: Sendable {
         buildID: UUID? = nil,
         hardware: PresetHardware
     ) -> GameplayEffectiveValues {
-        let scopes = SettingsResolver.precedence(system: system, gameID: gameID, buildID: buildID)
+        effectiveValues(
+            scopes: SettingsResolver.precedence(system: system, gameID: gameID, buildID: buildID), hardware: hardware
+        )
+    }
+
+    private func effectiveValues(scopes: [SettingsScope], hardware: PresetHardware) -> GameplayEffectiveValues {
         // The first value found decides, as for other settings: one that can't be read plays the
         // default rather than what a parent scope sets.
         func value<Value: Decodable>(_ key: SettingKey, _ type: Value.Type) -> Value? {
@@ -110,9 +115,15 @@ public struct GameplayPresetSettings: Sendable {
         buildID: UUID? = nil,
         hardware: [PresetHardware]
     ) -> GameplayPreset {
+        resolvedPreset(
+            scopes: SettingsResolver.precedence(system: system, gameID: gameID, buildID: buildID), hardware: hardware
+        )
+    }
+
+    private func resolvedPreset(scopes: [SettingsScope], hardware: [PresetHardware]) -> GameplayPreset {
         GameplayPreset.builtIn.first { preset in
             !hardware.isEmpty && hardware.allSatisfy { model in
-                let values = effectiveValues(system: system, gameID: gameID, buildID: buildID, hardware: model)
+                let values = effectiveValues(scopes: scopes, hardware: model)
                 return GameplayPresetValues.values(for: preset, hardware: model).map(values.matches) ?? false
             }
         } ?? .custom
@@ -155,6 +166,26 @@ public struct GameplayPresetSettings: Sendable {
             return
         }
         try store.set(preset, key: SettingKey.gameplayPreset.rawValue, scope: scope)
+    }
+
+    /// The preset for every game that no system, Game or Build gives another, on the models in
+    /// `hardware`.
+    public func presetForAllGames(hardware: [PresetHardware]) -> GameplayPreset {
+        resolvedPreset(scopes: [.app], hardware: hardware)
+    }
+
+    /// Makes `preset` the one for every game that no system, Game or Build gives another.
+    public func applyToAllGames(_ preset: GameplayPreset) throws {
+        guard preset != .custom else { return }
+        try reset(at: .app)
+        if preset != .standard { try store.set(preset, key: SettingKey.gameplayPreset.rawValue, scope: .app) }
+    }
+
+    /// Whether `scope` sets the preset, or any setting the presets control, for itself.
+    public func setsItsOwn(at scope: SettingsScope) -> Bool {
+        (Self.controlledKeys + [.gameplayPreset]).contains {
+            (try? store.valueJSON(key: $0.rawValue, scope: scope)) != nil
+        }
     }
 
     /// Removes the preset and every setting the presets control at this scope, revealing the

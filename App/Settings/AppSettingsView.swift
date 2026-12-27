@@ -37,7 +37,8 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach([GameSystem.gameBoy, .gameBoyColor] + (GameBoyAdvancePlay.isOn ? [.gameBoyAdvance] : []), id: \.self) { system in
+                    GameplayPresetRow(allGamesOn: systems, gameplayHardware: gameplayHardware, store: store, plus: plus)
+                    ForEach(systems, id: \.self) { system in
                         NavigationLink(system.displayName) {
                             ScopedSettingsView(
                                 title: "\(system.displayName) Settings",
@@ -55,7 +56,7 @@ struct AppSettingsView: View {
                 } header: {
                     Text("Gameplay")
                 } footer: {
-                    Text("The Gameplay preset, Model and Screen Colors for every game on one system. A Game or Build can still set its own.")
+                    Text("Preset is how every game looks and sounds. A system’s page has its own Preset, Model and Screen Colors for that system’s games, and a Game or Build can still set its own.")
                 }
 
                 // The same order as a system's, Game's or Build's settings.
@@ -118,6 +119,10 @@ struct AppSettingsView: View {
                 }
             }
         }
+    }
+
+    private var systems: [GameSystem] {
+        [.gameBoy, .gameBoyColor] + (GameBoyAdvancePlay.isOn ? [.gameBoyAdvance] : [])
     }
 
     private var storage: AppSettingsStorage { AppSettingsStorage(store: store) }

@@ -1527,8 +1527,8 @@ the same holds for a Game whose Builds run on different models. A setting change
 is stored at that level and wins over the preset there. Settings resolve App -> System -> Game ->
 Build: at each level a stored setting comes first, then that level's preset. Where games here run
 on several models, the menu shows a preset only when every one of them plays it, and Accurate
-reads "As on the hardware each game plays on". Reset to Inherited in the Preset menu clears the
-preset and the Customize settings at this level. Choosing Nostalgic where nothing above sets
+reads "As the original looked and felt". The last choice in the Preset menu, "Same as All Games", "Same as
+Game Boy" or "Same as Its Game", clears the preset and the Customize settings at this level. Choosing Nostalgic where nothing above sets
 another preset stores nothing. When Model changes at a level that stores Customize settings that
 made a built-in preset, that level gets the preset instead, which then follows the new hardware; a
 level that inherits keeps inheriting.
@@ -1845,8 +1845,8 @@ favorites. No separate command paths for menus, controllers and layouts.
 ## Settings
 
 Settings inherit App → System → Game → Build, the more specific winning. A level stores only
-explicit overrides, the UI shows where an inherited value comes from, and Reset to Inherited
-clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
+explicit overrides, the UI shows where an inherited value comes from, and the first choice
+in each setting's menu clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
 the narrow playthrough overrides above. Sound is app-wide.
 
 Inheritable today: controller layout, Orientation, Screen Scaling, Super Game Boy Borders, Screen Colors (lists from
@@ -1859,8 +1859,10 @@ Controller, controller shortcuts, and the region and language order.
 App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
 Game's or Build's settings use:
 
-- **Gameplay**: Game Boy and Game Boy Color, each a page with that system's settings, starting
-  with its Gameplay preset.
+- **Gameplay**: the Gameplay preset for every game, stored at the App level, then Game Boy, Game Boy
+  Color and Game Boy Advance, each a page with that system's settings, starting with its own
+  preset. Under the first row, a note names the systems whose own preset or Customize settings win
+  over it.
 - **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
 - **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
   to Rewind (needs Plus) under Touch; Hide Touch Controls and Shortcuts under With a Controller.

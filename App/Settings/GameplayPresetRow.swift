@@ -3,11 +3,11 @@ import EmulatorDomain
 import Foundation
 import SwiftUI
 
-/// The Gameplay preset for one scope. Every built-in preset is free; Custom is shown when the
+/// The Gameplay preset for one scope, or for every game when it has no system. Every built-in preset is free; Custom is shown when the
 /// settings under Customize match none of them.
 struct GameplayPresetRow: View {
     let scope: SettingsScope
-    let system: GameSystem
+    let system: GameSystem?
     let gameID: UUID?
     let buildID: UUID?
     /// The models games here play on; more than one where each game gets its own, as under
@@ -18,7 +18,11 @@ struct GameplayPresetRow: View {
     let refreshToken: Int
     let onChange: () -> Void
 
+    /// The systems whose own settings win over the preset for every game.
+    var systems: [GameSystem] = []
+
     @State private var preset: GameplayPreset = .standard
+    @State private var systemsWithTheirOwn: [GameSystem] = []
     @State private var errorMessage: String?
 
     var body: some View {
@@ -36,15 +40,17 @@ struct GameplayPresetRow: View {
                 Text(Self.detail(.custom, plusUnlocked: true))
             }
             .disabled(true)
-            Divider()
-            Button("Reset to Inherited") { reset() }
+            if let sameAsParent {
+                Divider()
+                Button(sameAsParent) { reset() }
+            }
         } label: {
             SettingRowLayout {
                 VStack(alignment: .leading, spacing: 2) {
                     PlusTitle(showsBadge: preset == .custom && !plus.isUnlocked) {
                         Text("Preset").foregroundStyle(Color.primary)
                     }
-                    Text(errorMessage ?? Self.detail(preset, plusUnlocked: plus.isUnlocked))
+                    Text(errorMessage ?? note)
                         .font(.subheadline)
                         .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
                 }
@@ -58,10 +64,28 @@ struct GameplayPresetRow: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Gameplay Preset")
-        .accessibilityValue("\(preset.displayName), \(errorMessage ?? Self.detail(preset, plusUnlocked: plus.isUnlocked))")
+        .accessibilityValue("\(preset.displayName), \(errorMessage ?? note)")
         .onAppear(perform: load)
         .onChange(of: refreshToken) { load() }
         .onChange(of: hardware) { load() }
+    }
+
+    /// Clears this scope's choice, named for where the preset comes from then.
+    private var sameAsParent: String? {
+        switch scope {
+        case .app: nil
+        case .system: "Same as All Games"
+        case .game: "Same as \((system ?? .gameBoy).displayName)"
+        case .build: "Same as Its Game"
+        }
+    }
+
+    private var note: String {
+        let detail = Self.detail(preset, plusUnlocked: plus.isUnlocked)
+        guard !systemsWithTheirOwn.isEmpty else { return detail }
+        let names = systemsWithTheirOwn.map(\.displayName).formatted(.list(type: .and))
+        let sentence = detail.hasSuffix(".") ? detail : detail + "."
+        return "\(sentence) \(names) \(systemsWithTheirOwn.count == 1 ? "has its" : "have their") own."
     }
 
     /// Each preset's description, under the Preset row and under its option in the menu. A preset
@@ -80,9 +104,12 @@ struct GameplayPresetRow: View {
 
     private func choose(_ newPreset: GameplayPreset) {
         do {
-            try GameplayPresetSettings(store: store).apply(
-                newPreset, at: scope, hardware: hardware, system: system, gameID: gameID, buildID: buildID
-            )
+            let settings = GameplayPresetSettings(store: store)
+            if let system {
+                try settings.apply(newPreset, at: scope, hardware: hardware, system: system, gameID: gameID, buildID: buildID)
+            } else {
+                try settings.applyToAllGames(newPreset)
+            }
             errorMessage = nil
             onChange()
             load()
@@ -103,8 +130,26 @@ struct GameplayPresetRow: View {
     }
 
     private func load() {
-        preset = GameplayPresetSettings(store: store).resolvedPreset(
-            system: system, gameID: gameID, buildID: buildID, hardware: hardware
+        let settings = GameplayPresetSettings(store: store)
+        if let system {
+            preset = settings.resolvedPreset(system: system, gameID: gameID, buildID: buildID, hardware: hardware)
+        } else {
+            preset = settings.presetForAllGames(hardware: hardware)
+            systemsWithTheirOwn = systems.filter { settings.setsItsOwn(at: .system($0)) }
+        }
+    }
+}
+
+extension GameplayPresetRow {
+    /// The preset for every game on `systems`, at the top of Settings.
+    init(allGamesOn systems: [GameSystem], gameplayHardware: GameplayHardware?, store: any SettingsStore, plus: PlusStore) {
+        self.init(
+            scope: .app, system: nil, gameID: nil, buildID: nil,
+            hardware: systems.flatMap { system in
+                gameplayHardware?.presetHardware(system: system)
+                    ?? HardwareModel.automaticChoices(for: system).map { PresetHardware(automatic: $0) }
+            },
+            store: store, plus: plus, refreshToken: 0, onChange: {}, systems: systems
         )
     }
 }
