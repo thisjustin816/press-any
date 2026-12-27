@@ -54,6 +54,8 @@ struct GameplayPresetRow: View {
                         .font(.subheadline)
                         .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
                 }
+                // A menu's label is centered otherwise.
+                .multilineTextAlignment(.leading)
             } value: {
                 HStack(spacing: 4) {
                     Text(plus.gate.label(preset.displayName, needsPlus: preset == .custom))

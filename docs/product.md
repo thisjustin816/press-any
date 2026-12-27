@@ -328,8 +328,8 @@ not treat them as files.
 - A mismatch with no matching pending hash can still be a good save, such as one written by an
   older version that closed before recording it, so the stopped launch asks: Use It Anyway, Start a
   New Save, or Cancel. Use It Anyway first keeps the file as found in "<profile> before playing",
-  then records it as the profile's save and starts the game. The alert also points to Replace Save
-  from File.
+  then records it as the profile's save and starts the game. The alert also points to Replace
+  from File on the Game's page.
 - Launch rehashes the ROM and patches it's about to use. Settings > Check Library Files rehashes
   every ROM and patch on demand, marks damaged ones, reports missing files, and removes files
   nothing uses and temporary files an interrupted write left over ten minutes ago. It runs only
