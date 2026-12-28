@@ -1,6 +1,8 @@
 """Distribute one reviewed maintenance upload without building or publishing a release."""
 
+import json
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -117,10 +119,60 @@ def read(client, build, group):
     return State(assigned, external, status)
 
 
-def distribute(client, version, number, group_name, apply=False, preview_id=""):
+# Confirmed by the post-assignment preview 52373112009. A review retry must
+# never restore membership or operate on a replacement build or group.
+ASSIGNED = ("42fd3b59-376f-484c-b0d6-25ace8ef31a8", "1d21021e-f16e-43b9-bfc7-091a871b482a")
+
+
+def check_descriptions(client):
+    response = client.request("GET", f"/apps/{APP}/betaAppLocalizations?fields[betaAppLocalizations]=description&limit=200")
+    require(not response.get("links", {}).get("next"), "Incomplete beta localization page")
+    rows = response["data"]
+    require(rows and all((row["attributes"].get("description") or "").strip() for row in rows),
+            "Missing beta app description in one or more localizations")
+    print("All beta app descriptions present.")
+
+
+def error_summary(error):
+    """Log only machine codes and fixed categories, never Apple response text."""
+    prefix = f"Apple HTTP {error.code}"
+    try:
+        entries = json.loads(error.read(65536))["errors"]
+    except (ValueError, TypeError, KeyError):
+        return prefix
+    if not isinstance(entries, list):
+        return prefix
+    summaries = []
+    for entry in entries[:3]:
+        if not isinstance(entry, dict):
+            continue
+        code = str(entry.get("code", ""))
+        if not re.fullmatch(r"[A-Z][A-Z0-9_.-]{1,95}", code):
+            code = "UNKNOWN"
+        text = " ".join(str(entry.get(k, "")) for k in ("code", "title", "detail", "source")).lower()
+        categories = {
+            "description": "beta description", "feedback": "feedback contact",
+            "contact": "review contact", "demo": "demo account", "what to test": "test notes",
+            "compliance": "export compliance", "agreement": "agreement", "contract": "contract",
+            "already": "existing submission or approval", "in review": "review in progress",
+            "app store": "App Store status", "approved": "approval", "rejected": "rejection",
+            "expired": "expiration", "limit": "submission limit", "metadata": "metadata",
+            "privacy": "privacy", "missing": "missing field", "another build": "another build",
+            "not eligible": "eligibility", "required": "required field", "train": "version train",
+        }
+        reasons = [label for key, label in categories.items() if key in text]
+        summaries.append(code + " (" + ", ".join(reasons[:5] or ["unclassified"]) + ")")
+    return prefix + " " + "; ".join(summaries)
+
+
+def distribute(client, version, number, group_name, apply=False, preview_id="", *, assigned_ids=None):
     build, group = select(client, version, number, group_name)
     print(f"iOS {version} ({number}), Apple build ID {build}, Public Beta ID {group}")
     state = read(client, build, group)
+    if assigned_ids is not None:
+        require((build, group) == assigned_ids and state.assigned, "Previous assignment not confirmed")
+    if state.external == READY and state.review is None:
+        check_descriptions(client)
     if not apply:
         print("Preview only. No changes made.")
         return state
@@ -149,8 +201,8 @@ if __name__ == "__main__":
     try:
         with client_from_environment() as api:
             distribute(api, os.environ["VERSION"], os.environ["BUILD"], os.environ["GROUP"],
-                       os.environ["APPLY"] == "true", os.environ.get("PREVIEW_ID", ""))
+                       os.environ["APPLY"] == "true", os.environ.get("PREVIEW_ID", ""), assigned_ids=ASSIGNED)
     except HTTPError as error:
-        sys.exit(f"Apple returned HTTP {error.code}. Check a fresh preview before any retry.")
+        sys.exit(error_summary(error))
     except (ValueError, KeyError) as error:
         sys.exit(str(error))

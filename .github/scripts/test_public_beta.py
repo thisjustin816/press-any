@@ -2,11 +2,12 @@
 
 import contextlib
 import io
+import json
 import unittest
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
-from public_beta import APP, BUNDLE_ID, GROUP, READY, TESTING, distribute
+from public_beta import APP, BUNDLE_ID, GROUP, READY, TESTING, distribute, error_summary
 
 
 def item(kind, identifier, **attributes):
@@ -30,6 +31,7 @@ class Apple:
         self.posts = []
         self.conflict = False
         self.next_page = None
+        self.descriptions = ["Example"]
 
     def request(self, method, path, body=None):
         resource = urlsplit(path).path
@@ -49,6 +51,8 @@ class Apple:
                 raise AssertionError(path)
             return {}
         assert method == "GET"
+        if resource == f"/apps/{APP}/betaAppLocalizations":
+            return {"data": [item("betaAppLocalizations", "test", description=d) for d in self.descriptions]}
         if resource == "/builds":
             assert params == {"filter[app]": [APP], "filter[version]": ["360.2"]}
         if resource == "/betaGroups":
@@ -83,6 +87,38 @@ class PublicBetaTests(unittest.TestCase):
         self.assertEqual(self.apply().review, "WAITING_FOR_REVIEW")
         self.assertTrue(self.apply().assigned)
         self.assertEqual(self.apple.posts, ["/betaGroups/public/relationships/builds", "/betaAppReviewSubmissions"])
+
+    def test_review_retry_requires_previous_assignment(self):
+        def retry(ids):
+            return distribute(self.apple, "1.2.1", "360.2", GROUP, True, "maintenance", assigned_ids=ids)
+
+        with self.assertRaises(ValueError):
+            retry(("maintenance", "public"))
+        self.apple.assigned = True
+        for wrong in [("other", "public"), ("maintenance", "other")]:
+            with self.assertRaises(ValueError):
+                retry(wrong)
+        self.assertFalse(self.apple.posts)
+        retry(("maintenance", "public"))
+        retry(("maintenance", "public"))
+        self.assertEqual(self.apple.posts, ["/betaAppReviewSubmissions"])
+
+    def test_each_localization_requires_a_description(self):
+        self.apple.assigned = True
+        for descriptions in [[], ["First", None], ["First", " "]]:
+            self.apple.descriptions = descriptions
+            with self.assertRaisesRegex(ValueError, "Missing beta app description"):
+                self.apply()
+        self.assertFalse(self.apple.posts)
+
+    def test_error_summary_never_prints_response_text(self):
+        body = json.dumps({"errors": [
+            {"code": "ENTITY_ERROR.INVALID", "detail": "Missing feedback email private@example.org"},
+            {"code": "unsafe::warning", "title": "private", "source": {"pointer": "secret"}},
+        ]}).encode()
+        with HTTPError("private", 422, "private", {}, io.BytesIO(body)) as error:
+            result = error_summary(error)
+        self.assertEqual(result, "Apple HTTP 422 ENTITY_ERROR.INVALID (feedback contact, missing field); UNKNOWN (unclassified)")
 
     def test_explicit_inputs_only(self):
         for args in [("2.0", "365", GROUP), ("1.2.1", "360", GROUP), ("1.2.1", "360.2", "Internal"),
