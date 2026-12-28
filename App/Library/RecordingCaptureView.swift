@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 
 /// Makes a recording's movie off the main thread, or finds the one kept from before, then plays it
-/// or offers it to share, so what plays is exactly what is shared.
+/// and keeps speed-adjusted exports separate from the native movie.
 @MainActor
 final class RecordingExportModel: ObservableObject {
     struct SharedVideo: Identifiable {
@@ -21,6 +21,23 @@ final class RecordingExportModel: ObservableObject {
     }
 
     enum Purpose { case play, share }
+
+    enum Speed: Float, CaseIterable, Sendable {
+        case quarter = 0.25, half = 0.5, normal = 1, oneAndHalf = 1.5, double = 2, quadruple = 4
+
+        var label: String { rawValue.formatted() + "×" }
+    }
+
+    @Published var speed = Speed.normal {
+        didSet {
+            guard let player else { return }
+            let playing = player.timeControlStatus != .paused
+            player.defaultRate = speed.rawValue
+            if playing { player.rate = speed.rawValue }
+        }
+    }
+
+    private var exportSpeed = Speed.normal
 
     /// The share of frames written while the movie is made, and what it is being made for.
     @Published private(set) var progress: Double?
@@ -44,15 +61,19 @@ final class RecordingExportModel: ObservableObject {
 
     func play(_ recording: CapturedRecording) { play(recording.source) }
     func play(_ recording: Source) { prepare(recording, for: .play) }
-    func share(_ recording: CapturedRecording, gameName: String?) {
+    func share(_ recording: CapturedRecording, gameName: String?, at speed: Speed = .normal) {
+        exportSpeed = speed
+        player?.pause()
         shareName = CaptureFilename.name(game: gameName, kind: .recording, takenAt: recording.capture.createdAt, fileExtension: "mp4")
         prepare(recording.source, for: .share)
     }
 
     private func prepare(_ recording: Source, for purpose: Purpose) {
         if movie == nil, let kept = cache.movie(for: recording.id) { movie = ExportedFile(keeping: kept) }
-        if let movie { return use(movie, for: purpose) }
         guard task == nil else { return }
+        let rate: Speed = purpose == .share ? exportSpeed : .normal
+        if let movie, rate == .normal { return use(movie, for: purpose) }
+        let filename = shareName ?? "Recording.mp4"
         self.purpose = purpose
         making = (recording, purpose)
         progress = 0
@@ -61,14 +82,29 @@ final class RecordingExportModel: ObservableObject {
         let cache = cache
         task = Task.detached(priority: .userInitiated) { [self] in
             var reported = 0.0
-            let result = Result {
-                try ExportedFile(keeping: cache.movie(for: recording.id, recordingAt: url) { fraction in
+            do {
+                let native = try cache.movie(for: recording.id, recordingAt: url) { fraction in
                     guard fraction - reported >= 0.01 || fraction >= 1 else { return }
                     reported = fraction
-                    Task { @MainActor in self.progress = fraction }
-                })
+                    let value = rate == .normal ? fraction : fraction * 0.5
+                    Task { @MainActor in
+                        if self.task != nil { self.progress = value }
+                    }
+                }
+                try Task.checkCancellation()
+                let file: ExportedFile
+                if rate == .normal {
+                    file = ExportedFile(keeping: native)
+                } else {
+                    file = try await RecordingSpeedExport.make(from: native, filename: filename, speed: rate) { value in
+                        await MainActor.run { self.progress = 0.5 + value * 0.5 }
+                    }
+                }
+                try Task.checkCancellation()
+                await finish(.success(file), for: purpose)
+            } catch {
+                await finish(.failure(error), for: purpose)
             }
-            await finish(result, for: purpose)
         }
     }
 
@@ -95,7 +131,13 @@ final class RecordingExportModel: ObservableObject {
     private func use(_ movie: ExportedFile, for purpose: Purpose) {
         switch purpose {
         case .play:
-            if player == nil { player = AVPlayer(url: movie.url) }
+            if player == nil {
+                let item = AVPlayerItem(url: movie.url)
+                item.audioTimePitchAlgorithm = .spectral
+                let playback = AVPlayer(playerItem: item)
+                playback.defaultRate = speed.rawValue
+                player = playback
+            }
             player?.play()
         case .share:
             player?.pause()
@@ -118,8 +160,13 @@ final class RecordingExportModel: ObservableObject {
         making = nil
         switch result {
         case .success(let file):
-            movie = file
-            use(file, for: purpose)
+            guard !Task.isCancelled else { return }
+            if purpose == .share && exportSpeed != .normal {
+                shared = SharedVideo(file: file)
+            } else {
+                movie = file
+                use(file, for: purpose)
+            }
         case .failure(let error) where error is CancellationError:
             break
         case .failure(let error):
@@ -131,16 +178,20 @@ final class RecordingExportModel: ObservableObject {
 }
 
 /// A recording in a Game's Captures: its first frame until it plays, its length and date, with
-/// Play, Export Video and Delete. Playing makes the same movie Export Video shares.
+/// Play, Export Video and Delete.
 struct RecordingCaptureView: View {
     let recording: CapturedRecording
     /// Names the shared files.
     let gameName: String?
     let share: ShareRecording
+    let saveScreenshot: (CMTime) async throws -> Void
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var export = RecordingExportModel()
     @State private var confirmsDelete = false
+    @State private var choosesExportSpeed = false
+    @State private var savingFrame = false
+    @State private var screenshotFeedback: String?
     @State private var sharedRecording: RecordingExportModel.SharedVideo?
     @State private var preparesRecording = false
     @State private var sharingError: String?
@@ -160,18 +211,65 @@ struct RecordingCaptureView: View {
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
+                    LabeledContent("Playback Speed") {
+                        Picker("Playback Speed", selection: $export.speed) {
+                            ForEach(RecordingExportModel.Speed.allCases, id: \.self) { speed in
+                                Text(speed.label).tag(speed)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .accessibilityLabel("Playback Speed")
+                        .accessibilityIdentifier("recording.playbackSpeed")
+                    }
+                    if let player = export.player {
+                        Button {
+                            let position = player.currentTime()
+                            savingFrame = true
+                            screenshotFeedback = nil
+                            Task {
+                                defer { savingFrame = false }
+                                do {
+                                    try await saveScreenshot(position)
+                                    screenshotFeedback = "Screenshot saved to Captures"
+                                } catch {
+                                    screenshotFeedback = "Couldn’t save screenshot. Try again."
+                                }
+                                UIAccessibility.post(notification: .announcement, argument: screenshotFeedback)
+                            }
+                        } label: {
+                            Label("Save Screenshot", systemImage: "camera")
+                        }
+                        .disabled(savingFrame)
+                        if let screenshotFeedback {
+                            Text(screenshotFeedback).font(.footnote)
+                        }
+                    }
                     if let progress = export.progress {
                         ProgressView(value: progress) {
                             Text(export.purpose == .play ? "Preparing Video…" : "Exporting Video…")
                         }
                         Button("Cancel", role: .cancel) { export.cancel() }
                     } else {
-                        Button { export.share(recording, gameName: gameName) } label: {
+                        Button {
+                            if export.speed == .normal {
+                                export.share(recording, gameName: gameName)
+                            } else {
+                                choosesExportSpeed = true
+                            }
+                        } label: {
                             Label("Export Video", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                        .confirmationDialog("Export Video", isPresented: $choosesExportSpeed, titleVisibility: .visible) {
+                            Button("Original Speed (1×)") { export.share(recording, gameName: gameName) }
+                            Button("Playback Speed (\(export.speed.label))") {
+                                export.share(recording, gameName: gameName, at: export.speed)
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        }
                         Button { shareRecording() } label: {
                             Label("Share for \(AppBrand.displayName)", systemImage: "gamecontroller")
                                 .frame(maxWidth: .infinity)
@@ -181,7 +279,7 @@ struct RecordingCaptureView: View {
                         .disabled(preparesRecording)
                         note("Includes this game’s save and any name you entered. Doesn’t include the game.")
                     }
-                    note("Export Video makes an MP4 at four times the game’s size, the one Play shows. Save Video adds it to Photos.\n\nAnyone can watch a file from Share for \(AppBrand.displayName) in \(AppBrand.displayName), and play on from it if they have the same game.")
+                    note("Export Video makes an MP4 at four times the game’s size. Changing playback speed leaves the recording untouched. Save Video adds it to Photos.\n\nAnyone can watch a file from Share for \(AppBrand.displayName) in \(AppBrand.displayName), and play on from it if they have the same game.")
                 }
                 .padding()
             }
@@ -308,6 +406,66 @@ struct RecordingPicture: View {
                 }
             }
         }
+    }
+}
+
+/// Player time is already on the original timeline, even at a different playback rate.
+enum RecordingScreenshot {
+    static func png(from url: URL, at position: CMTime) throws -> Data {
+        guard position.isNumeric else { throw PNGFrameEncoder.EncodingError.unreadableFrame }
+        let reader = try GameplayRecordingReader(data: Data(contentsOf: url, options: .mappedIfSafe))
+        guard reader.durationNanoseconds > 0 else { throw PNGFrameEncoder.EncodingError.unreadableFrame }
+        let time = CMTimeConvertScale(position, timescale: 1_000_000_000, method: .roundTowardZero)
+        var offset = min(UInt64(max(0, time.value)), reader.durationNanoseconds - 1)
+        for chunk in reader.chunks {
+            if offset >= chunk.durationNanoseconds {
+                offset -= chunk.durationNanoseconds
+                continue
+            }
+            for frame in try reader.frames(in: chunk) {
+                if offset < frame.video.emulatedNanoseconds {
+                    return try PNGFrameEncoder().encode(frame.video)
+                }
+                offset -= frame.video.emulatedNanoseconds
+            }
+            break
+        }
+        throw PNGFrameEncoder.EncodingError.unreadableFrame
+    }
+}
+
+/// Scale both tracks on one timeline. Only the share sheet owns the resulting movie.
+enum RecordingSpeedExport {
+    static func make(
+        from url: URL, filename: String, speed: RecordingExportModel.Speed,
+        progress: @Sendable (Double) async -> Void
+    ) async throws -> ExportedFile {
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration)
+        let range = CMTimeRange(start: .zero, duration: duration)
+        let composition = AVMutableComposition()
+        try await composition.insertTimeRange(range, of: asset, at: .zero)
+        composition.scaleTimeRange(range, toDuration: CMTimeMultiplyByFloat64(duration, multiplier: 1 / Double(speed.rawValue)))
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality)
+        else { throw CocoaError(.fileWriteUnknown) }
+        let file = try ExportedFile(export: { $0.appendingPathComponent(filename) })
+        session.outputURL = file.url
+        session.outputFileType = .mp4
+        session.audioTimePitchAlgorithm = .spectral
+        try Task.checkCancellation()
+        session.exportAsynchronously {}
+        while session.status == .waiting || session.status == .exporting || session.status == .unknown {
+            await progress(Double(session.progress))
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+            } catch {
+                session.cancelExport()
+                throw error
+            }
+        }
+        try Task.checkCancellation()
+        guard session.status == .completed else { throw session.error ?? CocoaError(.fileWriteUnknown) }
+        return file
     }
 }
 

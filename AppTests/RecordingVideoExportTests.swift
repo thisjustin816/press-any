@@ -31,6 +31,78 @@ final class RecordingVideoExportTests: XCTestCase {
         XCTAssertEqual(seconds, Double(frameNanoseconds) * 300 / 1_000_000_000, accuracy: 0.05, "the game's own speed")
     }
 
+    func testScreenshotSelectsNativeFrameAtBoundariesAndMovieEnd() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("source.recording")
+        let data = try recording(frames: 5)
+        try data.write(to: source)
+        let reader = try GameplayRecordingReader(data: data)
+        var expected: [Data] = []
+        try reader.forEachFrame { expected.append(try PNGFrameEncoder().encode($0.video)) }
+        let step = Int64(frameNanoseconds)
+        for (offset, index) in [(0, 0), (2 * step - 1, 1), (2 * step, 2), (5 * step, 4)] {
+            let time = CMTime(value: offset, timescale: 1_000_000_000)
+            XCTAssertEqual(try RecordingScreenshot.png(from: source, at: time), expected[index])
+        }
+        XCTAssertEqual(try Data(contentsOf: source), data)
+    }
+
+    @MainActor
+    func testChangingPlaybackSpeedKeepsPausedPositionAndNativeShare() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorded = try capturedRecording(in: folder)
+        let model = RecordingExportModel(cache: RecordingMovieCache(root: folder.appendingPathComponent("Movies")))
+        XCTAssertEqual(model.speed, .normal)
+        model.speed = .half
+        model.play(recorded)
+        let native = try await playedMovie(of: model)
+        let player = try XCTUnwrap(model.player)
+        XCTAssertEqual(player.defaultRate, 0.5)
+        player.pause()
+        let position = CMTime(seconds: 0.2, preferredTimescale: 600)
+        let sought = await player.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero)
+        XCTAssertTrue(sought)
+        let paused = try RecordingScreenshot.png(from: recorded.url, at: player.currentTime())
+        model.speed = .double
+        XCTAssertEqual(try RecordingScreenshot.png(from: recorded.url, at: player.currentTime()), paused)
+        XCTAssertEqual(player.rate, 0)
+        XCTAssertEqual(player.currentTime().seconds, 0.2, accuracy: 0.04)
+        player.play()
+        XCTAssertEqual(player.rate, 2)
+        model.speed = .oneAndHalf
+        XCTAssertEqual(player.rate, 1.5)
+        model.share(recorded, gameName: "Test")
+        let shared = try XCTUnwrap(model.shared?.file.url)
+        XCTAssertEqual(try Data(contentsOf: shared), try Data(contentsOf: native))
+    }
+
+    func testSpeedExportsScalePictureAndSoundTogetherWithoutChangingNativeMovie() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("source.recording")
+        try recording(frames: 120).write(to: source)
+        let native = folder.appendingPathComponent("native.mp4")
+        try write(RecordingVideoExport(), recordingAt: source, to: native)
+        let original = try Data(contentsOf: native)
+        for speed in [RecordingExportModel.Speed.half, .double] {
+            let file = try await RecordingSpeedExport.make(from: native, filename: "test.mp4", speed: speed) { _ in }
+            defer { file.discard() }
+            let asset = AVURLAsset(url: file.url)
+            let expected = Double(frameNanoseconds) * 120 / 1_000_000_000 / Double(speed.rawValue)
+            let seconds = try await asset.load(.duration).seconds
+            XCTAssertEqual(seconds, expected, accuracy: 0.1)
+            let video = try await asset.loadTracks(withMediaType: .video)
+            let audio = try await asset.loadTracks(withMediaType: .audio)
+            let picture = try await XCTUnwrap(video.first).load(.timeRange)
+            let sound = try await XCTUnwrap(audio.first).load(.timeRange)
+            XCTAssertEqual(sound.start.seconds, picture.start.seconds, accuracy: 0.05)
+            XCTAssertEqual(sound.end.seconds, picture.end.seconds, accuracy: 0.1)
+            XCTAssertEqual(try Data(contentsOf: native), original)
+        }
+    }
+
     func testAGameBoyAdvanceMovieKeepsItsWiderPicture() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
