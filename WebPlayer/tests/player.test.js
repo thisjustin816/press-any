@@ -132,6 +132,18 @@ const colors = (page) =>
     return [...new Set(new Uint32Array(data.buffer))].map((c) => (c & 0xffffff).toString(16).padStart(6, "0").match(/../g).reverse().join("")).sort();
   });
 
+/** The colors once the game has drawn something, since a slow machine can still be on the blank screen
+ *  it starts with. */
+async function drawnColors(page) {
+  let seen;
+  for (let tries = 0; tries < 50; tries += 1) {
+    seen = await colors(page);
+    if (seen.length > 1) return seen;
+    await page.waitForTimeout(100);
+  }
+  assert.fail(`The picture is still only ${seen.join()}`);
+}
+
 /** Real touches where the browser can be told to make them, and touch events elsewhere. */
 async function fingers(page) {
   if (BROWSER === "chromium") {
@@ -429,11 +441,12 @@ test("plays without sound where the browser has none", async (t) => {
 });
 
 test("shows a Game Boy game in the chosen palette and a color game in its own colors", async (t) => {
-  assert.ok((await colors(await play(t))).includes("c2ce93"), (await colors(await play(t))).join());
-  const grey = await colors(await play(t, { palette: "grey" }));
+  const standard = await drawnColors(await play(t));
+  assert.ok(standard.includes("c2ce93"), standard.join());
+  const grey = await drawnColors(await play(t, { palette: "grey" }));
   assert.ok(grey.every((color) => color.slice(0, 2) === color.slice(2, 4)), grey.join());
-  const plain = await colors(await play(t, { rom: "gbdk450-gbc.gbc" }));
-  const soft = await colors(await play(t, { rom: "gbdk450-gbc.gbc", colorCorrection: "soft" }));
+  const plain = await drawnColors(await play(t, { rom: "gbdk450-gbc.gbc" }));
+  const soft = await drawnColors(await play(t, { rom: "gbdk450-gbc.gbc", colorCorrection: "soft" }));
   assert.notDeepEqual(plain, soft);
 });
 

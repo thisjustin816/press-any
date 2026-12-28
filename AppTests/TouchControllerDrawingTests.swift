@@ -1,3 +1,4 @@
+import EmulationCore
 import GameplayInput
 import UIKit
 import XCTest
@@ -32,6 +33,41 @@ final class TouchControllerDrawingTests: XCTestCase {
                         add(attachment)
                     }
                 }
+            }
+        }
+    }
+
+    func testTheDPadTiltsTowardTheHeldSide() throws {
+        let held: [(name: String, input: EmulatorInputState)] = [
+            ("up", .init(up: true)), ("down", .init(down: true)), ("left", .init(left: true)), ("right", .init(right: true)),
+            ("up-left", .init(up: true, left: true)), ("up-right", .init(up: true, right: true)),
+            ("down-left", .init(down: true, left: true)), ("down-right", .init(down: true, right: true)),
+        ]
+        for console in [TouchConsole.gameBoy, .gameBoyAdvance] {
+            for theme in [ControllerTheme.classic, .dark] {
+                let view = TouchControllerView(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+                view.console = console
+                view.style = .gameBoy
+                view.theme = theme
+                view.layoutIfNeeded()
+                let rect = try XCTUnwrap(view.layout.drawnRect(.dpad))
+                let pad = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+                let level = try pixels(image(of: view), in: pad)
+                var seen = [level]
+                for (name, input) in held {
+                    view.lastInput = input
+                    let drawn = try image(of: view)
+                    let pressed = try pixels(drawn, in: pad)
+                    XCTAssertFalse(seen.contains(pressed), "\(console) \(theme) \(name)")
+                    seen.append(pressed)
+                    let around = pad.insetBy(dx: -24, dy: -24).applying(CGAffineTransform(scaleX: Self.scale, y: Self.scale)).integral
+                    let attachment = try XCTAttachment(image: UIImage(cgImage: XCTUnwrap(drawn.cropping(to: around))))
+                    attachment.name = "dpad-\(console)-\(theme)-\(name)"
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                }
+                view.lastInput = .init(up: true, down: true)
+                XCTAssertEqual(try pixels(image(of: view), in: pad), level, "Opposite directions cancel out")
             }
         }
     }
