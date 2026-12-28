@@ -1,5 +1,6 @@
 """Offline checks for the exact-build Public Beta workflow."""
 
+import contextlib
 import io
 import unittest
 from urllib.error import HTTPError
@@ -121,6 +122,20 @@ class PublicBetaTests(unittest.TestCase):
             self.apply()
         self.assertFalse(self.apple.posts)
 
+    def test_group_diagnostics_identify_each_blocker_without_printing_another_link(self):
+        attrs = self.apple.groups[0]["attributes"]
+        attrs["publicLink"] = "https://testflight.apple.com/join/another"
+        attrs["publicLinkEnabled"] = False
+        del attrs["hasAccessToAllBuilds"]
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log), self.assertRaises(ValueError):
+            self.apply()
+        self.assertIn("publicLink: different URL", log.getvalue())
+        self.assertIn("publicLinkEnabled: False", log.getvalue())
+        self.assertIn("hasAccessToAllBuilds: missing", log.getvalue())
+        self.assertNotIn("another", log.getvalue())
+        self.assertFalse(self.apple.posts)
+
     def test_partial_relationship_page_blocks_even_when_target_is_present(self):
         self.apple.next_page = "next"
         for assigned in [True, False]:
@@ -169,4 +184,5 @@ class PublicBetaTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    with contextlib.redirect_stdout(io.StringIO()):
+        unittest.main()

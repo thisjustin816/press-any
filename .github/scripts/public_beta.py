@@ -48,9 +48,27 @@ def select(client, version, number, group):
     require(app["id"] == APP and app["attributes"]["bundleId"] == BUNDLE_ID, "App mismatch")
     selected = one(query(client, "betaGroups", app=APP, name=group), "betaGroups")
     attrs = selected["attributes"]
-    require(attrs["name"] == group and attrs["isInternalGroup"] is False
-            and attrs["publicLinkEnabled"] is True and attrs["publicLink"] == PUBLIC_LINK
-            and attrs["hasAccessToAllBuilds"] is False, "Expected the existing public external group")
+    checks = {
+        "name": attrs.get("name") == group,
+        "isInternalGroup": attrs.get("isInternalGroup") is False,
+        "publicLinkEnabled": attrs.get("publicLinkEnabled") is True,
+        "publicLink": attrs.get("publicLink") == PUBLIC_LINK,
+        "hasAccessToAllBuilds": attrs.get("hasAccessToAllBuilds") is False,
+    }
+    failed = [field for field, valid in checks.items() if not valid]
+    if failed:
+        for field in failed:
+            value = attrs.get(field)
+            if field == "publicLink" and value:
+                value = "different URL"
+            elif field == "name":
+                value = "different name"
+            elif field not in attrs:
+                value = "missing"
+            print(f"Group check failed for {field}: {value}")
+        print("Public link identifier matches:", attrs.get("publicLinkId") == PUBLIC_LINK.rsplit("/", 1)[1])
+        raise ValueError("Expected the existing public external group. Check " + ", ".join(failed))
+    print(f"Verified external group {GROUP} ({selected['id']}) at {PUBLIC_LINK}")
     build = one(query(client, "builds", app=APP, version=number), "builds")
     attrs = build["attributes"]
     require(attrs["version"] == number and attrs["processingState"] == "VALID"
