@@ -665,18 +665,37 @@ struct CapturesSection: View {
 
     var body: some View {
         if preview.count > 0 {
-            Section("Captures") {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(preview.recent) { item in
-                            CaptureThumbnailView(item: item).frame(width: 72)
+            Section {
+                HStack(spacing: 8) {
+                    // Three to a row, so one or two keep the same size.
+                    ForEach(0..<3, id: \.self) { index in
+                        Group {
+                            if preview.recent.indices.contains(index) {
+                                CaptureThumbnailView(item: preview.recent[index])
+                            } else {
+                                Color.clear
+                            }
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
+                .contentShape(Rectangle())
                 .onTapGesture { showAll() }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(preview.count) \(countName.lowercased())")
-                Button(preview.count == 1 ? "Show \(countName)" : "Show All \(preview.count) \(countName)") { showAll() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { showAll() }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            } header: {
+                HStack {
+                    Text("Captures")
+                    Spacer()
+                    Button("Show All", action: showAll)
+                        .font(.subheadline)
+                        .textCase(nil)
+                        .accessibilityLabel(preview.count == 1 ? "Show \(countName)" : "Show All \(preview.count) \(countName)")
+                }
             }
         }
     }
@@ -692,7 +711,7 @@ struct CapturesSection: View {
         let readers = CaptureReaders(container)
         return await Task.detached(priority: .utility) { () -> Preview in
             guard let captures = try? readers.prints.captures(gameID: gameID) else { return Preview() }
-            let items = captures.prefix(8).compactMap { CapturedItem.read($0, from: readers) }
+            let items = captures.prefix(3).compactMap { CapturedItem.read($0, from: readers) }
             let kinds = Set(captures.map(\.kind))
             return Preview(recent: items, count: captures.count, onlyKind: kinds.count == 1 ? kinds.first : nil)
         }.value

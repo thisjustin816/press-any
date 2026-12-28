@@ -1,5 +1,6 @@
 import EmulatorDomain
 import Foundation
+import Importing
 import XCTest
 @testable import PressAny
 
@@ -346,6 +347,53 @@ final class LibraryNotesAndFavoritesTests: XCTestCase {
         }
         let reopened = try AppContainer(rootURL: root)
         XCTAssertEqual(try reopened.collections.fetchAll().map(\.name), ["Done", "Hacks"])
+    }
+
+    func testTheGamePageListsBuildsAndSavesOnlyOnceThereIsAChoiceAndMarksWhatPlayStarts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let first = try importROM(into: container, root: root, title: "Alpha")
+        let details = detailModel(container, gameID: first.gameID)
+        details.reload()
+        XCTAssertFalse(details.showsLists)
+        XCTAssertNil(details.playedSave, "Play makes the first save")
+
+        details.createBlankProfile(name: "Main")
+        XCTAssertFalse(details.showsLists)
+        let main = try XCTUnwrap(details.playedSave)
+        details.createBlankProfile(name: "No-death run")
+        XCTAssertTrue(details.showsLists, "a second save brings the lists")
+        let run = try XCTUnwrap(details.saveProfiles.first { $0.id != main.id })
+        details.requestDeletion(of: run)
+        details.confirm(try XCTUnwrap(details.pendingDeletion))
+        XCTAssertFalse(details.showsLists)
+
+        let file = root.appendingPathComponent("Alpha 2.gb")
+        var data = Data(repeating: 0, count: 0x8000)
+        data[0x200] = 2
+        try data.write(to: file)
+        let analysis = try container.importAnalyzer.analyzeROM(at: file, targetGameID: first.gameID)
+        let second = try container.importCommitter.commit(ROMImportPlan(
+            analysis: analysis, disposition: .addBuild(gameID: first.gameID), buildDisplayName: "v2", markAsBase: false
+        )).build
+        details.reload()
+        XCTAssertTrue(details.showsLists, "a second Build brings the lists")
+        details.setPreferredBuild(second)
+        XCTAssertEqual(details.listedBuilds.map(\.id), [second.id, first.id], "the played Build comes first")
+
+        details.createBlankProfile(name: "Second")
+        let own = try XCTUnwrap(details.saveProfiles.first { $0.id != main.id })
+        details.setPreferredSave(main)
+        details.setDefaultProfile(own, for: second)
+        XCTAssertEqual(details.playedSave?.id, own.id, "a Build's own save is the one Play starts")
+        XCTAssertEqual(details.savesWithPlayedFirst.first?.id, own.id)
+        XCTAssertEqual(details.playSummary, "v2 · Second")
+        XCTAssertEqual(details.otherBuilds(playing: main), first.displayName)
+        XCTAssertNil(details.otherBuilds(playing: own))
+        details.setPreferredBuild(first)
+        XCTAssertEqual(details.playedSave?.id, main.id)
+        XCTAssertEqual(details.otherBuilds(playing: own), "v2")
     }
 
     func testLibraryAndGameStatisticsRefreshAndSortingPreservesFilters() throws {
