@@ -11,8 +11,7 @@ struct OpenGameSettings {
     let editLayout: () -> Void
 }
 
-/// The first section of the settings over an open game. It comes before the Game's own settings, so
-/// both choices show without scrolling at half height.
+/// The last section of the settings over an open game, after the ones that change only that game.
 struct OpenGameSection: View {
     let openGame: OpenGameSettings
     let isLocked: Bool
@@ -55,7 +54,7 @@ struct OpenGameSection: View {
             .disabled(!openGame.canEditLayout)
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
         } header: {
-            Text("All Games")
+            Text("Every Game")
         }
     }
 

@@ -15,6 +15,9 @@ struct AppSettingsView: View {
     private let gameplayHardware: GameplayHardware?
 
     @State private var hasUnreadNews = false
+    @State private var lastBackup: Date?
+    /// The systems with a setting of their own.
+    @State private var changedSystems: [GameSystem] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.libraryStorageContext) private var libraryStorageContext
 
@@ -39,28 +42,10 @@ struct AppSettingsView: View {
             Form {
                 Section {
                     GameplayPresetRow(allGamesOn: systems, gameplayHardware: gameplayHardware, store: store, plus: plus)
-                    ForEach(systems, id: \.self) { system in
-                        NavigationLink(system.displayName) {
-                            ScopedSettingsView(
-                                title: "\(system.displayName) Settings",
-                                scope: .system(system),
-                                system: system,
-                                gameID: nil,
-                                buildID: nil,
-                                store: store,
-                                plus: plus,
-                                inSheet: false,
-                                gameplayHardware: gameplayHardware
-                            )
-                        }
-                    }
-                } header: {
-                    Text("Gameplay")
                 } footer: {
-                    Text("Preset is how every game looks and sounds. A system’s page has its own Preset, Model and Screen Colors for that system’s games, and a Game or Build can still set its own.")
+                    Text("How every game looks and sounds.")
                 }
 
-                // The same order as a system's, Game's or Build's settings.
                 Section {
                     NavigationLink {
                         DisplaySettingsPage(storage: storage, plus: plus)
@@ -73,22 +58,46 @@ struct AppSettingsView: View {
                         Label("Controls", systemImage: "gamecontroller")
                     }
                     NavigationLink {
-                        PlayingSettingsPage(storage: storage, plus: plus)
+                        SoundAndSpeedSettingsPage(storage: storage, plus: plus)
                     } label: {
-                        Label("Playing", systemImage: "play.circle")
+                        Label("Sound and Speed", systemImage: "speaker.wave.2")
                     }
                     NavigationLink {
-                        AppIconSettingsPage(plus: plus)
+                        SavesAndStatesSettingsPage(storage: storage, plus: plus)
                     } label: {
-                        PlusTitle(showsBadge: !plus.isUnlocked) { Label("App Icon", systemImage: "paintpalette") }
+                        Label("Saves and States", systemImage: "tray.and.arrow.down")
+                    }
+                }
+
+                Section("Only for One System") {
+                    ForEach(systems, id: \.self) { system in
+                        NavigationLink {
+                            ScopedSettingsView(
+                                title: "\(system.displayName) Settings",
+                                scope: .system(system),
+                                system: system,
+                                gameID: nil,
+                                buildID: nil,
+                                store: store,
+                                plus: plus,
+                                inSheet: false,
+                                gameplayHardware: gameplayHardware
+                            )
+                        } label: {
+                            valueRow(changedSystems.contains(system) ? "Changed" : nil) { Text(system.displayName) }
+                        }
                     }
                 }
 
                 if (libraryDeletion != nil && games != nil) || integrityChecker != nil || libraryStorageContext != nil {
                     Section {
-                        NavigationLink("Library") {
+                        NavigationLink {
                             LibrarySettingsView(store: store, integrityChecker: integrityChecker,
                                 libraryDeletion: libraryDeletion, games: games, onCloseSettings: { dismiss() })
+                        } label: {
+                            valueRow(lastBackup.map { "Backed up \($0.formatted(.dateTime.month(.abbreviated).day()))" }) {
+                                Label("Library", systemImage: "books.vertical")
+                            }
                         }
                     }
                 }
@@ -98,6 +107,11 @@ struct AppSettingsView: View {
                         PlusView(store: plus)
                     } label: {
                         Label(PlusProduct.name, systemImage: "plus.circle")
+                    }
+                    NavigationLink {
+                        AppIconSettingsPage(plus: plus)
+                    } label: {
+                        PlusTitle(showsBadge: !plus.isUnlocked) { Label("App Icon", systemImage: "paintpalette") }
                     }
                 }
 
@@ -114,7 +128,6 @@ struct AppSettingsView: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    .onAppear { hasUnreadNews = WhatsNew.isUnread() }
                     NavigationLink("How \(AppBrand.displayName) Works") { HowItWorksView() }
                     if let privacyURL = URL(string: "https://github.com/thisjustin816/press-any/blob/main/PRIVACY.md") {
                         Link("Privacy Policy", destination: privacyURL)
@@ -125,6 +138,13 @@ struct AppSettingsView: View {
                 }
             }
             .scrollOverflowCue()
+            // Again after each page, which may have changed what the rows say.
+            .onAppear {
+                hasUnreadNews = WhatsNew.isUnread()
+                lastBackup = LibraryBackupViewModel.lastBackup()
+                let resolver = SettingsResolver(store: store)
+                changedSystems = systems.filter { !resolver.keysSet(at: .system($0), system: $0).isEmpty }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -133,6 +153,13 @@ struct AppSettingsView: View {
                 }
             }
         }
+    }
+
+    private func valueRow(_ value: String?, @ViewBuilder title: () -> some View) -> some View {
+        SettingRowLayout(title: title) {
+            if let value { Text(value).foregroundStyle(Color.secondary) }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var systems: [GameSystem] {

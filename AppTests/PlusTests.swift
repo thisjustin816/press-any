@@ -99,9 +99,9 @@ final class PlusTests: XCTestCase {
             XCTAssertEqual(PlusGate(isUnlocked: true).keptAutoStates(choice), choice.rawValue)
         }
         XCTAssertEqual(locked.label(KeepAutoStates.ten.displayName, needsPlus: true), "10 (Plus)")
-        XCTAssertTrue(PlayingSettingsPage.saveStatesFooter(locked)
+        XCTAssertTrue(SavesAndStatesSettingsPage.saveStatesFooter(locked)
             .hasPrefix("Without Plus, \(AppBrand.displayName) keeps your latest Auto State."))
-        XCTAssertFalse(PlayingSettingsPage.saveStatesFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
+        XCTAssertFalse(SavesAndStatesSettingsPage.saveStatesFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
     }
 
     func testKeepPrintsKeepsTheLatestTenWithoutPlusAndKeepsTheStoredChoice() throws {
@@ -112,8 +112,8 @@ final class PlusTests: XCTestCase {
             XCTAssertEqual(PlusGate(isUnlocked: true).keptPrints(choice), choice.rawValue)
         }
         XCTAssertEqual(locked.label(KeepPrints.oneHundred.displayName, needsPlus: true), "100 (Plus)")
-        XCTAssertTrue(PlayingSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints and screenshots."))
-        XCTAssertFalse(PlayingSettingsPage.printerFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
+        XCTAssertTrue(SavesAndStatesSettingsPage.printerFooter(locked).hasPrefix("Without Plus, each Game keeps its latest 10 prints and screenshots."))
+        XCTAssertFalse(SavesAndStatesSettingsPage.printerFooter(PlusGate(isUnlocked: true)).contains("Without Plus"))
 
         let fixture = try LCDFixture(plus: .fixed(ownsPlus: false))
         defer { fixture.remove() }

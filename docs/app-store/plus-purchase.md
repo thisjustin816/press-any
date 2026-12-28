@@ -24,11 +24,11 @@ A screenshot of Settings > Press Any Plus from an iPhone, and these notes:
 > unlocks changing the Gameplay preset's settings one by one (Settings > Game Boy > Customize,
 > also in a game's settings; the Nostalgic, Accurate and Clean presets and the screen palettes
 > are free), app icon colors (Settings > App Icon), Auto State history and Timed States
-> (Settings > Playing > Keep Auto States and Timed States), Model, which runs a game on other
-> Game Boy hardware (Settings > Playing > Model), and, for Game Boy Printer games, the Wood,
+> (Settings > Saves and States > Keep Auto States and Timed States), Model, which runs a game on other
+> Game Boy hardware (Settings > Display > Model), and, for Game Boy Printer games, the Wood,
 > Printer, Game Artwork and Custom print backgrounds in the print preview and a longer history of
-> prints and screenshots (Settings > Playing > Keep Prints). It also unlocks screen recordings longer
+> prints and screenshots (Settings > Saves and States > Keep Prints). It also unlocks screen recordings longer
 > than a minute and moving a GB Studio game's progress into a new version of the game (Migrate a
-> Copy). In a game, it unlocks Rewind (hold Rewind beside Resume, set by Settings > Playing > Rewind
+> Copy). In a game, it unlocks Rewind (hold Rewind beside Resume, set by Settings > Saves and States > Rewind
 > Length), Slow Motion (Speed in the game menu) and Edit Layout (Settings in the game menu). It also unlocks Super Game Boy
 > Borders (in Settings). Everything else is free and works without it.

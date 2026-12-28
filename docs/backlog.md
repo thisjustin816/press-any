@@ -672,9 +672,9 @@ Nothing open.
 
 Done: Resolver App -> System -> Game -> Build, only explicit overrides stored, inherited source
 shown, a choice that clears an override; Implemented keys; Settings screens for App, System (Game Boy, Game Boy
-Color), Game and Build; App Settings as Display, Controls and Playing pages with Systems pages, Library
-and About lists, and the scoped form grouped the same way with each setting's source under its
-name.
+Color), Game and Build; App Settings as Preset, Display, Controls, Sound and Speed, and Saves and States with pages for one
+system, Library and About; the settings of a Game, a Build or the open game as what it changes and the
+common settings, with the whole form and each setting's source under All Settings.
 
 ### SDK / toolchain detection
 

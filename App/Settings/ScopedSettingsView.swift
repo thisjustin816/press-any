@@ -6,7 +6,8 @@ import SwiftUI
 
 /// Settings overridden for one system, Game or Build. Each setting either inherits, showing the
 /// value it gets and where that value comes from, or holds its own value until it is reset to
-/// inherit.
+/// inherit. A Game, a Build or an open game opens on a short page, what it changes and the settings
+/// players change most, with the whole form under All Settings.
 struct ScopedSettingsView: View {
     static let audioFilterExplanation = "Accurate passes the sound through the filter on a Game Boy's own output, which removes the steady level some games leave on a silent sound channel. Off plays the sound as the chip makes it, and in those games it can click."
     static let buttonBounceExplanation = "Button Bounce makes a button chatter briefly after each press and release, as the hardware's contacts do. Turn it off if a game counts one tap twice."
@@ -46,28 +47,112 @@ struct ScopedSettingsView: View {
     @State private var hardware: [PresetHardware]?
     @State private var settingsRevision = 0
     @State private var presetError: String?
+    /// The rows under Changed, read when the short page appears, so choosing a value doesn't move its
+    /// row from under the finger.
+    @State private var changedKeys: [SettingKey]?
 
     var body: some View {
-        if inSheet {
-            NavigationStack {
-                form.toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
+        Group {
+            if inSheet {
+                NavigationStack {
+                    form.toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
                     }
                 }
+            } else {
+                form
             }
-        } else {
-            form
+        }
+        .plusSheet(feature: $lockedFeature, store: plus)
+    }
+
+    @ViewBuilder private var form: some View {
+        switch scope {
+        case .game, .build: shortForm
+        // Quick Play's own settings are its system's.
+        case .system where openGame != nil: shortForm
+        case .app, .system: fullForm(title: title)
         }
     }
 
-    private var form: some View {
-        Form {
+    private var shortForm: some View {
+        let changed = (changedKeys ?? currentChangedKeys()).filter(isListed)
+        return Form {
+            if !changed.isEmpty {
+                Section("Changed for \(shortSubject)") {
+                    ForEach(changed, id: \.self) { settingRow($0, isShort: true) }
+                }
+            }
+            if let presetError { Section { Text(presetError).foregroundStyle(.red) } }
+            let common = Self.commonKeys.filter { !changed.contains($0) && isListed($0) }
+            if !common.isEmpty {
+                Section {
+                    ForEach(common, id: \.self) { settingRow($0, isShort: true) }
+                } footer: {
+                    Text(shortFooter(changesNothing: currentChangedKeys().isEmpty))
+                }
+            }
+            Section {
+                NavigationLink("All Settings") { fullForm(title: "All Settings") }
+                    .accessibilityIdentifier("scopedSettings.all")
+            } footer: {
+                Text(isGameBoyAdvance ? "Orientation, rewind, and the rest." : "Model, borders, rewind, and the rest.")
+            }
             if let openGame {
                 OpenGameSection(openGame: openGame, isLocked: !plus.isUnlocked, onChange: { onChange?() }) {
                     lockedFeature = .layoutEditor
                 }
             }
+        }
+        .scrollOverflowCue()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            refreshModel()
+            changedKeys = currentChangedKeys()
+        }
+        .onChange(of: plus.isUnlocked) { refreshModel() }
+    }
+
+    private static let commonKeys: [SettingKey] = [.gameplayPreset, .dmgPalette, .controllerLayout, .fastForwardSpeed]
+
+    private var shortSubject: String {
+        switch scope {
+        case .build: "This Build"
+        case .game: "This Game"
+        case .app, .system: system.displayName
+        }
+    }
+
+    func shortFooter(changesNothing: Bool) -> String {
+        let (who, parent, reach) = switch scope {
+        case .build: ("This Build follows", "its Game’s settings", "only this Build")
+        case .game: ("This game follows", "your Settings", "only this game")
+        case .app, .system: ("\(system.displayName) games follow", "your Settings", "every \(system.displayName) game")
+        }
+        return "\(changesNothing ? who : "What you haven’t changed follows") \(parent). Anything you choose here changes \(reach)."
+    }
+
+    private func currentChangedKeys() -> [SettingKey] {
+        SettingsResolver(store: store).keysSet(at: scope, system: system)
+    }
+
+    /// Screen Colors show only where the hardware has a palette to choose, or to say the game sets them.
+    private func isListed(_ key: SettingKey) -> Bool {
+        switch key {
+        case .dmgPalette:
+            guard !isGameBoyAdvance else { return false }
+            if case .correction = screenColorChoices { return false }
+            return true
+        case .gameBoyCamera: return hasCamera || gameID == nil
+        default: return true
+        }
+    }
+
+    private func fullForm(title: String) -> some View {
+        Form {
             gameplayPresetSection
             if let presetError { Section { Text(presetError).foregroundStyle(.red) } }
             displaySection
@@ -75,13 +160,12 @@ struct ScopedSettingsView: View {
             fastForwardSection
             slowMotionSection
             rewindSection
-            playingSection
-            if !isGameBoyAdvance, hasCamera || gameID == nil { cameraSection }
+            savesAndStatesSection
+            if !isGameBoyAdvance, isListed(.gameBoyCamera) { Section("Game Boy Camera") { settingRow(.gameBoyCamera) } }
         }
         .scrollOverflowCue()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .plusSheet(feature: $lockedFeature, store: plus)
         .onAppear(perform: refreshModel)
         .onChange(of: plus.isUnlocked) { refreshModel() }
     }
@@ -154,23 +238,10 @@ struct ScopedSettingsView: View {
 
     private var gameplayPresetSection: some View {
         Section {
-            GameplayPresetRow(
-                scope: scope,
-                system: system,
-                gameID: gameID,
-                buildID: buildID,
-                hardware: resolvedPresetHardware,
-                store: store,
-                plus: plus,
-                refreshToken: settingsRevision,
-                onChange: {
-                    settingsRevision += 1
-                    onChange?()
-                }
-            )
+            settingRow(.gameplayPreset)
             if !isGameBoyAdvance {
-                modelSetting
-                screenColors
+                settingRow(.hardwareModel)
+                settingRow(.dmgPalette)
             }
             NavigationLink {
                 Form {
@@ -206,21 +277,6 @@ struct ScopedSettingsView: View {
             : "A change here makes the preset Custom, until every value matches a preset again."
         guard system != .gameBoyAdvance else { return rules }
         return rules + " Every display filter works on every Model. " + buttonBounceExplanation
-    }
-
-    private var modelSetting: some View {
-        InheritableSettingRow(
-            title: "Model",
-            key: .hardwareModel,
-            defaultValue: HardwareModel.automatic,
-            options: HardwareModel.allCases.map { ($0, $0.displayName) },
-            optionSubtitle: { $0 == .automatic ? HardwareModel.automaticSummary : nil },
-            listSections: modelSections,
-            explanation: plus.isUnlocked ? HardwareModel.settingExplanation : HardwareModel.lockedExplanation,
-            needsPlus: \.needsPlus,
-            reloadToken: settingsRevision,
-            context: context
-        )
     }
 
     /// What a Customize row shows when nothing sets it: the standard preset's value on the hardware.
@@ -295,8 +351,30 @@ struct ScopedSettingsView: View {
         )
     }
 
-    private var displaySection: some View {
-        Section {
+    /// One setting's row, in the whole form or on the short page, where its title stands without a
+    /// section's and its note only says what it changed from.
+    @ViewBuilder private func settingRow(_ key: SettingKey, isShort: Bool = false) -> some View {
+        let context = rowContext(isShort: isShort)
+        switch key {
+        case .gameplayPreset:
+            GameplayPresetRow(
+                scope: scope,
+                system: system,
+                gameID: gameID,
+                buildID: buildID,
+                hardware: resolvedPresetHardware,
+                store: store,
+                plus: plus,
+                refreshToken: settingsRevision,
+                isShort: isShort,
+                onChange: {
+                    settingsRevision += 1
+                    onChange?()
+                }
+            )
+        case .dmgPalette:
+            screenColors(context)
+        case .orientation:
             InheritableSettingRow(
                 title: "Orientation",
                 key: .orientation,
@@ -305,6 +383,7 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
+        case .screenScaling:
             InheritableSettingRow(
                 title: "Screen Scaling",
                 key: .screenScaling,
@@ -313,26 +392,17 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-            if !isGameBoyAdvance {
-                InheritableSettingRow(
-                    title: "Super Game Boy Borders",
-                    key: .superGameBoyBorders,
-                    defaultValue: false,
-                    options: [(true, "On"), (false, "Off")],
-                    needsPlus: { $0 },
-                    reloadToken: settingsRevision,
-                    context: context
-                )
-            }
-        } header: {
-            Text("Display")
-        } footer: {
-            if !isGameBoyAdvance { Text(Self.bordersExplanation) }
-        }
-    }
-
-    private var controlsSection: some View {
-        Section {
+        case .superGameBoyBorders:
+            InheritableSettingRow(
+                title: "Super Game Boy Borders",
+                key: .superGameBoyBorders,
+                defaultValue: false,
+                options: [(true, "On"), (false, "Off")],
+                needsPlus: { $0 },
+                reloadToken: settingsRevision,
+                context: context
+            )
+        case .controllerLayout:
             InheritableSettingRow(
                 title: "Controller Layout",
                 key: .controllerLayout,
@@ -342,41 +412,27 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-        } header: {
-            Text("Controls")
-        } footer: {
-            if !ControllerLayoutAvailability.supportsPlaytiles {
-                Text(ControllerLayoutAvailability.unavailableMessage)
-            }
-        }
-    }
-
-    /// Named as on App Settings' Playing page: Speed and Audio under Fast Forward.
-    private var fastForwardSection: some View {
-        Section("Fast Forward") {
+        case .fastForwardSpeed:
             InheritableSettingRow(
-                title: "Speed",
+                title: isShort ? "Fast Forward Speed" : "Speed",
                 key: .fastForwardSpeed,
                 defaultValue: FastForwardSpeed.x2,
                 options: FastForwardSpeed.allCases.map { ($0, $0.displayName) },
                 reloadToken: settingsRevision,
                 context: context
             )
+        case .fastForwardAudio:
             InheritableSettingRow(
-                title: "Audio",
+                title: isShort ? "Fast Forward Audio" : "Audio",
                 key: .fastForwardAudio,
                 defaultValue: FastForwardAudio.muted,
                 options: FastForwardAudio.allCases.map { ($0, $0.displayName) },
                 reloadToken: settingsRevision,
                 context: context
             )
-        }
-    }
-
-    private var slowMotionSection: some View {
-        Section("Slow Motion") {
+        case .slowMotionAudio:
             InheritableSettingRow(
-                title: "Audio",
+                title: isShort ? "Slow Motion Audio" : "Audio",
                 key: .slowMotionAudio,
                 defaultValue: SlowMotionAudio.muted,
                 options: SlowMotionAudio.allCases.map { ($0, $0.displayName) },
@@ -384,13 +440,9 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-        }
-    }
-
-    private var rewindSection: some View {
-        Section("Rewind") {
+        case .rewindLength:
             InheritableSettingRow(
-                title: "Length",
+                title: isShort ? "Rewind Length" : "Length",
                 key: .rewindLength,
                 defaultValue: RewindLength.defaultValue,
                 options: RewindLength.allCases.map { ($0, $0.displayName) },
@@ -399,11 +451,7 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-        }
-    }
-
-    private var playingSection: some View {
-        Section {
+        case .timedStates:
             InheritableSettingRow(
                 title: "Timed States",
                 key: .timedStates,
@@ -413,6 +461,7 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
+        case .autoResumePolicy:
             InheritableSettingRow(
                 title: "Resume Games",
                 key: .autoResumePolicy,
@@ -421,23 +470,16 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
-            if !isGameBoyAdvance {
-                InheritableSettingRow(
-                    title: "Skip Boot Logo",
-                    key: .skipBootAnimation,
-                    defaultValue: false,
-                    options: [(true, "On"), (false, "Off")],
-                    reloadToken: settingsRevision,
-                    context: context
-                )
-            }
-        } header: {
-            Text("Playing")
-        }
-    }
-
-    private var cameraSection: some View {
-        Section("Game Boy Camera") {
+        case .skipBootAnimation:
+            InheritableSettingRow(
+                title: "Skip Boot Logo",
+                key: .skipBootAnimation,
+                defaultValue: false,
+                options: [(true, "On"), (false, "Off")],
+                reloadToken: settingsRevision,
+                context: context
+            )
+        case .gameBoyCamera:
             InheritableSettingRow(
                 title: "Camera",
                 key: .gameBoyCamera,
@@ -448,6 +490,75 @@ struct ScopedSettingsView: View {
                 reloadToken: settingsRevision,
                 context: context
             )
+        case .hardwareModel:
+            InheritableSettingRow(
+                title: "Model",
+                key: .hardwareModel,
+                defaultValue: HardwareModel.automatic,
+                options: HardwareModel.allCases.map { ($0, $0.displayName) },
+                optionSubtitle: { $0 == .automatic ? HardwareModel.automaticSummary : nil },
+                listSections: modelSections,
+                explanation: plus.isUnlocked ? HardwareModel.settingExplanation : HardwareModel.lockedExplanation,
+                needsPlus: \.needsPlus,
+                reloadToken: settingsRevision,
+                context: context
+            )
+        default:
+            EmptyView()
+        }
+    }
+
+    private var displaySection: some View {
+        Section {
+            settingRow(.orientation)
+            settingRow(.screenScaling)
+            if !isGameBoyAdvance {
+                settingRow(.superGameBoyBorders)
+                settingRow(.skipBootAnimation)
+            }
+        } header: {
+            Text("Display")
+        } footer: {
+            if !isGameBoyAdvance { Text(Self.bordersExplanation) }
+        }
+    }
+
+    private var controlsSection: some View {
+        Section {
+            settingRow(.controllerLayout)
+        } header: {
+            Text("Controls")
+        } footer: {
+            if !ControllerLayoutAvailability.supportsPlaytiles {
+                Text(ControllerLayoutAvailability.unavailableMessage)
+            }
+        }
+    }
+
+    /// Named as on App Settings' Sound and Speed page: Speed and Audio under Fast Forward.
+    private var fastForwardSection: some View {
+        Section("Fast Forward") {
+            settingRow(.fastForwardSpeed)
+            settingRow(.fastForwardAudio)
+        }
+    }
+
+    private var slowMotionSection: some View {
+        Section("Slow Motion") {
+            settingRow(.slowMotionAudio)
+        }
+    }
+
+    private var rewindSection: some View {
+        Section("Rewind") {
+            settingRow(.rewindLength)
+        }
+    }
+
+    private var savesAndStatesSection: some View {
+        Section("Saves and States") {
+            settingRow(.autoResumePolicy)
+            settingRow(.timedStates)
         }
     }
 
@@ -476,7 +587,7 @@ struct ScopedSettingsView: View {
 
     /// A palette for hardware that shows one, free and outside the presets. Game Boy Color colors
     /// are Color Correction, under Customize.
-    @ViewBuilder private var screenColors: some View {
+    @ViewBuilder private func screenColors(_ context: InheritableSettingContext) -> some View {
         switch screenColorChoices {
         case .dmg(let palettes):
             let custom = CustomPalettes(store: store)
@@ -532,7 +643,9 @@ struct ScopedSettingsView: View {
         }
     }
 
-    private var context: InheritableSettingContext {
+    private var context: InheritableSettingContext { rowContext(isShort: false) }
+
+    private func rowContext(isShort: Bool) -> InheritableSettingContext {
         InheritableSettingContext(
             scope: scope,
             system: system,
@@ -542,7 +655,8 @@ struct ScopedSettingsView: View {
             onChange: settingsChanged,
             plus: plus.gate,
             openPlus: { lockedFeature = $0 },
-            presetHardware: defaultsHardware(for:)
+            presetHardware: defaultsHardware(for:),
+            isShort: isShort
         )
     }
 }
@@ -588,6 +702,8 @@ struct InheritableSettingContext {
     var openPlus: (PlusRoadmap.Item) -> Void = { _ in }
     /// The model whose preset values a row for one of the preset settings shows.
     var presetHardware: (SettingKey) -> PresetHardware = { _ in PresetHardware(.gameBoyPocket) }
+    /// Rows say what they changed from, and nothing while they inherit.
+    var isShort = false
 
     /// A preset setting inherits a preset's value as well as a stored one.
     func edit(_ key: SettingKey) -> ScopedSetting? {
@@ -686,7 +802,7 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
             }
         }
         .accessibilityLabel(title)
-        .accessibilityValue("\(label(for: effectiveValue)), \(errorMessage ?? note)")
+        .accessibilityValue([label(for: effectiveValue), errorMessage ?? note].compactMap { $0 }.joined(separator: ", "))
         .onAppear(perform: load)
         .onChange(of: reloadToken) { load() }
     }
@@ -698,10 +814,13 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
                     || options.contains { context.plus.isLocked(needsPlus($0.0)) }) {
                     Text(title).foregroundStyle(Color.primary)
                 }
-                Text(errorMessage ?? note)
-                    .font(.subheadline)
-                    .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
+                if let text = errorMessage ?? note {
+                    Text(text)
+                        .font(.subheadline)
+                        .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
+                }
             }
+            .multilineTextAlignment(.leading)
         } value: {
             HStack(spacing: 4) {
                 Text(context.plus.label(label(for: effectiveValue), needsPlus: needsPlus(effectiveValue)))
@@ -818,12 +937,13 @@ private struct InheritableSettingRow<Value: Codable & Hashable>: View {
 
     /// Where the value comes from, under the setting's title. What it overrides shows in the menu,
     /// beside the same words. A Plus value without Plus is kept, and says what plays instead.
-    private var note: String {
-        let source = switch choice {
-        case .inherit: inheritNote
-        case .value: "Set here"
+    private var note: String? {
+        let source: String? = switch choice {
+        case .inherit: context.isShort ? nil : inheritNote
+        case .value: context.isShort ? "Default is \(label(for: inheritedValue))" : "Set here"
         }
-        return context.plus.isLocked(needsPlus(effectiveValue)) ? "\(source). \(label(for: valueWithoutPlus ?? defaultValue)) without Plus" : source
+        guard context.plus.isLocked(needsPlus(effectiveValue)) else { return source }
+        return [source, "\(label(for: valueWithoutPlus ?? defaultValue)) without Plus"].compactMap { $0 }.joined(separator: ". ")
     }
 
     /// A preset setting changed by hand needs Plus; without it, choosing anything opens the Plus

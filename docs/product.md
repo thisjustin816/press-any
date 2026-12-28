@@ -994,7 +994,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   state to Recently Deleted; restoring it when another Quick State exists makes the restored
   state ordinary and keeps both.
   Quick States are never chosen automatically at launch, by Resume Games, or for crash recovery.
-- **Slots.** Settings > Playing > Save States offers Slots Off (the default), 3, 5 or 10, at App
+- **Slots.** Settings > Saves and States offers Slots Off (the default), 3, 5 or 10, at App
   scope only. When on, the game menu's States shows Slots after Save New State. Each numbered
   slot shows its date or "Empty", with Save to Slot and Load Slot; an empty slot cannot load.
   Saving replaces the slot in place, preserves its name and pin, discards the old files and
@@ -1005,7 +1005,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   both states. Slots are never chosen by launch, Resume Games or crash recovery. Quick Play
   shows Slots when enabled, with its save and load actions disabled, and States still says "Add
   to Library to save states".
-- **Naming new states.** Name New States in Settings > Playing is App-only and off by default.
+- **Naming new states.** Name New States in Settings > Saves and States is App-only and off by default.
   When on, Save New State opens "Name This State", with a "Save State" text-field placeholder,
   Save and Cancel. Empty text saves without a name; Cancel saves nothing. The game stays paused
   while the alert is open. Quick Save and slot saves never ask for a name.
@@ -1020,7 +1020,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   lists. Timed states appear as Auto States with a small "Timed" note. The note survives a rename
   or Library Backup restore.
 - **Auto State.** Backgrounding, closing and switching sessions write the battery save and an
-  Auto State. With Plus, Keep Auto States in Settings > Playing keeps 3, 5 (the default) or 10
+  Auto State. With Plus, Keep Auto States in Settings > Saves and States keeps 3, 5 (the default) or 10
   unpinned Auto States per Build + Save Profile; without it, the latest one is kept, the row reads
   1 with a Plus badge, and choosing a number opens the Plus screen. The stored choice is kept for
   when Plus returns. Pruning runs at each Auto State write, so losing Plus deletes nothing until
@@ -1031,7 +1031,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   restored Auto State comes back pinned. Each step is attempted even if an earlier
   one fails, so the Auto State can recover progress a failed battery write lost. A close that
   fails keeps the game open, to retry or close without saving.
-  Timed States in Settings > Playing is Off by default, or every 1, 2, 5 or 10 minutes, inherited
+  Timed States in Settings > Saves and States is Off by default, or every 1, 2, 5 or 10 minutes, inherited
   at App, System, Game and Build scopes. It needs Plus: without it, the row has a Plus badge and
   choosing an interval opens the Plus screen without saving the choice. During library play,
   it writes into the same Auto State history and uses the same Keep Auto States limit and pin
@@ -1042,7 +1042,7 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   Losing Plus stops timed writing and keeps its stored interval and every existing state;
   later close or background Auto States still apply the usual retention rules. Restoring and
   Resume Games choose the newest eligible Auto State, whether timed or taken when leaving.
-- **Cleanup.** Keep Save States in Settings > Playing is App-only: All (the default), 10, 25 or
+- **Cleanup.** Keep Save States in Settings > Saves and States is App-only: All (the default), 10, 25 or
   50 unpinned manual states per Build + Save Profile. After a successful manual save, the oldest
   unpinned manual states beyond the limit move to Recently Deleted in one entry per cleanup.
   Pinned, Quick, slot, Auto and crash-recovery states do not count. Restoring a manual state while
@@ -1385,9 +1385,9 @@ fingers reach them over the top while the thumbs stay on the tiles.
   triggers and stick clicks, and so does a press of A, B, START or SELECT on the on-screen controls.
   Directional input leaves it paused. The resume press is consumed until released.
 - **Cheats** opens the Build's cheats over the paused game at half height (see Cheats and memory tools).
-- **Settings** opens over the paused game at half height. All Games, its first section, has Sound and
-  Edit Layout (see Layout editor), which apply to every game. Below it, a library game edits its Game's
-  settings; Quick Play edits its system's. Layout, scaling, the Gameplay preset, display filter,
+- **Settings** opens over the paused game at half height. A library game edits its Game's
+  settings; Quick Play edits its system's. Every Game, the last section, has Sound and Edit Layout (see
+  Layout editor), which apply to every game. Layout, scaling, the Gameplay preset, display filter,
   frame blending, Screen Colors, Button Bounce and the audio filter apply at once; the rest at the
   next launch.
 - The controller's Menu button opens the menu; pressing it again closes the menu and resumes.
@@ -1477,7 +1477,7 @@ to the library.
 
 A camera cartridge sees through the iPhone camera as soon as it opens. **Game Boy Camera**
 (App, System, Game or Build; Rear by default) chooses Rear, Front or Off. It is on App
-Settings' Playing page, on each system's page, and in the settings of a Game or Build whose
+Settings' Display page, on each system's page, and in the settings of a Game or Build whose
 cartridge is a camera; other games don't show it. The first camera game opened with a camera
 chosen brings up iOS's camera permission, and only then does iPhone Settings list Camera for
 Press Any. The game menu adds Game Boy Camera in library play and Quick Play, with Rear
@@ -1875,44 +1875,52 @@ Audio, Slow Motion Audio, Rewind Length, Resume Games, Timed States and Skip Boo
 App-wide: Controller Theme, Sound, Tap Game for Menu, Hold Game to Rewind, Touch Haptics, Hide Touch Controls with a
 Controller, controller shortcuts, and the region and language order.
 
-App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
-Game's or Build's settings use:
+App Settings is a short list, like the iPhone's own Settings. What applies to every game comes first,
+in this order:
 
-- **Gameplay**: the Gameplay preset for every game, stored at the App level, then Game Boy, Game Boy
-  Color and Game Boy Advance, each a page with that system's settings, starting with its own
-  preset. Under the first row, a note names the systems whose own preset or Customize settings win
-  over it.
-- **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
+- **Preset**: the Gameplay preset for every game, stored at the App level. A note names the systems
+  whose own preset or Customize settings win over it.
+- **Display**: Orientation and Screen Scaling; Model, Super Game Boy Borders (needs Plus) and Skip Boot
+  Logo under Game Boy Hardware; and Game Boy Camera.
 - **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
   to Rewind (needs Plus) under Touch; Hide Touch Controls and Shortcuts under With a Controller.
-- **Playing**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio and Rewind's Length, which
-  need Plus; Resume Games and Skip Boot Logo; Model;
-  Keep Prints under Game Boy Printer (App-only, needs Plus); Save States
-  (Slots, Name New States, Keep Save States and Keep Auto States, all App-only; Timed States is
-  inheritable and needs Plus).
-- **App Icon** (Plus): the default icon and its colorways, each with a preview.
+- **Sound and Speed**: Sound; Fast Forward's Speed and Audio; Slow Motion's Audio, which needs Plus.
+- **Saves and States**: Resume Games; Rewind's Length, which needs Plus; Save States (Slots, Name New
+  States, Keep Save States and Keep Auto States, all App-only; Timed States is inheritable and needs
+  Plus); and Keep Prints under Prints and Screenshots (App-only, needs Plus).
+- **Only for One System**: Game Boy, Game Boy Color and Game Boy Advance, each a page with that
+  system's settings, starting with its own preset. A system with a setting of its own reads Changed.
 - **Library**: a page grouped into Backup and Restore (Back Up Library, Restore from Backup and Last
   Restore, with the date of this iPhone's last backup), Preferences (Artwork and Regions and
   Languages), Organization (Suggest Names and Suggest Game Merges), and Files (Storage, Check
-  Library Files and Recently Deleted).
+  Library Files and Recently Deleted). Its row shows the date of the last backup.
   Artwork holds Find Artwork on Import and the Find Missing Artwork review.
 - **Press Any Plus**: the Plus screen, with Restore Purchases (see Pricing).
+- **App Icon** (Plus): the default icon and its colorways, each with a preview.
 - **About**: What's New, How Press Any Works, the Privacy Policy and Acknowledgements.
 
-The settings for a system, a Game, a Build or the open game are one form: a page in App Settings
-for a system, and otherwise a sheet short enough to sit at half height over a paused game. They're
-grouped under Gameplay (Preset, Model, Screen Colors where the hardware shows a palette, and
-Customize: Color Correction and Game Boy Advance Colors on the models that have them, Display
-Filter, Frame Blending, Button Bounce), Display (Orientation, Screen Scaling, and Super Game Boy Borders outside Game Boy Advance settings), Controls (Controller
-Layout), Fast Forward (Speed, Audio), Slow Motion (Audio), Rewind (Length) and Playing (Resume Games, Timed States, Skip Boot Logo). Under each setting's name a note says where its value
-comes from, such as "From Game Boy settings", or that it's set here.
+The settings for a Game, a Build or the open game are a sheet, short enough to sit at half height over
+a paused game. It starts with **Changed for This Game** (or This Build, or the system in Quick Play), the
+settings with a value of their own, each with a note naming the value it changed from, such as "Default
+is 2×". Then come the settings players change most: Preset, Screen Colors where the hardware shows a
+palette, Controller Layout and Fast Forward Speed. A setting is listed once, and moves under Changed
+the next time the sheet opens, not while it's being changed. A line under them says that the rest
+follows Settings and what a change here reaches. **All Settings** opens the whole form.
+
+The whole form is also a system's page in App Settings. It's grouped under Gameplay (Preset, Model, Screen
+Colors where the hardware shows a palette, and Customize: Color Correction and Game Boy Advance Colors on
+the models that have them, Display Filter, Frame Blending, Button Bounce), Display (Orientation, Screen
+Scaling, and, outside Game Boy Advance settings, Super Game Boy Borders and Skip Boot Logo), Controls
+(Controller Layout), Fast Forward (Speed, Audio), Slow Motion (Audio), Rewind (Length), Saves and States
+(Resume Games, Timed States), and Game Boy Camera for a camera game. There, a note under each setting's
+name says where its value comes from, such as "From Game Boy settings", or that it's set here.
 
 **Model** is the hardware a game runs on, set like the other settings at every level. It's one
 setting, chosen from a list grouped by console: Automatic on its own, with "Game Boy Color for
 color and Nintendo games, Game Boy Advance for color games with extras there, Super Game Boy 2 for
 Super Game Boy games, Game Boy Pocket for the rest" under it; then Game Boy (Game Boy, Game Boy
 Pocket, Super Game Boy, Super Game Boy 2), Game Boy Color, and Game Boy Advance (Game Boy Advance,
-Game Boy Player). The list shows no model numbers. App Settings has it on the Playing page.
+Game Boy Player). The list shows no model numbers. App Settings has it on the Display page.
 
 - Automatic, the default and free, first plays a Game Boy Color game with Game Boy Advance
   features on a **Game Boy Advance**, with its handheld look, borders or not. A game learns it's
@@ -2202,7 +2210,7 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   files shared together with the same name are numbered.
   Prints are stored as the printer's rows, so any background still applies later. A Game keeps
   its newest 10 unpinned prints and screenshots, counted together. With Plus, Keep Prints in
-  Settings > Playing keeps 25, 50 (the default) or 100 for every Game; without it the row reads 10
+  Settings > Saves and States keeps 25, 50 (the default) or 100 for every Game; without it the row reads 10
   with a Plus badge, choosing a number opens the Plus screen, and the stored choice is kept for when
   Plus returns. A Game's next print or screenshot moves its oldest unpinned prints and screenshots
   past the limit to Recently Deleted, in one entry named "Cleaned-up Prints", "Cleaned-up
