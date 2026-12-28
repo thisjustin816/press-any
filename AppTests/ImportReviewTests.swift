@@ -285,6 +285,13 @@ final class ImportReviewTests: XCTestCase {
         let result = try update.commit()
         XCTAssertEqual(result.game.id, orchard.id)
         XCTAssertEqual(container.builds(in: orchard.id).count, 2)
+        XCTAssertEqual(result.build.displayName, "Mine")
+
+        let beta = try review("burger_time_deluxe_dx_beta2_easy_mode.gbc", marker: 10)
+        beta.choose(.newGame)
+        XCTAssertEqual(beta.buildDisplayName, "Beta 2 Easy Mode")
+        beta.choose(.existing(orchard.id))
+        XCTAssertEqual(try beta.commit().build.displayName, "Beta 2 Easy Mode")
     }
 
     func testANewHomebrewBuildJoinsTheMatchingGameAsBaseAndPreferred() throws {
