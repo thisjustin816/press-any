@@ -56,17 +56,24 @@ public enum FilenameMetadataParser {
     static let versionSuffixPattern = #"(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z][0-9A-Za-z.-]*)?"#
     /// One to four dotted numbers, as in "1", "1.1" or "0.2.0", with an optional semver suffix.
     static let versionPattern = #"[0-9]+(?:\.[0-9]+){0,3}"# + versionSuffixPattern
+    /// Two to four dotted numbers, which are a version without a "v".
+    static let dottedVersionPattern = #"[0-9]+(?:\.[0-9]+){1,3}"# + versionSuffixPattern
 
     public static func parse(filename: String) -> FilenameMetadata {
         let decodedFilename = filename.removingPercentEncoding ?? filename
-        let base = (decodedFilename as NSString).deletingPathExtension
-        let parenthetical = captures(in: base, pattern: #"\(([^()]*)\)"#)
-        let bracketed = captures(in: base, pattern: #"\[([^\[\]]*)\]"#)
+        let originalBase = (decodedFilename as NSString).deletingPathExtension
+        let base = restoringVersionDots(originalBase)
+        let parenthetical = captures(in: base, pattern: #"\(([^()]*)\)"#).map(spacedCredit)
+        let bracketed = captures(in: base, pattern: #"\[([^\[\]]*)\]"#).map(spacedCredit)
         let metadataStart = [base.firstIndex(of: "("), base.firstIndex(of: "[")]
             .compactMap { $0 }
             .min()
         let rawTitle = metadataStart.map { String(base[..<$0]) } ?? base
-        let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = joiningDottedWords(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines))
+        // Words after the first tag, "Example (USA) v1.2", are read as one more tag. They are
+        // held to the rules for parentheses, since they carry no bracket to mark a hack.
+        let trailing = metadataStart.flatMap { trailingText(String(base[$0...])) }
+        let groups = parenthetical.map { ($0, true) } + bracketed.map { ($0, false) } + (trailing.map { [($0, true)] } ?? [])
 
         // Only recognize explicit tags. Raw groups remain available for future richer parsing.
         let regions: Set<String> = ["World", "USA", "Europe", "Japan", "Australia", "Asia", "Canada", "China", "France", "Germany", "Italy", "Korea", "Netherlands", "Spain", "Sweden", "Taiwan", "United Kingdom", "Brazil"]
@@ -86,8 +93,7 @@ public enum FilenameMetadataParser {
         // A bare "[Hack]" marks "Base - Hack" instead.
         var describesModification = false
         var recognizedGroups = Set<String>()
-        for (index, group) in (parenthetical + bracketed).enumerated() {
-            let inParentheses = index < parenthetical.count
+        for (group, inParentheses) in groups {
             // GoodTools codes: short regions in parentheses, dump flags in brackets.
             if inParentheses, let names = goodToolsRegion(group) {
                 region = region ?? names
@@ -104,8 +110,8 @@ public enum FilenameMetadataParser {
                 recognizedGroups.insert(group)
                 continue
             }
-            if inParentheses, group.range(of: #"^(?:M[0-9]+|PD)$"#, options: .regularExpression) != nil {
-                // A language count, or public domain: neither names a field.
+            if inParentheses, group.range(of: #"^(?:M[0-9]+|PD|[0-9]{1,2})$"#, options: .regularExpression) != nil {
+                // A language count, public domain, or a download's copy number: none names a field.
                 recognizedGroups.insert(group)
                 continue
             }
@@ -166,6 +172,15 @@ public enum FilenameMetadataParser {
                 recognizedGroups.insert(group)
                 continue
             }
+            // A build named by a date and a word: "[unfinished 2026-12-23]".
+            if let parts = optionalMatchGroups(in: group, pattern: #"^\s*(.+?)\s+((?:19|20)[0-9]{2})-([0-9]{2})-([0-9]{2})\s*$"#),
+               let label = parts[0], let year = parts[1], let month = parts[2], let day = parts[3],
+               isDateVersion("\(year).\(month).\(day)") {
+                version = version ?? "\(year).\(month).\(day)"
+                status = status ?? canonicalStatus(label) ?? label
+                recognizedGroups.insert(group)
+                continue
+            }
             let tokens = group.split(separator: ",", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             if !tokens.isEmpty && tokens.allSatisfy({ regions.contains($0) }) {
@@ -184,8 +199,12 @@ public enum FilenameMetadataParser {
                 version = version ?? value
                 recognizedGroups.insert(group)
             }
-            if let value = captures(in: group, pattern: #"(?i)^\s*v(?:ersion)?\s*("# + versionPattern + #")\s*$"#).first {
-                version = version ?? value
+            // A dotted number needs no "v", unless it is a year and month as in "(1994.4)", and words
+            // after either name the variant: "[v1.2 beta]".
+            if let parts = optionalMatchGroups(in: group, pattern: #"(?i)^\s*v(?:er(?:sion)?)?\.?\s*("# + versionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#)
+                ?? optionalMatchGroups(in: group, pattern: #"^\s*(?!(?:19|20)[0-9]{2}\.[0-9]{1,2}\s*$)("# + dottedVersionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#) {
+                version = version ?? parts[0]
+                status = status ?? parts[1].map { canonicalStatus($0) ?? $0 }
                 recognizedGroups.insert(group)
             }
             if let value = firstCapture(in: group, patterns: [
@@ -234,6 +253,16 @@ public enum FilenameMetadataParser {
             ) != nil {
                 isHack = true
                 recognizedGroups.insert(group)
+            }
+        }
+        if let trailing, !recognizedGroups.contains(trailing) {
+            // The words after a tag hold the version, or say which build of it this is, as in
+            // "Example [v1.0] night fix".
+            if version == nil, let stamp = versionStamp(in: "- \(trailing)") ?? dateStamp(in: "- \(trailing)") {
+                version = stamp.version
+                status = status ?? stamp.variant.map { canonicalStatus($0) ?? $0 }
+            } else if version != nil {
+                status = status ?? trailing
             }
         }
         // Homebrew releases commonly put an explicit numeric version at the end of the title.
@@ -301,7 +330,7 @@ public enum FilenameMetadataParser {
         let releaseKind: FilenameReleaseKind = isHack
             ? .romHack
             : (version == nil && status == nil ? .standard : .development)
-        let suggestedTitle = (hackTitle ?? cleanTitle).isEmpty ? base : (hackTitle ?? cleanTitle)
+        let suggestedTitle = (hackTitle ?? cleanTitle).isEmpty ? originalBase : (hackTitle ?? cleanTitle)
         let unknownGroups = (parenthetical + bracketed).filter { !recognizedGroups.contains($0) }
         let confidence: NamingSuggestionConfidence
         if releaseKind == .standard, metadata == BuildImportMetadata() {
@@ -320,7 +349,7 @@ public enum FilenameMetadataParser {
         )
 
         return FilenameMetadata(
-            originalBaseName: base,
+            originalBaseName: originalBase,
             suggestedTitle: suggestedTitle,
             suggestedBuildName: suggestedBuildName,
             normalizedFilename: normalizedFilename,
@@ -397,6 +426,72 @@ public enum FilenameMetadataParser {
         title.allSatisfy({ !$0.isUppercase }) ? words.map(capitalized) : words
     }
 
+    /// What brackets leave around a version when a download replaces them, as in "Example -v1.2-".
+    private static let stampEdges = CharacterSet(charactersIn: "-+.")
+
+    /// The words after a version as the variant. In a name with spaces, "2" or "copy" is what Files
+    /// adds to a second download and names nothing.
+    private static func variantName(_ words: ArraySlice<String>, in title: String) -> String? {
+        let variant = words.map { $0.trimmingCharacters(in: stampEdges) }.filter { !$0.isEmpty }.joined(separator: " ")
+        return variant.isEmpty || (title.contains(" ") && isCopyMarker(variant)) ? nil : variant
+    }
+
+    private static func isCopyMarker(_ text: String) -> Bool {
+        text.range(of: #"(?i)^(?:copy(?: [0-9]{1,2})?|[0-9]{1,2})$"#, options: .regularExpression) != nil
+    }
+
+    /// The words outside the tags in `text`, which starts at the first tag, or nil when they are only
+    /// separators, a copy marker or a repeated file extension.
+    private static func trailingText(_ text: String) -> String? {
+        let words = text
+            .replacingOccurrences(of: #"\([^()]*\)|\[[^\[\]]*\]"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\.(?:gbc?|gba)\s*$"#, with: "", options: .regularExpression)
+            .split(whereSeparator: { $0 == " " || $0 == "_" })
+        let trailing = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " -+."))
+        return trailing.isEmpty || isCopyMarker(trailing) ? nil : trailing
+    }
+
+    /// A credit joined by underscores, "Night_patch_by_Jane_v0.3", with its spaces back. Other tags
+    /// keep their underscores, which GoodTools uses in "T+Eng1.03_Jane".
+    private static func spacedCredit(_ group: String) -> String {
+        !group.contains(" ") && group.range(of: "_by_", options: .caseInsensitive) != nil
+            ? group.replacingOccurrences(of: "_", with: " ") : group
+    }
+
+    /// The dots of a version that another app saved as underscores, "[v1_4_0-rc1]". Numbers
+    /// need a "v", to fill the start of a tag, or to be three or more after a space or hyphen, so
+    /// other underscores stay.
+    private static func restoringVersionDots(_ name: String) -> String {
+        let suffix = #"(?:-[0-9A-Za-z]+(?:_[0-9]{1,3})?)?(?:\+[0-9A-Za-z-]+(?:_[0-9]{1,3})?)?(?![0-9A-Za-z])"#
+        let pattern = #"(?i)(?:(?<![0-9A-Z])v[0-9]+(?:_[0-9]{1,3}){1,3}|(?<=[\[(])[0-9]{1,3}(?:_[0-9]{1,3}){1,3}"#
+            + #"|(?<=[ -])[0-9]{1,3}(?:_[0-9]{1,3}){2,3})"# + suffix
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return name }
+        var restored = name
+        // One character replaces another, so each match keeps its place in the name.
+        for match in expression.matches(in: name, range: NSRange(name.startIndex..<name.endIndex, in: name)) {
+            guard let range = Range(match.range, in: restored) else { continue }
+            restored.replaceSubrange(range, with: restored[range].replacingOccurrences(of: "_", with: "."))
+        }
+        return restored
+    }
+
+    /// A name joined by dots, as GitHub renames release files, "Moon.Garden.v1.2", with underscores
+    /// for the dots around its version. Without a version or date the dots stay, so "Dr.Mario" keeps
+    /// its title.
+    private static func joiningDottedWords(_ title: String) -> String {
+        guard !title.contains(" ") else { return title }
+        let suffix = #"(?:-[0-9A-Za-z]+(?:\.[0-9]+)?)?(?:\+[0-9A-Za-z-]+)?"#
+        for version in [#"[vV][0-9]+(?:\.[0-9]+){0,3}"# + suffix, #"(?:19|20)[0-9]{2}-[0-9]{2}-[0-9]{2}"#,
+                        #"(?<![-._]v?[0-9]{1,8}\.)[0-9]+(?:\.[0-9]+){1,3}"# + suffix] {
+            guard let parts = optionalMatchGroups(in: title, pattern: #"^(.*?[A-Za-z].*?)\.+("# + version + #")(?:\.+(.*))?$"#),
+                  let name = parts[0], let stamp = parts[1] else { continue }
+            return ([name, stamp] + [parts[2]].compactMap { $0 }.filter { !$0.isEmpty })
+                .enumerated().map { $0.offset == 1 ? $0.element : $0.element.replacingOccurrences(of: ".", with: "_") }
+                .joined(separator: "_")
+        }
+        return title
+    }
+
     /// A "v" version word after at least one title word, separated by spaces or underscores, or by
     /// hyphens in a name that has no spaces, so "R-Type v2" keeps its title. The title words are
     /// joined with spaces, and the words after the version are the variant.
@@ -404,10 +499,11 @@ public enum FilenameMetadataParser {
         let words = joinedWords(title)
         guard words.count >= 2 else { return nil }
         // A bare number needs a dot to count, so "Mega Man 2" keeps its 2.
-        let bareVersion = #"^([0-9]+(?:\.[0-9]+){1,3}"# + versionSuffixPattern + #")$"#
+        let bareVersion = #"^("# + dottedVersionPattern + #")$"#
         for index in stride(from: words.count - 1, through: 1, by: -1) {
-            guard let value = captures(in: words[index], pattern: #"(?i)^v("# + versionPattern + #")$"#).first
-                ?? captures(in: words[index], pattern: bareVersion).first
+            let word = words[index].trimmingCharacters(in: stampEdges)
+            guard let value = captures(in: word, pattern: #"(?i)^v("# + versionPattern + #")$"#).first
+                ?? captures(in: word, pattern: bareVersion).first
             else { continue }
             var titleWords = Array(words[..<index])
             // "Rev" or "Version" naming the version isn't part of the title: "Pixel_Pond_Rev_0.4.0".
@@ -425,8 +521,7 @@ public enum FilenameMetadataParser {
                     variantStart += 1
                 }
             }
-            let variant = words[variantStart...].joined(separator: " ")
-            return (titleWords.joined(separator: " "), version, variant.isEmpty ? nil : variant)
+            return (titleWords.joined(separator: " "), version, variantName(words[variantStart...], in: title))
         }
         return nil
     }
@@ -441,18 +536,18 @@ public enum FilenameMetadataParser {
             // Split hyphens leave a date as three words: "2026", "10", "14".
             let isSplit = !title.contains(" ") && words[index].count == 4 && index + 2 < words.count
                 && words[index + 1].count == 2 && words[index + 2].count == 2
-            let dateWords = isSplit ? Array(words[index...(index + 2)]) : [words[index]]
+            let word = words[index].trimmingCharacters(in: stampEdges)
+            let dateWords = isSplit ? Array(words[index...(index + 2)]) : [word]
             let digits = dateWords.joined().replacingOccurrences(of: "-", with: "")
             guard digits.count == 8, digits.allSatisfy(\.isNumber),
-                  isSplit || words[index].count == 8
-                    || words[index].range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil
+                  isSplit || word.count == 8
+                    || word.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil
             else { continue }
             let version = "\(digits.prefix(4)).\(digits.dropFirst(4).prefix(2)).\(digits.suffix(2))"
             guard isDateVersion(version) else { continue }
             var titleWords = Array(words[..<index])
             titleWords = capitalizedIfLowercase(titleWords, in: title)
-            let variant = words[(index + dateWords.count)...].joined(separator: " ")
-            return (titleWords.joined(separator: " "), version, variant.isEmpty ? nil : variant)
+            return (titleWords.joined(separator: " "), version, variantName(words[(index + dateWords.count)...], in: title))
         }
         return nil
     }

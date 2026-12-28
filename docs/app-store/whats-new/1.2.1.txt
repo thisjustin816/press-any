@@ -1,2 +1,5 @@
 Plus price change
 The price of Press Any Plus goes up when version 2.0 comes out. A notice above your games says so until you close it. If you already own Plus, nothing changes for you and you won't see the notice.
+
+Versions on import
+Importing a game now finds its version in more filenames, including ones another app changed while sharing the file. Games already in your library get a missing version filled in the next time you open Press Any.

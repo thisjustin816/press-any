@@ -620,8 +620,9 @@ isn't stored.
 
 - Region and language groups, "Rev 1" or "Rev A" (a retail revision), "v1.2" and "Version 1.2"
   are recognized. A dotted "Rev 0.2.0" is a homebrew version. Versions keep a semver suffix such
-  as "-beta.3" and sort by their numeric part. Loose forms such as "r2" or a bare trailing number
-  stay in the title, since "R-Type" and "Mega Man 2" look the same.
+  as "-beta.3" and sort by their numeric part. In parentheses or brackets, a dotted number needs no
+  "v", and words beside a version or date are the status: "[v1.2 beta]", "[unfinished 2026-12-23]".
+  Loose forms such as "r2" or a bare trailing number stay in the title, since "R-Type" and "Mega Man 2" look the same.
 - A name with no spaces, as homebrew downloads often have, is spaced out: underscores become
   spaces, camel case splits into words and an all-lowercase name is capitalized. Hyphens stay, so
   "Pac-Man" keeps its title.
@@ -632,6 +633,14 @@ isn't stored.
   DX and SGB kept in capitals. Underscored or hyphenated numbers after a "v" word are its dotted
   parts: "mole_mania_dx_v1_3" is "Mole Mania DX", version 1.3. A lone "v2" is never the whole
   title.
+- A version is still read when a download changes the name around it: dots for spaces, as GitHub
+  names release files ("Moon.Garden.v1.4.0"), brackets turned into underscores, hyphens or nothing,
+  dots in the version turned into underscores ("[v1_4_0-rc1]"), and a copy's "(1)", " 2" or
+  " copy", which is dropped. A dotted name with no version keeps its
+  dots, so "Dr.Mario" keeps its title.
+- Words after the first tag are read as one more tag: "Moon Garden (USA) v1.2" is version 1.2. When
+  a tag already gives the version, they are the status, so "Moon Garden [v1.0] night fix" is
+  "v1.0 · night fix". Without a version they are ignored.
 - A date stamp after the title, as in "AeonMetalFighters_20261006_classic" or
   "brainrot-port-2026-10-14", becomes the version, shown as "2026-10-06" and sorted by date; the
   words after it become the status. No-Intro's date group, "(2000-02-21)", counts the same way.
@@ -686,10 +695,13 @@ isn't stored.
   can offer regional title proposals again. An edited title is the player's and stays protected;
   skipping leaves the Game unchanged. Preferred Builds are untouched.
   Build names still use the import naming rules for names that look generated: URL escapes, the
-  bare source filename, repeats, "Original" and "Hack" with a date added, or an "Original" that
-  follows another Build. A Game's first "Original" and a lone "Hack" look right. Both kinds can be accepted,
-  edited or skipped; nothing changes until Rename. With neither kind to suggest, review says
+  bare source filename, repeats, "Original" and "Hack" with a date added, an "Original" that
+  follows another Build, or the day a Build was added when its filename gives a version or tag. A
+  Game's first "Original" and a lone "Hack" look right. Both kinds can be accepted, edited or skipped; nothing changes until Rename. With neither kind to suggest, review says
   Game titles and Build names look right.
+- At launch, an imported Build with an empty Version gets the one its original filename gives, with
+  Filename as its source. It is skipped when No-Intro lists the Build or when a Version was ever
+  recorded, so one the player cleared stays empty. The Build's name doesn't change.
 
 ### Planned (v1)
 
