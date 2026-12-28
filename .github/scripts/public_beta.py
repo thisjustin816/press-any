@@ -48,12 +48,16 @@ def select(client, version, number, group):
     require(app["id"] == APP and app["attributes"]["bundleId"] == BUNDLE_ID, "App mismatch")
     selected = one(query(client, "betaGroups", app=APP, name=group), "betaGroups")
     attrs = selected["attributes"]
+    # Apple returned an explicit null for this external group. Never infer access
+    # from it. Membership comes from the complete build relationship below.
+    access = attrs.get("hasAccessToAllBuilds")
     checks = {
         "name": attrs.get("name") == group,
         "isInternalGroup": attrs.get("isInternalGroup") is False,
         "publicLinkEnabled": attrs.get("publicLinkEnabled") is True,
         "publicLink": attrs.get("publicLink") == PUBLIC_LINK,
-        "hasAccessToAllBuilds": attrs.get("hasAccessToAllBuilds") is False,
+        "publicLinkId": attrs.get("publicLinkId") == PUBLIC_LINK.rsplit("/", 1)[1],
+        "hasAccessToAllBuilds": "hasAccessToAllBuilds" in attrs and (access is False or access is None),
     }
     failed = [field for field, valid in checks.items() if not valid]
     if failed:
@@ -61,12 +65,13 @@ def select(client, version, number, group):
             value = attrs.get(field)
             if field == "publicLink" and value:
                 value = "different URL"
+            elif field == "publicLinkId" and value:
+                value = "different identifier"
             elif field == "name":
                 value = "different name"
             elif field not in attrs:
                 value = "missing"
             print(f"Group check failed for {field}: {value}")
-        print("Public link identifier matches:", attrs.get("publicLinkId") == PUBLIC_LINK.rsplit("/", 1)[1])
         raise ValueError("Expected the existing public external group. Check " + ", ".join(failed))
     print(f"Verified external group {GROUP} ({selected['id']}) at {PUBLIC_LINK}")
     build = one(query(client, "builds", app=APP, version=number), "builds")
