@@ -1,3 +1,4 @@
+import EmulatorDomain
 import Foundation
 
 public enum FilenameReleaseKind: String, Equatable, Sendable {
@@ -24,6 +25,14 @@ public struct FilenameMetadata: Equatable, Sendable {
     public let parentheticalGroups: [String]
     public let bracketGroups: [String]
     public let unknownGroups: [String]
+    fileprivate(set) var explicitFields: Set<MetadataField> = []
+
+    public func confidence(for field: MetadataField) -> NamingSuggestionConfidence {
+        if explicitFields.contains(field) { return .high }
+        if field == .status || field == .versionString { return confidence == .low ? .low : .medium }
+        return confidence
+    }
+
     public let buildMetadata: BuildImportMetadata
 
     public init(
@@ -59,224 +68,276 @@ public enum FilenameMetadataParser {
     /// Two to four dotted numbers, which are a version without a "v".
     static let dottedVersionPattern = #"[0-9]+(?:\.[0-9]+){1,3}"# + versionSuffixPattern
 
+    private static let regions: Set<String> = ["World", "USA", "Europe", "Japan", "Australia", "Asia", "Canada", "China", "France", "Germany", "Italy", "Korea", "Netherlands", "Spain", "Sweden", "Taiwan", "United Kingdom", "Brazil"]
+    private static let languages: Set<String> = ["En", "Ja", "Fr", "De", "Es", "It", "Nl", "Pt", "Sv", "Da", "No", "Fi", "Ko", "Zh", "Ru", "Pl", "Cs", "Hu", "Tr"]
+
+    static func recognize(_ token: Group, legacy: Bool = false) -> Recognition {
+        let group = token.text
+        let inParentheses = token.parenthesized
+        var result = Recognition()
+        // GoodTools codes: short regions in parentheses, dump flags in brackets.
+        if inParentheses, let names = goodToolsRegion(group) {
+            result.values[.region] = names
+            result.recognized = true
+            return result
+        }
+        if !inParentheses, let flag = goodToolsDumpFlag(group) {
+            // Trained, fixed and hacked dumps are modifications; the rest describe the copy,
+            // which hashing judges better than a tag.
+            if flag == .modified {
+                result.isHack = true
+                result.describesModification = true
+            }
+            result.recognized = true
+            return result
+        }
+        if inParentheses, group.range(of: #"^(?:M[0-9]+|PD|[0-9]{1,2})$"#, options: .regularExpression) != nil {
+            // A language count, public domain, or a download's copy number: none names a field.
+            result.recognized = true
+            return result
+        }
+        if !legacy, let parts = firstMatchGroups(in: group, pattern: #"(?i)^by\s+(.+?)\s+v("# + versionPattern + #")$"#) {
+            result.values[.author] = parts[0]
+            result.values[.versionString] = parts[1]
+            result.credit = true
+            result.recognized = true
+            return result
+        }
+        if !legacy, let parts = firstMatchGroups(in: group, pattern: #"(?i)^(T[+-][a-z]{2,3} by .+? v"# + versionPattern + #")\s+(\+ .+)$"#) {
+            var translation = recognize(Group(text: parts[0], parenthesized: inParentheses))
+            translation.note = parts[1]
+            return translation
+        }
+        // A translation as GoodTools names it, "T+Eng1.03_Group", or as some releases do,
+        // "T-En by Jane v1.0" or "T-En v1.0 by Jane".
+        if let parts = optionalMatchGroups(
+            in: group,
+            pattern: #"(?i)^\s*T[+\-]([A-Za-z]{2,3})(?:\s+by\s+(.+?))?(?:\s+v("# + versionPattern + #"))?\s*$"#
+        ) ?? optionalMatchGroups(
+            in: group,
+            pattern: #"(?i)^\s*T[+\-]([A-Za-z]{2,3})\s+v("# + versionPattern + #")\s+by\s+(.+?)\s*$"#
+        ).map({ [$0[0], $0[2], $0[1]] }) ?? goodToolsTranslation(group), parts[1] != nil || parts[2] != nil {
+            result.values[.translation] = parts[0]
+            result.values[.author] = parts[1]
+            result.values[.versionString] = parts[2]
+            result.isHack = true
+            result.credit = true
+            result.describesModification = !inParentheses
+            result.recognized = true
+            return result
+        }
+        // A hack as released: "Night patch by Jane v0.3", or "Hack by Jane" with no title of
+        // its own. In parentheses it needs a version or a hack word, so a credit such as
+        // "(Music by Izma)" isn't taken for one.
+        if let parts = optionalMatchGroups(
+            in: group,
+            pattern: #"(?i)^\s*(.+?)\s+by\s+(.+?)(?:\s+v("# + versionPattern + #"))?\s*$"#
+        ), let title = parts[0], let by = parts[1],
+           !inParentheses || parts[2] != nil
+            || title.range(of: #"(?i)\b(?:hack(?:ed)?|patch|fix|mod)\b"#, options: .regularExpression) != nil {
+            if title.range(of: #"(?i)^(?:ROM\s+)?Hack(?:ed)?$"#, options: .regularExpression) == nil {
+                result.values[.hackTitle] = title
+            }
+            result.values[.author] = by
+            result.values[.versionString] = parts[2]
+            result.isHack = true
+            result.credit = true
+            result.describesModification = !inParentheses
+            result.recognized = true
+            return result
+        }
+        // A hack exported without an author: "[Nueva v1.0]", or "[Hack v1.3]" with no title.
+        if !inParentheses, let parts = optionalMatchGroups(
+            in: group,
+            pattern: #"^\s*(.+?)\s+v("# + versionPattern + #")\s*$"#
+        ), let title = parts[0] {
+            if title.range(of: #"(?i)^(?:ROM\s+)?Hack(?:ed)?$"#, options: .regularExpression) == nil {
+                result.values[.hackTitle] = title
+            }
+            result.values[.versionString] = parts[1]
+            result.isHack = true
+            result.credit = true
+            result.describesModification = true
+            result.recognized = true
+            return result
+        }
+        // A No-Intro date, "(2016-06-09)", which names a build as a date stamp does.
+        if let parts = optionalMatchGroups(in: group, pattern: #"^\s*((?:19|20)[0-9]{2})-?([0-9]{2})-?([0-9]{2})\s*$"#),
+           let year = parts[0], let month = parts[1], let day = parts[2], isDateVersion("\(year).\(month).\(day)", legacy: legacy) {
+            result.values[.versionString] = "\(year).\(month).\(day)"
+            result.recognized = true
+            return result
+        }
+        // A build named by a date and a word: "[unfinished 2026-12-23]".
+        if let parts = optionalMatchGroups(in: group, pattern: #"^\s*(.+?)\s+((?:19|20)[0-9]{2})-([0-9]{2})-([0-9]{2})\s*$"#),
+           let label = parts[0], let year = parts[1], let month = parts[2], let day = parts[3],
+           isDateVersion("\(year).\(month).\(day)", legacy: legacy) {
+            result.values[.versionString] = "\(year).\(month).\(day)"
+            result.values[.status] = canonicalStatus(label) ?? label
+            result.recognized = true
+            return result
+        }
+        let tokens = group.split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if !tokens.isEmpty && tokens.allSatisfy({ regions.contains($0) }) {
+            result.values[.region] = tokens.joined(separator: ", ")
+            result.recognized = true
+        } else if !tokens.isEmpty && tokens.allSatisfy({ languages.contains($0) }) {
+            result.values[.language] = tokens.joined(separator: ", ")
+            result.recognized = true
+        }
+        if let value = captures(in: group, pattern: #"(?i)^\s*Rev(?:ision)?\s+([0-9]+|[A-Z])\s*$"#).first {
+            result.values[.revision] = value
+            result.recognized = true
+        }
+        // Retail revisions are a number or a letter. Homebrew uses "Rev 0.2.0" for its version.
+        if let value = captures(in: group, pattern: #"(?i)^\s*Rev(?:ision)?\s+([0-9]+\.[0-9]+(?:\.[0-9]+){0,2}"# + versionSuffixPattern + #")\s*$"#).first {
+            result.values[.versionString] = value
+            result.recognized = true
+        }
+        // A dotted number needs no "v", unless it is a year and month as in "(1994.4)", and words
+        // after either name the variant: "[v1.2 beta]".
+        if let parts = optionalMatchGroups(in: group, pattern: #"(?i)^\s*v(?:er(?:sion)?)?\.?\s*("# + versionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#)
+            ?? optionalMatchGroups(in: group, pattern: #"^\s*(?!(?:19|20)[0-9]{2}\.[0-9]{1,2}\s*$)("# + dottedVersionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#) {
+            result.values[.versionString] = parts[0]
+            result.values[.status] = parts[1].map { canonicalStatus($0) ?? $0 }
+            result.recognized = true
+        }
+        if let value = firstCapture(in: group, patterns: [
+            #"(?i)^\s*Base(?:\s+(?:Game|Title))?\s*[:\-]\s*(.+?)\s*$"#,
+        ]) {
+            result.values[.baseTitle] = value
+            result.isHack = true
+            result.recognized = true
+        }
+        if let value = firstCapture(in: group, patterns: [
+            #"(?i)^\s*Hack(?:\s+Title)?\s*[:\-]\s*(.+?)\s*$"#,
+        ]) {
+            result.values[.hackTitle] = value
+            result.isHack = true
+            result.recognized = true
+        }
+        if let value = firstCapture(in: group, patterns: [
+            #"(?i)^\s*(?:Hack(?:ed)?\s+)?by\s+(.+?)\s*$"#,
+            #"(?i)^\s*Author(?:s)?\s*[:\-]\s*(.+?)\s*$"#,
+        ]) {
+            result.values[.author] = value
+            if group.range(of: #"(?i)^\s*Hack(?:ed)?\s+by\s+"#, options: .regularExpression) != nil {
+                result.isHack = true
+            }
+            result.recognized = true
+        }
+        if let value = firstCapture(in: group, patterns: [
+            #"(?i)^\s*Translation(?:\s+Language)?\s*[:\-]\s*(.+?)\s*$"#,
+            #"(?i)^\s*(.+?)\s+Translation\s*$"#,
+            #"(?i)^\s*T[+\-]([A-Za-z]{2,3})\s*$"#,
+        ]) {
+            result.values[.translation] = value
+            result.isHack = true
+            result.recognized = true
+        }
+        if let value = canonicalStatus(group) {
+            result.values[.status] = value
+            result.recognized = true
+        }
+        if group.range(of: #"(?i)^\s*(?:Aftermarket|Unl)\s*$"#, options: .regularExpression) != nil {
+            result.recognized = true
+        }
+        if group.range(
+            of: #"(?i)^\s*(?:(?:ROM\s+)?Hack|h[0-9]*)\s*$"#,
+            options: .regularExpression
+        ) != nil {
+            result.isHack = true
+            result.recognized = true
+        }
+        return result
+    }
+
     public static func parse(filename: String) -> FilenameMetadata {
+        parse(filename: filename, legacy: false)
+    }
+
+    /// Startup runs this pass on every launch. Keep its eligibility, ordering and confidence
+    /// independent of richer import suggestions for files the player added earlier.
+    static func maintenanceVersion(filename: String) -> (String, NamingSuggestionConfidence)? {
+        let naming = parse(filename: filename, legacy: true)
+        return naming.buildMetadata.versionString.map { ($0, naming.confidence) }
+    }
+
+    private static func parse(filename: String, legacy: Bool) -> FilenameMetadata {
         let decodedFilename = filename.removingPercentEncoding ?? filename
         let originalBase = (decodedFilename as NSString).deletingPathExtension
         let base = restoringVersionDots(originalBase)
-        let parenthetical = captures(in: base, pattern: #"\(([^()]*)\)"#).map(spacedCredit)
-        let bracketed = captures(in: base, pattern: #"\[([^\[\]]*)\]"#).map(spacedCredit)
-        let metadataStart = [base.firstIndex(of: "("), base.firstIndex(of: "[")]
-            .compactMap { $0 }
-            .min()
-        let rawTitle = metadataStart.map { String(base[..<$0]) } ?? base
-        let title = joiningDottedWords(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines))
-        // Words after the first tag, "Example (USA) v1.2", are read as one more tag. They are
-        // held to the rules for parentheses, since they carry no bracket to mark a hack.
-        let trailing = metadataStart.flatMap { trailingText(String(base[$0...])) }
-        let groups = parenthetical.map { ($0, true) } + bracketed.map { ($0, false) } + (trailing.map { [($0, true)] } ?? [])
-
-        // Only recognize explicit tags. Raw groups remain available for future richer parsing.
-        let regions: Set<String> = ["World", "USA", "Europe", "Japan", "Australia", "Asia", "Canada", "China", "France", "Germany", "Italy", "Korea", "Netherlands", "Spain", "Sweden", "Taiwan", "United Kingdom", "Brazil"]
-        let languages: Set<String> = ["En", "Ja", "Fr", "De", "Es", "It", "Nl", "Pt", "Sv", "Da", "No", "Fi", "Ko", "Zh", "Ru", "Pl", "Cs", "Hu", "Tr"]
-        var region: String?
-        var language: String?
-        var revision: String?
-        var version: String?
-        var baseTitle: String?
-        var hackTitle: String?
-        var author: String?
-        var translation: String?
-        var status: String?
-        var isHack = false
-        // Export and GoodTools describe a modification in brackets after the base game's full
-        // name, which may hold " - " itself, as in "Pokemon - Crystal Version (USA) [Hack by Jane]".
-        // A bare "[Hack]" marks "Base - Hack" instead.
-        var describesModification = false
-        var recognizedGroups = Set<String>()
-        for (group, inParentheses) in groups {
-            // GoodTools codes: short regions in parentheses, dump flags in brackets.
-            if inParentheses, let names = goodToolsRegion(group) {
-                region = region ?? names
-                recognizedGroups.insert(group)
-                continue
+        var scan = Scan(base)
+        if legacy {
+            let start = base.firstIndex { $0 == "(" || $0 == "[" } ?? base.endIndex
+            scan.title = String(base[..<start])
+            scan.groups = captures(in: base, pattern: #"\(([^()]*)\)"#).map {
+                Group(text: spacedCredit($0), parenthesized: true)
+            } + captures(in: base, pattern: #"\[([^\[\]]*)\]"#).map {
+                Group(text: spacedCredit($0), parenthesized: false)
             }
-            if !inParentheses, let flag = goodToolsDumpFlag(group) {
-                // Trained, fixed and hacked dumps are modifications; the rest describe the copy,
-                // which hashing judges better than a tag.
-                if flag == .modified {
-                    isHack = true
-                    describesModification = true
-                }
-                recognizedGroups.insert(group)
-                continue
-            }
-            if inParentheses, group.range(of: #"^(?:M[0-9]+|PD|[0-9]{1,2})$"#, options: .regularExpression) != nil {
-                // A language count, public domain, or a download's copy number: none names a field.
-                recognizedGroups.insert(group)
-                continue
-            }
-            // A translation as GoodTools names it, "T+Eng1.03_Group", or as some releases do,
-            // "T-En by Jane v1.0" or "T-En v1.0 by Jane".
-            if let parts = optionalMatchGroups(
-                in: group,
-                pattern: #"(?i)^\s*T[+\-]([A-Za-z]{2,3})(?:\s+by\s+(.+?))?(?:\s+v("# + versionPattern + #"))?\s*$"#
-            ) ?? optionalMatchGroups(
-                in: group,
-                pattern: #"(?i)^\s*T[+\-]([A-Za-z]{2,3})\s+v("# + versionPattern + #")\s+by\s+(.+?)\s*$"#
-            ).map({ [$0[0], $0[2], $0[1]] }) ?? goodToolsTranslation(group), parts[1] != nil || parts[2] != nil {
-                translation = translation ?? parts[0]
-                author = author ?? parts[1]
-                version = version ?? parts[2]
-                isHack = true
-                describesModification = describesModification || !inParentheses
-                recognizedGroups.insert(group)
-                continue
-            }
-            // A hack as released: "Night patch by Jane v0.3", or "Hack by Jane" with no title of
-            // its own. In parentheses it needs a version or a hack word, so a credit such as
-            // "(Music by Izma)" isn't taken for one.
-            if let parts = optionalMatchGroups(
-                in: group,
-                pattern: #"(?i)^\s*(.+?)\s+by\s+(.+?)(?:\s+v("# + versionPattern + #"))?\s*$"#
-            ), let title = parts[0], let by = parts[1],
-               !inParentheses || parts[2] != nil
-                || title.range(of: #"(?i)\b(?:hack(?:ed)?|patch|fix|mod)\b"#, options: .regularExpression) != nil {
-                if title.range(of: #"(?i)^(?:ROM\s+)?Hack(?:ed)?$"#, options: .regularExpression) == nil {
-                    hackTitle = hackTitle ?? title
-                }
-                author = author ?? by
-                version = version ?? parts[2]
-                isHack = true
-                describesModification = describesModification || !inParentheses
-                recognizedGroups.insert(group)
-                continue
-            }
-            // A hack exported without an author: "[Nueva v1.0]", or "[Hack v1.3]" with no title.
-            if !inParentheses, let parts = optionalMatchGroups(
-                in: group,
-                pattern: #"^\s*(.+?)\s+v("# + versionPattern + #")\s*$"#
-            ), let title = parts[0] {
-                if title.range(of: #"(?i)^(?:ROM\s+)?Hack(?:ed)?$"#, options: .regularExpression) == nil {
-                    hackTitle = hackTitle ?? title
-                }
-                version = version ?? parts[1]
-                isHack = true
-                describesModification = true
-                recognizedGroups.insert(group)
-                continue
-            }
-            // A No-Intro date, "(2016-06-09)", which names a build as a date stamp does.
-            if let parts = optionalMatchGroups(in: group, pattern: #"^\s*((?:19|20)[0-9]{2})-?([0-9]{2})-?([0-9]{2})\s*$"#),
-               let year = parts[0], let month = parts[1], let day = parts[2], isDateVersion("\(year).\(month).\(day)") {
-                version = version ?? "\(year).\(month).\(day)"
-                recognizedGroups.insert(group)
-                continue
-            }
-            // A build named by a date and a word: "[unfinished 2026-12-23]".
-            if let parts = optionalMatchGroups(in: group, pattern: #"^\s*(.+?)\s+((?:19|20)[0-9]{2})-([0-9]{2})-([0-9]{2})\s*$"#),
-               let label = parts[0], let year = parts[1], let month = parts[2], let day = parts[3],
-               isDateVersion("\(year).\(month).\(day)") {
-                version = version ?? "\(year).\(month).\(day)"
-                status = status ?? canonicalStatus(label) ?? label
-                recognizedGroups.insert(group)
-                continue
-            }
-            let tokens = group.split(separator: ",", omittingEmptySubsequences: false)
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            if !tokens.isEmpty && tokens.allSatisfy({ regions.contains($0) }) {
-                region = region ?? tokens.joined(separator: ", ")
-                recognizedGroups.insert(group)
-            } else if !tokens.isEmpty && tokens.allSatisfy({ languages.contains($0) }) {
-                language = language ?? tokens.joined(separator: ", ")
-                recognizedGroups.insert(group)
-            }
-            if let value = captures(in: group, pattern: #"(?i)^\s*Rev(?:ision)?\s+([0-9]+|[A-Z])\s*$"#).first {
-                revision = revision ?? value
-                recognizedGroups.insert(group)
-            }
-            // Retail revisions are a number or a letter. Homebrew uses "Rev 0.2.0" for its version.
-            if let value = captures(in: group, pattern: #"(?i)^\s*Rev(?:ision)?\s+([0-9]+\.[0-9]+(?:\.[0-9]+){0,2}"# + versionSuffixPattern + #")\s*$"#).first {
-                version = version ?? value
-                recognizedGroups.insert(group)
-            }
-            // A dotted number needs no "v", unless it is a year and month as in "(1994.4)", and words
-            // after either name the variant: "[v1.2 beta]".
-            if let parts = optionalMatchGroups(in: group, pattern: #"(?i)^\s*v(?:er(?:sion)?)?\.?\s*("# + versionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#)
-                ?? optionalMatchGroups(in: group, pattern: #"^\s*(?!(?:19|20)[0-9]{2}\.[0-9]{1,2}\s*$)("# + dottedVersionPattern + #")(?:(?:\s+|_+(?=[A-Za-z]))(.+?))?\s*$"#) {
-                version = version ?? parts[0]
-                status = status ?? parts[1].map { canonicalStatus($0) ?? $0 }
-                recognizedGroups.insert(group)
-            }
-            if let value = firstCapture(in: group, patterns: [
-                #"(?i)^\s*Base(?:\s+(?:Game|Title))?\s*[:\-]\s*(.+?)\s*$"#,
-            ]) {
-                baseTitle = baseTitle ?? value
-                isHack = true
-                recognizedGroups.insert(group)
-            }
-            if let value = firstCapture(in: group, patterns: [
-                #"(?i)^\s*Hack(?:\s+Title)?\s*[:\-]\s*(.+?)\s*$"#,
-            ]) {
-                hackTitle = hackTitle ?? value
-                isHack = true
-                recognizedGroups.insert(group)
-            }
-            if let value = firstCapture(in: group, patterns: [
-                #"(?i)^\s*(?:Hack(?:ed)?\s+)?by\s+(.+?)\s*$"#,
-                #"(?i)^\s*Author(?:s)?\s*[:\-]\s*(.+?)\s*$"#,
-            ]) {
-                author = author ?? value
-                if group.range(of: #"(?i)^\s*Hack(?:ed)?\s+by\s+"#, options: .regularExpression) != nil {
-                    isHack = true
-                }
-                recognizedGroups.insert(group)
-            }
-            if let value = firstCapture(in: group, patterns: [
-                #"(?i)^\s*Translation(?:\s+Language)?\s*[:\-]\s*(.+?)\s*$"#,
-                #"(?i)^\s*(.+?)\s+Translation\s*$"#,
-                #"(?i)^\s*T[+\-]([A-Za-z]{2,3})\s*$"#,
-            ]) {
-                translation = translation ?? value
-                isHack = true
-                recognizedGroups.insert(group)
-            }
-            if let value = canonicalStatus(group) {
-                status = status ?? value
-                recognizedGroups.insert(group)
-            }
-            if group.range(of: #"(?i)^\s*(?:Aftermarket|Unl)\s*$"#, options: .regularExpression) != nil {
-                recognizedGroups.insert(group)
-            }
-            if group.range(
-                of: #"(?i)^\s*(?:(?:ROM\s+)?Hack|h[0-9]*)\s*$"#,
-                options: .regularExpression
-            ) != nil {
-                isHack = true
-                recognizedGroups.insert(group)
-            }
+            scan.remainder = String(base[start...])
+            scan.malformed = nil
         }
-        if let trailing, !recognizedGroups.contains(trailing) {
+        if scan.malformed != nil && scan.groups.isEmpty {
+            return FilenameMetadata(originalBaseName: originalBase, suggestedTitle: originalBase,
+                suggestedBuildName: "Original", normalizedFilename: filename, releaseKind: .standard,
+                confidence: .low, parentheticalGroups: [], bracketGroups: [], unknownGroups: [originalBase])
+        }
+        let parenthetical = scan.groups.filter(\.parenthesized).map(\.text)
+        let bracketed = scan.groups.filter { !$0.parenthesized }.map(\.text)
+        let title = joiningDottedWords(scan.title.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let text = trailingText(scan.remainder) {
+            scan.groups.append(Group(text: text, parenthesized: true, trailing: true))
+        }
+        let evidence = Resolution(scan.groups, legacy: legacy)
+        let isHack = evidence.isHack
+        let describesModification = evidence.describesModification
+        // A second decoding pass must not reinterpret an escaped literal percent sequence.
+        let escapedLiteral = decodedFilename != filename && decodedFilename.removingPercentEncoding.map { $0 != decodedFilename } == true
+        var preserveOriginal = evidence.preserveOriginal || scan.malformed != nil || escapedLiteral
+        var unknownGroups = evidence.unknown
+        if let malformed = scan.malformed { unknownGroups.append(malformed) }
+        var region = evidence.values[.region]
+        var language = evidence.values[.language]
+        let revision = evidence.values[.revision]
+        var version = evidence.values[.versionString]
+        var baseTitle = evidence.values[.baseTitle]
+        var hackTitle = evidence.values[.hackTitle]
+        let author = evidence.values[.author]
+        let translation = evidence.values[.translation]
+        var status = evidence.values[.status]
+        if let trailing = evidence.trailing {
             // The words after a tag hold the version, or say which build of it this is, as in
             // "Example [v1.0] night fix".
-            if version == nil, let stamp = versionStamp(in: "- \(trailing)") ?? dateStamp(in: "- \(trailing)") {
+            if version == nil, let stamp = versionStamp(in: "- \(trailing)", legacy: legacy) ?? dateStamp(in: "- \(trailing)", legacy: legacy) {
                 version = stamp.version
                 status = status ?? stamp.variant.map { canonicalStatus($0) ?? $0 }
-            } else if version != nil {
-                status = status ?? trailing
+            } else if version != nil && status == nil {
+                status = trailing
+            } else {
+                unknownGroups.append(trailing)
+                preserveOriginal = true
             }
         }
         // Homebrew releases commonly put an explicit numeric version at the end of the title.
         var cleanTitle: String
         if let suffixRange = title.range(of: #"(?i)\s+v"# + versionPattern + #"$"#, options: .regularExpression) {
             let suffix = title[suffixRange].trimmingCharacters(in: .whitespacesAndNewlines)
-            version = version ?? String(suffix.dropFirst())
+            let value = String(suffix.dropFirst())
+            if let version, value != version {
+                unknownGroups.append(suffix)
+                preserveOriginal = true
+            }
+            version = version ?? value
             cleanTitle = String(title[..<suffixRange.lowerBound])
         } else {
             cleanTitle = title
         }
         // A version word mid-name, as in "Moon-Garden-Coop-v5-Stability" or
         // "pixel-pond-live-0.3.0+live1": the words after it describe the variant.
-        if version == nil, let stamp = versionStamp(in: cleanTitle) {
+        if version == nil, let stamp = versionStamp(in: cleanTitle, legacy: legacy) {
             version = stamp.version
             status = status ?? stamp.variant.map { canonicalStatus($0) ?? $0 }
             cleanTitle = stamp.title
@@ -284,7 +345,7 @@ public enum FilenameMetadataParser {
         // Builds from game jams and nightlies are often stamped with a date, as in
         // "AeonMetalFighters_20261006_classic". The date becomes the version and the words after
         // it describe the variant.
-        if version == nil, let stamp = dateStamp(in: cleanTitle) {
+        if version == nil, let stamp = dateStamp(in: cleanTitle, legacy: legacy) {
             version = stamp.version
             status = status ?? stamp.variant
             cleanTitle = stamp.title
@@ -296,6 +357,8 @@ public enum FilenameMetadataParser {
         }
         // Region, language and system words end a joined name, as in "Pixel_Pond_GBC_World_En".
         if let tail = tagTail(in: cleanTitle, regions: regions, languages: languages) {
+            if let region, let other = tail.region, region != other { preserveOriginal = true }
+            if let language, let other = tail.language, language != other { preserveOriginal = true }
             region = region ?? tail.region
             language = language ?? tail.language
             cleanTitle = tail.title
@@ -316,6 +379,10 @@ public enum FilenameMetadataParser {
             hackTitle = hackTitle ?? cleanTitle
         }
 
+        if evidence.conflicts.contains(.versionString) { version = nil }
+        if evidence.conflicts.contains(.region) { region = nil }
+        if evidence.conflicts.contains(.language) { language = nil }
+        if evidence.conflicts.contains(.status) { status = nil }
         let metadata = BuildImportMetadata(
             region: region,
             language: language,
@@ -331,9 +398,8 @@ public enum FilenameMetadataParser {
             ? .romHack
             : (version == nil && status == nil ? .standard : .development)
         let suggestedTitle = (hackTitle ?? cleanTitle).isEmpty ? originalBase : (hackTitle ?? cleanTitle)
-        let unknownGroups = (parenthetical + bracketed).filter { !recognizedGroups.contains($0) }
         let confidence: NamingSuggestionConfidence
-        if releaseKind == .standard, metadata == BuildImportMetadata() {
+        if (!legacy && preserveOriginal) || (releaseKind == .standard && metadata == BuildImportMetadata()) {
             confidence = .low
         } else if isHack, baseTitle == hackTitle {
             confidence = .medium
@@ -341,14 +407,14 @@ public enum FilenameMetadataParser {
             confidence = .high
         }
         let suggestedBuildName = buildName(for: releaseKind, metadata: metadata)
-        let normalizedFilename = canonicalFilename(
+        let normalizedFilename = preserveOriginal ? filename : canonicalFilename(
             fileExtension: (decodedFilename as NSString).pathExtension.lowercased(),
             title: cleanTitle,
             metadata: metadata,
             unknownGroups: unknownGroups
         )
 
-        return FilenameMetadata(
+        var parsed = FilenameMetadata(
             originalBaseName: originalBase,
             suggestedTitle: suggestedTitle,
             suggestedBuildName: suggestedBuildName,
@@ -360,6 +426,8 @@ public enum FilenameMetadataParser {
             unknownGroups: unknownGroups,
             buildMetadata: metadata
         )
+        parsed.explicitFields = Set(evidence.values.keys).subtracting(evidence.uncertainFields)
+        return parsed
     }
 
     static func buildName(for kind: FilenameReleaseKind, metadata: BuildImportMetadata) -> String {
@@ -369,15 +437,23 @@ public enum FilenameMetadataParser {
         }
         if let revision = metadata.revision { parts.append("Rev \(revision)") }
         if let status = metadata.status { parts.append(status) }
-        if let translation = metadata.translation { parts.append("\(translation) Translation") }
+        if let translation = metadata.translation {
+            // Keep the display label stable across the GoodTools spelling used on export.
+            let label = goodToolsLanguage(for: translation) == "Eng" ? "En" : translation
+            parts.append("\(label) Translation")
+        }
         if parts.isEmpty, let region = metadata.region { parts.append(region) }
         if parts.isEmpty { return kind == .romHack ? "Hack" : "Original" }
         return parts.joined(separator: " · ")
     }
 
     /// A date version, "2026.10.06", reads as a date in a Build name: "2026-10-06".
-    static func isDateVersion(_ version: String) -> Bool {
-        version.range(of: #"^(?:19|20)[0-9]{2}\.(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12][0-9]|3[01])$"#, options: .regularExpression) != nil
+    static func isDateVersion(_ version: String, legacy: Bool = false) -> Bool {
+        guard version.range(of: #"^(?:19|20)[0-9]{2}\.(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12][0-9]|3[01])$"#, options: .regularExpression) != nil else { return false }
+        if legacy { return true }
+        let parts = version.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 3 else { return false }
+        return DateComponents(year: parts[0], month: parts[1], day: parts[2]).isValidDate(in: Calendar(identifier: .gregorian))
     }
 
     /// Words an all-lowercase name keeps in capitals: "mole_mania_dx" is "Mole Mania DX".
@@ -453,7 +529,7 @@ public enum FilenameMetadataParser {
 
     /// A credit joined by underscores, "Night_patch_by_Jane_v0.3", with its spaces back. Other tags
     /// keep their underscores, which GoodTools uses in "T+Eng1.03_Jane".
-    private static func spacedCredit(_ group: String) -> String {
+    static func spacedCredit(_ group: String) -> String {
         !group.contains(" ") && group.range(of: "_by_", options: .caseInsensitive) != nil
             ? group.replacingOccurrences(of: "_", with: " ") : group
     }
@@ -495,7 +571,12 @@ public enum FilenameMetadataParser {
     /// A "v" version word after at least one title word, separated by spaces or underscores, or by
     /// hyphens in a name that has no spaces, so "R-Type v2" keeps its title. The title words are
     /// joined with spaces, and the words after the version are the variant.
-    private static func versionStamp(in title: String) -> (title: String, version: String, variant: String?)? {
+    private static func versionStamp(in title: String, legacy: Bool) -> (title: String, version: String, variant: String?)? {
+        // A joined prerelease with build metadata must survive hyphen splitting.
+        if !legacy, let parts = firstMatchGroups(in: title, pattern: #"(?i)^(.+)[_-]v("# + dottedVersionPattern + #")$"#),
+           parts[1].contains("+") && parts[1].contains("-") {
+            return (parts[0], parts[1], nil)
+        }
         let words = joinedWords(title)
         guard words.count >= 2 else { return nil }
         // A bare number needs a dot to count, so "Mega Man 2" keeps its 2.
@@ -529,7 +610,7 @@ public enum FilenameMetadataParser {
     /// A date stamp after at least one title word, as "20261006" or "2026-10-06", separated by
     /// spaces or underscores, or by hyphens in a name that has no spaces, as in
     /// "brainrot-port-2026-10-14". Words after it are the variant.
-    private static func dateStamp(in title: String) -> (title: String, version: String, variant: String?)? {
+    private static func dateStamp(in title: String, legacy: Bool) -> (title: String, version: String, variant: String?)? {
         let words = joinedWords(title)
         guard words.count >= 2 else { return nil }
         for index in stride(from: words.count - 1, through: 1, by: -1) {
@@ -544,7 +625,7 @@ public enum FilenameMetadataParser {
                     || word.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil
             else { continue }
             let version = "\(digits.prefix(4)).\(digits.dropFirst(4).prefix(2)).\(digits.suffix(2))"
-            guard isDateVersion(version) else { continue }
+            guard isDateVersion(version, legacy: legacy) else { continue }
             var titleWords = Array(words[..<index])
             titleWords = capitalizedIfLowercase(titleWords, in: title)
             return (titleWords.joined(separator: " "), version, variantName(words[(index + dateWords.count)...], in: title))
