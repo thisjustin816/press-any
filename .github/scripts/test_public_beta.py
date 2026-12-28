@@ -15,7 +15,8 @@ def item(kind, identifier, **attributes):
 class Apple:
     def __init__(self):
         self.groups = [item("betaGroups", "public", name=GROUP, isInternalGroup=False,
-                            publicLinkEnabled=True, publicLink="link", hasAccessToAllBuilds=False)]
+                            publicLinkEnabled=True, publicLink="https://testflight.apple.com/join/Csv8kc87",
+                            hasAccessToAllBuilds=False)]
         self.apps = [item("apps", APP, bundleId=BUNDLE_ID)]
         self.builds = [item("builds", "maintenance", version="360.2", processingState="VALID",
                             expired=False, buildAudienceType="APP_STORE_ELIGIBLE",
@@ -27,6 +28,7 @@ class Apple:
         self.reviews = []
         self.posts = []
         self.conflict = False
+        self.next_page = None
 
     def request(self, method, path, body=None):
         resource = urlsplit(path).path
@@ -48,9 +50,14 @@ class Apple:
         assert method == "GET"
         if resource == "/builds":
             assert params == {"filter[app]": [APP], "filter[version]": ["360.2"]}
-        if resource == "/betaGroups" and "filter[builds]" in params:
-            assert params["filter[builds]"] == ["maintenance"]
-            return {"data": self.groups if self.assigned else []}
+        if resource == "/betaGroups":
+            assert params == {"filter[app]": [APP], "filter[name]": [GROUP]}
+        if resource == "/betaGroups/public/relationships/builds":
+            assert params == {"limit": ["200"]}
+            rows = [{"type": "builds", "id": "previous"}]
+            if self.assigned:
+                rows.append({"type": "builds", "id": "maintenance"})
+            return {"data": rows, "links": {"next": self.next_page}}
         if resource == "/betaAppReviewSubmissions":
             assert params == {"filter[build]": ["maintenance"]}
         return {"data": {
@@ -107,6 +114,21 @@ class PublicBetaTests(unittest.TestCase):
                 self.apply()
             self.assertFalse(self.apple.posts)
 
+    def test_replaced_public_link_between_preview_and_apply(self):
+        distribute(self.apple, "1.2.1", "360.2", GROUP)
+        self.apple.groups[0]["attributes"]["publicLink"] = "https://testflight.apple.com/join/Csv8kc87other"
+        with self.assertRaisesRegex(ValueError, "existing public"):
+            self.apply()
+        self.assertFalse(self.apple.posts)
+
+    def test_partial_relationship_page_blocks_even_when_target_is_present(self):
+        self.apple.next_page = "next"
+        for assigned in [True, False]:
+            self.apple.assigned = assigned
+            with self.assertRaisesRegex(ValueError, "Incomplete group membership"):
+                self.apply()
+        self.assertFalse(self.apple.posts)
+
     def test_assignment_must_be_visible_before_review(self):
         original = self.apple.request
 
@@ -141,8 +163,9 @@ class PublicBetaTests(unittest.TestCase):
         self.apple.external = READY
         self.apple.assigned = True
         self.apple.conflict = True
-        with self.assertRaises(HTTPError):
+        with self.assertRaises(HTTPError) as failure:
             self.apply()
+        failure.exception.close()
 
 
 if __name__ == "__main__":

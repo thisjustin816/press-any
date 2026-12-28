@@ -14,6 +14,7 @@ from appstoreconnect import BUNDLE_ID, client_from_environment
 
 APP = "6819330326"
 GROUP = "Public Beta"
+PUBLIC_LINK = "https://testflight.apple.com/join/Csv8kc87"
 TARGET = ("1.2.1", "360.2")
 # Upload job 161521500529, run 52228500833 attempt 2, release/1.2 at 823a1ff6.
 START = datetime.fromisoformat("2026-12-28T05:44:54+00:00")
@@ -48,7 +49,7 @@ def select(client, version, number, group):
     selected = one(query(client, "betaGroups", app=APP, name=group), "betaGroups")
     attrs = selected["attributes"]
     require(attrs["name"] == group and attrs["isInternalGroup"] is False
-            and attrs["publicLinkEnabled"] is True and attrs["publicLink"]
+            and attrs["publicLinkEnabled"] is True and attrs["publicLink"] == PUBLIC_LINK
             and attrs["hasAccessToAllBuilds"] is False, "Expected the existing public external group")
     build = one(query(client, "builds", app=APP, version=number), "builds")
     attrs = build["attributes"]
@@ -75,19 +76,22 @@ class State:
 
 
 def read(client, build, group):
-    groups = query(client, "betaGroups", app=APP, builds=build, name=GROUP)
-    if groups:
-        require(one(groups, "betaGroups")["id"] == group, "Group relationship mismatch")
+    members = client.request("GET", f"/betaGroups/{group}/relationships/builds?limit=200")
+    require(not members.get("links", {}).get("next"), "Incomplete group membership page")
+    rows = members["data"]
+    require(isinstance(rows, list) and all(row["type"] == "builds" and row["id"] for row in rows),
+            "Invalid build relationship")
+    assigned = any(row["id"] == build for row in rows)
     detail = client.request("GET", f"/builds/{build}/buildBetaDetail")["data"]["attributes"]
     external = detail["externalBuildState"]
     reviews = query(client, "betaAppReviewSubmissions", build=build)
     review = one(reviews, "betaAppReviewSubmissions") if reviews else None
     status = review["attributes"]["betaReviewState"] if review is not None else None
     require(review is None or status, "Review state unavailable")
-    print(f"Public Beta assigned={bool(groups)}, external={external}, review={status}")
+    print(f"Public Beta assigned={assigned}, external={external}, review={status}")
     require(external in APPROVED | PENDING | {READY} and status in
             {None, "WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED"}, "Apple eligibility or review blocker")
-    return State(bool(groups), external, status)
+    return State(assigned, external, status)
 
 
 def distribute(client, version, number, group_name, apply=False, preview_id=""):
