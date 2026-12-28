@@ -17,7 +17,7 @@ class Apple:
     def __init__(self):
         self.groups = [item("betaGroups", "public", name=GROUP, isInternalGroup=False,
                             publicLinkEnabled=True, publicLink="https://testflight.apple.com/join/Csv8kc87",
-                            hasAccessToAllBuilds=False)]
+                            publicLinkId="Csv8kc87", hasAccessToAllBuilds=False)]
         self.apps = [item("apps", APP, bundleId=BUNDLE_ID)]
         self.builds = [item("builds", "maintenance", version="360.2", processingState="VALID",
                             expired=False, buildAudienceType="APP_STORE_ELIGIBLE",
@@ -114,6 +114,28 @@ class PublicBetaTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.apply()
             self.assertFalse(self.apple.posts)
+
+    def test_explicit_null_uses_exact_membership_and_link_id(self):
+        attrs = self.apple.groups[0]["attributes"]
+        attrs["hasAccessToAllBuilds"] = None
+        for assigned in [True, False]:
+            self.apple.assigned = assigned
+            self.assertEqual(distribute(self.apple, "1.2.1", "360.2", GROUP).assigned, assigned)
+        attrs["publicLinkId"] = "other"
+        with self.assertRaisesRegex(ValueError, "publicLinkId"):
+            self.apply()
+        self.assertFalse(self.apple.posts)
+
+    def test_access_must_be_explicit_false_or_null(self):
+        attrs = self.apple.groups[0]["attributes"]
+        for value in [True, 0, "false", "null"]:
+            attrs["hasAccessToAllBuilds"] = value
+            with self.assertRaisesRegex(ValueError, "hasAccessToAllBuilds"):
+                self.apply()
+        del attrs["hasAccessToAllBuilds"]
+        with self.assertRaisesRegex(ValueError, "hasAccessToAllBuilds"):
+            self.apply()
+        self.assertFalse(self.apple.posts)
 
     def test_replaced_public_link_between_preview_and_apply(self):
         distribute(self.apple, "1.2.1", "360.2", GROUP)
