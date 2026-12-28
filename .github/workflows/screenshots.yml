@@ -8,18 +8,18 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: iPhone 17 Pro for the 6.1" and 6.3" slot App Store Connect asks for now; Pro Max for 6.9-inch, 14 Plus for 6.5-inch
+        description: iPhone 17 Pro for the 6.1" and 6.3" slot App Store Connect asks for now; Pro Max for 6.9-inch, 14 Plus for 6.5-inch; SE for layouts on the smallest screen
         type: choice
-        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPhone 14 Plus]
+        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPhone 14 Plus, iPhone SE (3rd generation)]
         default: iPhone 17 Pro
       roms:
         description: "hero, all, or comma-separated manifest tags and filenames"
         default: hero
         required: true
       shots:
-        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections and tags; import chooses where an import goes in a large library; version2 is Game Boy Advance play, rewind, palettes, borders, linking and shared recordings
+        description: listing is the ten App Store screenshots in order; summary is every screen and menu for review; every-rom adds each ROM's screens; collections walks through library collections and tags; import chooses where an import goes in a large library; version2 is Game Boy Advance play, rewind, palettes, borders, linking and shared recordings; journeys walks through the whole app, with accessibility audits
         type: choice
-        options: [listing, summary, every-rom, collections, import, version2]
+        options: [listing, summary, every-rom, collections, import, version2, journeys]
         default: listing
       appearance:
         description: Simulator appearance; both runs a light and a dark job side by side
@@ -55,7 +55,7 @@ jobs:
   screenshots:
     name: Simulator screenshots (${{ matrix.appearance }})
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -128,6 +128,7 @@ jobs:
               "iPhone 17 Pro": ((1206, 2622), "6.3-inch"),
               "iPhone 17 Pro Max": ((1320, 2868), "6.9-inch"),
               "iPhone 14 Plus": ((1284, 2778), "6.5-inch"),
+              "iPhone SE (3rd generation)": ((750, 1334), "4.7-inch"),
           }
           expected, slot = slots[os.environ["DEVICE"]]
 
@@ -148,7 +149,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots-${{ matrix.appearance }}${{ inputs.device == 'iPhone 14 Plus' && '-6.5-inch' || inputs.device == 'iPhone 17 Pro Max' && '-6.9-inch' || '-6.3-inch' }}${{ inputs.text_size == 'largest' && '-largest-text' || '' }}
+          name: screenshots-${{ matrix.appearance }}${{ inputs.device == 'iPhone 14 Plus' && '-6.5-inch' || inputs.device == 'iPhone 17 Pro Max' && '-6.9-inch' || inputs.device == 'iPhone SE (3rd generation)' && '-4.7-inch' || '-6.3-inch' }}${{ inputs.text_size == 'largest' && '-largest-text' || '' }}
           path: |
             screenshots/
             screenshots.log

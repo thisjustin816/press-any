@@ -16,7 +16,7 @@ struct MissingArtworkReviewView: View {
                         if let progress = model.progress {
                             ProgressView(value: Double(progress.checked), total: Double(max(progress.total, 1)))
                             Text("Checked \(progress.checked) of \(progress.total) Games")
-                        } else { ProgressView("Finding Artwork...") }
+                        } else { ProgressView("Finding Artwork…") }
                     } else if model.items.isEmpty, model.errorMessage == nil,
                               let progress = model.progress, progress.failed == 0, progress.serviceUnavailable == 0 {
                         Text("No artwork proposals found.")

@@ -11,9 +11,12 @@ struct SharedFile: Identifiable {
         case save
         case backup
         case recording
+        /// Several ROMs picked together, which `members` holds with the saves named after them.
+        case list
     }
 
     let id: UUID
+    /// The first member's file, for a list.
     let url: URL
     let originalFilename: String
     let kind: Kind
@@ -26,6 +29,22 @@ struct SharedFile: Identifiable {
     /// Chosen with Import Files, so a ROM goes straight to Import Review instead of offering Quick
     /// Play first.
     var opensImportReview = false
+    var members: [SharedFile] = []
+    /// Files picked with the members that couldn't be read, which the list names.
+    var refused: [RefusedFile] = []
+    /// How many files picked with the members open after the list, one at a time.
+    var followingCount = 0
+}
+
+struct RefusedFile: Identifiable {
+    let id = UUID()
+    let filename: String
+    let message: String
+}
+
+enum SharedArrival {
+    case file(SharedFile)
+    case failure(String)
 }
 
 enum SharedFileError: LocalizedError {
@@ -149,6 +168,50 @@ final class SharedFileInbox {
         return files
     }
 
+    /// What Import Files picked. Two or more ROMs open as one list, with the saves named after them,
+    /// and everything else follows by itself.
+    func receiveImports(_ urls: [URL]) -> [SharedArrival] {
+        var files: [SharedFile] = []
+        var refused: [RefusedFile] = []
+        for url in urls {
+            do {
+                files += try receiveAll(url).map { file in
+                    var file = file
+                    file.opensImportReview = true
+                    return file
+                }
+            } catch {
+                refused.append(RefusedFile(filename: url.lastPathComponent, message: error.localizedDescription))
+            }
+        }
+        let roms = files.filter { $0.kind == .rom }
+        guard roms.count > 1 else {
+            return files.map(SharedArrival.file) + refused.map { .failure($0.message) }
+        }
+        let owners = Self.saveOwners(among: files)
+        let members = roms + files.filter { owners[$0.id] != nil }
+        let memberIDs = Set(members.map(\.id))
+        let following = files.filter { !memberIDs.contains($0.id) }
+        var list = SharedFile(id: UUID(), url: roms[0].url, originalFilename: "", kind: .list)
+        list.members = members
+        list.refused = refused
+        list.followingCount = following.count
+        return [.file(list)] + following.map(SharedArrival.file)
+    }
+
+    /// The ROM each save goes with: the one it sat beside in a zip, or the one it's named after.
+    static func saveOwners(among files: [SharedFile]) -> [UUID: UUID] {
+        let roms = files.filter { $0.kind == .rom }
+        var owners = ImportBatch.ownerIDs(
+            ofSaves: files.filter { $0.kind == .save }.map { ($0.id, $0.originalFilename) },
+            among: roms.map { ($0.id, $0.originalFilename) }
+        )
+        for rom in roms {
+            if let save = rom.companionSaveFileID { owners[save] = rom.id }
+        }
+        return owners
+    }
+
     private static let variableMapFilenames: Set<String> = ["globals.i", "game_globals.i"]
 
     private static func archiveFolder(_ entry: ZipArchiveEntry) -> String {
@@ -202,6 +265,7 @@ final class SharedFileInbox {
     }
 
     func discard(_ file: SharedFile) {
+        file.members.forEach(discard)
         guard let directory = ownedDirectories.removeValue(forKey: file.id) else { return }
         try? store.removeIfExists(directory)
     }

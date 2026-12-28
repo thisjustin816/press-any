@@ -97,6 +97,16 @@ public final class EmulationSession: @unchecked Sendable {
     private let rewind = GameRewind()
     /// The moment rewinding began, to go back to if the save there can't be kept; nil while not rewinding.
     private var rewindStart: Data?
+    /// Where the game was before the last state was loaded, until it's used, the game restarts or the
+    /// session ends.
+    private var momentBeforeLoading: MomentBeforeLoading?
+
+    private struct MomentBeforeLoading {
+        let state: Data
+        /// The game's save as the loaded state left it, which tells whether the game has saved since.
+        let loadedBattery: Data
+    }
+
     /// Held while the game's save is written and while rewinding starts or ends, so a save can't be
     /// written from the middle of a rewind.
     private let batteryLock = NSRecursiveLock()
@@ -300,6 +310,7 @@ public final class EmulationSession: @unchecked Sendable {
             try newWorker.perform { [rewind] _ in rewind.removeAll() }
             lock.withLock {
                 rewindStart = nil
+                momentBeforeLoading = nil
                 worker = newWorker
                 activeContext = context
                 _runningHardwareModel = model
@@ -943,7 +954,10 @@ public final class EmulationSession: @unchecked Sendable {
     /// Whether the game has saved since its battery save was last written. A cartridge clock that
     /// only kept time isn't a save.
     private func batteryIsDirty(worker: SessionWorker) throws -> Bool {
-        let written = lock.withLock { lastWrittenBattery }
+        try batteryChanged(since: lock.withLock { lastWrittenBattery }, worker: worker)
+    }
+
+    private func batteryChanged(since written: Data, worker: SessionWorker) throws -> Bool {
         let battery = try currentSave(worker: worker)
         guard !battery.isEmpty else { return false }
         return try worker.perform { core in
@@ -1074,6 +1088,7 @@ public final class EmulationSession: @unchecked Sendable {
         }
         lock.withLock {
             latestFrame = nil
+            momentBeforeLoading = nil
             if let model, activeContext == context { _runningHardwareModel = model }
         }
     }
@@ -1148,6 +1163,29 @@ public final class EmulationSession: @unchecked Sendable {
         return kept?.profile
     }
 
+    /// Whether `undoLoadingState` can go back.
+    public var canUndoLoadingState: Bool { lock.withLock { momentBeforeLoading != nil } }
+
+    /// Puts the game back where it was before the last state was loaded, its save included, which the
+    /// next write takes to the profile. A save the game made since the load goes to the "<name> before
+    /// loading state" copy first. Stop the frame loop before calling this.
+    public func undoLoadingState() throws {
+        try requireUnlinked()
+        let (worker, _, _) = try snapshotActive()
+        guard let moment = lock.withLock({ momentBeforeLoading }) else { return }
+        try endRewind()
+        if try batteryChanged(since: moment.loadedBattery, worker: worker) {
+            _ = try safetyCopies.execute(of: flushBattery(), kind: .beforeLoadingState)
+        }
+        let battery = try currentSave(worker: worker)
+        do {
+            try load(worker: worker, restoringBattery: battery) { try worker.perform { try $0.deserializeState(moment.state) } }
+        } catch let failure as StateLoadFailure {
+            throw failure.underlying
+        }
+        lock.withLock { momentBeforeLoading = nil }
+    }
+
     private struct StateLoadFailure: Error {
         let underlying: Error
         let batteryRestored: Bool
@@ -1162,8 +1200,17 @@ public final class EmulationSession: @unchecked Sendable {
         context: LaunchContext,
         restoringBattery battery: Data
     ) throws {
-        do {
+        try load(worker: worker, restoringBattery: battery) {
+            let moment = try worker.perform { try $0.serializeState() }
             try stateService.load(saveState, worker: worker, context: context)
+            let loadedBattery = try currentSave(worker: worker)
+            lock.withLock { momentBeforeLoading = MomentBeforeLoading(state: moment, loadedBattery: loadedBattery) }
+        }
+    }
+
+    private func load(worker: SessionWorker, restoringBattery battery: Data, _ body: () throws -> Void) throws {
+        do {
+            try body()
         } catch {
             var restored = battery.isEmpty
             if !restored {
@@ -1238,6 +1285,7 @@ public final class EmulationSession: @unchecked Sendable {
             imageLease?.end()
             imageLease = nil
             latestFrame = nil
+            momentBeforeLoading = nil
             _state = .stopped
         }
     }

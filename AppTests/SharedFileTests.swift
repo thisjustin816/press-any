@@ -317,6 +317,127 @@ final class SharedFileTests: XCTestCase {
         }
     }
 
+    func testPickedROMsOpenAsOneListWithTheirSavesAndTheRestFollows() throws {
+        try withInbox { inbox, root, _ in
+            let files = ["Moon Garden.gb", "Moon Garden.sav", "Pixel Pond.gbc", "Other.sav", "Update.ips", "Readme.txt"]
+            let urls = try files.enumerated().map { index, name in
+                let url = root.appendingPathComponent(name)
+                try Data([UInt8(index)]).write(to: url)
+                return url
+            }
+            let arrivals = inbox.receiveImports(urls)
+            guard case .file(let list) = arrivals.first else { return XCTFail("the list opens first") }
+            XCTAssertEqual(list.kind, .list)
+            XCTAssertEqual(list.members.map(\.originalFilename), ["Moon Garden.gb", "Pixel Pond.gbc", "Moon Garden.sav"])
+            XCTAssertEqual(list.refused.map(\.filename), ["Readme.txt"])
+            XCTAssertEqual(list.followingCount, 2)
+            XCTAssertEqual(arrivals.dropFirst().map(filename), ["Other.sav", "Update.ips"])
+            inbox.discard(list)
+            for member in list.members { XCTAssertFalse(FileManager.default.fileExists(atPath: member.url.path)) }
+
+            let single = inbox.receiveImports(Array(urls.prefix(2)))
+            XCTAssertEqual(single.map(filename), ["Moon Garden.gb", "Moon Garden.sav"], "one ROM opens Import Review by itself")
+        }
+    }
+
+    func testAnImportListAddsBuildsToOneGameAndSkipsACopy() async throws {
+        try await withList([
+            ("Moon Garden v1.0.gb", 1), ("Moon Garden v1.1.gb", 2), ("Pixel Pond.gb", 3), ("Copy.gb", 3), ("Pixel Pond.sav", 9),
+        ]) { list, container in
+            await list.read()
+            XCTAssertEqual(list.rows.map(\.role), [
+                .onItsOwn, .build(of: list.rows[0].id), .onItsOwn, .sameFile(as: list.rows[2].id),
+            ])
+            XCTAssertEqual(list.importCount, 3)
+            XCTAssertTrue(list.hasSave(list.rows[2]))
+            let finished = await list.importChosen()
+            XCTAssertTrue(finished, list.rows.compactMap { $0.failure ?? $0.warning }.joined())
+
+            let games = try container.repositories.games.fetchGames()
+            XCTAssertEqual(Set(games.map(\.primaryTitle)), ["Moon Garden", "Pixel Pond"])
+            let garden = try XCTUnwrap(games.first { $0.primaryTitle == "Moon Garden" })
+            let builds = container.builds(in: garden.id)
+            XCTAssertEqual(Set(builds.map(\.versionString)), ["1.0", "1.1"])
+            let pond = try XCTUnwrap(games.first { $0.primaryTitle == "Pixel Pond" })
+            XCTAssertEqual(container.builds(in: pond.id).count, 1)
+            XCTAssertEqual(try container.repositories.saveProfiles.fetchSaveProfiles(gameID: pond.id).map(\.displayName), ["Pixel Pond"])
+        }
+    }
+
+    func testAnImportListLeavesOutWhatIsUntickedAndKeepsGamesApartWhenAsked() async throws {
+        try await withList([("Moon Garden v1.0.gb", 1), ("Moon Garden v1.1.gb", 2), ("Pixel Pond.gb", 3)]) { list, container in
+            await list.read()
+            list.setIncluded(false, list.rows[2].id)
+            list.setSeparate(true, list.rows[1].id)
+            XCTAssertEqual(list.rows[1].role, .onItsOwn)
+            XCTAssertTrue(list.leavesSomethingOut)
+            XCTAssertEqual(list.importCount, 2)
+            _ = await list.importChosen()
+            XCTAssertEqual(try container.repositories.games.fetchGames().map(\.primaryTitle), ["Moon Garden", "Moon Garden"])
+        }
+    }
+
+    func testAnImportListGoesOnPastAFileItCannotRead() async throws {
+        try await withList([("Broken.gb", nil), ("Pixel Pond.gb", 3)]) { list, container in
+            await list.read()
+            XCTAssertNotNil(list.rows[0].failure)
+            let finished = await list.importChosen()
+            XCTAssertFalse(finished, "the list stays to name the file")
+            XCTAssertEqual(list.phase, .finished)
+            XCTAssertEqual(list.importedCount, 1)
+            XCTAssertEqual(try container.repositories.games.fetchGames().map(\.primaryTitle), ["Pixel Pond"])
+        }
+    }
+
+    func testAnImportListNeverReplacesAGamesPreferredSave() async throws {
+        try await withList([("Moon Garden v1.0.gb", 1), ("Pixel Pond.gb", 3), ("Pixel Pond.sav", 9)]) { list, container in
+            await list.read()
+            _ = await list.importChosen()
+            let pond = try XCTUnwrap(try container.repositories.games.fetchGames().first { $0.primaryTitle == "Pixel Pond" })
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let urls = try [("Pixel Pond v2.gb", rom(4)), ("Pixel Pond v3.gb", rom(5)), ("Pixel Pond v2.sav", Data(repeating: 8, count: 0x2000))].map {
+                let url = folder.appendingPathComponent($0.0)
+                try $0.1.write(to: url)
+                return url
+            }
+            guard case .file(let file) = container.sharedFileInbox.receiveImports(urls).first else { return XCTFail("no list") }
+            let second = ImportListModel(list: file, container: container)
+            await second.read()
+            second.rows[0].review?.destination = .existing(pond.id)
+            _ = await second.importChosen()
+            let saves = try container.repositories.saveProfiles.fetchSaveProfiles(gameID: pond.id)
+            let preferred = try container.repositories.games.fetchGame(id: pond.id)?.preferredSaveProfileID
+            XCTAssertEqual(saves.count, 2)
+            XCTAssertEqual(saves.first { $0.id == preferred }?.displayName, "Pixel Pond")
+        }
+    }
+
+    private func filename(_ arrival: SharedArrival) -> String? {
+        if case .file(let file) = arrival { file.originalFilename } else { nil }
+    }
+
+    private func rom(_ mark: UInt8) -> Data { Data(repeating: 0, count: 0x7fff) + [mark] }
+
+    /// Opens the import list on files picked together; a ROM without a mark is empty.
+    private func withList(
+        _ files: [(name: String, mark: UInt8?)],
+        _ body: @MainActor (ImportListModel, AppContainer) async throws -> Void
+    ) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root.appendingPathComponent("Library"))
+        let urls = try files.map { file in
+            let url = root.appendingPathComponent(file.name)
+            let bytes = file.mark.map { file.name.hasSuffix("sav") ? Data(repeating: $0, count: 0x2000) : rom($0) }
+            try (bytes ?? Data()).write(to: url)
+            return url
+        }
+        guard case .file(let list) = container.sharedFileInbox.receiveImports(urls).first else { return XCTFail("no list") }
+        try await body(ImportListModel(list: list, container: container), container)
+    }
+
     /// A zip whose entries are stored uncompressed, which is enough to test the inbox; the reader's
     /// own tests cover deflate.
     private func storedZip(_ files: [(String, Data)]) -> Data {

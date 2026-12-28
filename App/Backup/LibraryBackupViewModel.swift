@@ -65,6 +65,12 @@ final class LibraryBackupViewModel: ObservableObject {
         isLoading = false
     }
 
+    private static let lastBackupKey = "library.lastBackup"
+
+    /// When this iPhone last finished a Library Backup. It isn't part of a backup, since a restored
+    /// library hasn't been backed up where it is now.
+    static func lastBackup() -> Date? { UserDefaults.standard.object(forKey: lastBackupKey) as? Date }
+
     func export() async {
         guard canExport else { return }
         isExporting = true
@@ -89,6 +95,7 @@ final class LibraryBackupViewModel: ObservableObject {
                     includeROMs: includeROMs, gameID: gameID, progress: onProgress)
             }.value
             progress = 1
+            if gameID == nil { UserDefaults.standard.set(Date(), forKey: Self.lastBackupKey) }
         } catch { errorMessage = error.localizedDescription }
     }
 }

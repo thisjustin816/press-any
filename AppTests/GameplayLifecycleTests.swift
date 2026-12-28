@@ -722,7 +722,7 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(action.accessibilityIdentifier, "printer.viewPrint")
 
         gameplay.printerStatus.showActivity(.receiving)
-        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print...", shortText: "Printing", spokenText: "Receiving print..."))
+        XCTAssertEqual(logo.activity, GameMenuActivity(kind: .printing, text: "Receiving print…", shortText: "Printing", spokenText: "Receiving print…"))
         XCTAssertTrue(action.isHidden, "a printer at work has nothing to act on")
         gameplay.printerStatus.dismissReadyPrint()
         XCTAssertNil(logo.activity)
@@ -1521,6 +1521,10 @@ final class GameplayLifecycleTests: XCTestCase {
         monitor.onInputChanged?(.init(l: true))
         XCTAssertEqual(runtime.loaded, saved)
         XCTAssertTrue(gameplay.isRunningFrames)
+        gameplay.undoLoadedState?()
+        XCTAssertEqual(runtime.undid, 1)
+        XCTAssertNil(gameplay.undoLoadedState, "one load has one Undo")
+        XCTAssertTrue(gameplay.isRunningFrames)
     }
 
     func testShouldersStayLAndRInAGameBoyAdvanceGame() {
@@ -1859,6 +1863,8 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
         refreshesBeforeLoad = pictureRefreshes
         loaded = saveState
     }
+    private(set) var undid = 0
+    func undoLoadingState() throws { undid += 1 }
     func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
     func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? { throw NotRunning() }
     func thumbnailData(for state: SaveState) -> Data? { nil }

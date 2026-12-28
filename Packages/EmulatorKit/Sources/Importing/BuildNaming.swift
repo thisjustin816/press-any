@@ -121,9 +121,9 @@ public struct BuildNameSuggestion: Identifiable, Equatable, Sendable {
 
 /// Applies the import naming rules to Builds already in the library. It suggests a name only where
 /// the current one looks generated: one still carrying URL escapes, one that is just the source
-/// filename, "Original" or the parser's generic "Hack" with a date added, or one an earlier Build
-/// in the same Game already has. The first Build's "Original", and a lone "Hack", are already the
-/// right name.
+/// filename, "Original" or the parser's generic "Hack" with a date added, the day an untagged Build
+/// was added when its filename gives a better name, or one an earlier Build in the same Game
+/// already has. The first Build's "Original", and a lone "Hack", are already the right name.
 public struct BuildNameSuggester: Sendable {
     private let games: any GameRepository
     private let builds: any BuildRepository
@@ -151,7 +151,12 @@ public struct BuildNameSuggester: Sendable {
                 let filename = try sourceFilename(of: build)
                 let current = build.displayName
                 let repeatsEarlier = settled.contains { $0.caseInsensitiveCompare(current) == .orderedSame }
+                let parsedName = filename.map { FilenameMetadataParser.parse(filename: $0).suggestedBuildName }
+                let isDayAdded = parsedName.map {
+                    $0 != "Original" && Self.isDayAdded(current, date: build.createdAt, unlessNamed: $0, timeZone: timeZone)
+                } == true
                 let looksGenerated = BuildNaming.hasPercentEscapes(current)
+                    || isDayAdded
                     || Self.isGeneric(current)
                     || filename.map { Self.isFilename(current, of: $0) } == true
                     || repeatsEarlier
@@ -159,8 +164,7 @@ public struct BuildNameSuggester: Sendable {
                     settled.append(current)
                     continue
                 }
-                let base = filename.map { FilenameMetadataParser.parse(filename: $0).suggestedBuildName }
-                    ?? (current.removingPercentEncoding ?? current)
+                let base = parsedName ?? (current.removingPercentEncoding ?? current)
                 // "Original" and "Hack" with nothing better in the filename stay, unless an earlier
                 // Build has them. An "Original" after any earlier Build is a later revision.
                 guard base != current || repeatsEarlier || (base == "Original" && !settled.isEmpty) else {
@@ -197,6 +201,14 @@ public struct BuildNameSuggester: Sendable {
 
     private static func isGeneric(_ name: String) -> Bool {
         ["Original", "Hack"].contains { name == $0 || name.hasPrefix("\($0) · ") }
+    }
+
+    /// Whether a name is the day an untagged Build was added, with or without the time, and not a
+    /// date its own filename gives.
+    private static func isDayAdded(_ name: String, date: Date, unlessNamed parsed: String, timeZone: TimeZone) -> Bool {
+        let day = date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
+        guard name == day || name.hasPrefix("\(day) ") else { return false }
+        return !parsed.hasPrefix(day)
     }
 
     private static func isFilename(_ name: String, of filename: String) -> Bool {

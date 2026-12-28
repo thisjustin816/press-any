@@ -101,7 +101,7 @@ Open items in each area are in the table, finished ones on the line under it.
 |---|---|---|---|
 | done | TestFlight then App Store release path (signing, rights, disclosures gate) | v1.0 | TestFlight upload on every main build; a GitHub pre-release adds its build to the public group and submits it for Beta App Review, with notes since the previous release (docs/testflight.md); v1.0, submitted with the Plus purchase, is published on the App Store; App Store submission stays manual, and Tag release publishes the stable GitHub release at the published build's commit; the What's New workflow writes a version's App Store What's New from `docs/app-store/whats-new/` |
 | done | Timed States, a Plus feature | v1.0 | Off or every 1/2/5/10 minutes of running wall time, inherited at App/System/Game/Build; shares Auto State history and pinned retention, stops without Plus, and excludes Quick Play. Clock, persistence, backup and app tests cover it; device check in docs/mvp-verification.md |
-| done | Minimal first-launch onboarding (Import, Quick Play, saves/storage, opt-ins) | v1.0 | a one-time welcome screen covers the library, Builds, saves, Quick Play, the game menu and exports, and Settings reopens it; the first game shows "Tap Press Any for the menu" once. v1.0 has nothing to opt into: crash reports and usage counts (v2.0) bring their own opt-in screens, and Developer Mode its introductions |
+| done | Minimal first-launch onboarding (Import, Quick Play, saves/storage, opt-ins) | v1.0 | a one-time welcome screen says how to add a game, what the library keeps and how to open the game menu; How Press Any Works and What's New are in Settings; the first game shows "Tap Press Any for the menu" once. v1.0 has nothing to opt into: crash reports and usage counts (v2.0) bring their own opt-in screens, and Developer Mode its introductions |
 | missing | Developer Mode toggle (Advanced -> Developer Mode) gating dev tools | v2.0 | none |
 | done | Landscape gameplay | v1.0 | Gameplay-only rotation and the inheritable Orientation setting (Automatic, Portrait, Landscape); Game Boy uses a safe-area-aware GBA layout with the menu centered horizontally between the bezel and screen edge, its bottom aligned with the bezel, and a taller viewport. Playtiles fits two clockwise-turned 40 mm bodies and their guides close to the game picture, with at least eight points of clearance. Each compact T-shaped guide joins the original center indent nub to rounded shoulders above and below it, long enough to extend past the Dynamic Island. Both bodies stay inside the phone's edges, reducing the picture when needed, with the menu centered beneath it and remapped buttons (right D-pad Up/Right = A, Left/Down = B). Library and sheets stay portrait. Geometry and input regressions cover both layouts |
 | missing | Root docs CONTRIBUTING/SECURITY/PRIVACY/CoC/trademark, DCO signoff | v2.0 | only LICENSE, THIRD_PARTY_NOTICES.md, AGENTS.md, README.md |
@@ -228,7 +228,7 @@ Done: Search by primary title and Game aliases.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| done | Automatic No-Intro / ROM-hack naming and structured fields | v1.0 | conservative filename suggestions, hack/base titles, authors, translation/status, confidence and concise Build names are implemented across ROM import, Quick Play promotion and patch-created Builds; the parser recognizes numbered development flags and Sample, Kiosk and Debug, drops Aftermarket and Unl, and reads GoodTools names: short regions, versions, dump codes and `[T+Eng1.03_Group]` translations; dates in joined names and No-Intro's `(2000-02-21)` name the Build, and every exported name reads back as the same fields; a repeated name gains the date the Build was added; Suggest Names reviews existing Build names and regional Game titles |
+| done | Automatic No-Intro / ROM-hack naming and structured fields | v1.0 | conservative filename suggestions, hack/base titles, authors, translation/status, confidence and concise Build names are implemented across ROM import, Quick Play promotion and patch-created Builds; the parser recognizes numbered development flags and Sample, Kiosk and Debug, drops Aftermarket and Unl, and reads GoodTools names: short regions, versions, dump codes and `[T+Eng1.03_Group]` translations; dates in joined names and No-Intro's `(2000-02-21)` name the Build; versions are read in dotted names, after other tags and in names a download changed, and every exported name reads back as the same fields; a repeated name gains the date the Build was added; Suggest Names reviews existing Build names and regional Game titles |
 | missing | Filename parsing tuned against a broader real-world corpus | v2.0 |  |
 | done | Header read/validate/display, no editing | v1.0 | GBROMHeaderParser validates header + global checksum; Import Review shows the checksum warning and a Build's Technical Info shows a read-only Header section: title, color support, named cartridge type, ROM and RAM size, revision number, and both checksums as Valid or Invalid |
 | done | Normalized No-Intro / ROM-hack filename suggestion | v1.0 | shown in Import Review and used for ROM export: No-Intro's name for a known dump with GoodTools' `[!]` or `[b]`, otherwise No-Intro order and spelling, with a hack's own bracket and GoodTools' translation tag for modifications; original filenames are kept, and renaming the stored file is the v2.0 row below |
@@ -253,17 +253,17 @@ altering a ROM.
 |---|---|---|---|
 | done | Files default-open handling with another emulator installed | v1.0 | Owner/Viewer declarations for .gb/.gbc/.ips/.bps; cited Delta, Provenance, SameBoy and RetroArch ROM identifiers accepted (see product.md, Shared files); hosted app test covers rank, role, extensions and identifiers; the Files tap and Share > Press Any checks passed on device alongside another emulator; iOS chooses the default between claiming apps |
 | partial | ZIP + 7z with archive safety (size limits, traversal, password detect) | v2.0 | shared zips open each ROM, patch and save inside, read in memory with the system zlib (stored and deflate, per-kind size limits, CRC checked, encrypted and Zip64 refused; other entries and links skipped); 7z remains |
-| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; broader grouping remains |
+| partial | Multi-asset analysis/grouping (ROMs, patches, saves, art, manuals, README/changelog, variable maps) | v2.0 | v1.1 ZIP folders with one ROM and one `globals.i` or `game_globals.i` offer an exact-Build variable-map attachment in Import Review; ambiguous folders stay manual; v2.0 imports a picked save with the ROM it's named after; broader grouping remains |
 | partial | Duplicate ROM still inspects new saves/art/manuals/patches | v2.0 | duplicate path repairs the blob and can attach a matching ZIP globals file; other companions remain |
-| partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal in its second section; packaged comparison remains |
+| partial | Visual artwork comparison (existing/fetched/packaged) in review | v2.0 | manual Check for New Artwork shows current and fetched images; Import Review shows the automatic proposal on its first page; packaged comparison remains |
 | missing | Import while playing -> "New Build Ready" Switch Now/Later; Developer "Restart into New Build" | v2.0 |  |
-| missing | Multiple ROMs attached to one Game in one flow | v2.0 |  |
+| done | Multiple ROMs attached to one Game in one flow | v2.0 | Import Files opens two or more ROMs as one list; those of the same No-Intro family, or the same system and title, join one Game, and each row opens its Import Review |
 
 Done: Share Sheet / Open In for ROMs, patches and `.sav`/`.srm` saves, with the Quick Play or
 Import choice on open, a Game/base Build choice for patches and a Game choice for saves; Owner rank with Viewer copy imports, imported format
 declarations only, and compatibility identifiers from the public plists cited in product.md;
 Analyze -> ImportPlan -> Review -> transactional Commit; Game artwork from Photos or Files in
-Import Review, with an automatic proposal in the second section and a per-import opt-out; Files picker for .gb/.gbc; .sav and
+Import Review, with an automatic proposal and a per-import opt-out; Files picker for .gb/.gbc; .sav and
 .ips/.bps from Game detail; Exact duplicate: no second blob/Build, shows it's already there,
 re-import repairs damaged file; New Game vs Add Build choice, reviewable Base/Preferred suggestions
 (a file No-Intro doesn't know defaults to both unless its version is older than the Base's;
@@ -540,7 +540,7 @@ The Press Any button closes the menu into a capsule preview of itself, against a
 | missing | Multiple typed assets (box front/back, cart, title, screenshots, logo, fan) | v2.0 |  |
 | missing | Non-destructive crop/reposition | v2.0 |  |
 | done | Manual "Check for New Artwork"; cache only selected primary | v1.1 | current/fetched preview with explicit Use Artwork and Cancel; works with automatic lookups off; no persistent HTTP cache |
-| done | Grouped Library settings | v1.1 | one Library page with Preferences, Organization, Files, and Backup and Restore; Artwork contains its import setting and the Find Missing Artwork review |
+| done | Grouped Library settings | v1.1 | one Library page with Backup and Restore first, then Preferences, Organization, and Files; Artwork contains its import setting and the Find Missing Artwork review |
 | done | Find Missing Artwork across the library | v1.1 | Settings > Library > Artwork; includes Games hidden by search/filters; progress, image previews and per-Game acceptance before saving; Cancel discards temporary proposals; works with import-time lookups off; preserves existing artwork; proposes previously removed artwork for explicit acceptance; newer choices and removals during search or review win |
 | done | Artwork provenance (provider, URL, fetch time, rights) | v1.1 | kept in ManagedAsset.provenanceJSON with inherited base name; backup/restore and artwork copies preserve it |
 
@@ -671,7 +671,7 @@ Nothing open.
 | missing | Narrow Save Profile overlay (cheats, RTC, autoresume, rewind) | v2.0 |  |
 
 Done: Resolver App -> System -> Game -> Build, only explicit overrides stored, inherited source
-shown, Reset to Inherited; Implemented keys; Settings screens for App, System (Game Boy, Game Boy
+shown, a choice that clears an override; Implemented keys; Settings screens for App, System (Game Boy, Game Boy
 Color), Game and Build; App Settings as Display, Controls and Playing pages with Systems pages, Library
 and About lists, and the scoped form grouped the same way with each setting's source under its
 name.

@@ -18,8 +18,8 @@ repository round-trips, lifecycle playtime and move/copy behavior. The checks be
 Verify with a user-supplied legal ROM:
 
 - [x] Generate/open the iOS project from a clean checkout.
-- [x] A fresh install opens on the welcome screen, in Light and Dark Mode and at the largest text size; Get Started or a swipe down leaves the library, and later launches skip it. Settings > How Press Any Works shows it again.
-- [ ] Updating from v1.0 shows the welcome screen once more with the "Games Look Different" note at the top; a fresh v1.1 install and Settings > How Press Any Works show it without the note.
+- [x] A fresh install opens on the welcome screen, in Light and Dark Mode and at the largest text size; Get Started or a swipe down leaves the library, and later launches skip it. Settings > How Press Any Works explains more.
+- [ ] Updating from an earlier version opens on the library, with no welcome screen. In Settings, What's New has a dot, opens with this version's notes first, and has no dot afterward. On a fresh install the row never has the dot.
 - [x] Launch a GB game and a GBC game through SameBoy with correct colors, orientation, native speed and audio.
 - [x] Touch input works with acceptable latency.
 - [x] With Game Boy selected and Controller Theme set to Classic, slide a thumb around the D-pad in portrait and both landscape orientations: cardinals stay clean, diagonals engage only near the corners, and sliding back to a cardinal or the center releases the diagonal without lifting.
@@ -53,6 +53,7 @@ Verify with a user-supplied legal ROM:
 - [x] Keep a protected Japan-titled Game holding a USA release under the default order: import never proposes replacing its title. Settings > Library > Suggest Names shows its current title, proposed USA title and release region above Build names; homebrew and Games already titled by their best release get no Game suggestion. Cancel changes nothing. Accept one title, edit another and skip a third, then Rename and relaunch: accepted titles keep the old title as an alias and allow later regional import proposals, edited titles stay protected, skipped Games stay unchanged, and every Preferred Build stays put. Existing Build name suggestions still accept, edit and skip as before. With neither kind to suggest, the empty state says Game titles and Build names look right.
 - [x] Keep regional releases of one family in separate Games. Settings > Library > Suggest Game Merges lists them. Close the review and verify nothing changed; reopen, choose a subset, survivor and title, and Merge. Reopen the app: selected Builds keep their identities, lineage, states and Save Profiles, the survivor keeps its artwork or receives available source artwork, and unselected Games stay separate. A group with duplicate images refuses the move before any Game is merged.
 - [x] Import an unknown ROM and choose Match Game. Search the library and No-Intro data, including a base ROM absent from the library, and mark it as a hack or another Build. Before Import, the library is unchanged; after Import and relaunch, the recorded base game remains visible and verification stays Unknown. Import the base later: review offers the Game and Base mark; cancel or decline leaves them alone, and confirming links the clean Base without replacing the hack's lineage. With several Games recording that base, choose the destination explicitly.
+- [ ] In Import Files, pick four or more ROMs in Files: two builds of one homebrew game, one already in the library, a new one with a save of the same name, and a `.txt` file. One list opens: each row names the version in its filename, the second build reads "Another Build of" the first, the one you have reads "Already in your library", the new one reads "with its save", and the text file is named under Couldn't Be Opened. Untick one and the button counts the rest. Tap one, change its title, and Done keeps it. Import: the progress counts up, the Games appear with their Builds, and the save plays.
 - [ ] After matching a base game in Import Review, choose Match Game… again, in Import Review and in Quick Play's Add to Library: the search opens and stays open.
 - [x] Import a ROM with metadata tags, such as `Example (Europe) (En,Fr) (Rev A) [v1.10].gb`. Correct or clear Build Details in review. Reopen the app and confirm Technical Info shows the chosen values.
 - [x] Open a Build's Technical Info > Metadata Details and edit a field with a recorded offered value. Relaunch the app: the saved value remains, the source reads You, and the earlier offered value is kept.
@@ -289,8 +290,8 @@ These checks cover the Capture submenu.
 
 ## Automatic artwork device checks
 
-- [ ] Settings opens Library as one page with Preferences, Organization, Files, and Backup and
-  Restore groups. Artwork contains its import toggle and Find Missing Artwork. Suggest Names,
+- [ ] Settings opens Library as one page with Backup and Restore, Preferences, Organization, and
+  Files groups. After Back Up Library, the first group names the time of the last backup. Artwork contains its import toggle and Find Missing Artwork. Suggest Names,
   Suggest Game Merges, file checking, Recently Deleted and backup/restore still open their tools.
   Resume a kept Quick Play session from Storage: Settings closes and gameplay opens.
 
@@ -304,8 +305,8 @@ These checks cover the Capture submenu.
   and acceptance controls are readable with VoiceOver and the largest text size. Change a
   Game's artwork, remove it, or change its Preferred Build while review is open: accepting the
   stale proposal keeps the later choice and reports the skipped change.
-- [ ] Import Review shows Artwork second, after Destination and before Match Game or Build
-  Details, for recognized and unknown ROMs. With automatic artwork on, wait for the proposed
+- [ ] Import Review's first page shows Artwork after the destination, for recognized and unknown
+  ROMs, and its row opens the choices. With automatic artwork on, wait for the proposed
   image and inspect its source; Import saves that image. Replace it from Photos or Files:
   the manual image wins. Remove the proposal: import stays blank without another lookup.
   Change destination or base match during a slow lookup: its late result is discarded. Cancel:

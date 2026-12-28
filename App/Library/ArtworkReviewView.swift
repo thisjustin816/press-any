@@ -15,7 +15,7 @@ struct ArtworkReviewView: View {
         NavigationStack {
             Form {
                 if loading {
-                    Section { ProgressView("Finding Artwork...") }
+                    Section { ProgressView("Finding Artwork…") }
                 } else if let provided, let image = UIImage(data: provided.data) {
                     if let game = try? container.repositories.games.fetchGame(id: gameID),
                        let url = container.artworkURL(for: game) {

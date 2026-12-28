@@ -89,8 +89,6 @@ struct LibraryView: View {
     /// Files chosen with Import Files, handled as if shared to the app.
     let onImportFiles: ([URL]) -> Void
 
-    private let importCoordinator: ImportCoordinator
-
     init(
         container: AppContainer,
         onPlay: @escaping (LaunchContext, LaunchStart) -> Void,
@@ -103,12 +101,6 @@ struct LibraryView: View {
         self.onQuickPlay = onQuickPlay
         self.onResumeQuickPlay = onResumeQuickPlay
         self.onImportFiles = onImportFiles
-        let coordinator = ImportCoordinator(
-            analyzer: container.importAnalyzer,
-            committer: container.importCommitter,
-            assetStore: container.fileStore
-        )
-        importCoordinator = coordinator
         _model = StateObject(wrappedValue: LibraryViewModel(
             gameRepository: container.repositories.games,
             buildRepository: container.repositories.builds,
@@ -857,20 +849,7 @@ struct LibraryView: View {
     /// Opens Import Review for a ROM directly, as the screenshot scenes do.
     private func openImportReview(at url: URL) {
         do {
-            let analysis = try importCoordinator.analyzeROM(at: url)
-            let reviewModel = ImportReviewViewModel(
-                analysis: analysis,
-                games: model.games,
-                coordinator: importCoordinator,
-                existingBuilds: { container.builds(in: $0) },
-                artworkURL: { container.artworkURL(for: $0) },
-                setArtwork: { _ = try container.gameArtwork.set(gameID: $0, imageData: $1, fileExtension: $2) },
-                fetchArtwork: container.fetchArtworkAfterImport,
-                proposeArtwork: container.proposeImportArtwork,
-                applyArtworkProposal: container.applyImportArtworkProposal,
-                knownDumps: container.knownDumps,
-                releasePreference: (try? ReleasePreferenceStore(store: container.repositories.settings).load()) ?? ReleasePreference()
-            )
+            let reviewModel = try container.importReview(of: container.importAnalyzer.analyzeROM(at: url, targetGameID: nil))
             importReview = ImportReviewPresentation(model: reviewModel)
         } catch {
             model.report("Couldn’t read \(url.lastPathComponent): \(error.localizedDescription)")

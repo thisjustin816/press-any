@@ -130,7 +130,7 @@ Plus follows these rules:
   filter plays as Off, Timed States stops writing, Keep Auto States reads 1, a stored print
   background shows and exports as Transparent, and Keep Prints reads 10.
 - Losing Plus, through a refund, a revocation or leaving Family Sharing, deletes nothing at that
-  moment. The next Auto State write prunes to the latest unpinned one, as pruning always does, and
+  moment. The next Auto State write keeps the latest unpinned one and moves the rest to Recently Deleted, and
   a Game's next print moves its unpinned prints past the latest 10 to Recently Deleted. The
   chosen app icon stays until the player changes it, since iOS shows an alert for every icon
   change; the picker just locks.
@@ -328,8 +328,8 @@ not treat them as files.
 - A mismatch with no matching pending hash can still be a good save, such as one written by an
   older version that closed before recording it, so the stopped launch asks: Use It Anyway, Start a
   New Save, or Cancel. Use It Anyway first keeps the file as found in "<profile> before playing",
-  then records it as the profile's save and starts the game. The alert also points to Replace Save
-  from File.
+  then records it as the profile's save and starts the game. The alert also points to Replace
+  from File on the Game's page.
 - Launch rehashes the ROM and patches it's about to use. Settings > Check Library Files rehashes
   every ROM and patch on demand, marks damaged ones, reports missing files, and removes files
   nothing uses and temporary files an interrupted write left over ten minutes ago. It runs only
@@ -437,8 +437,8 @@ deleting the app deletes it with the library. The outcome of Back Up sits in a c
 bottom of the screen, outside the list, so it shows however far the list is scrolled: progress
 while the archive is written, then either "Backup saved" with its filename, a share button and a
 note that the copy goes with the app and should be shared to iCloud Drive or another place to keep
-it, or "Backup failed" with the reason. A success or failure also taps the haptic. The welcome
-screen's Exports topic says where exports and backups go.
+it, or "Backup failed" with the reason. A success or failure also taps the haptic. How Press Any
+Works, in Settings, says where exports and backups go.
 
 ## Importing
 
@@ -448,9 +448,9 @@ changes the library; review shows what will happen; commit is all or nothing.
 ### Sources and safety
 
 - Import Files in the library's + menu, and Share Sheet / Open In, for `.gb`, `.gbc`, `.ips`,
-  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files and handles each as if
-  it had been shared, except that a ROM goes straight to Import Review instead of offering Quick
-  Play first. The ROM, patch and save document types are registered in Info.plist with
+  `.bps`, `.sav`, `.srm`, `.zip` and `.parec` (a shared recording). Import Files picks one or more files. Two or more
+  ROMs open together as one list (see Import list). Any other file is handled as if it had been
+  shared, except that a ROM goes straight to Import Review instead of offering Quick Play first. The ROM, patch and save document types are registered in Info.plist with
   `LSHandlerRank = Owner`, and zip at Alternate. Each keeps
   `CFBundleTypeRole = Viewer`: opening stages a copy for play or import, so it needs no Editor
   role. Manic EMU's save type (`public.aoshuang.gamesave`, one type for `.sav` and `.srm` and other systems' saves), the system's `.ips` crash-report type (`com.apple.ips`, which iOS 27.2 gives `.ips` files) and zip are listed at Alternate, so Press Any is offered in the share sheet for those files and taps keep opening where they did. The extension mappings stay in `UTImportedTypeDeclarations`; Press Any does not own
@@ -474,9 +474,32 @@ changes the library; review shows what will happen; commit is all or nothing.
   and hands battery saves to the core zero-padded, because SameBoy reads up to 48 bytes past the
   cartridge RAM.
 
+### Import list
+
+Import Files opens one list when it's given two or more ROMs, counting those inside zips. Every ROM
+gets the same analysis and plan as in Import Review, and one tap on Import All takes them.
+
+- A row shows the title, the version read from the filename, and what the ROM becomes: a new Game,
+  another Build of a Game in the library, or another Build of a Game earlier in the list. A ROM already in the library, or the
+  same file twice, says so and adds nothing. A row that may belong to a Game in the library asks
+  for a look and stays a new Game until the player chooses.
+- ROMs with the same No-Intro family, or the same system and title, join the first one's Game. Tapping
+  such a row offers a Game of its own instead.
+- Tapping any other row opens its Import Review, where Done keeps the changes. The checkmark leaves a
+  ROM out.
+- A save named after a ROM in the list, or beside it in a zip, comes in with it. It becomes the
+  preferred save only in a Game that has none, and a save the Game already holds is skipped. Other
+  picked files open afterward, one at a time.
+- A file that fails doesn't stop the rest. The list then stays open and names each problem; otherwise
+  it closes by itself. Nothing is imported before the tap on Import.
+- The list doesn't offer to carry GB Studio progress over to a new Build. The launch prompt does
+  that when the Build is played.
+
 ### Import Review
 
-- The destination and Build details come first: a new Game or an existing one.
+- The first page is short: where the ROM goes, the Game's title, its artwork, and Details. Details
+  holds what import fills in by itself: the Build's name, roles and fields, Match Game, the variable
+  map, the ROM's header and what it was made with.
 - **Choosing the destination.** The first row opens a list with New Game at the top, then Likely
   Matches when there are any, then the rest of the library by title. Each Game shows its artwork,
   system and number of Builds, and search looks through titles and aliases. Choosing one returns to
@@ -559,7 +582,7 @@ changes the library; review shows what will happen; commit is all or nothing.
 - 7z through libarchive, as a temporary container that isn't kept, with the same limits as zip.
   RAR is tentative.
 - Multi-asset review that groups ROMs, patches, saves, artwork, documents, READMEs, changelogs,
-  and variable maps, attaches several ROMs to one Game in one flow, and compares existing,
+  and variable maps in one review, and compares existing,
   fetched and packaged artwork visually.
 - Importing while a game plays shows New Build Ready with Switch Now or Later; Developer Mode adds
   Restart into New Build. ROM bytes are never swapped in a running core.
@@ -636,8 +659,9 @@ isn't stored.
 
 - Region and language groups, "Rev 1" or "Rev A" (a retail revision), "v1.2" and "Version 1.2"
   are recognized. A dotted "Rev 0.2.0" is a homebrew version. Versions keep a semver suffix such
-  as "-beta.3" and sort by their numeric part. Loose forms such as "r2" or a bare trailing number
-  stay in the title, since "R-Type" and "Mega Man 2" look the same.
+  as "-beta.3" and sort by their numeric part. In parentheses or brackets, a dotted number needs no
+  "v", and words beside a version or date are the status: "[v1.2 beta]", "[unfinished 2026-12-23]".
+  Loose forms such as "r2" or a bare trailing number stay in the title, since "R-Type" and "Mega Man 2" look the same.
 - A name with no spaces, as homebrew downloads often have, is spaced out: underscores become
   spaces, camel case splits into words and an all-lowercase name is capitalized. Hyphens stay, so
   "Pac-Man" keeps its title.
@@ -648,6 +672,14 @@ isn't stored.
   DX and SGB kept in capitals. Underscored or hyphenated numbers after a "v" word are its dotted
   parts: "mole_mania_dx_v1_3" is "Mole Mania DX", version 1.3. A lone "v2" is never the whole
   title.
+- A version is still read when a download changes the name around it: dots for spaces, as GitHub
+  names release files ("Moon.Garden.v1.4.0"), brackets turned into underscores, hyphens or nothing,
+  dots in the version turned into underscores ("[v1_4_0-rc1]"), and a copy's "(1)", " 2" or
+  " copy", which is dropped. A dotted name with no version keeps its
+  dots, so "Dr.Mario" keeps its title.
+- Words after the first tag are read as one more tag: "Moon Garden (USA) v1.2" is version 1.2. When
+  a tag already gives the version, they are the status, so "Moon Garden [v1.0] night fix" is
+  "v1.0 · night fix". Without a version they are ignored.
 - A date stamp after the title, as in "AeonMetalFighters_20261006_classic" or
   "brainrot-port-2026-10-14", becomes the version, shown as "2026-10-06" and sorted by date; the
   words after it become the status. No-Intro's date group, "(2000-02-21)", counts the same way.
@@ -702,10 +734,13 @@ isn't stored.
   can offer regional title proposals again. An edited title is the player's and stays protected;
   skipping leaves the Game unchanged. Preferred Builds are untouched.
   Build names still use the import naming rules for names that look generated: URL escapes, the
-  bare source filename, repeats, "Original" and "Hack" with a date added, or an "Original" that
-  follows another Build. A Game's first "Original" and a lone "Hack" look right. Both kinds can be accepted,
-  edited or skipped; nothing changes until Rename. With neither kind to suggest, review says
+  bare source filename, repeats, "Original" and "Hack" with a date added, an "Original" that
+  follows another Build, or the day a Build was added when its filename gives a version or tag. A
+  Game's first "Original" and a lone "Hack" look right. Both kinds can be accepted, edited or skipped; nothing changes until Rename. With neither kind to suggest, review says
   Game titles and Build names look right.
+- At launch, an imported Build with an empty Version gets the one its original filename gives, with
+  Filename as its source. It is skipped when No-Intro lists the Build or when a Version was ever
+  recorded, so one the player cleared stays empty. The Build's name doesn't change.
 
 ### Planned (v1)
 
@@ -941,6 +976,11 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   each such load refreshes with the save it replaces. A game with no save makes no copy. A state that
   fails partway puts the latest save back in the game, and removes
   a copy that load made but keeps one an earlier load made.
+- **Undoing a load.** Every load keeps where the game was, and its message offers Undo for eight
+  seconds, or until it's dismissed when VoiceOver is on. Undo puts the game and its save back. A save
+  the game made since the load goes to "<profile> before loading state" first. The moment is in memory
+  only: it isn't listed in States, doesn't count toward Keep Auto States, needs no Plus, and goes when
+  another state loads, the game restarts or it closes.
 - **Save modified time.** A profile's modified time moves only when its save changes. Backgrounding or
   closing a game whose save didn't change leaves it alone, so a state is older than the save only when
   the game saved after the state was taken. The save is still written each time, since a cartridge clock
@@ -985,7 +1025,10 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   1 with a Plus badge, and choosing a number opens the Plus screen. The stored choice is kept for
   when Plus returns. Pruning runs at each Auto State write, so losing Plus deletes nothing until
   the next one. Pinning is free, and pinned Auto States survive and do not count toward the
-  limit. Pruned Auto States are removed permanently. Each step is attempted even if an earlier
+  limit. Each write past the limit replaces the oldest unpinned Auto State, which is removed
+  permanently. When fewer are kept than before, as after losing Plus or lowering Keep Auto States, the next
+  write moves all the extra ones to Recently Deleted in one entry named "Older Auto States". A
+  restored Auto State comes back pinned. Each step is attempted even if an earlier
   one fails, so the Auto State can recover progress a failed battery write lost. A close that
   fails keeps the game open, to retry or close without saving.
   Timed States in Settings > Playing is Off by default, or every 1, 2, 5 or 10 minutes, inherited
@@ -1503,8 +1546,8 @@ the same holds for a Game whose Builds run on different models. A setting change
 is stored at that level and wins over the preset there. Settings resolve App -> System -> Game ->
 Build: at each level a stored setting comes first, then that level's preset. Where games here run
 on several models, the menu shows a preset only when every one of them plays it, and Accurate
-reads "As on the hardware each game plays on". Reset to Inherited in the Preset menu clears the
-preset and the Customize settings at this level. Choosing Nostalgic where nothing above sets
+reads "As the original looked and felt". The last choice in the Preset menu, "Same as All Games", "Same as
+Game Boy" or "Same as Its Game", clears the preset and the Customize settings at this level. Choosing Nostalgic where nothing above sets
 another preset stores nothing. When Model changes at a level that stores Customize settings that
 made a built-in preset, that level gets the preset instead, which then follows the new hardware; a
 level that inherits keeps inheriting.
@@ -1821,8 +1864,8 @@ favorites. No separate command paths for menus, controllers and layouts.
 ## Settings
 
 Settings inherit App → System → Game → Build, the more specific winning. A level stores only
-explicit overrides, the UI shows where an inherited value comes from, and Reset to Inherited
-clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
+explicit overrides, the UI shows where an inherited value comes from, and the first choice
+in each setting's menu clears an override. The System level covers Game Boy and Game Boy Color. Save Profiles get only
 the narrow playthrough overrides above. Sound is app-wide.
 
 Inheritable today: controller layout, Orientation, Screen Scaling, Super Game Boy Borders, Screen Colors (lists from
@@ -1835,8 +1878,10 @@ Controller, controller shortcuts, and the region and language order.
 App Settings is a short list of pages, like the iPhone's own Settings, in the order a system's,
 Game's or Build's settings use:
 
-- **Gameplay**: Game Boy and Game Boy Color, each a page with that system's settings, starting
-  with its Gameplay preset.
+- **Gameplay**: the Gameplay preset for every game, stored at the App level, then Game Boy, Game Boy
+  Color and Game Boy Advance, each a page with that system's settings, starting with its own
+  preset. Under the first row, a note names the systems whose own preset or Customize settings win
+  over it.
 - **Display**: Orientation, Screen Scaling and Super Game Boy Borders (needs Plus).
 - **Controls**: Controller Layout and Controller Theme; Touch Haptics, Tap Game for Menu and Hold Game
   to Rewind (needs Plus) under Touch; Hide Touch Controls and Shortcuts under With a Controller.
@@ -1846,12 +1891,13 @@ Game's or Build's settings use:
   (Slots, Name New States, Keep Save States and Keep Auto States, all App-only; Timed States is
   inheritable and needs Plus).
 - **App Icon** (Plus): the default icon and its colorways, each with a preview.
-- **Library**: a page grouped into Preferences (Artwork and Regions and Languages), Organization
-  (Suggest Names and Suggest Game Merges), Files (Storage, Check Library Files and Recently
-  Deleted), and Backup and Restore (Back Up Library, Restore from Backup and Last Restore).
+- **Library**: a page grouped into Backup and Restore (Back Up Library, Restore from Backup and Last
+  Restore, with the date of this iPhone's last backup), Preferences (Artwork and Regions and
+  Languages), Organization (Suggest Names and Suggest Game Merges), and Files (Storage, Check
+  Library Files and Recently Deleted).
   Artwork holds Find Artwork on Import and the Find Missing Artwork review.
 - **Press Any Plus**: the Plus screen, with Restore Purchases (see Pricing).
-- **About**: How Press Any Works, the Privacy Policy and Acknowledgements.
+- **About**: What's New, How Press Any Works, the Privacy Policy and Acknowledgements.
 
 The settings for a system, a Game, a Build or the open game are one form: a page in App Settings
 for a system, and otherwise a sheet short enough to sit at half height over a paused game. They're
@@ -2174,14 +2220,15 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Pl
   alias search.
 - Menu items end in an ellipsis only when they ask for something more before acting: a file, a
   name, a choice in a form. Items that open a screen, and deletions that only confirm, have none.
-- A welcome screen on first launch explains the library, Builds, saves, Quick Play, the game
-  menu, how the screen looks (the gameplay presets), exports, and that the app comes with no
-  games. It shows once, again only when its content version rises, never in automated runs, and
-  never ahead of a shared file or game. v1.1 raises the content version, so players updating
-  from v1.0 see it again, with a "Games Look Different" note at the top: an untouched screen
-  setting now resolves to Nostalgic, and Clean gives unfiltered pixels. A fresh install and
-  Settings never show that note.
-  Settings > How Press Any Works reopens it, and the first game shows "Tap Press Any for the
+- A welcome screen on first launch says three things in one screen: the app comes with no games and
+  Import Files adds them, each game keeps its versions, patches and saves together, and tapping the
+  logo opens the game menu. It shows once, never after an update, never in automated runs, and never
+  ahead of a shared file or game.
+- Settings > What's New lists each version's App Store text, newest first, from the files in
+  `docs/app-store/whats-new`, which the app bundles. After an update its row has a dot until it's
+  opened. No pop-up announces it, and a new player's row starts without the dot.
+- Settings > How Press Any Works explains the library, Builds, saves, Quick Play, the game menu,
+  how the screen looks (the gameplay presets), linking and exports, and the first game shows "Tap Press Any for the
   menu" once. v1 has nothing to opt into; the v2.0 opt-ins (crash reports, usage counts) and
   Developer Mode bring their own introductions.
 - v1: a separate statistics screen (no permanent session log).

@@ -19,6 +19,10 @@ targets:
     platform: iOS
     sources:
       - path: App
+      # What's New in Settings shows the App Store's texts.
+      - path: docs/app-store/whats-new
+        type: folder
+        buildPhase: resources
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig

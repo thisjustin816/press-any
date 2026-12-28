@@ -42,8 +42,8 @@ final class PrinterStatus {
         settleTask?.cancel()
         let verb = activity == .receiving ? "Receiving" : "Printing"
         state = pagesReceived == 0
-            ? .working(activity == .receiving ? "Receiving print..." : "Printing...", page: nil)
-            : .working("\(verb) page \(pagesReceived + 1)...", page: pagesReceived + 1)
+            ? .working(activity == .receiving ? "Receiving print…" : "Printing…", page: nil)
+            : .working("\(verb) page \(pagesReceived + 1)…", page: pagesReceived + 1)
     }
 
     private func scheduleReady() {

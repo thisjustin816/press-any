@@ -333,7 +333,7 @@ struct GameDetailView: View {
                     Button("Tags…", systemImage: "tag") { showTags = true }
                         .accessibilityIdentifier("game.tags")
                     artworkMenu
-                    Button("Export Game...", systemImage: "square.and.arrow.up") {
+                    Button("Export Game…", systemImage: "square.and.arrow.up") {
                         showGameExport = true
                     }
                     Button {
@@ -607,9 +607,9 @@ struct GameDetailView: View {
         if model.selection.isSelecting {
             buildLabel(build)
         } else {
-            buildLabel(build)
-                .contentShape(Rectangle())
-                .onTapGesture { launch(build: build) }
+            Button { launch(build: build) } label: { buildLabel(build).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Plays this Build")
                 .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: build) } }
                 .contextMenu { buildMenu(build) }
         }

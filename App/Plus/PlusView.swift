@@ -119,11 +119,56 @@ private struct PlusItemRow: View {
     }
 }
 
+/// A name with the Plus badge beside it, or below it when the text is too large to share a line.
+struct PlusTitle<Title: View>: View {
+    let showsBadge: Bool
+    @ViewBuilder let title: Title
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+        layout {
+            title
+            if showsBadge { PlusBadge() }
+        }
+    }
+}
+
+/// A settings row's title with its value at the end of the line, or below it when the text is too
+/// large to share a line.
+struct SettingRowLayout<Title: View, Value: View>: View {
+    @ViewBuilder let title: Title
+    @ViewBuilder let value: Value
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                value
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack {
+                title.multilineTextAlignment(.leading)
+                Spacer(minLength: 12)
+                value.multilineTextAlignment(.trailing)
+            }
+        }
+    }
+}
+
 /// Marks a Plus feature or option beside its name.
 struct PlusBadge: View {
     var body: some View {
         Text("Plus")
             .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

@@ -33,7 +33,7 @@ struct LibraryBackupView: View {
                         }
                     }
                 }
-                if model.isLoading { ProgressView("Reading library...") }
+                if model.isLoading { ProgressView("Reading library…") }
             }
             .scrollOverflowCue()
             // The outcome sits outside the list, so it is on screen however far the list is scrolled.
@@ -62,7 +62,7 @@ extension LibraryBackupView {
     /// What the last Back Up did: its progress, the saved file, or why it failed.
     @ViewBuilder fileprivate var statusCard: some View {
         if model.isExporting {
-            card { ProgressView(model.gameID == nil ? "Writing backup..." : "Writing export...", value: model.progress) }
+            card { ProgressView(model.gameID == nil ? "Writing backup…" : "Writing export…", value: model.progress) }
         } else if let url = model.exportedURL {
             card {
                 Label(model.gameID == nil ? "Backup saved" : "Game exported", systemImage: "checkmark.circle.fill")

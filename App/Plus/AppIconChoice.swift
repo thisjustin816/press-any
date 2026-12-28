@@ -32,6 +32,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 /// the Plus screen. Losing Plus leaves the current icon alone, since iOS alerts on every change.
 struct AppIconSettingsPage: View {
     @ObservedObject var plus: PlusStore
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var current = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
     @State private var lockedFeature: PlusRoadmap.Item?
@@ -50,10 +51,15 @@ struct AppIconSettingsPage: View {
                                 .frame(width: 60, height: 60)
                                 .clipShape(RoundedRectangle(cornerRadius: 13.5, style: .continuous))
                                 .accessibilityHidden(true)
-                            Text(choice.title)
-                                .foregroundStyle(Color.primary)
-                            if plus.gate.isLocked(choice.needsPlus) {
-                                PlusBadge()
+                            // Beside each other, a badge at the largest text sizes breaks the name in two.
+                            let name = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 14))
+                            name {
+                                Text(choice.title)
+                                    .foregroundStyle(Color.primary)
+                                if plus.gate.isLocked(choice.needsPlus) {
+                                    PlusBadge()
+                                }
                             }
                             Spacer()
                             if choice == current {

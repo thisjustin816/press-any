@@ -246,12 +246,18 @@ public struct LibraryDeletionOperations: Sendable {
                 if $1.id == stateID { return false }
                 return $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString
             }
-        let expired = Array(manual.dropFirst(max(0, keepCount)))
+        try moveToRecentlyDeleted(
+            Array(manual.dropFirst(max(0, keepCount))), title: "Cleaned-up Save States", gameID: context.gameID
+        )
+    }
+
+    /// Moves states to Recently Deleted together, as one entry.
+    public func moveToRecentlyDeleted(_ expired: [SaveState], title: String, gameID: UUID) throws {
         guard !expired.isEmpty else { return }
         try delete(DeletionPlan(
             kind: .saveState,
-            title: "Cleaned-up Save States",
-            gameID: context.gameID,
+            title: title,
+            gameID: gameID,
             records: LibraryRecordSet(saveStateIDs: expired.map(\.id)),
             dependentBuilds: [],
             emptiedGames: []
@@ -307,12 +313,12 @@ public struct LibraryDeletionOperations: Sendable {
         }
         try transactions.run {
             try deletions.restoreDeletion(id: deletionID)
-            if pinManualStates {
-                for id in deletion.records.saveStateIDs {
-                    guard var state = try states.fetchSaveState(id: id), state.kind == .manual else { continue }
-                    state.isPinned = true
-                    try states.updateSaveState(state)
-                }
+            // The next cleanup would take these again, so they come back pinned.
+            for id in deletion.records.saveStateIDs {
+                guard var state = try states.fetchSaveState(id: id),
+                      state.kind == .auto || (state.kind == .manual && pinManualStates) else { continue }
+                state.isPinned = true
+                try states.updateSaveState(state)
             }
         }
     }

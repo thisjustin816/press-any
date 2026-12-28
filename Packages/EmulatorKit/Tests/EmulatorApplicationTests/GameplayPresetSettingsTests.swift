@@ -34,6 +34,26 @@ final class GameplayPresetSettingsTests: XCTestCase {
         XCTAssertEqual(GameplayPreset.standard.displayName, GameplayPreset.standardName)
     }
 
+    func testAPresetForAllGamesReachesEverySystemWithoutItsOwn() throws {
+        let store = InMemorySettingsStore()
+        let presets = GameplayPresetSettings(store: store)
+        let hardware = models.map { PresetHardware($0) }
+        XCTAssertEqual(presets.presetForAllGames(hardware: hardware), .standard)
+
+        try presets.apply(.clean, at: .system(.gameBoy), hardware: .gameBoyPocket, system: .gameBoy)
+        try presets.applyToAllGames(.accurate)
+        XCTAssertEqual(presets.presetForAllGames(hardware: hardware), .accurate, "a system's own preset doesn't hide it")
+        XCTAssertEqual(presets.resolvedPreset(system: .gameBoyColor, hardware: .gameBoyColor), .accurate)
+        XCTAssertEqual(presets.resolvedPreset(system: .gameBoy, hardware: .gameBoyPocket), .clean)
+        XCTAssertTrue(presets.setsItsOwn(at: .system(.gameBoy)))
+        XCTAssertFalse(presets.setsItsOwn(at: .system(.gameBoyColor)))
+
+        try presets.reset(at: .system(.gameBoy))
+        XCTAssertEqual(presets.resolvedPreset(system: .gameBoy, hardware: .gameBoyPocket), .accurate)
+        try presets.applyToAllGames(.standard)
+        XCTAssertFalse(presets.setsItsOwn(at: .app), "the standard preset stores nothing")
+    }
+
     func testEachModelHasThreeDistinctBuiltInPresets() throws {
         for hardware in models {
             let values = try GameplayPreset.builtIn.map { try XCTUnwrap(GameplayPresetValues.values(for: $0, hardware: hardware)) }

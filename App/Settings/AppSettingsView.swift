@@ -14,6 +14,7 @@ struct AppSettingsView: View {
     private let games: (any GameRepository)?
     private let gameplayHardware: GameplayHardware?
 
+    @State private var hasUnreadNews = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.libraryStorageContext) private var libraryStorageContext
 
@@ -37,7 +38,8 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach([GameSystem.gameBoy, .gameBoyColor] + (GameBoyAdvancePlay.isOn ? [.gameBoyAdvance] : []), id: \.self) { system in
+                    GameplayPresetRow(allGamesOn: systems, gameplayHardware: gameplayHardware, store: store, plus: plus)
+                    ForEach(systems, id: \.self) { system in
                         NavigationLink(system.displayName) {
                             ScopedSettingsView(
                                 title: "\(system.displayName) Settings",
@@ -55,7 +57,7 @@ struct AppSettingsView: View {
                 } header: {
                     Text("Gameplay")
                 } footer: {
-                    Text("The Gameplay preset, Model and Screen Colors for every game on one system. A Game or Build can still set its own.")
+                    Text("Preset is how every game looks and sounds. A system’s page has its own Preset, Model and Screen Colors for that system’s games, and a Game or Build can still set its own.")
                 }
 
                 // The same order as a system's, Game's or Build's settings.
@@ -78,10 +80,7 @@ struct AppSettingsView: View {
                     NavigationLink {
                         AppIconSettingsPage(plus: plus)
                     } label: {
-                        HStack(spacing: 6) {
-                            Label("App Icon", systemImage: "paintpalette")
-                            if !plus.isUnlocked { PlusBadge() }
-                        }
+                        PlusTitle(showsBadge: !plus.isUnlocked) { Label("App Icon", systemImage: "paintpalette") }
                     }
                 }
 
@@ -103,7 +102,20 @@ struct AppSettingsView: View {
                 }
 
                 Section {
-                    NavigationLink("How \(AppBrand.displayName) Works") { WelcomeView() }
+                    NavigationLink { WhatsNewView() } label: {
+                        HStack(spacing: 8) {
+                            Text("What’s New")
+                            if hasUnreadNews {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityLabel("Not read yet")
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .onAppear { hasUnreadNews = WhatsNew.isUnread() }
+                    NavigationLink("How \(AppBrand.displayName) Works") { HowItWorksView() }
                     if let privacyURL = URL(string: "https://github.com/thisjustin816/press-any/blob/main/PRIVACY.md") {
                         Link("Privacy Policy", destination: privacyURL)
                     }
@@ -121,6 +133,10 @@ struct AppSettingsView: View {
                 }
             }
         }
+    }
+
+    private var systems: [GameSystem] {
+        [.gameBoy, .gameBoyColor] + (GameBoyAdvancePlay.isOn ? [.gameBoyAdvance] : [])
     }
 
     private var storage: AppSettingsStorage { AppSettingsStorage(store: store) }
