@@ -132,6 +132,8 @@ final class GameplayViewController: UIViewController {
     /// lock as usual. Tests replace it.
     var setsScreenAwake: (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
     private var keepsScreenAwake = false
+    /// Opens the share sheet, whose own presentation the simulator can hold up. Tests replace it.
+    lazy var presentsShareSheet: (UIActivityViewController) -> Void = { [weak self] in self?.present($0, animated: true) }
     /// The phone's motion, for cartridges that sense tilt or turning.
     private var motion: GameplayMotion?
 
@@ -1224,7 +1226,7 @@ final class GameplayViewController: UIViewController {
             sheet.completionWithItemsHandler = { _, _, _, _ in screenshot.discard() }
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-            present(sheet, animated: true)
+            presentsShareSheet(sheet)
         } catch {
             showTransientMessage("Couldn’t share the screenshot.")
         }

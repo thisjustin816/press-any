@@ -866,13 +866,10 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertNil(gameplay.presentedViewController)
         XCTAssertTrue(gameplay.isShowingPaused)
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = gameplay
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
+        var sheets = 0
+        gameplay.presentsShareSheet = { _ in sheets += 1 }
         try XCTUnwrap(gameplay.noticeAction)()
-        XCTAssertTrue(gameplay.presentedViewController is UIActivityViewController)
+        XCTAssertEqual(sheets, 1)
         XCTAssertNil(gameplay.noticeText)
         XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 1, "sharing keeps no second copy")
     }
