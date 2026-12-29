@@ -660,7 +660,9 @@ value differs from its current one, and keeps the source as You, because the ori
 isn't stored.
 
 - Balanced groups keep nested credits together. Conflicting tags leave that field unresolved.
-  Separate patch credits stay intact for review. Incomplete groups keep the original name.
+  When separately credited patches name different versions, Import Review leaves Version empty.
+  The original groups stay intact on ROM export, including after a player supplies a Version.
+  Incomplete groups keep the original name.
   Dates must be valid calendar days. Free-form variants stay with their version or date on export.
 - Region and language groups, "Rev 1" or "Rev A" (a retail revision), "v1.2" and "Version 1.2"
   are recognized. A dotted "Rev 0.2.0" is a homebrew version. Versions keep a semver suffix such

@@ -26,6 +26,7 @@ public struct FilenameMetadata: Equatable, Sendable {
     public let bracketGroups: [String]
     public let unknownGroups: [String]
     fileprivate(set) var explicitFields: Set<MetadataField> = []
+    fileprivate(set) var layeredCreditGroups: [String] = []
 
     public func confidence(for field: MetadataField) -> NamingSuggestionConfidence {
         if explicitFields.contains(field) { return .high }
@@ -285,6 +286,9 @@ public enum FilenameMetadataParser {
                 suggestedBuildName: "Original", normalizedFilename: filename, releaseKind: .standard,
                 confidence: .low, parentheticalGroups: [], bracketGroups: [], unknownGroups: [originalBase])
         }
+        if !legacy {
+            scan.groups = scan.groups.map { Group(text: spacedCredit($0.text), parenthesized: $0.parenthesized) }
+        }
         let parenthetical = scan.groups.filter(\.parenthesized).map(\.text)
         let bracketed = scan.groups.filter { !$0.parenthesized }.map(\.text)
         let title = joiningDottedWords(scan.title.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -427,6 +431,10 @@ public enum FilenameMetadataParser {
             buildMetadata: metadata
         )
         parsed.explicitFields = Set(evidence.values.keys).subtracting(evidence.uncertainFields)
+        if !evidence.layeredCreditIndices.isEmpty {
+            let originalGroups = Scan(originalBase).groups
+            parsed.layeredCreditGroups = evidence.layeredCreditIndices.map { originalGroups[$0].literal }
+        }
         return parsed
     }
 

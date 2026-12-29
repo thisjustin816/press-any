@@ -152,3 +152,30 @@ extension FilenameMetadataParser {
         "korean": "Kor", "ko": "Kor", "kor": "Kor",
     ]
 }
+
+extension FilenameMetadata {
+    /// Layered credits describe separate patches. Keep their text with the exported file, even
+    /// when the Build only has room to store a single structured author and version.
+    public func filenamePreservingLayeredCredits(
+        fileExtension: String, title: String, metadata: BuildImportMetadata
+    ) -> String? {
+        guard !layeredCreditGroups.isEmpty else { return nil }
+        let stem: String
+        if title == suggestedTitle && metadata == buildMetadata {
+            stem = originalBaseName
+        } else {
+            var reviewed = metadata
+            // The source groups already carry their own credit. Only write changed values in
+            // the reviewed portion, so an updated version cannot be attributed to the first layer.
+            if reviewed.versionString == buildMetadata.versionString { reviewed.versionString = nil }
+            if reviewed.author == buildMetadata.author { reviewed.author = nil }
+            if reviewed.translation == buildMetadata.translation { reviewed.translation = nil }
+            if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }
+            if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
+            let name = FilenameMetadataParser.canonicalFilename(
+                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [])
+            stem = ([name] + layeredCreditGroups).joined(separator: " ")
+        }
+        return fileExtension.isEmpty ? stem : "\(stem).\(fileExtension)"
+    }
+}

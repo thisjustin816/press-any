@@ -155,6 +155,13 @@ public struct ExportLibraryFiles: Sendable {
                 return "\(([dump.name] + groups).joined(separator: " ")).\(fileExtension)"
             }
         case .unknown, nil:
+            if build.sourceKind == .importedImage,
+               let original = try assets.fetchAsset(id: build.imageAssetID)?.originalFilename,
+               let name = FilenameMetadataParser.parse(filename: original).filenamePreservingLayeredCredits(
+                   fileExtension: fileExtension, title: game.primaryTitle, metadata: metadata
+               ) {
+                return name
+            }
             return FilenameMetadataParser.canonicalFilename(
                 fileExtension: fileExtension,
                 title: game.primaryTitle,

@@ -1,5 +1,5 @@
 import EmulatorDomain
-import Importing
+@testable import Importing
 import XCTest
 
 final class FilenameEvidenceTests: XCTestCase {
@@ -19,14 +19,36 @@ final class FilenameEvidenceTests: XCTestCase {
         let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb"
         let result = FilenameMetadataParser.parse(filename: name)
         XCTAssertEqual(result.buildMetadata.author, "Jane")
-        XCTAssertEqual(result.buildMetadata.versionString, "1.2")
+        XCTAssertNil(result.buildMetadata.versionString)
         XCTAssertEqual(result.buildMetadata.hackTitle, "Orbit")
         XCTAssertEqual(result.confidence(for: .author), .low)
-        XCTAssertEqual(result.unknownGroups, ["Colors by Jean v1.3"])
+        XCTAssertEqual(result.unknownGroups, ["Hack by Jane v1.2", "Colors by Jean v1.3"])
+        XCTAssertEqual(result.suggestedBuildName, "Hack")
+        XCTAssertEqual(result.confidence(for: .versionString), .low)
+        XCTAssertEqual(FilenameMetadataParser.maintenanceVersion(filename: name)?.0, "1.2")
         XCTAssertEqual(result.normalizedFilename, name)
         let plain = FilenameMetadataParser.parse(filename: "Orbit [by Jane v1.2].gb")
         XCTAssertEqual(plain.suggestedTitle, "Orbit")
         XCTAssertEqual(plain.buildMetadata, BuildImportMetadata(versionString: "1.2", author: "Jane"))
+    }
+
+    func testLayerVersionsThatAgreeCanStillNameTheBuild() {
+        let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.2].gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(result.buildMetadata.versionString, "1.2")
+        XCTAssertEqual(result.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: result.buildMetadata), name)
+    }
+
+    func testExportKeepsOriginalCreditSpellingAfterReviewEdits() {
+        let name = "Orbit [Hack_by_Jane_v1_2] (Color patch by Jean v1.3).gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertNil(result.buildMetadata.versionString)
+        var edited = result.buildMetadata
+        edited.versionString = "1.3"
+        XCTAssertEqual(result.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: edited),
+            "Orbit (v1.3) [Hack_by_Jane_v1_2] (Color patch by Jean v1.3).gb")
     }
 
     func testBalancedGroupsAndMalformedBoundaries() {

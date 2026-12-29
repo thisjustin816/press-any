@@ -38,6 +38,28 @@ final class ImportReviewTests: XCTestCase {
         XCTAssertEqual(build.versionSortKey, BuildImportMetadata(versionString: "2.0").versionSortKey)
     }
 
+    func testLayeredFilenameLeavesVersionEmptyUntilThePlayerSuppliesIt() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let name = "Orbit (Japan) [T-En by Jane v1.0] [Text fixes by Jean v1.2].gb"
+        let file = root.appendingPathComponent(name)
+        try Data(repeating: 0, count: 0x8000).write(to: file)
+        let coordinator = ImportCoordinator(analyzer: container.importAnalyzer, committer: container.importCommitter, assetStore: container.fileStore)
+        let review = ImportReviewViewModel(analysis: try coordinator.analyzeROM(at: file), games: [], coordinator: coordinator)
+
+        XCTAssertEqual(review.version, "")
+        XCTAssertEqual(review.buildDisplayName, "En Translation")
+        XCTAssertEqual(review.normalizedFilename, name)
+        review.version = "1.2"
+        XCTAssertEqual(review.normalizedFilename, "Orbit (Japan) (v1.2) [T-En by Jane v1.0] [Text fixes by Jean v1.2].gb")
+        let result = try review.commit()
+        XCTAssertEqual(result.build.versionString, "1.2")
+        XCTAssertEqual(result.sourceAsset.originalFilename, name)
+        let provenance = try container.repositories.builds.fetchMetadataProvenance(ownerID: result.build.id)
+        XCTAssertEqual(provenance.first { $0.field == .versionString }?.source, .player)
+    }
+
     func testArtworkChosenInReviewIsSetOnTheNewGame() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

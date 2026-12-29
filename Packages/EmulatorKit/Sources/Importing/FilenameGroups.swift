@@ -6,6 +6,10 @@ extension FilenameMetadataParser {
         let text: String
         let parenthesized: Bool
         var trailing = false
+
+        var literal: String {
+            parenthesized ? "(\(text))" : "[\(text)]"
+        }
     }
 
     /// Scan balanced outer groups only. A parenthesis in a patch credit belongs to that credit.
@@ -28,7 +32,7 @@ extension FilenameMetadataParser {
                         break
                     }
                     if closers.isEmpty {
-                        groups.append(Group(text: spacedCredit(String(token.dropFirst())), parenthesized: token.first == "("))
+                        groups.append(Group(text: String(token.dropFirst()), parenthesized: token.first == "("))
                         remainder.append(" ")
                         token = ""
                         continue
@@ -63,6 +67,7 @@ extension FilenameMetadataParser {
         var conflicts = Set<MetadataField>()
         var unknown: [String] = []
         var uncertainFields = Set<MetadataField>()
+        var layeredCreditIndices: [Int] = []
         var preserveOriginal = false
         var isHack = false
         var describesModification = false
@@ -79,6 +84,9 @@ extension FilenameMetadataParser {
                 }
                 return
             }
+            let creditIndices = groups.indices.filter { !groups[$0].trailing && candidates[$0].credit }
+            if creditIndices.count > 1 { layeredCreditIndices = creditIndices }
+            let creditVersions = Set(creditIndices.compactMap { candidates[$0].values[.versionString] })
             var firstCredit: Recognition?
             for (group, candidate) in zip(groups, candidates) {
                 if candidate.credit {
@@ -119,6 +127,8 @@ extension FilenameMetadataParser {
                     values[field] = value
                 }
             }
+            // The layers supply their own versions. The filename does not say which one names the Build.
+            if creditVersions.count > 1 { conflicts.insert(.versionString) }
             for field in conflicts { values[field] = nil }
             if !conflicts.isEmpty {
                 unknown = zip(groups, candidates).compactMap { group, candidate in
