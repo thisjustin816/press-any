@@ -69,13 +69,15 @@ extension MenuScreenshots {
         try record("game-5-settings-changed", in: more, audits: false)
         press(more.buttons["scopedSettings.all"])
         try pages("game-5-settings-all", count: 3, in: more)
-        let build = try launchJourney("game:\(settings.gameROM)")
+        // The hero game already has patches. Only a single Build exposes Save and Versions.
+        let singleBuild = "game:sgb-packets.gb"
+        let build = try launchJourney(singleBuild)
         press(build.buttons["game.versions"])
         try record("game-6-versions", in: build)
         press(build.buttons["build.moreMenu"].firstMatch)
         try record("game-6-versions-menu", in: build, audits: false)
         // Each opens over the page from the Game's own screen under it.
-        let details = try launchJourney("game:\(settings.gameROM)")
+        let details = try launchJourney(singleBuild)
         press(details.buttons["game.versions"])
         press(row(starting: "ROM Details", in: details))
         try record("game-6-rom-details", in: details, audits: false)
@@ -83,15 +85,36 @@ extension MenuScreenshots {
         press(row(starting: "Import Another Version", in: details))
         sleep(2)
         try record("game-6-import-version", in: details, audits: false)
-        let saves = try launchJourney("game:\(settings.gameROM)")
+        let saves = try launchJourney(singleBuild)
         press(saves.buttons["game.save"])
+        let empty = saves.staticTexts["Play makes a save by itself."]
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
         try record("game-7-save-none", in: saves)
-        for step in ["game-7-save", "game-8-lists"] {
-            press(row(starting: "New Save", in: saves))
-            press(saves.alerts.buttons["Create"])
-            sleep(1)
-            try record(step, in: saves)
+        let prompt = saves.alerts["New Save Profile"]
+        press(row(starting: "New Save", in: saves))
+        try expect(prompt.buttons["Create"], then: "game-7-new-save-prompt")
+        press(prompt.buttons["Cancel"])
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertFalse(saves.buttons["save.moreMenu"].exists)
+
+        press(row(starting: "New Save", in: saves))
+        press(prompt.buttons["Create"])
+        XCTAssertTrue(saves.buttons["save.moreMenu"].waitForExistence(timeout: 5))
+        XCTAssertFalse(empty.exists)
+        try record("game-7-save", in: saves)
+
+        press(row(starting: "New Save", in: saves))
+        press(prompt.buttons["Create"])
+        let leftSavePage = saves.navigationBars["Save"].waitForNonExistence(timeout: 10)
+        XCTAssertTrue(leftSavePage, "Creating the second save closes the Save page")
+        let addSave = saves.buttons["game.addSave"]
+        if leftSavePage {
+            for _ in 0..<4 where !addSave.waitForExistence(timeout: 2) { scroll(from: 0.8, to: 0.4) }
         }
+        let returnedToLists = leftSavePage && addSave.exists
+        XCTAssertTrue(returnedToLists, "The Game shows its Save Profiles list")
+        try record("game-8-lists", in: saves)
+        guard returnedToLists else { return }
         press(saves.buttons["build.moreMenu"].firstMatch)
         try record("game-8-build-menu", in: saves, audits: false)
     }
