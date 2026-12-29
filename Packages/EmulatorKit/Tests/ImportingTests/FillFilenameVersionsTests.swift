@@ -51,6 +51,42 @@ struct FillFilenameVersionsTests {
         #expect(try builds.fetchBuild(id: none.id) == none)
     }
 
+    @Test("successive launches preserve old blanks, edits and clears while fresh imports use the full credit")
+    func startupAndFreshImport() throws {
+        let name = "Orbit [T-En by Jane v1.0 + notes].gb"
+        let blank = try add(name)
+        let cleared = try add("Orbit [v1.0].gb")
+        let edited = try add("Orbit [v2.0].gb", version: "9")
+        for build in [cleared, edited] {
+            try builds.recordPlayerOverride(field: .versionString, value: build.versionString, ownerID: build.id, at: before)
+        }
+        let unchanged = [blank, cleared, edited]
+        let evidence = try unchanged.map { try builds.fetchMetadataProvenance(ownerID: $0.id) }
+        #expect(evidence[0].isEmpty)
+        let legacy = try add("Orbit [v2] (v1).gb")
+        #expect(try fill() == [legacy.id])
+        for pass in 1...2 {
+            if pass == 2 { #expect(try fill().isEmpty) }
+            for (build, rows) in zip(unchanged, evidence) {
+                #expect(try builds.fetchBuild(id: build.id) == build)
+                #expect(try builds.fetchMetadataProvenance(ownerID: build.id) == rows)
+            }
+            #expect(try builds.fetchBuild(id: legacy.id)?.versionString == "1")
+        }
+
+        let harness = try ImportHarness.make()
+        defer { try? FileManager.default.removeItem(at: harness.root) }
+        let url = harness.external.appendingPathComponent(name)
+        try TestROM.make(title: "ORBIT").write(to: url)
+        let analysis = try harness.analyzer.analyzeROM(at: url, targetGameID: nil)
+        let result = try harness.committer.commit(ROMImportPlan(analysis: analysis,
+            disposition: .createGame(title: "Orbit"), buildDisplayName: analysis.filenameMetadata.suggestedBuildName,
+            markAsBase: false))
+        #expect(result.build.versionString == "1.0")
+        let rows = try harness.builds.fetchMetadataProvenance(ownerID: result.build.id)
+        #expect(rows.first { $0.field == .versionString }?.source == .filename)
+    }
+
     @Test("a Version the player cleared stays empty")
     func keepsClearedVersion() throws {
         let build = try add("Moon.Garden.v1.4.0.gbc")

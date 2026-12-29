@@ -644,7 +644,8 @@ Filenames are evidence, not truth. The same rules name Builds in Import Review, 
 and Open Patch, and each records the source of Game titles and Build names, region, language,
 revision, version, base title, hack title, author, translation and status. Each recorded field keeps
 the value its source offered and the time it was recorded. No-Intro values have high confidence;
-filename and patch values keep the parser's confidence. ROM-header fallbacks and patch filenames
+filename fields keep their own confidence. Explicit tags can remain high confidence when other
+fields conflict. Inferred version and status suffixes have at most medium confidence. ROM-header fallbacks and patch filenames
 have their own sources. Review edits and later player corrections use the player source and retain
 the earlier offered value. A Game's title is protected as the player's exactly when its recorded
 source is player. Existing fields without a row have no recorded provenance. Identity and bytes
@@ -658,6 +659,9 @@ Empty text clears optional fields. Use Offered Value appears on a player field w
 value differs from its current one, and keeps the source as You, because the original source
 isn't stored.
 
+- Balanced groups keep nested credits together. Conflicting tags leave that field unresolved.
+  Separate patch credits stay intact for review. Incomplete groups keep the original name.
+  Dates must be valid calendar days. Free-form variants stay with their version or date on export.
 - Region and language groups, "Rev 1" or "Rev A" (a retail revision), "v1.2" and "Version 1.2"
   are recognized. A dotted "Rev 0.2.0" is a homebrew version. Versions keep a semver suffix such
   as "-beta.3" and sort by their numeric part. In parentheses or brackets, a dotted number needs no

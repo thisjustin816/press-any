@@ -35,9 +35,14 @@ extension FilenameMetadataParser {
             // No-Intro writes a date after the status, "(Beta) (2000-02-21)", which reads back as
             // the same date.
             let date = metadata.versionString.flatMap { isDateVersion($0) ? $0.replacingOccurrences(of: ".", with: "-") : nil }
-            if let version = metadata.versionString, date == nil { groups.append("(v\(version))") }
-            if let status = metadata.status { groups.append("(\(noIntroStatus(status)))") }
-            if let date { groups.append("(\(date))") }
+            // Free-form variants are only meaningful next to their version or date.
+            if let status = metadata.status, canonicalStatus(status) == nil, let version = metadata.versionString {
+                groups.append(date.map { "(\(status) \($0))" } ?? "(v\(version) \(status))")
+            } else {
+                if let version = metadata.versionString, date == nil { groups.append("(v\(version))") }
+                if let status = metadata.status { groups.append("(\(noIntroStatus(status)))") }
+                if let date { groups.append("(\(date))") }
+            }
             if let author = metadata.author { groups.append("[by \(author)]") }
         }
         groups += unknownGroups.map { "[\($0)]" }
