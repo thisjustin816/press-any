@@ -1,3 +1,4 @@
+import CoreMedia
 import EmulationCore
 import EmulatorApplication
 import EmulatorDomain
@@ -211,6 +212,21 @@ final class CapturesModel: ObservableObject {
 
     var plus: PlusStore { container.plus }
     var shareRecording: ShareRecording { container.shareRecording }
+
+    func saveScreenshot(from recording: CapturedRecording, at position: CMTime) async throws {
+        let screenshots = container.screenshotCaptures
+        let source = recording.capture
+        let url = recording.url
+        try await Task.detached(priority: .userInitiated) {
+            let png = try RecordingScreenshot.png(from: url, at: position)
+            guard try screenshots.save(
+                png: png, id: UUID(), gameID: source.gameID,
+                buildID: source.buildID, saveProfileID: source.saveProfileID
+            ) != nil else { throw CocoaError(.fileWriteUnknown) }
+        }.value
+        NotificationCenter.default.post(name: .libraryDidChange, object: nil)
+        await load()
+    }
 
     func artworkURL() -> URL? {
         guard let game = try? container.repositories.games.fetchGame(id: gameID) else { return nil }
@@ -469,7 +485,10 @@ struct CapturesView: View {
                         onDiscard: { _ in Task { await model.delete(item) } }
                     )
                 case .recording(let recording):
-                    RecordingCaptureView(recording: recording, gameName: model.gameName, share: model.shareRecording) { Task { await model.delete(item) } }
+                    RecordingCaptureView(
+                        recording: recording, gameName: model.gameName, share: model.shareRecording,
+                        saveScreenshot: { try await model.saveScreenshot(from: recording, at: $0) }
+                    ) { Task { await model.delete(item) } }
                 case .screenshot(let screenshot):
                     ScreenshotCaptureView(screenshot: screenshot, gameName: model.gameName) { Task { await model.delete(item) } }
                 }

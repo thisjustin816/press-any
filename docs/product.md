@@ -2396,10 +2396,15 @@ long recording carried on at launch keeps going. Recordings already made keep th
 play and export without Plus.
 
 A recording in Captures shows its first frame, length and date. **Play** makes the movie and plays it
-in the system player, so what plays is what Export Video shares. **Export Video** writes an MP4 at
-four times the game's size, each game pixel a sharp square block, with H.264 video and AAC sound, at
-the game's own speed; a progress bar shows while either makes the movie and Cancel stops it. The
-movies made for played or exported recordings are kept, so playing then exporting, exporting
+in the system player. **Playback Speed** starts at 1× and offers 0.25×, 0.5×, 1×, 1.5×, 2× and 4×.
+Changing speed preserves the playback position and leaves a paused movie paused. **Save Screenshot**
+stores the current frame as a native-resolution PNG in the same Game’s Captures, including after
+scrubbing. It keeps the recording’s Build and Save Profile when available. Recording,
+sharing the recording and Play On keep the game's timing. **Export Video** writes an MP4 at
+four times the game's size with H.264 video and AAC sound. At a different playback speed, choose
+Original Speed (1×) or Playback Speed. Only the latter makes a temporary copy with picture and
+sound retimed together. A progress bar shows while making a movie and Cancel stops it. The
+native movies are kept, so playing then exporting, exporting
 again, or opening a recording again later doesn't wait twice. Together they stay within 1 GB, in
 storage the system can reclaim: past that, the movies used longest ago are removed first, and
 deleting a recording removes its movie. Leaving the app while the movie is being made pauses it, because iOS stops video
