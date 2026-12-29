@@ -63,6 +63,13 @@ public struct SaveState: Identifiable, Codable, Equatable, Sendable {
         self.restoredFromBackup = restoredFromBackup
     }
 
+    /// Whether the game saved into `profile` after this state was made, so that loading the state
+    /// takes the save back. A state restored from a backup has a date that can't be trusted, so it
+    /// counts as older than any save.
+    public func predatesSave(in profile: SaveProfile) -> Bool {
+        (restoredFromBackup && profile.persistentSaveAssetID != nil) || createdAt < profile.modifiedAt
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, buildID, saveProfileID, core, stateSerializationVersion, stateAssetID, screenshotAssetID
         case kind, slot, isPinned, isTimed, autoSequence, label, playtimeSeconds, createdAt

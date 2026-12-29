@@ -325,7 +325,9 @@ final class CapturesShareModel: ObservableObject {
                         }
                         files.append(try ExportedFile(sharing: movie, as: names[index]))
                     case .screenshot(let screenshot):
-                        files.append(try ExportedFile(png: Data(contentsOf: screenshot.url), filename: names[index]))
+                        files.append(try ExportedFile(
+                            png: SharedScreenshot.enlarge(Data(contentsOf: screenshot.url)), filename: names[index]
+                        ))
                     }
                     let done = Double(index + 1) / count
                     Task { @MainActor in self.progress = done }

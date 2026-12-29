@@ -1011,8 +1011,12 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   while the alert is open. Quick Save and slot saves never ask for a name.
 - **Save States screen.** A profile's menu opens its states on every Build, newest first, with
   picture, Build and date. A state can be renamed (an empty name gives back "Save State", "Quick
-  Save", "Slot <n>" or "Auto State") or deleted to Recently Deleted. Loading stays in the game
-  menu, where the Build and profile are already chosen. Select shows checkboxes and a Delete (n)
+  Save", "Slot <n>" or "Auto State") or deleted to Recently Deleted. Tapping one plays from it, with
+  the Build and Save Profile it was made with. The game resumes where the player left off and loads
+  the state before its first frame, so the usual Undo goes back there. A state older than the save
+  asks first, as in the game menu, and Cancel returns to the list; the newer save is kept as a copy.
+  A state made on other hardware says what it needs and doesn't open the game. Resume Games' Ask
+  prompt and the check for another Build's save are skipped, since the state answers both. Select shows checkboxes and a Delete (n)
   bottom button for one confirmation across the selection. Pin and Unpin are in each row's
   context menu and leading swipe. Pinned rows show a pin here, and the game menu's list marks
   them "Pinned" beside their date, keeping their pictures. A pin prevents automatic cleanup;
@@ -1647,8 +1651,8 @@ emulation is later work.
   fade between them and any later border. A game sends no border to a Game Boy Player, so a hidden
   Super Game Boy 2 plays the first ten seconds of it in the background each time it starts, and the
   border it was sent then shows for the whole game. A game that sends none in that time, as one that
-  waits for a button does, plays without a border. The setting changes the open game at once. Share
-  Screenshot includes the border; artwork, state thumbnails, recordings and exported videos show the
+  waits for a button does, plays without a border. The setting changes the open game at once. A
+  screenshot includes the border; artwork, state thumbnails, recordings and exported videos show the
   160×144 picture. Without Plus borders are off whatever is stored.
 - **Screen Colors** (System, Game or Build; free) is a different setting for each kind of hardware, and
   only the one for the hardware the game runs on shows: in Game Boy or Game Boy Color settings,
@@ -2213,11 +2217,12 @@ Game Boy Player). The list shows no model numbers. App Settings has it on the Di
   Captures, Prints, Recordings, Screenshots) when there is more than one kind. Tapping a print opens
   the print preview with its backgrounds, Save or Share and Discard; tapping a recording opens it
   with Play, Export Video and Delete (see Screen recording); tapping a screenshot opens it as large
-  as it fits with Share, whose sheet offers Save Image and Save to Files, and Delete. Touch and hold
+  as it fits with Share, whose sheet offers Save Image and Save to Files, Share at Original Size and
+  Delete. Touch and hold
   a print or screenshot to **Pin** or **Delete** it, and a recording to **Delete** it. **Select**
   marks several of those shown, with **Select All**. **Share** opens one share sheet with each print
   as the image Save or Share writes, on the background the print preview last used, each screenshot
-  as its PNG, and each recording as the video Export Video shares, with a progress bar and Cancel
+  as a PNG at six times the game's size, and each recording as the video Export Video shares, with a progress bar and Cancel
   while the videos are made. **Delete** asks once, naming how many Recordings, Prints, Screenshots
   or Captures, then moves each to Recently Deleted.
   Every shared print, screenshot and video, from gameplay or from Captures, is named for the Game,
@@ -2345,13 +2350,20 @@ viewer are later.
 
 ### Screenshots, notes and debug context
 
-The game menu's Capture submenu offers Share Screenshot: a PNG at the core frame's native size,
-with its current screen colors and no touch controls, menu, display filter or frame blending. Sharing
+The game menu's Capture submenu offers **Take Screenshot**: a PNG at the core frame's native size,
+with its current screen colors and no touch controls, menu, display filter or frame blending. It
 works in library games and Quick Play, requires a frame, and leaves the game paused until Resume.
-Every screenshot is also kept: in library play in the Game's Captures with the Build and Save
+The screenshot is kept in library play in the Game's Captures with the Build and Save
 Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in Quick Play with the
-session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library. If it
-can't be kept, a message says so and the share sheet still opens.
+session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library.
+"Screenshot saved." then shows for eight seconds with **Share**, which pauses the game and opens the
+share sheet. If the screenshot can't be kept, the message says so and stays until it is shared or
+closed. A controller layout with no room for messages opens the share sheet at once.
+A shared screenshot is six times the game's size, 960×864 for a Game Boy game and 1440×960 for a Game
+Boy Advance one, with each pixel a sharp square. Captures keeps the original, which Share at Original
+Size shares from the screenshot there.
+**View Captures**, in a library game's Capture submenu, opens the Game's Captures over the paused
+game.
 The temporary PNG remains available until the system share sheet closes, then is removed. The
 share sheet's Save Image adds the screenshot to Photos; the app declares add-only access and never
 reads the photo library. Sharing and setting artwork are free.

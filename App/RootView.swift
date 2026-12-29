@@ -203,6 +203,7 @@ struct RootView: View {
                 linkCable: linkCable(for: presentation),
                 linkInvitations: linkInvitations,
                 startsInFastForward: presentation.startsInFastForward,
+                launchState: presentation.launchState,
                 rememberedColors: presentation.imageSHA256.map { RememberedControllerColors(imageSHA256: $0) },
                 plus: bootstrap.container?.plus
             )
@@ -546,8 +547,10 @@ struct RootView: View {
         if let finished = container.finishPendingMigration(profileID: context.saveProfileID, includeWaiting: false) {
             notice = finished
         }
+        // A state holds its own Build's save, and loading it keeps a copy of a newer one.
+        let chosenState: ChosenState? = if case .state(let chosen) = launchStart { chosen } else { nil }
         // A failed check never blocks play; it only withholds a warning it couldn't confirm.
-        if checkSave, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
+        if checkSave, chosenState == nil, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
            let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
             riskyLaunch = RiskyLaunch(
                 context: context, assessment: assessment, profileName: profile.displayName,
@@ -562,6 +565,9 @@ struct RootView: View {
         let prepared = container.prepareLaunch(context: context)
         if launchStart == .startOver {
             start(prepared, resume: false)
+        } else if let chosenState {
+            // Resumes under the state, so undoing the load goes back to where the player left off.
+            start(prepared, resume: true, from: chosenState)
         } else if prepared.autoState != nil, prepared.policy == .ask, !prepared.autoStateNeedsOtherHardware {
             pendingResume = prepared
         } else {
@@ -741,13 +747,16 @@ struct RootView: View {
         return "Where you left off was on a \(family.modelList), so the game started \(started)from its battery save. That point is kept in States, and loads once Model is set to one of those."
     }
 
-    private func start(_ launch: PreparedLaunch, resume: Bool) {
+    private func start(_ launch: PreparedLaunch, resume: Bool, from chosenState: ChosenState? = nil) {
         pendingResume = nil
         guard let container = bootstrap.container else { return }
         do {
             let started = try container.start(launch, resume: resume)
             var message: String?
             switch started.restore {
+            // A chosen state takes the resume point's place.
+            case _ where chosenState != nil:
+                break
             case .failed:
                 message = "Couldn’t restore where you left off, so the game started from its battery save. The resume point was kept."
             case .needsOtherHardware(_, let family):
@@ -762,14 +771,15 @@ struct RootView: View {
             gameplay = libraryPresentation(
                 for: launch.context, container: container, runtime: launch.session, policy: launch.policy,
                 message: message,
-                recordings: recordings(for: launch.context, container: container, continuing: started.continuedRecording)
+                recordings: recordings(for: launch.context, container: container, continuing: started.continuedRecording),
+                launchState: chosenState
             )
         } catch PersistentSaveServiceError.hashMismatch {
             let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: launch.context.saveProfileID)
             damagedSave = DamagedSaveLaunch(
                 context: launch.context,
                 profileName: profile?.displayName ?? "This Save Profile",
-                start: resume ? .resumeGames : .startOver
+                start: chosenState.map(LaunchStart.state) ?? (resume ? .resumeGames : .startOver)
             )
         } catch {
             let detail = (error as? ResolveImageForLaunchError)?.errorDescription ?? String(describing: error)
@@ -779,7 +789,7 @@ struct RootView: View {
 
     private func libraryPresentation(
         for context: LaunchContext, container: AppContainer, runtime: any GameplayRuntime,
-        policy: AutoResumePolicy, message: String?, recordings: GameplayRecordings?
+        policy: AutoResumePolicy, message: String?, recordings: GameplayRecordings?, launchState: ChosenState? = nil
     ) -> GameplayPresentation {
         let values = container.gameplayValues(for: context)
         return GameplayPresentation(
@@ -803,6 +813,7 @@ struct RootView: View {
             gameName: (try? container.repositories.games.fetchGame(id: context.gameID))?.primaryTitle,
             context: context,
             imageSHA256: (try? container.repositories.builds.fetchBuild(id: context.buildID))?.imageSHA256,
+            launchState: launchState,
             display: GameplayDisplaySettings(
                 controlStyle: container.controllerStyle(for: context),
                 console: container.console(for: context),
@@ -1086,6 +1097,7 @@ private struct GameplayPresentation: Identifiable {
     var context: LaunchContext?
     /// The ROM on screen.
     let imageSHA256: String?
+    var launchState: ChosenState?
     var link: GameplayLink?
     var startsInFastForward = false
     /// Updated as the settings sheet changes them.

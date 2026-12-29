@@ -161,12 +161,11 @@ final class GameplayViewController: UIViewController {
     /// Records gameplay into the Game's Captures or the Quick Play session. Set before the view
     /// loads; without it the menu offers no recording.
     var recordings: GameplayRecordings?
-    /// Keeps each shared screenshot in the Game's Captures or the Quick Play session. Without it,
-    /// a screenshot is only shared.
+    /// Keeps each screenshot in the Game's Captures or the Quick Play session.
     var screenshots: GameplayScreenshots?
     /// Names shared screenshots and prints. Nil leaves the game's name out of them.
     var gameName: String?
-    /// Opens the Game's Captures from the Prints sheet, in library play.
+    /// Opens the Game's Captures from the Capture menu and the Prints sheet, in library play.
     var makeCapturesView: (() -> AnyView)?
     /// What the menu's Link Cable does. Nil in Quick Play, which has no Save Profile to link with.
     var linkCable: GameplayLinkCable?
@@ -178,6 +177,9 @@ final class GameplayViewController: UIViewController {
     private var nearbyLink: NearbyLink?
     /// Fast Forward was on in the game this screen takes over from. Set before the view loads.
     var startsInFastForward = false
+    /// The state the game was opened to play from. Set before the view loads.
+    var launchState: ChosenState?
+    private var stateToAskAbout: SaveState?
     /// The colors the game gave the controller before, for a launch that resumes past its start.
     var rememberedColors: RememberedControllerColors?
     /// Plus ownership, for the Prints sheet's backgrounds. Without it they show as without Plus.
@@ -354,12 +356,13 @@ final class GameplayViewController: UIViewController {
         }
         if startsInFastForward { toggleFastForward() }
         playScreenshotInput()
-        // Nothing is paused yet. Starting directly keeps a failed audio start to the one message.
-        driver.start()
+        loadLaunchState(note: message)
+        // Only the question about an older state can hold the game yet. Starting directly keeps a
+        // failed audio start to the one message.
+        if pauseReasons.shouldRun { driver.start() }
         selectCamera()
         updateCameraCapture()
         updateScreenAwake()
-        if let message { showTransientMessage(message) }
     }
 
     private static let menuHintShownKey = "gameplay.menuHintShown"
@@ -397,6 +400,9 @@ final class GameplayViewController: UIViewController {
     var isRewinding: Bool { !rewindHolds.isEmpty }
     /// What the rewind badge says while it shows, for tests.
     var undoLoadedState: (() -> Void)? { undoNotice?.superview == nil ? nil : undoNotice?.onAction }
+    /// The brief message showing and what its button does, for tests.
+    var noticeText: String? { briefNotice?.superview == nil ? nil : briefNotice?.message.text }
+    var noticeAction: (() -> Void)? { briefNotice?.superview == nil ? nil : briefNotice?.onAction }
     var rewindBadgeText: String? { rewindBadge.isHidden ? nil : rewindBadge.text }
     /// Holds or lets go of the paused overlay's Rewind button, or nil when it isn't showing, for tests.
     var holdRewindButton: ((Bool) -> Void)? { rewindButton.isHidden ? nil : rewindButton.onHoldChanged }
@@ -418,6 +424,10 @@ final class GameplayViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if let colors = rememberedColors?.colors, touchControls.gameColors == nil { touchControls.wear(colors) }
+        if let state = stateToAskAbout {
+            stateToAskAbout = nil
+            askToLoadOlderState(state)
+        }
         answerLinkInvitation()
     }
 
@@ -874,20 +884,24 @@ final class GameplayViewController: UIViewController {
     private func makeCaptureMenu() -> UIMenu {
         let hasFrame = runtime.currentFrame != nil
         let recording = makeRecordingActions()
-        let share = UIAction(
-            title: "Share Screenshot", subtitle: screenshots?.keptWhere, image: UIImage(systemName: "square.and.arrow.up"),
+        let screenshot = UIAction(
+            title: "Take Screenshot", subtitle: screenshots?.keptWhere, image: UIImage(systemName: "camera.viewfinder"),
             attributes: hasFrame ? [] : .disabled
-        ) { [weak self] _ in self?.shareScreenshot() }
+        ) { [weak self] _ in self?.takeScreenshot() }
         let artwork = UIAction(
             title: "Use Current Frame as Artwork",
             subtitle: artworkTarget == nil ? "Add to Library to use artwork" : nil,
             image: UIImage(systemName: "photo"),
             attributes: hasFrame && artworkTarget != nil ? [] : .disabled
         ) { [weak self] _ in self?.useCurrentFrameAsArtwork() }
+        let captures = makeCapturesView == nil ? [] : [UIAction(
+            title: "View Captures", image: UIImage(systemName: "photo.on.rectangle.angled")
+        ) { [weak self] _ in self?.showCaptures() }]
+        let groups: [[UIMenuElement]] = [recording, [screenshot, artwork], captures]
         return UIMenu(
             title: "Capture", subtitle: recordings?.recordedNanoseconds == nil ? nil : "Recording",
             image: UIImage(systemName: "camera"),
-            children: (recording.isEmpty ? [] : [UIMenu(options: .displayInline, children: recording)]) + [share, artwork]
+            children: groups.filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
         )
     }
 
@@ -1172,26 +1186,47 @@ final class GameplayViewController: UIViewController {
         return try PNGFrameEncoder().encode(withBorder ? frame.asShown : frame)
     }
 
-    func shareScreenshot() {
+    /// Keeps the picture at the game's own size and offers to share it.
+    func takeScreenshot() {
         guard presentedViewController == nil else { return }
+        let png: Data
         do {
-            let png = try currentFramePNG(withBorder: true)
+            png = try currentFramePNG(withBorder: true)
+        } catch {
+            return showTransientMessage("Couldn’t take the screenshot.")
+        }
+        let takenAt = Date()
+        var message = "Screenshot saved."
+        // One that couldn't be kept is gone once its notice is, so that notice stays.
+        var seconds: TimeInterval? = 8
+        do {
+            try screenshots?.keep(png)
+        } catch {
+            message = "Couldn’t keep the screenshot. You can still share it."
+            seconds = nil
+        }
+        // A layout with no room for the notice couldn't offer Share.
+        guard !notices.isHidden else { return shareScreenshot(png, takenAt: takenAt) }
+        showTransientMessage(message, seconds: seconds, action: (title: "Share", image: "square.and.arrow.up", run: { [weak self] in
+            self?.shareScreenshot(png, takenAt: takenAt)
+        }))
+    }
+
+    private func shareScreenshot(_ png: Data, takenAt: Date) {
+        guard presentedViewController == nil else { return }
+        pauseGameplay()
+        do {
             let screenshot = try ExportedFile(
-                png: png,
-                filename: CaptureFilename.name(game: gameName, kind: .screenshot, takenAt: Date(), fileExtension: "png")
+                png: SharedScreenshot.enlarge(png),
+                filename: CaptureFilename.name(game: gameName, kind: .screenshot, takenAt: takenAt, fileExtension: "png")
             )
-            do {
-                try screenshots?.keep(png)
-            } catch {
-                showTransientMessage("Could not keep the screenshot. You can still share it.")
-            }
             let sheet = UIActivityViewController(activityItems: [screenshot.url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, _, _, _ in screenshot.discard() }
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
             present(sheet, animated: true)
         } catch {
-            showTransientMessage("Could not capture the screenshot.")
+            showTransientMessage("Couldn’t share the screenshot.")
         }
     }
 
@@ -1446,11 +1481,8 @@ final class GameplayViewController: UIViewController {
         holdFrames()
         do {
             guard try states.loadingWouldRollBackSave(state) else {
-                self.gameJumped()
-                try states.loadState(state)
-                showLoadedPicture()
+                load(state, keepingCopy: false)
                 releaseFrames()
-                offerUndo("State loaded.")
                 return
             }
         } catch {
@@ -1458,28 +1490,63 @@ final class GameplayViewController: UIViewController {
             showTransientMessage(Self.stateLoadFailure(error))
             return
         }
+        askToLoadOlderState(state)
+    }
+
+    /// Asks before loading a state older than the save, with frames held until the answer.
+    private func askToLoadOlderState(_ state: SaveState) {
         let alert = UIAlertController(
-            title: "Load an Older State?",
-            message: "This state is older than the game’s save, so loading it takes the save back to then. The current save is kept as a copy named “before loading state”.",
-            preferredStyle: .alert
+            title: OlderStateQuestion.title, message: OlderStateQuestion.message, preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
             self?.releaseFrames()
         })
-        alert.addAction(UIAlertAction(title: "Load State", style: .default) { [weak self] _ in
-            guard let self else { return }
-            defer { self.releaseFrames() }
-            guard let states = self.runtime as? any SaveStateRuntime else { return }
-            do {
-                self.gameJumped()
-                let kept = try states.loadStateKeepingCopy(state)
-                self.showLoadedPicture()
-                self.offerUndo(kept == nil ? "State loaded." : "State loaded. The newer save was kept as a copy.")
-            } catch {
-                self.showTransientMessage(Self.stateLoadFailure(error))
-            }
+        alert.addAction(UIAlertAction(title: OlderStateQuestion.load, style: .default) { [weak self] _ in
+            self?.load(state, keepingCopy: true)
+            self?.releaseFrames()
         })
         present(alert, animated: true)
+    }
+
+    /// Loads the state while frames are stopped and says so, along with `note`.
+    private func load(_ state: SaveState, keepingCopy: Bool, note: String? = nil) {
+        guard let states = runtime as? any SaveStateRuntime else { return }
+        do {
+            gameJumped()
+            var message = "State loaded."
+            if !keepingCopy {
+                try states.loadState(state)
+            } else if try states.loadStateKeepingCopy(state) != nil {
+                message = "State loaded. The newer save was kept as a copy."
+            }
+            showLoadedPicture()
+            offerUndo([message, note].compactMap { $0 }.joined(separator: " "))
+        } catch {
+            showTransientMessage([Self.stateLoadFailure(error), note].compactMap { $0 }.joined(separator: " "))
+        }
+    }
+
+    /// Loads the state the game was opened to play from, before its first frame. Undo then goes to
+    /// where the game would have started. The player is asked here only when the save turned out
+    /// newer than it was when they chose the state, and then not until the screen is up.
+    private func loadLaunchState(note: String?) {
+        guard let launchState, let states = runtime as? any SaveStateRuntime else {
+            if let note { showTransientMessage(note) }
+            return
+        }
+        do {
+            if let family = states.hardwareFamilyNeeded(for: launchState.state) { throw StateNeedsOtherHardware(family: family) }
+            let rollsBack = try states.loadingWouldRollBackSave(launchState.state)
+            guard !rollsBack || launchState.replacesNewerSave else {
+                stateToAskAbout = launchState.state
+                pauseReasons.holds += 1
+                if let note { showTransientMessage(note) }
+                return
+            }
+            load(launchState.state, keepingCopy: rollsBack, note: note)
+        } catch {
+            showTransientMessage([Self.stateLoadFailure(error), note].compactMap { $0 }.joined(separator: " "))
+        }
     }
 
     /// Says that a state was loaded, with a way back to where the game was.

@@ -409,6 +409,67 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertGreaterThan(runtime.pictureRefreshes, before, "the picture is drawn again after the load, not before it")
     }
 
+    private func openGame(at state: ChosenState, in runtime: StateMenuRuntime) -> GameplayViewController {
+        let gameplay = GameplayViewController(
+            runtime: runtime, autoResumePolicy: .always, launchMessage: "Your progress moved over.",
+            controllerMonitor: PhysicalControllerMonitor(connectedControllers: { [] })
+        )
+        gameplay.launchState = state
+        gameplay.loadViewIfNeeded()
+        return gameplay
+    }
+
+    func testAGameOpenedAtAStateLoadsItBeforeTheFirstFrameAndUndoGoesBack() throws {
+        let runtime = StateMenuRuntime()
+        let state = try XCTUnwrap(runtime.saveStates().first)
+        let gameplay = openGame(at: ChosenState(state: state), in: runtime)
+        defer { gameplay.sceneWillDeactivate() }
+        XCTAssertEqual(runtime.loaded, state)
+        XCTAssertEqual(runtime.framesBeforeLoad, 0)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertFalse(gameplay.isShowingPaused)
+        let notice = try XCTUnwrap(gameplay.noticeText)
+        XCTAssertTrue(notice.hasPrefix("State loaded. Your progress moved over."), notice)
+        try XCTUnwrap(gameplay.undoLoadedState)()
+        XCTAssertEqual(runtime.undid, 1)
+    }
+
+    func testAGameOpenedAtAnOlderStateKeepsTheNewerSaveWithoutAskingAgain() throws {
+        let runtime = StateMenuRuntime()
+        runtime.rollsBackSave = true
+        let state = try XCTUnwrap(runtime.saveStates().first)
+        let gameplay = openGame(at: ChosenState(state: state, replacesNewerSave: true), in: runtime)
+        defer { gameplay.sceneWillDeactivate() }
+        XCTAssertEqual(runtime.loadedKeepingCopy, state)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNotNil(gameplay.undoLoadedState)
+    }
+
+    func testAGameOpenedAtAStateItHasNotAskedAboutAsksBeforeTakingTheSaveBack() throws {
+        let runtime = StateMenuRuntime()
+        runtime.rollsBackSave = true
+        let gameplay = openGame(at: ChosenState(state: try XCTUnwrap(runtime.saveStates().first)), in: runtime)
+        XCTAssertFalse(gameplay.isRunningFrames)
+        XCTAssertNil(runtime.loaded)
+        XCTAssertNil(runtime.loadedKeepingCopy)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = gameplay
+        window.makeKeyAndVisible()
+        defer {
+            gameplay.sceneWillDeactivate()
+            window.isHidden = true
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while gameplay.presentedViewController == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let alert = try XCTUnwrap(gameplay.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, "Load an Older State?")
+        XCTAssertFalse(gameplay.isRunningFrames)
+    }
+
     func testStatesListCallsTimedStatesAutoStatesAndKeepsTheirNote() throws {
         let gameplay = GameplayViewController(runtime: StateMenuRuntime(), autoResumePolicy: .always)
         let timed = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Auto State" })
@@ -762,14 +823,15 @@ final class GameplayLifecycleTests: XCTestCase {
     func testCaptureMenuNeedsAFrameAndArtworkNeedsALibraryGame() throws {
         let (gameplay, runtime, _) = makeGameplay()
         let unavailable = gameplay.prepareGameMenu().allActions.filter {
-            ["Share Screenshot", "Use Current Frame as Artwork"].contains($0.title)
+            ["Take Screenshot", "Use Current Frame as Artwork"].contains($0.title)
         }
         XCTAssertEqual(unavailable.count, 2)
         XCTAssertTrue(unavailable.allSatisfy { $0.attributes.contains(.disabled) })
         runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
         let items = gameplay.prepareGameMenu()
-        let share = try XCTUnwrap(items.allActions.first { $0.title == "Share Screenshot" })
-        XCTAssertFalse(share.attributes.contains(.disabled), "Quick Play can share a screenshot")
+        let share = try XCTUnwrap(items.allActions.first { $0.title == "Take Screenshot" })
+        XCTAssertFalse(share.attributes.contains(.disabled), "Quick Play can take a screenshot")
+        XCTAssertFalse(items.allActions.contains { $0.title == "View Captures" }, "a game outside the library has no Captures")
         let artwork = try XCTUnwrap(items.allActions.first { $0.title == "Use Current Frame as Artwork" })
         XCTAssertTrue(artwork.attributes.contains(.disabled))
         XCTAssertEqual(artwork.subtitle, "Add to Library to use artwork")
@@ -777,7 +839,7 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertTrue(gameplay.isShowingPaused)
     }
 
-    func testSharingAScreenshotInLibraryPlayKeepsItInTheGamesCaptures() throws {
+    func testTakingAScreenshotKeepsItInTheGamesCapturesAndOffersToShareIt() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try AppContainer(rootURL: root)
@@ -788,7 +850,7 @@ final class GameplayLifecycleTests: XCTestCase {
         let (gameplay, runtime, _) = makeGameplay()
         runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
         gameplay.screenshots = .library(captures: container.screenshotCaptures, context: context)
-        let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Share Screenshot" })
+        let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Take Screenshot" })
         XCTAssertEqual(share.subtitle, "Kept in the Game’s Captures")
 
         let button = UIButton(type: .system)
@@ -800,6 +862,47 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(kept.first?.buildID, context.buildID)
         let image = try XCTUnwrap(UIImage(data: Data(contentsOf: container.screenshotCaptures.imageURL(for: XCTUnwrap(kept.first)))))
         XCTAssertEqual(image.size, CGSize(width: 160, height: 144))
+        XCTAssertEqual(gameplay.noticeText, "Screenshot saved.")
+        XCTAssertNil(gameplay.presentedViewController)
+        XCTAssertTrue(gameplay.isShowingPaused)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = gameplay
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try XCTUnwrap(gameplay.noticeAction)()
+        XCTAssertTrue(gameplay.presentedViewController is UIActivityViewController)
+        XCTAssertNil(gameplay.noticeText)
+        XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 1, "sharing keeps no second copy")
+    }
+
+    func testAScreenshotThatCannotBeKeptCanStillBeShared() throws {
+        let (gameplay, runtime, _) = makeGameplay()
+        runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // The library has no such Game.
+        gameplay.screenshots = .library(
+            captures: try AppContainer(rootURL: root).screenshotCaptures,
+            context: LaunchContext(gameID: UUID(), buildID: UUID(), saveProfileID: UUID())
+        )
+        gameplay.takeScreenshot()
+        XCTAssertEqual(gameplay.noticeText, "Couldn’t keep the screenshot. You can still share it.")
+        XCTAssertNotNil(gameplay.noticeAction)
+    }
+
+    func testTheCaptureMenuOpensTheGamesCaptures() throws {
+        let (gameplay, _, _) = makeGameplay()
+        gameplay.makeCapturesView = { AnyView(Text("Captures")) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = gameplay
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try selectMenuAction("View Captures", in: gameplay)
+        XCTAssertNotNil(gameplay.presentedViewController)
+        XCTAssertFalse(gameplay.isRunningFrames)
     }
 
     func testArtworkCaptureStoresAPausedFrameAndAsksBeforeReplacingIt() throws {
@@ -1859,14 +1962,22 @@ private final class StateMenuRuntime: LifecycleRuntime, SaveStateRuntime, @unche
     func saveStates() throws -> [SaveState] { saved + [quick].compactMap { $0 } }
     private(set) var loaded: SaveState?
     private(set) var refreshesBeforeLoad: Int?
+    private(set) var framesBeforeLoad: Int?
+    var rollsBackSave = false
+    private(set) var loadedKeepingCopy: SaveState?
     func loadState(_ saveState: SaveState) throws {
         refreshesBeforeLoad = pictureRefreshes
+        framesBeforeLoad = frames
         loaded = saveState
     }
     private(set) var undid = 0
     func undoLoadingState() throws { undid += 1 }
-    func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { false }
-    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? { throw NotRunning() }
+    func loadingWouldRollBackSave(_ saveState: SaveState) throws -> Bool { rollsBackSave }
+    func loadStateKeepingCopy(_ saveState: SaveState) throws -> SaveProfile? {
+        guard rollsBackSave else { throw NotRunning() }
+        loadedKeepingCopy = saveState
+        return nil
+    }
     func thumbnailData(for state: SaveState) -> Data? { nil }
 }
 

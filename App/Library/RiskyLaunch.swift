@@ -4,10 +4,25 @@ import EmulationSession
 import Foundation
 
 /// How a library launch begins: as Resume Games says, or from the game's save, with the place the
-/// player left off kept for later.
-enum LaunchStart {
+/// player left off kept for later, or from a state the player chose.
+enum LaunchStart: Equatable {
     case resumeGames
     case startOver
+    case state(ChosenState)
+}
+
+/// A save state to open a game with.
+struct ChosenState: Equatable {
+    let state: SaveState
+    /// The player was told that the state is older than the save.
+    var replacesNewerSave = false
+}
+
+/// What the app asks before a state older than the game's save is loaded.
+enum OlderStateQuestion {
+    static let title = "Load an Older State?"
+    static let message = "This state is older than the game’s save, so loading it takes the save back to then. The current save is kept as a copy named “before loading state”."
+    static let load = "Load State"
 }
 
 struct RiskyLaunch {

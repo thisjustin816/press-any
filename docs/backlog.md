@@ -339,7 +339,7 @@ states.
 |---|---|---|---|
 | done | Quick Save (one tap) | v1.0 | One replaceable Quick State per Build + Save Profile; Quick Load uses the existing load checks; rename, delete and restore in Save States |
 | done | Configurable fixed slots | v1.0 | App-only Off/3/5/10; replacement preserves name and pin; restore/reassign collisions become manual |
-| done | Unlimited named states | v1.0 | Optional Name New States prompt; rename and delete in Save States |
+| done | Unlimited named states | v1.0 | Optional Name New States prompt; play from, rename and delete in Save States |
 | done | Configurable automatic cleanup; pinned/favorited exempt | v1.0 | Manual All/10/25/50 to Recently Deleted; Auto 3/5/10 with Plus, or the latest one without, pruned permanently at each Auto State write; pins exempt and restored manual states pinned under a limit |
 | missing | State records cheat config; offer Restore Cheat Configuration | v2.0 |  |
 | missing | Per-Save-Profile autoresume override | v2.0 |  |
@@ -398,13 +398,14 @@ file format isn't imported.
 
 ### Screenshots, notes, debug context
 
-Done: Share Screenshot in the game menu's Capture submenu exports a clean native-size PNG from
-library games and Quick Play through the system share sheet, leaves gameplay paused and removes
-the temporary file after sharing. Free, with no gallery or capture metadata.
+Done: Take Screenshot in the game menu's Capture submenu keeps a clean native-size PNG from library
+games and Quick Play and offers Share, which enlarges it for the system share sheet, leaves gameplay
+paused and removes the temporary file after sharing. View Captures opens the Game's Captures over the
+paused game. Free.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| done | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; Share Screenshot also keeps each screenshot in the Game's Captures with its Build and Save Profile, or in a Quick Play session until Add to Library; screenshots count toward Keep Prints with prints, take pins, the Build filter and a kind filter, and open with Share and Delete; Library Backup and Game packages carry them |
+| done | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; Take Screenshot keeps each screenshot in the Game's Captures with its Build and Save Profile, or in a Quick Play session until Add to Library; screenshots count toward Keep Prints with prints, take pins, the Build filter and a kind filter, and open with Share and Delete; Library Backup and Game packages carry them |
 | missing | Export presets Clean / Build Info / Bug Report with rendered info strip and metadata fields | v2.0 |  |
 | missing | Optional atomic Capture Context (watches, named vars, memory ranges, registers, frame/time, Build/hash/patches, RTC, cheats, profile, core/settings) | v2.0 |  |
 | missing | Full-RAM snapshot (opt-in, Developer Mode) | v2.0 |  |

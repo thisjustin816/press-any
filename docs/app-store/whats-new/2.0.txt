@@ -32,6 +32,8 @@ Also new
 - UPS patches, for games on all three systems
 - Import Files takes several ROMs at once and shows them in one list, each with the save named after it
 - Loading a state offers Undo, which takes you back to where you were
+- Tap a saved state on a game's page to play from it
+- Screenshots are saved as soon as you take them, share at a larger size, and open from the game menu
 - One Preset at the top of Settings covers every game on every system
 - A game with one ROM and one save has a simpler page, with your captures up front
 - Settings is easier to find your way around, and a game's own settings start with what you changed for it

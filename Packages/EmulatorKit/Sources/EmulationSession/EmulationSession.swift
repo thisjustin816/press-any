@@ -1137,8 +1137,7 @@ public final class EmulationSession: @unchecked Sendable {
         guard let profile = try profiles.fetchSaveProfile(id: saveState.saveProfileID) else {
             throw EmulationSessionError.saveProfileNotFound(saveState.saveProfileID)
         }
-        return try (saveState.restoredFromBackup && profile.persistentSaveAssetID != nil)
-            || saveState.createdAt < profile.modifiedAt || batteryIsDirty(worker: worker)
+        return try saveState.predatesSave(in: profile) || batteryIsDirty(worker: worker)
     }
 
     /// Writes the game's latest save, keeps it in the profile's "<name> before loading state" copy,

@@ -2,22 +2,25 @@ import EmulatorApplication
 import EmulatorDomain
 import SwiftUI
 
-/// A Save Profile's save states, newest first. Each can be renamed, or deleted into Recently
-/// Deleted. Loading one stays in the game menu.
+/// A Save Profile's save states, newest first. Tapping one plays from it. Each can be renamed, or
+/// deleted into Recently Deleted.
 struct SaveStatesView: View {
     @StateObject private var model: SaveStatesViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var renaming: SaveState?
     @State private var name = ""
 
-    init(profile: SaveProfile, container: AppContainer) {
+    /// `onPlay` closes this and opens the game at the state.
+    init(profile: SaveProfile, container: AppContainer, onPlay: @escaping (ChosenState) -> Void) {
         _model = StateObject(wrappedValue: SaveStatesViewModel(
             profile: profile,
             repository: container.repositories.saveStates,
             builds: container.repositories.builds,
             assets: container.repositories.assets,
             fileStore: container.fileStore,
-            deletion: container.libraryDeletion
+            deletion: container.libraryDeletion,
+            hardwareFamilyNeeded: { container.makeEmulationSession(recordsLaunch: false).hardwareFamilyNeeded(for: $0) },
+            onPlay: onPlay
         ))
     }
 
@@ -48,6 +51,15 @@ struct SaveStatesView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if !model.selection.isSelecting { Button("Done") { dismiss() } }
                 }
+            }
+            .alert(OlderStateQuestion.title, isPresented: Binding(
+                get: { model.olderState != nil },
+                set: { if !$0 { model.olderState = nil } }
+            ), presenting: model.olderState) { state in
+                Button(OlderStateQuestion.load) { model.playOlderState(state) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text(OlderStateQuestion.message)
             }
             .alert("Rename Save State", isPresented: Binding(
                 get: { renaming != nil },
@@ -80,7 +92,44 @@ struct SaveStatesView: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ state: SaveState) -> some View {
+        if model.selection.isSelecting {
+            label(state)
+        } else {
+            Button { model.play(state) } label: {
+                HStack {
+                    label(state)
+                    Spacer(minLength: 0)
+                    Image(systemName: "play.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Plays from this state")
+            .swipeActions(edge: .leading) {
+                Button(state.isPinned ? "Unpin" : "Pin", systemImage: state.isPinned ? "pin.slash" : "pin") {
+                    model.togglePin(state)
+                }.tint(.orange)
+                Button("Rename") { startRenaming(state) }
+                    .tint(Color(uiColor: AppBrand.Colors.secondaryButton))
+            }
+            .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: state) } }
+            .contextMenu {
+                Button("Play", systemImage: "play") { model.play(state) }
+                Button(state.isPinned ? "Unpin" : "Pin", systemImage: state.isPinned ? "pin.slash" : "pin") {
+                    model.togglePin(state)
+                }
+                Button("Rename…", systemImage: "pencil") { startRenaming(state) }
+                Button(role: .destructive) { model.requestDeletion(of: state) } label: { Label("Delete", systemImage: "trash") }
+            }
+        }
+    }
+
+    private func label(_ state: SaveState) -> some View {
         HStack(spacing: 12) {
             thumbnail(state)
             VStack(alignment: .leading, spacing: 3) {
@@ -99,23 +148,6 @@ struct SaveStatesView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .swipeActions(edge: .leading) {
-            Button(state.isPinned ? "Unpin" : "Pin", systemImage: state.isPinned ? "pin.slash" : "pin") {
-                model.togglePin(state)
-            }.tint(.orange)
-            Button("Rename") { startRenaming(state) }
-                .tint(Color(uiColor: AppBrand.Colors.secondaryButton))
-        }
-        .swipeActions(edge: .trailing) { SwipeDeleteButton { model.requestDeletion(of: state) } }
-        .contextMenu {
-            if !model.selection.isSelecting {
-                Button(state.isPinned ? "Unpin" : "Pin", systemImage: state.isPinned ? "pin.slash" : "pin") {
-                    model.togglePin(state)
-                }
-                Button("Rename…", systemImage: "pencil") { startRenaming(state) }
-                Button(role: .destructive) { model.requestDeletion(of: state) } label: { Label("Delete", systemImage: "trash") }
-            }
-        }
     }
 
     /// The picture in its own shape with sharp pixels, in a space the shape of the Game Boy's screen.

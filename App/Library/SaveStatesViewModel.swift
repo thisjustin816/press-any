@@ -1,10 +1,11 @@
 import AssetStorage
+import EmulationCore
 import EmulatorApplication
 import EmulatorDomain
 import Foundation
 import UIKit
 
-/// One Save Profile's save states, on every Build, for naming, pinning and deleting.
+/// One Save Profile's save states, on every Build, for playing from, naming, pinning and deleting.
 @MainActor
 final class SaveStatesViewModel: ObservableObject {
     @Published private(set) var states: [SaveState] = []
@@ -12,6 +13,8 @@ final class SaveStatesViewModel: ObservableObject {
     @Published var selection = ItemSelection<UUID>()
     @Published var pendingBatchDeletion: BatchDeletionPlan?
     @Published var errorMessage: String?
+    /// A chosen state that is older than the save, until the player answers.
+    @Published var olderState: SaveState?
 
     let profile: SaveProfile
     private let repository: any SaveStateRepository
@@ -19,6 +22,8 @@ final class SaveStatesViewModel: ObservableObject {
     private let assets: any ManagedAssetRepository
     private let fileStore: ManagedFileStore
     private let deletion: LibraryDeletionOperations
+    private let hardwareFamilyNeeded: (SaveState) -> HardwareFamily?
+    private let onPlay: (ChosenState) -> Void
     private var buildNames: [UUID: String] = [:]
     private var thumbnails: [UUID: UIImage] = [:]
 
@@ -28,7 +33,9 @@ final class SaveStatesViewModel: ObservableObject {
         builds: any BuildRepository,
         assets: any ManagedAssetRepository,
         fileStore: ManagedFileStore,
-        deletion: LibraryDeletionOperations
+        deletion: LibraryDeletionOperations,
+        hardwareFamilyNeeded: @escaping (SaveState) -> HardwareFamily? = { _ in nil },
+        onPlay: @escaping (ChosenState) -> Void = { _ in }
     ) {
         self.profile = profile
         self.repository = repository
@@ -36,6 +43,8 @@ final class SaveStatesViewModel: ObservableObject {
         self.assets = assets
         self.fileStore = fileStore
         self.deletion = deletion
+        self.hardwareFamilyNeeded = hardwareFamilyNeeded
+        self.onPlay = onPlay
         reload()
     }
 
@@ -89,6 +98,21 @@ final class SaveStatesViewModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Opens the game at `state`. One that can't load says why, and one older than the save asks first.
+    func play(_ state: SaveState) {
+        if let family = hardwareFamilyNeeded(state) {
+            errorMessage = GameplayViewController.stateLoadFailure(StateNeedsOtherHardware(family: family))
+        } else if state.predatesSave(in: profile) {
+            olderState = state
+        } else {
+            onPlay(ChosenState(state: state))
+        }
+    }
+
+    func playOlderState(_ state: SaveState) {
+        onPlay(ChosenState(state: state, replacesNewerSave: true))
     }
 
     func requestSelectedDeletion() {
