@@ -289,7 +289,7 @@ public enum FilenameMetadataParser {
             status = status ?? stamp.variant
             cleanTitle = stamp.title
         }
-        // A status ends a joined name with no version, as in "Pixel-Pond-GBC-alpha.21".
+        // A status can follow a joined name with no version, as in "Pixel-Pond-GBC-alpha.21".
         if version == nil, status == nil, let stamp = statusStamp(in: cleanTitle) {
             status = stamp.status
             cleanTitle = stamp.title
@@ -596,29 +596,34 @@ public enum FilenameMetadataParser {
         let words = joinedWords(title)
         guard words.count >= 2 else { return nil }
         let statusWords = "alpha|beta|rc|proto|prototype|preview|demo"
-        var parts = optionalMatchGroups(in: words[words.count - 1], pattern: #"(?i)^("# + statusWords + #")\.?([0-9]+)?$"#)
-        var titleCount = words.count - 1
-        if parts == nil, words.count >= 3, words[words.count - 1].allSatisfy(\.isNumber),
-           let word = captures(in: words[words.count - 2], pattern: #"(?i)^("# + statusWords + #")$"#).first {
-            parts = [word, words[words.count - 1]]
-            titleCount = words.count - 2
+        let pattern = #"(?i)^("# + statusWords + #")\.?([0-9]+)?$"#
+        for index in (1..<words.count).reversed() {
+            guard let parts = optionalMatchGroups(in: words[index], pattern: pattern),
+                  let word = parts[0] else { continue }
+            var tail = words[(index + 1)...]
+            var number = parts[1]
+            if number == nil, let next = tail.first, next.allSatisfy(\.isNumber) {
+                number = tail.removeFirst()
+            }
+            // Only a numbered status can introduce a variant. "Beta Force" can be a title.
+            guard number != nil || (tail.isEmpty && ["alpha", "beta"].contains(word.lowercased())),
+                  let status = canonicalStatus(number.map { "\(word) \($0)" } ?? word)
+            else { continue }
+            let name = capitalizedIfLowercase(Array(words[..<index]), in: title).joined(separator: " ")
+            let variant = variantName(tail, in: title).map {
+                capitalizedIfLowercase($0.components(separatedBy: " "), in: $0).joined(separator: " ")
+            }
+            return (name, variant.map { "\(status) \($0)" } ?? status)
         }
-        guard let parts, let word = parts[0] else { return nil }
-        let number = parts[1]
-        guard number != nil || ["alpha", "beta"].contains(word.lowercased()),
-              let status = canonicalStatus(number.map { "\(word) \($0)" } ?? word)
-        else { return nil }
-        var titleWords = Array(words[..<titleCount])
-        titleWords = capitalizedIfLowercase(titleWords, in: title)
-        return (titleWords.joined(separator: " "), status)
+        return nil
     }
 
     static func canonicalStatus(_ value: String) -> String? {
         if let parts = firstMatchGroups(
             in: value,
-            pattern: #"(?i)^\s*(alpha|beta|demo|prototype|proto|preview|release candidate|rc|final)(?:\s+|\s*\.\s*)?([0-9]+)\s*$"#
+            pattern: #"(?i)^\s*(alpha|beta|demo|prototype|proto|preview|release candidate|rc|final)(?:\s+|\s*\.\s*)?([0-9]+)(?:\s+(.+?))?\s*$"#
         ), let status = canonicalStatus(parts[0]) {
-            return "\(status) \(parts[1])"
+            return ([status] + parts.dropFirst()).joined(separator: " ")
         }
         switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "alpha": return "Alpha"

@@ -471,6 +471,16 @@ final class FilenameMetadataParserTests: XCTestCase {
         }
     }
 
+    func testNumberedStatusKeepsItsVariantOutOfTheGameTitle() {
+        let parsed = FilenameMetadataParser.parse(filename: "burger_time_deluxe_dx_beta2_easy_mode.gbc")
+        XCTAssertEqual(parsed.suggestedTitle.lowercased(), "burger time deluxe dx")
+        XCTAssertEqual(parsed.suggestedBuildName, "Beta 2 Easy Mode")
+        XCTAssertEqual(parsed.buildMetadata.status, "Beta 2 Easy Mode")
+        let reopened = FilenameMetadataParser.parse(filename: parsed.normalizedFilename)
+        XCTAssertEqual(reopened.buildMetadata, parsed.buildMetadata)
+        XCTAssertNil(FilenameMetadataParser.parse(filename: "Project Beta Force.gb").buildMetadata.status)
+    }
+
     func testAStatusWordThatCouldBelongToATitleNeedsANumber() {
         for filename in ["Pixel-Pond-Demo.gbc", "Pixel-Pond-Preview.gbc", "Pixel-Pond-RC.gbc", "Alpha.gbc", "Alpha-Wave.gbc", "Beta-Test-Land.gbc"] {
             let parsed = FilenameMetadataParser.parse(filename: filename)

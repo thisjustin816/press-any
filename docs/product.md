@@ -497,9 +497,10 @@ gets the same analysis and plan as in Import Review, and one tap on Import All t
 
 ### Import Review
 
-- The first page is short: where the ROM goes, the Game's title, its artwork, and Details. Details
-  holds what import fills in by itself: the Build's name, roles and fields, Match Game, the variable
-  map, the ROM's header and what it was made with.
+- For a new Build, the first page shows an editable Build Name below the destination and above
+  artwork. Low-confidence suggestions show the original filename and any different suggested
+  filename. Details holds Build roles and metadata, Match Game, the variable map, the ROM's
+  header and what it was made with.
 - **Choosing the destination.** The first row opens a list with New Game at the top, then Likely
   Matches when there are any, then the rest of the library by title. Each Game shows its artwork,
   system and number of Builds, and search looks through titles and aliases. Choosing one returns to
@@ -685,6 +686,8 @@ isn't stored.
   words after it become the status. No-Intro's date group, "(2000-02-21)", counts the same way.
   Only a valid eight-digit or hyphenated date counts, and never as the whole title. A dash left
   before a stamp is dropped: "Brainrot Port - 2026-10-14" is "Brainrot Port".
+- A numbered status can introduce a variant. For example, `game_beta2_easy_mode.gbc` suggests
+  “Beta 2 Easy Mode”.
 - A status ending a name with no version, as in "Pixel-Pond-GBC-alpha.21", "game_beta2" or
   "game-rc1", becomes the status: "Alpha 21", "Beta 2", "RC 1". "alpha" and "beta" count on their
   own; "demo", "preview", "proto" and "rc" need a number, since they could end a title. A name
