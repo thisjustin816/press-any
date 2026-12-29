@@ -55,6 +55,28 @@ final class GameplayCaptureTests: XCTestCase {
         XCTAssertEqual(pixels, [255, 0, 0, 255, 0, 255, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255])
     }
 
+    func testASharedScreenshotIsLargerWithEachPixelASharpSquare() throws {
+        let png = try PNGFrameEncoder().encode(EmulatorVideoFrame(
+            width: 2, height: 1, bgra8888: Data([0, 0, 255, 0, 255, 0, 0, 0]), emulatedNanoseconds: 1
+        ))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(SharedScreenshot.enlarge(png) as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 12)
+        XCTAssertEqual(image.height, 6)
+        var pixels = [UInt8](repeating: 0, count: 12 * 6 * 4)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: 12, height: 6, bitsPerComponent: 8, bytesPerRow: 48,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 12, height: 6))
+        }
+        let row = Array(repeating: [UInt8(255), 0, 0, 255], count: 6) + Array(repeating: [UInt8(0), 0, 255, 255], count: 6)
+        XCTAssertEqual(pixels, Array(repeating: row.flatMap { $0 }, count: 6).flatMap { $0 })
+        XCTAssertThrowsError(try SharedScreenshot.enlarge(Data([1, 2, 3])))
+    }
+
     func testIncompleteAndEmptyFramesCannotBeExported() {
         for frame in [
             EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data([1, 2, 3]), emulatedNanoseconds: 1),

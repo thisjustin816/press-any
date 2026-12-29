@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// A screenshot kept in Captures, shown as large as it fits with its pixel grid kept, with Share,
-/// which offers Save Image to Photos and Save to Files, and Delete.
+/// which offers Save Image to Photos and Save to Files, the same at the game's own size, and Delete.
 struct ScreenshotCaptureView: View {
     private struct Shared: Identifiable {
         let id = UUID()
@@ -34,8 +34,9 @@ struct ScreenshotCaptureView: View {
                     }
                 }
                 .accessibilityLabel("Screenshot")
-                Button("Share", systemImage: "square.and.arrow.up") { share() }
+                Button("Share", systemImage: "square.and.arrow.up") { share(originalSize: false) }
                     .buttonStyle(.borderedProminent)
+                Button("Share at Original Size") { share(originalSize: true) }
                 Spacer(minLength: 0)
             }
             .padding()
@@ -64,12 +65,15 @@ struct ScreenshotCaptureView: View {
         }
     }
 
-    private func share() {
+    private func share(originalSize: Bool) {
         do {
+            let png = try Data(contentsOf: screenshot.url)
             let filename = CaptureFilename.name(
                 game: gameName, kind: .screenshot, takenAt: screenshot.capture.createdAt, fileExtension: "png"
             )
-            shared = Shared(file: try ExportedFile(png: Data(contentsOf: screenshot.url), filename: filename))
+            shared = Shared(file: try ExportedFile(
+                png: originalSize ? png : SharedScreenshot.enlarge(png), filename: filename
+            ))
         } catch {
             failedToShare = true
         }
