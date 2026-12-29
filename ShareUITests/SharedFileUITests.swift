@@ -25,6 +25,16 @@ final class SharedFileUITests: XCTestCase {
         expect(app.staticTexts[baseROM])
         app.buttons["Import to Library"].tap()
         expect(app.navigationBars["Import Review"])
+        let name = app.textFields["importReview.buildName"]
+        expect(name)
+        XCTAssertTrue(name.isHittable)
+        XCTAssertEqual(name.value as? String, baseBuildName)
+        replace(name, with: "My Build")
+        app.buttons["importReview.details"].tap()
+        expect(app.navigationBars["Details"])
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        expect(name)
+        XCTAssertEqual(name.value as? String, "My Build")
         app.buttons["Cancel"].tap()
         expect(app.staticTexts["No Games"])
 

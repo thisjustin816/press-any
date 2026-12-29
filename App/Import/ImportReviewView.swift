@@ -28,12 +28,13 @@ struct ImportReviewView: View {
                 if model.isExactDuplicate {
                     if model.variableMapURL != nil { ImportVariableMapSection(model: model) }
                 } else {
+                    ImportBuildNameSection(model: model)
                     if model.canChooseArtwork { ImportArtworkLink(model: model) }
                     Section {
                         NavigationLink("Details") { ImportDetailsView(model: model) }
                             .accessibilityIdentifier("importReview.details")
                     } footer: {
-                        Text("The Build’s name, version, and region, and the ROM’s own header. They’re filled in for you.")
+                        Text("Base and Preferred Build settings, version, region, and ROM header.")
                     }
                 }
 
@@ -321,17 +322,36 @@ struct ImportDestinationSection: View {
     }
 }
 
-/// The new Build's name and its roles in the Game.
+struct ImportBuildNameSection: View {
+    @ObservedObject var model: ImportReviewViewModel
+
+    var body: some View {
+        Section {
+            TextField("Build Name", text: $model.buildDisplayName)
+                .accessibilityLabel("Build Name")
+                .accessibilityIdentifier("importReview.buildName")
+        } header: {
+            Text("Build Name")
+        } footer: {
+            if model.analysis.knownDump == nil && model.analysis.filenameMetadata.confidence == .low {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.namingEvidence)
+                    Text("File: \(model.analysis.originalFilename)")
+                    if model.normalizedFilename != model.analysis.originalFilename {
+                        Text("Suggested filename: \(model.normalizedFilename)")
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct ImportBuildSection: View {
     @ObservedObject var model: ImportReviewViewModel
 
     var body: some View {
         if !model.isExactDuplicate {
             Section {
-                LabeledContent("Build Name") {
-                    TextField("Build Name", text: $model.buildDisplayName)
-                        .multilineTextAlignment(.trailing)
-                }
                 if model.offersBaseLink {
                     Text("This release matches the recorded base game. Mark it as Base to link it.")
                         .font(.footnote).foregroundStyle(.secondary)
