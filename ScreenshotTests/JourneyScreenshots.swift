@@ -105,8 +105,16 @@ extension MenuScreenshots {
 
         press(row(starting: "New Save", in: saves))
         press(prompt.buttons["Create"])
-        XCTAssertTrue(saves.buttons["game.addSave"].waitForExistence(timeout: 5))
+        let leftSavePage = saves.navigationBars["Save"].waitForNonExistence(timeout: 10)
+        XCTAssertTrue(leftSavePage, "Creating the second save closes the Save page")
+        let addSave = saves.buttons["game.addSave"]
+        if leftSavePage {
+            for _ in 0..<4 where !addSave.waitForExistence(timeout: 2) { scroll(from: 0.8, to: 0.4) }
+        }
+        let returnedToLists = leftSavePage && addSave.exists
+        XCTAssertTrue(returnedToLists, "The Game shows its Save Profiles list")
         try record("game-8-lists", in: saves)
+        guard returnedToLists else { return }
         press(saves.buttons["build.moreMenu"].firstMatch)
         try record("game-8-build-menu", in: saves, audits: false)
     }

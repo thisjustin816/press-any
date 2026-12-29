@@ -133,9 +133,13 @@ struct GameDetailView: View {
             .navigationTitle(model.game?.primaryTitle ?? "Game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
-            .navigationDestination(item: $page) { pageContent($0) }
-            // A second Build or save brings the lists back, so its page closes onto them.
-            .onChange(of: model.showsLists) { _, showsLists in if showsLists { page = nil } }
+            .navigationDestination(item: $page) { page in
+                // The visible destination owns the transition when another Build or save restores the lists.
+                pageContent(page)
+                    .onChange(of: model.showsLists) { _, showsLists in
+                        if showsLists { self.page = nil }
+                    }
+            }
             .selectionControls(
                 selection: $model.selection, available: model.selectableItems, isOffered: model.showsLists
             ) {
