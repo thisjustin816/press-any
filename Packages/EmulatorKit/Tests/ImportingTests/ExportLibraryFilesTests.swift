@@ -19,6 +19,40 @@ final class ExportLibraryFilesTests: XCTestCase {
         XCTAssertEqual(fixture.resolver.resolvedBuildIDs, [fixture.build.id], "a patched Build is rebuilt through the resolver")
     }
 
+    func testLayeredCreditsSurviveTheDefaultROMExportAndAnExplicitVersionEdit() throws {
+        let name = "Picross 2 (Japan) (SGB Enhanced) [T-En by Zed v1.0] [English text fixes by thisJUSTin816 v1.2].gb"
+        let fixture = try Fixture(title: "Picross 2")
+        let parsed = FilenameMetadataParser.parse(filename: name)
+        XCTAssertNil(parsed.buildMetadata.versionString)
+        XCTAssertEqual(parsed.suggestedBuildName, "En Translation")
+        let original = try fixture.layeredBuild(originalFilename: name, metadata: parsed.buildMetadata)
+        let exporter = fixture.exporter(builds: [original], knownDumps: nil)
+
+        let exported = try exporter.exportROM(buildID: original.id, to: fixture.exports)
+        XCTAssertEqual(exported.lastPathComponent, name)
+        XCTAssertEqual(try Data(contentsOf: exported), fixture.romBytes)
+
+        var edited = original
+        edited.versionString = "1.2"
+        let corrected = try fixture.exporter(builds: [edited], knownDumps: nil)
+            .exportROM(buildID: edited.id, to: fixture.exports)
+        XCTAssertEqual(corrected.lastPathComponent,
+                       "Picross 2 (Japan) (v1.2) [T-En by Zed v1.0] [English text fixes by thisJUSTin816 v1.2].gb")
+    }
+
+    func testCatalogExportKeepsItsNameWhenTheOriginalHasLayeredCredits() throws {
+        let fixture = try Fixture(title: "Orbit")
+        let filename = "Orbit [Hack by Jane v1.2] [Colors by Jean v2.0].gb"
+        let sha1 = String(repeating: "1", count: 40)
+        let known = try fixture.layeredBuild(originalFilename: filename,
+                                             metadata: BuildImportMetadata(versionString: "9.0"), sha1: sha1)
+        let dump = KnownDump(name: "Orbit (World) (v9.0)", system: .gameBoy, title: "Orbit", region: "World",
+                             version: "v9.0", files: [KnownDumpFile(sha1: sha1, size: 4)])
+        let index = try KnownDumpIndex(catalog: KnownDumpCatalog(source: "test", generated: "", systems: [], games: [dump]))
+        let file = try fixture.exporter(builds: [known], knownDumps: index).exportROM(buildID: known.id, to: fixture.exports)
+        XCTAssertEqual(file.lastPathComponent, "Orbit (World) (v9.0) [!].gb")
+    }
+
     func testASecondExportGetsANumberAndLeavesTheFirstAlone() throws {
         let fixture = try Fixture(title: "Pokemon Crystal", region: "USA")
         let first = try fixture.exporter.exportROM(buildID: fixture.build.id, to: fixture.exports)
@@ -330,6 +364,19 @@ final class ExportLibraryFilesTests: XCTestCase {
                 parentBuildID: parent, versionString: version, baseTitle: baseTitle, hackTitle: hackTitle,
                 author: author, createdAt: now, modifiedAt: now
             )
+        }
+
+        func layeredBuild(originalFilename: String, metadata: BuildImportMetadata, sha1: String? = nil) throws -> Build {
+            let asset = ManagedAsset(id: UUID(), kind: .sourceImage, storageClass: .source,
+                                     contentSHA256: String(repeating: "a", count: 64), byteLength: Int64(romBytes.count),
+                                     relativePath: "Source/fixture.gb", originalFilename: originalFilename, createdAt: now)
+            try assets.insertAsset(asset)
+            return Build(id: UUID(), gameID: game.id, system: .gameBoy, displayName: "Layered",
+                         imageAssetID: asset.id, imageSHA256: asset.contentSHA256, imageSHA1: sha1, sourceKind: .importedImage,
+                         region: metadata.region, language: metadata.language, revision: metadata.revision,
+                         versionString: metadata.versionString, baseTitle: metadata.baseTitle, hackTitle: metadata.hackTitle,
+                         author: metadata.author, translation: metadata.translation, status: metadata.status,
+                         createdAt: now, modifiedAt: now)
         }
 
         func attachMap(_ text: String, named filename: String) throws {

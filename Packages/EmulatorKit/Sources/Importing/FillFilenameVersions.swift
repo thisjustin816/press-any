@@ -33,8 +33,7 @@ public struct FillFilenameVersions: Sendable {
         try builds.fetchImportedBuilds().filter { $0.versionString == nil }.compactMap { candidate in
             if let sha1 = candidate.imageSHA1, knownDumps?.dump(sha1: sha1) != nil { return nil }
             guard let filename = try assets.fetchAsset(id: candidate.imageAssetID)?.originalFilename else { return nil }
-            let naming = FilenameMetadataParser.parse(filename: filename)
-            guard let version = naming.buildMetadata.versionString else { return nil }
+            guard let (version, confidence) = FilenameMetadataParser.maintenanceVersion(filename: filename) else { return nil }
             return try transactions.run { [builds, now] () -> UUID? in
                 // Read again, so an edit made since the list was fetched is kept.
                 guard var build = try builds.fetchBuild(id: candidate.id), build.versionString == nil,
@@ -45,7 +44,7 @@ public struct FillFilenameVersions: Sendable {
                 build.modifiedAt = now()
                 try builds.updateBuildMetadata(build)
                 try builds.saveMetadataProvenance(MetadataProvenance(field: .versionString, source: .filename,
-                    confidence: MetadataConfidence(naming.confidence), providedValue: version,
+                    confidence: MetadataConfidence(confidence), providedValue: version,
                     recordedAt: build.modifiedAt), ownerID: build.id)
                 return build.id
             }

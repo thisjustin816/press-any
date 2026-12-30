@@ -1,0 +1,91 @@
+import EmulatorDomain
+@testable import Importing
+import XCTest
+
+final class FilenameEvidenceTests: XCTestCase {
+    func testConflictingGroupsKeepBothOccurrencesAndIndependentEvidence() {
+        let name = "Orbit [v2.0] (USA) (v1.0).gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertNil(result.buildMetadata.versionString)
+        XCTAssertEqual(result.unknownGroups, ["v2.0", "v1.0"])
+        XCTAssertEqual(result.normalizedFilename, name)
+        XCTAssertEqual(result.confidence, .low)
+        XCTAssertEqual(result.confidence(for: .region), .high)
+        XCTAssertNil(FilenameMetadataParser.parse(filename: "Orbit (Japan) (USA).gb").buildMetadata.region)
+        XCTAssertEqual(FilenameMetadataParser.parse(filename: "Orbit (USA) (USA).gb").buildMetadata.region, "USA")
+    }
+
+    func testSeparateCreditsNeverSupplyEachOthersFields() {
+        let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(result.buildMetadata.author, "Jane")
+        XCTAssertNil(result.buildMetadata.versionString)
+        XCTAssertEqual(result.buildMetadata.hackTitle, "Orbit")
+        XCTAssertEqual(result.confidence(for: .author), .low)
+        XCTAssertEqual(result.unknownGroups, ["Hack by Jane v1.2", "Colors by Jean v1.3"])
+        XCTAssertEqual(result.suggestedBuildName, "Hack")
+        XCTAssertEqual(result.confidence(for: .versionString), .low)
+        XCTAssertEqual(FilenameMetadataParser.maintenanceVersion(filename: name)?.0, "1.2")
+        XCTAssertEqual(result.normalizedFilename, name)
+        let plain = FilenameMetadataParser.parse(filename: "Orbit [by Jane v1.2].gb")
+        XCTAssertEqual(plain.suggestedTitle, "Orbit")
+        XCTAssertEqual(plain.buildMetadata, BuildImportMetadata(versionString: "1.2", author: "Jane"))
+    }
+
+    func testLayerVersionsThatAgreeCanStillNameTheBuild() {
+        let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.2].gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(result.buildMetadata.versionString, "1.2")
+        XCTAssertEqual(result.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: result.buildMetadata), name)
+    }
+
+    func testExportKeepsOriginalCreditSpellingAfterReviewEdits() {
+        let name = "Orbit [Hack_by_Jane_v1_2] (Color patch by Jean v1.3).gb"
+        let result = FilenameMetadataParser.parse(filename: name)
+        XCTAssertNil(result.buildMetadata.versionString)
+        var edited = result.buildMetadata
+        edited.versionString = "1.3"
+        XCTAssertEqual(result.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: edited),
+            "Orbit (v1.3) [Hack_by_Jane_v1_2] (Color patch by Jean v1.3).gb")
+    }
+
+    func testBalancedGroupsAndMalformedBoundaries() {
+        let nested = FilenameMetadataParser.parse(filename: "Orbit [Colors (Rev 2) by Jane v1.2].gb")
+        XCTAssertEqual(nested.buildMetadata.hackTitle, "Colors (Rev 2)")
+        XCTAssertNil(nested.buildMetadata.revision)
+        XCTAssertEqual(nested.unknownGroups, [])
+        let partial = FilenameMetadataParser.parse(filename: "Orbit (Japan) [broken.gb")
+        XCTAssertEqual(partial.buildMetadata.region, "Japan")
+        XCTAssertEqual(partial.unknownGroups, ["[broken"])
+        XCTAssertEqual(partial.normalizedFilename, "Orbit (Japan) [broken.gb")
+        for name in ["Orbit [Broken.gb", "Orbit (Test].gb", "Orbit (Trial v1.2).gb"] {
+            let result = FilenameMetadataParser.parse(filename: name)
+            XCTAssertEqual(result.normalizedFilename, name)
+            XCTAssertEqual(result.releaseKind, .standard)
+            XCTAssertFalse(result.unknownGroups.isEmpty)
+        }
+    }
+
+    func testDatesAndJoinedSemver() {
+        for date in ["2025-02-29", "2024-04-31", "19000229"] {
+            let result = FilenameMetadataParser.parse(filename: "Orbit (\(date)).gb")
+            XCTAssertNil(result.buildMetadata.versionString)
+            XCTAssertEqual(result.unknownGroups, [date])
+        }
+        XCTAssertEqual(FilenameMetadataParser.parse(filename: "Orbit (2000-02-29).gb").buildMetadata.versionString, "2000.02.29")
+        XCTAssertEqual(FilenameMetadataParser.parse(filename: "Orbit_v1.2.3-beta.2+dev42.gb").buildMetadata.versionString, "1.2.3-beta.2+dev42")
+    }
+
+    func testVersionNotesSurviveRendering() {
+        for name in ["Orbit [v1.2.3 PR 4 test].gb", "Orbit v1.0 - Track Name.gb", "Orbit [nightly 2024-03-01].gb",
+                     "Orbit [T-En by Jane v1.2 + corrections].gb", "Orbit [v1.2] [literal] [literal].gb", "Orbit %2520.gb"] {
+            let result = FilenameMetadataParser.parse(filename: name)
+            let again = FilenameMetadataParser.parse(filename: result.normalizedFilename)
+            XCTAssertEqual(result.buildMetadata, again.buildMetadata, name)
+            XCTAssertEqual(result.normalizedFilename, again.normalizedFilename, name)
+            XCTAssertEqual(result.unknownGroups, again.unknownGroups, name)
+        }
+    }
+}

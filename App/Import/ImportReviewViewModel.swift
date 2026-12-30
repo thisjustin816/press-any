@@ -205,9 +205,16 @@ final class ImportReviewViewModel: ObservableObject {
             let name = "\(dump.name) \(analysis.knownFile?.bad == true ? "[b]" : "[!]")"
             return fileExtension.isEmpty ? name : "\(name).\(fileExtension)"
         }
+        let fileExtension = URL(fileURLWithPath: analysis.originalFilename).pathExtension.lowercased()
+        let title = gameTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let name = analysis.filenameMetadata.filenamePreservingLayeredCredits(
+            fileExtension: fileExtension, title: title, metadata: reviewedMetadata
+        ) {
+            return name
+        }
         return FilenameMetadataParser.canonicalFilename(
-            fileExtension: URL(fileURLWithPath: analysis.originalFilename).pathExtension.lowercased(),
-            title: gameTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+            fileExtension: fileExtension,
+            title: title,
             metadata: reviewedMetadata,
             unknownGroups: analysis.filenameMetadata.unknownGroups
         )

@@ -43,7 +43,7 @@ extension ROMImportPlan {
         if analysis.knownDump != nil { source = .noIntro }
         else { source = naming.suggestedTitle.isEmpty ? .romHeader : .filename }
         return MetadataProvenance(field: .title, source: isPlayer ? .player : source,
-            confidence: isPlayer ? nil : analysis.metadataConfidence(for: source),
+            confidence: isPlayer ? nil : analysis.metadataConfidence(for: source, field: .title),
             providedValue: offered, recordedAt: date)
     }
 
@@ -69,17 +69,17 @@ extension ROMImportPlan {
                 source = analysis.knownDump != nil ? .noIntro : .filename
             }
             return MetadataProvenance(field: field, source: isPlayer ? .player : source,
-                confidence: isPlayer ? nil : analysis.metadataConfidence(for: source),
+                confidence: isPlayer ? nil : analysis.metadataConfidence(for: source, field: field),
                 providedValue: offeredValue ?? value, recordedAt: date)
         }
     }
 }
 
 extension ROMImportAnalysis {
-    func metadataConfidence(for source: MetadataSource) -> MetadataConfidence? {
+    func metadataConfidence(for source: MetadataSource, field: MetadataField = .displayName) -> MetadataConfidence? {
         switch source {
         case .noIntro: .high
-        case .filename: MetadataConfidence(filenameMetadata.confidence)
+        case .filename: MetadataConfidence(filenameMetadata.confidence(for: field))
         case .romHeader, .patch, .player: nil
         }
     }

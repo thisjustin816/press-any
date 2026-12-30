@@ -35,9 +35,14 @@ extension FilenameMetadataParser {
             // No-Intro writes a date after the status, "(Beta) (2000-02-21)", which reads back as
             // the same date.
             let date = metadata.versionString.flatMap { isDateVersion($0) ? $0.replacingOccurrences(of: ".", with: "-") : nil }
-            if let version = metadata.versionString, date == nil { groups.append("(v\(version))") }
-            if let status = metadata.status { groups.append("(\(noIntroStatus(status)))") }
-            if let date { groups.append("(\(date))") }
+            // Free-form variants are only meaningful next to their version or date.
+            if let status = metadata.status, canonicalStatus(status) == nil, let version = metadata.versionString {
+                groups.append(date.map { "(\(status) \($0))" } ?? "(v\(version) \(status))")
+            } else {
+                if let version = metadata.versionString, date == nil { groups.append("(v\(version))") }
+                if let status = metadata.status { groups.append("(\(noIntroStatus(status)))") }
+                if let date { groups.append("(\(date))") }
+            }
             if let author = metadata.author { groups.append("[by \(author)]") }
         }
         groups += unknownGroups.map { "[\($0)]" }
@@ -146,4 +151,31 @@ extension FilenameMetadataParser {
         "chinese": "Chi", "zh": "Chi", "chi": "Chi",
         "korean": "Kor", "ko": "Kor", "kor": "Kor",
     ]
+}
+
+extension FilenameMetadata {
+    /// Layered credits describe separate patches. Keep their text with the exported file, even
+    /// when the Build only has room to store a single structured author and version.
+    public func filenamePreservingLayeredCredits(
+        fileExtension: String, title: String, metadata: BuildImportMetadata
+    ) -> String? {
+        guard !layeredCreditGroups.isEmpty else { return nil }
+        let stem: String
+        if title == suggestedTitle && metadata == buildMetadata {
+            stem = originalBaseName
+        } else {
+            var reviewed = metadata
+            // The source groups already carry their own credit. Only write changed values in
+            // the reviewed portion, so an updated version cannot be attributed to the first layer.
+            if reviewed.versionString == buildMetadata.versionString { reviewed.versionString = nil }
+            if reviewed.author == buildMetadata.author { reviewed.author = nil }
+            if reviewed.translation == buildMetadata.translation { reviewed.translation = nil }
+            if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }
+            if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
+            let name = FilenameMetadataParser.canonicalFilename(
+                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [])
+            stem = ([name] + layeredCreditGroups).joined(separator: " ")
+        }
+        return fileExtension.isEmpty ? stem : "\(stem).\(fileExtension)"
+    }
 }

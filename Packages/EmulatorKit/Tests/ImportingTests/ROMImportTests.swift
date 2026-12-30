@@ -346,7 +346,7 @@ final class ROMImportTests: XCTestCase {
     }
 }
 
-private struct ImportHarness {
+struct ImportHarness {
     let root: URL
     let external: URL
     let store: ManagedFileStore
@@ -424,6 +424,23 @@ private struct FailingTransactionRunner: LibraryTransactionRunner {
 
 @Suite("ROM metadata provenance")
 struct ROMMetadataProvenanceTests {
+    @Test("an explicit region survives conflicting versions without inheriting their uncertainty")
+    func separateFilenameEvidence() throws {
+        let harness = try ImportHarness.make()
+        defer { try? FileManager.default.removeItem(at: harness.root) }
+        let url = harness.external.appendingPathComponent("Orbit (USA) [v1.2] (v1.3).gb")
+        try TestROM.make(title: "HEADER").write(to: url)
+        let analysis = try harness.analyzer.analyzeROM(at: url, targetGameID: nil)
+        let result = try harness.committer.commit(ROMImportPlan(analysis: analysis,
+            disposition: .createGame(title: "Orbit"), buildDisplayName: analysis.filenameMetadata.suggestedBuildName,
+            markAsBase: false))
+        let rows = try harness.builds.fetchMetadataProvenance(ownerID: result.build.id)
+        #expect(result.build.versionString == nil)
+        #expect(rows.first { $0.field == .region }?.confidence == .high)
+        #expect(rows.first { $0.field == .displayName }?.confidence == .low)
+        #expect(result.sourceAsset.originalFilename == url.lastPathComponent)
+    }
+
     @Test("every parsed Build field keeps its filename source and confidence")
     func filenameFields() throws {
         let harness = try ImportHarness.make()
