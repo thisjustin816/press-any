@@ -79,6 +79,45 @@ final class GBToolsIDDetectorTests: XCTestCase {
         XCTAssertEqual(decoded, report)
     }
 
+    func testSegWaveIsIndependentOfTheMusicDriver() {
+        var image = blankImage()
+        plant(&image, 0x2000, D.sig_hugetracker_fx_vol_slide_base_v1.bytes)
+        let driver = detect(image).components
+        XCTAssertEqual(driver.map(\.name), ["hUGETracker"])
+        let marker: [UInt8] = [0xD3, 0x53, 0xEB, 0x57, 0xFC, 0xED, 0, 2]
+        plant(&image, 0x4001, marker)
+        plant(&image, 0x5000, Array(marker.prefix(6)) + [12, 255])
+        let expected = DetectedToolchainComponent(
+            kind: .library, name: "SegWave", version: "0.2",
+            evidence: [ToolchainEvidence(signature: "segwave_marker", offset: 0x4001)]
+        )
+        for strict in [false, true] {
+            let detector = GBToolsIDDetector(strictMode: strict)
+            let report = detector.detect(image: Data(image))
+            XCTAssertEqual(report.components, driver + [expected])
+            XCTAssertEqual(detector.upstreamComponents(image: Data(image)), driver)
+            XCTAssertEqual(report.detectorVersion, "2")
+            XCTAssertEqual(report.corpusRevision, D.upstreamRevision)
+        }
+        XCTAssertEqual(expected.confidence, .medium)
+    }
+
+    func testSegWaveRequiresACompleteMarkerAndUsesFileRelativeOffsets() {
+        let prefix: [UInt8] = [0xD3, 0x53, 0xEB, 0x57, 0xFC, 0xED]
+        XCTAssertTrue(detect(prefix + [0]).components.isEmpty)
+        XCTAssertTrue(detect(Array("SEGWAVE".utf8)).components.isEmpty)
+        let image = Data([0, 0, 0] + prefix + [12, 255]).dropFirst(2)
+        for system in [GameSystem.gameBoy, .gameBoyColor] {
+            let reports = ToolchainDetectorRegistry.standard.detect(image: image, system: system)
+            let components = reports.flatMap(\.components)
+            XCTAssertEqual(components.map(\.name), ["SegWave"])
+            XCTAssertEqual(components.first?.version, "12.255")
+            XCTAssertEqual(components.first?.evidence.first?.offset, 1)
+        }
+        let gba = ToolchainDetectorRegistry.standard.detect(image: image, system: .gameBoyAdvance)
+        XCTAssertFalse(gba.flatMap(\.components).contains { $0.name == "SegWave" })
+    }
+
     // MARK: Helpers
 
     private func detect(_ image: [UInt8]) -> ToolchainDetectionReport {

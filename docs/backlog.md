@@ -684,7 +684,7 @@ common settings, with the whole form and each setting's source under All Setting
 | done | Game Boy Advance sound driver and toolchain detection | v2.0 | `GBASoundDriverDetector` recognizes MusicPlayer2000 and Maxmod by the names in their own code and data, and 37 more drivers by their texts or signatures from [turboboy215/vgmid](https://github.com/turboboy215/vgmid), credited with [loveemu/agbinator](https://github.com/loveemu/agbinator). `GBAToolsDetector` recognizes SDKs, compilers, engines and libraries. vgmid's `gb.cfg` was compared with the gbtoolsid port: besides studios' own drivers it adds only archOnPlayer, MusicBox and the UGB Player, and its short signatures misname GB Studio games. |
 
 Done: Standalone detector seam + gbtoolsid port (engines, toolchains, music/SFX drivers,
-version/range, evidence, detector version, corpus revision), differential CI vs upstream; GB Studio
+version/range, evidence, detector version, corpus revision), differential CI vs upstream; separate SegWave library detection; GB Studio
 detection, including 4.3+ by version, multi-layer (GB Studio over GBDK + audio driver); Categorical
 confidence; Runs on import and patching, stored per Build, shown in Import Review, promotion and
 Technical Info (which detects again); Quick Play detects on demand in its Technical Info and at
