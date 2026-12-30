@@ -440,17 +440,32 @@ enum RecordingSpeedExport {
         from url: URL, filename: String, speed: RecordingExportModel.Speed,
         progress: @Sendable (Double) async -> Void
     ) async throws -> ExportedFile {
-        let asset = AVURLAsset(url: url)
-        let duration = try await asset.load(.duration)
-        let range = CMTimeRange(start: .zero, duration: duration)
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        return try await make(from: asset, filename: filename, speed: speed, progress: progress)
+    }
+
+    static func make(
+        from asset: AVAsset, filename: String, speed: RecordingExportModel.Speed,
+        progress: @Sendable (Double) async -> Void
+    ) async throws -> ExportedFile {
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        guard let video = videoTracks.first else { throw RecordingVideoExport.ExportError.noFrames }
+        let picture = try await video.load(.timeRange)
+        guard picture.isValid, picture.duration.isNumeric, picture.duration > .zero
+        else { throw RecordingVideoExport.ExportError.noFrames }
+
+        // A recording is timed by its frames. An audio tail must not extend playback-speed exports.
         let composition = AVMutableComposition()
-        try await composition.insertTimeRange(range, of: asset, at: .zero)
-        composition.scaleTimeRange(range, toDuration: CMTimeMultiplyByFloat64(duration, multiplier: 1 / Double(speed.rawValue)))
+        try await composition.insertTimeRange(picture, of: asset, at: .zero)
+        let sourceRange = CMTimeRange(start: .zero, duration: picture.duration)
+        let scaledDuration = CMTimeMultiplyByFloat64(picture.duration, multiplier: 1 / Double(speed.rawValue))
+        composition.scaleTimeRange(sourceRange, toDuration: scaledDuration)
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality)
         else { throw CocoaError(.fileWriteUnknown) }
         let file = try ExportedFile(export: { $0.appendingPathComponent(filename) })
         session.outputURL = file.url
         session.outputFileType = .mp4
+        session.timeRange = CMTimeRange(start: .zero, duration: scaledDuration)
         session.audioTimePitchAlgorithm = .spectral
         try Task.checkCancellation()
         session.exportAsynchronously {}

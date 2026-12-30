@@ -92,15 +92,58 @@ final class RecordingVideoExportTests: XCTestCase {
             let asset = AVURLAsset(url: file.url)
             let expected = Double(frameNanoseconds) * 120 / 1_000_000_000 / Double(speed.rawValue)
             let seconds = try await asset.load(.duration).seconds
-            XCTAssertEqual(seconds, expected, accuracy: 0.1)
             let video = try await asset.loadTracks(withMediaType: .video)
             let audio = try await asset.loadTracks(withMediaType: .audio)
             let picture = try await XCTUnwrap(video.first).load(.timeRange)
             let sound = try await XCTUnwrap(audio.first).load(.timeRange)
-            XCTAssertEqual(sound.start.seconds, picture.start.seconds, accuracy: 0.05)
-            XCTAssertEqual(sound.end.seconds, picture.end.seconds, accuracy: 0.1)
+            let timing = "\(speed.rawValue)×, picture \(picture.end.seconds), sound \(sound.end.seconds)"
+            XCTAssertEqual(seconds, expected, accuracy: 0.1, timing)
+            XCTAssertEqual(picture.duration.seconds, expected, accuracy: 0.05, timing)
+            XCTAssertEqual(sound.start.seconds, picture.start.seconds, accuracy: 0.05, timing)
+            XCTAssertEqual(sound.end.seconds, picture.end.seconds, accuracy: 0.1, timing)
             XCTAssertEqual(try Data(contentsOf: native), original)
         }
+    }
+
+    func testPlaybackSpeedExportEndsAtThePictureWhenInputAudioHasATail() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("source.recording")
+        let native = folder.appendingPathComponent("native.mp4")
+        try recording(frames: 120).write(to: source)
+        try write(RecordingVideoExport(), recordingAt: source, to: native)
+
+        let asset = AVURLAsset(url: native, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let video = try XCTUnwrap(videoTracks.first)
+        let pictureRange = try await video.load(.timeRange)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let audioRange = try await audio.load(.timeRange)
+
+        let withTail = AVMutableComposition()
+        let picture = try XCTUnwrap(withTail.addMutableTrack(
+            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid))
+        let sound = try XCTUnwrap(withTail.addMutableTrack(
+            withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        try picture.insertTimeRange(pictureRange, of: video, at: .zero)
+        // Keep the original sound and add a deliberate half-second beyond the last frame.
+        try sound.insertTimeRange(audioRange, of: audio, at: .zero)
+        let halfSecond = CMTime(value: 1, timescale: 2)
+        try sound.insertTimeRange(CMTimeRange(start: audioRange.start, duration: halfSecond), of: audio,
+                                  at: pictureRange.duration)
+
+        let inputDuration = try await withTail.load(.duration)
+        XCTAssertEqual(inputDuration.seconds - pictureRange.duration.seconds, 0.5, accuracy: 0.01)
+        let file = try await RecordingSpeedExport.make(from: withTail, filename: "double.mp4", speed: .double) { _ in }
+        defer { file.discard() }
+        let result = AVURLAsset(url: file.url)
+        let resultDuration = try await result.load(.duration)
+        let resultAudio = try await result.loadTracks(withMediaType: .audio)
+        let resultSound = try await XCTUnwrap(resultAudio.first).load(.timeRange)
+        let expected = pictureRange.duration.seconds / 2
+        XCTAssertEqual(resultDuration.seconds, expected, accuracy: 0.1)
+        XCTAssertEqual(resultSound.end.seconds, expected, accuracy: 0.1)
     }
 
     func testAGameBoyAdvanceMovieKeepsItsWiderPicture() async throws {
