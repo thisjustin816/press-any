@@ -44,6 +44,7 @@ struct GameDetailView: View {
     @State private var showAllCaptures = false
     @State private var newProfileName = "Main"
     @State private var showNewProfile = false
+    @State private var showNewProfileOnSavePage = false
     @State private var fileRequest: FileRequest?
     @State private var showFileImporter = false
     @State private var promotion: Build?
@@ -134,9 +135,13 @@ struct GameDetailView: View {
             .navigationTitle(model.game?.primaryTitle ?? "Game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
-            .navigationDestination(item: $page) { pageContent($0) }
-            // A second Build or save brings the lists back, so its page closes onto them.
-            .onChange(of: model.showsLists) { _, showsLists in if showsLists { page = nil } }
+            .navigationDestination(item: $page) { page in
+                // The visible destination owns the transition when another Build or save restores the lists.
+                pageContent(page)
+                    .onChange(of: model.showsLists) { _, showsLists in
+                        if showsLists { self.page = nil }
+                    }
+            }
             .selectionControls(
                 selection: $model.selection, available: model.selectableItems, isOffered: model.showsLists
             ) {
@@ -366,6 +371,7 @@ struct GameDetailView: View {
         }
         .scrollOverflowCue()
         .navigationTitle("Save")
+        .alert("New Save Profile", isPresented: $showNewProfileOnSavePage) { newProfileActions }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let profile {
@@ -439,7 +445,19 @@ struct GameDetailView: View {
 
     private func askForNewSave() {
         newProfileName = "New Save"
-        showNewProfile = true
+        // The pushed Save page must present its own alert while the Game page is hidden.
+        if page == .save {
+            showNewProfileOnSavePage = true
+        } else {
+            showNewProfile = true
+        }
+    }
+
+    @ViewBuilder
+    private var newProfileActions: some View {
+        TextField("Name", text: $newProfileName)
+        Button("Create") { model.createBlankProfile(name: newProfileName) }
+        Button("Cancel", role: .cancel) {}
     }
 
     private func rename(_ profile: SaveProfile) {
@@ -752,13 +770,7 @@ struct GameDetailView: View {
                 Button("Rename") { model.renameProfile(profile, to: profileName) }
                 Button("Cancel", role: .cancel) {}
             }
-            .alert("New Save Profile", isPresented: $showNewProfile) {
-                TextField("Name", text: $newProfileName)
-                Button("Create") {
-                    model.createBlankProfile(name: newProfileName)
-                }
-                Button("Cancel", role: .cancel) {}
-            }
+            .alert("New Save Profile", isPresented: $showNewProfile) { newProfileActions }
             .alert("Different Base ROM", isPresented: Binding(
                 get: { model.baseMismatch != nil },
                 set: { if !$0 { model.baseMismatch = nil } }
