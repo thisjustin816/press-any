@@ -39,6 +39,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
     var linkCable: GameplayLinkCable?
     var linkInvitations: LinkInvitations?
     var startsInFastForward = false
+    var launchState: ChosenState?
     var rememberedColors: RememberedControllerColors?
     var plus: PlusStore?
 
@@ -92,6 +93,7 @@ struct GameplayViewControllerRepresentable: UIViewControllerRepresentable {
         controller.linkCable = linkCable
         controller.linkInvitations = linkInvitations
         controller.startsInFastForward = startsInFastForward
+        controller.launchState = launchState
         controller.rememberedColors = rememberedColors
         controller.plus = plus
         context.coordinator.layoutEdits = layoutEditRequests

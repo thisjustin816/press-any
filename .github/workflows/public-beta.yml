@@ -1,0 +1,51 @@
+name: Existing build to Public Beta
+run-name: Public Beta (apply = ${{ inputs.apply }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact iOS version
+        required: true
+        type: string
+      build:
+        description: Exact build number including any attempt suffix
+        required: true
+        type: string
+      apply:
+        description: Assign and request Beta App Review if needed
+        type: boolean
+        default: false
+      preview_id:
+        description: Apple build ID from preview (required to apply)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: press-any-public-beta
+  cancel-in-progress: false
+
+jobs:
+  distribute:
+    if: github.repository == 'thisjustin816/press-any' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check selection and distribution rules offline
+        run: python3 -B .github/scripts/test_public_beta.py
+      - name: Check existing build and distribute only on explicit apply
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          APPLY: ${{ inputs.apply }}
+          PREVIEW_ID: ${{ inputs.preview_id }}
+          GROUP: ${{ vars.TESTFLIGHT_PUBLIC_GROUP }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: python3 -B .github/scripts/public_beta.py

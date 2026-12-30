@@ -61,6 +61,8 @@ struct GameDetailView: View {
     /// Counts badge choices, since the picker has closed by the time the choice is saved.
     @State private var badgesChosen = 0
     @State private var statesProfile: SaveProfile?
+    /// Chosen in Save States, and played once that has closed.
+    @State private var stateToPlay: ChosenState?
     @State private var renamingProfile: SaveProfile?
     @State private var profileName = ""
     @State private var renamingBuild: Build?
@@ -645,8 +647,11 @@ struct GameDetailView: View {
             .sheet(item: $cheatsBuild) { build in
                 CheatListView(buildID: build.id, container: container)
             }
-            .sheet(item: $statesProfile) { profile in
-                SaveStatesView(profile: profile, container: container)
+            .sheet(item: $statesProfile, onDismiss: playChosenState) { profile in
+                SaveStatesView(profile: profile, container: container) { chosen in
+                    stateToPlay = chosen
+                    statesProfile = nil
+                }
             }
             .sheet(isPresented: $showMerge) {
                 MergeGameSheet(
@@ -1153,6 +1158,16 @@ struct GameDetailView: View {
         guard let data = try? await item.loadTransferable(type: Data.self) else { return }
         let fileExtension = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
         model.setArtwork(data, fileExtension: fileExtension)
+    }
+
+    /// With the Build and Save Profile the state was made with.
+    private func playChosenState() {
+        guard let chosen = stateToPlay else { return }
+        stateToPlay = nil
+        let context = LaunchContext(
+            gameID: model.gameID, buildID: chosen.state.buildID, saveProfileID: chosen.state.saveProfileID
+        )
+        onPlay(context, .state(chosen))
     }
 
     private func launch(build: Build?, profile: SaveProfile? = nil, start: LaunchStart = .resumeGames) {

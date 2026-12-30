@@ -339,7 +339,7 @@ states.
 |---|---|---|---|
 | done | Quick Save (one tap) | v1.0 | One replaceable Quick State per Build + Save Profile; Quick Load uses the existing load checks; rename, delete and restore in Save States |
 | done | Configurable fixed slots | v1.0 | App-only Off/3/5/10; replacement preserves name and pin; restore/reassign collisions become manual |
-| done | Unlimited named states | v1.0 | Optional Name New States prompt; rename and delete in Save States |
+| done | Unlimited named states | v1.0 | Optional Name New States prompt; play from, rename and delete in Save States |
 | done | Configurable automatic cleanup; pinned/favorited exempt | v1.0 | Manual All/10/25/50 to Recently Deleted; Auto 3/5/10 with Plus, or the latest one without, pruned permanently at each Auto State write; pins exempt and restored manual states pinned under a limit |
 | missing | State records cheat config; offer Restore Cheat Configuration | v2.0 |  |
 | missing | Per-Save-Profile autoresume override | v2.0 |  |
@@ -398,13 +398,14 @@ file format isn't imported.
 
 ### Screenshots, notes, debug context
 
-Done: Share Screenshot in the game menu's Capture submenu exports a clean native-size PNG from
-library games and Quick Play through the system share sheet, leaves gameplay paused and removes
-the temporary file after sharing. Free, with no gallery or capture metadata.
+Done: Take Screenshot in the game menu's Capture submenu keeps a clean native-size PNG from library
+games and Quick Play and offers Share, which enlarges it for the system share sheet, leaves gameplay
+paused and removes the temporary file after sharing. View Captures opens the Game's Captures over the
+paused game. Free.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|
-| done | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; Share Screenshot also keeps each screenshot in the Game's Captures with its Build and Save Profile, or in a Quick Play session until Add to Library; screenshots count toward Keep Prints with prints, take pins, the Build filter and a kind filter, and open with Share and Delete; Library Backup and Game packages carry them |
+| done | In-app screenshot gallery tied to exact Build; export/share to Photos | v1.2 | #235; Take Screenshot keeps each screenshot in the Game's Captures with its Build and Save Profile, or in a Quick Play session until Add to Library; screenshots count toward Keep Prints with prints, take pins, the Build filter and a kind filter, and open with Share and Delete; Library Backup and Game packages carry them |
 | missing | Export presets Clean / Build Info / Bug Report with rendered info strip and metadata fields | v2.0 |  |
 | missing | Optional atomic Capture Context (watches, named vars, memory ranges, registers, frame/time, Build/hash/patches, RTC, cheats, profile, core/settings) | v2.0 |  |
 | missing | Full-RAM snapshot (opt-in, Developer Mode) | v2.0 |  |
@@ -717,6 +718,7 @@ build/tests).
 | partial | GB Studio save migration with old/new variable maps | v1.2 (#251) | see the Save system row |
 | done | Copies feed their top margin once | v1.1 | A Print's copies come out as one slip: its top margin once, then each copy with its bottom margin after it. The model reports the top margin with the first copy only and marks each later copy as following one, which joins the slip after a bottom margin; another Print still starts a new slip. The short feed before each later copy adds no paper, like the feed before every copy's first band, since how far either moves the paper is not known. C model, bridge, feed, renderer and archive tests. No game seen prints more than one copy, so no game or device has checked it |
 | missing | RAR import (tentative) | v2.0 |  |
+| done | Recording playback speed in Captures | v2.0 | 0.25× through 4× with a choice of original or selected speed for MP4 export. Raw recordings and Play On keep native timing. Save Screenshot keeps the current native frame in Captures after scrubbing. |
 | done | Screen recording from the game menu, with the last 10 seconds, kept in a Game's Captures; plain video export | v1.2 (#257) | A recording keeps frames, buttons, sound and states, starts from the game menu with or without the last 10 seconds, lives in Captures, and exports as an MP4 at 4×. Exports with shaders, button overlays and memory readouts are later work on the same recordings |
 | done | A recording shared as one file, to watch or to play on from | v2.0 (#261) | Share for Press Any writes a `.parec` file: the recording with the game's title and ROM hash. Opening one plays its movie with no ROM, or starts Quick Play from a state at the chosen point with the player's own copy. No ROM is included, homebrew's neither |
 | done | A game can tell it's running in Press Any | v2.0 (#197) | A game that writes `KNOCK` to 0xFF64 reads back `PRESS ANY`, a format number and the app's version (`docs/app-detection.md`). `SBSetKnockAnswer` uses the pinned core's memory callbacks, so SameBoy isn't patched, and the read callback is set only during an exchange. A game can then write `COLOR` and two colors for the on-screen buttons (`SBGetControllerColors`, `TouchControllerView.wear`), which `RememberedControllerColors` keeps by ROM for launches that resume from a state. The app gives the answer through `SameBoyCoreFactory`. GB and GBC only |

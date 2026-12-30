@@ -165,6 +165,43 @@ final class SessionRestorationTests: XCTestCase {
         XCTAssertEqual(model.states, [manual])
     }
 
+    func testTappingAStatePlaysItAndAsksFirstWhenItIsOlderThanTheSave() throws {
+        let fixture = try makeLibrary()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let container = fixture.container
+        var profile = try XCTUnwrap(container.repositories.saveProfiles.fetchSaveProfile(id: fixture.context.saveProfileID))
+        let state = try insertState(.manual, in: container, context: fixture.context)
+        var played: [ChosenState] = []
+        var needed: HardwareFamily?
+        func model() -> SaveStatesViewModel {
+            SaveStatesViewModel(
+                profile: profile, repository: container.repositories.saveStates, builds: container.repositories.builds,
+                assets: container.repositories.assets, fileStore: container.fileStore, deletion: container.libraryDeletion,
+                hardwareFamilyNeeded: { _ in needed }, onPlay: { played.append($0) }
+            )
+        }
+        profile.modifiedAt = state.createdAt
+        let current = model()
+        current.play(state)
+        XCTAssertEqual(played, [ChosenState(state: state)])
+        XCTAssertNil(current.olderState)
+
+        profile.modifiedAt = state.createdAt.addingTimeInterval(1)
+        let older = model()
+        older.play(state)
+        XCTAssertEqual(older.olderState, state)
+        XCTAssertEqual(played.count, 1, "nothing plays until the player answers")
+        older.playOlderState(state)
+        XCTAssertEqual(played.last, ChosenState(state: state, replacesNewerSave: true))
+
+        needed = .gameBoyColor
+        let other = model()
+        other.play(state)
+        XCTAssertEqual(played.count, 2)
+        XCTAssertNil(other.olderState)
+        XCTAssertTrue(try XCTUnwrap(other.errorMessage).hasPrefix("Couldn’t load that state."))
+    }
+
     func testSaveStateSelectionPlansOnlySelectedVisibleStatesAndExitsWhenEmpty() throws {
         let fixture = try makeLibrary()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

@@ -6,7 +6,7 @@ import QuickPlay
 /// Where a screenshot taken in a game is kept: the Game's Captures in library play, or the Quick
 /// Play session, which moves it to Captures on Add to Library.
 struct GameplayScreenshots: Sendable {
-    /// Shown under Share Screenshot in the game menu.
+    /// Shown under Take Screenshot in the game menu.
     let keptWhere: String
     private let save: @Sendable (Data, UUID) throws -> Void
 
