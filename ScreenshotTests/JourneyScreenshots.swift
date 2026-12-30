@@ -85,7 +85,8 @@ extension MenuScreenshots {
         press(row(starting: "Import Another Version", in: details))
         sleep(2)
         try record("game-6-import-version", in: details, audits: false)
-        let saves = try launchJourney(singleBuild)
+        // The two profiles persist. Keep the Save page available for the later state-loading journey.
+        let saves = try launchJourney("game:gbdk450-link.gbc")
         press(saves.buttons["game.save"])
         let empty = saves.staticTexts["Play makes a save by itself."]
         XCTAssertTrue(empty.waitForExistence(timeout: 5))
