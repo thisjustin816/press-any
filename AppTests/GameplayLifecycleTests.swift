@@ -1013,6 +1013,24 @@ final class GameplayLifecycleTests: XCTestCase {
         return (gameplay, runtime, monitor)
     }
 
+    func testCallMuteUsesAllConnectedCallsAndTheLatestSoundChoice() {
+        let ringing = GameAudioCall(connected: false, ended: false)
+        let connected = GameAudioCall(connected: true, ended: false)
+        let ended = GameAudioCall(connected: true, ended: true)
+        for mode in SoundMode.allCases {
+            let normal: Float = mode == .alwaysOff ? 0 : 1
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: []), normal)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ringing]), normal)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [connected, connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ended, connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ended]), normal)
+        }
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOn, calls: [connected]), 0)
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOff, calls: [connected]), 0)
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOff, calls: []), 0)
+    }
+
     func testPresetAudioFilterChangesReachTheOpenGameWithoutRestarting() {
         let (gameplay, runtime, _) = makeGameplay()
         gameplay.setCoveredBySheet(true)

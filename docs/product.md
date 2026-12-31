@@ -1759,6 +1759,8 @@ emulation is later work.
   game. Every choice plays alongside other apps' audio, so music keeps playing under a game and a
   system sound such as Background Sounds doesn't interrupt it. It's in App Settings and in
   the open game's Settings, where a change applies to the open game at once and becomes the app-wide setting.
+- Game sound stays muted during connected calls reported by CallKit, including calls on hold.
+  After the last call ends, the current Sound setting applies again. Call activity alone never resumes play.
 - Genuine audio interruptions pause; route changes are handled without restarting. A started
   interruption, or an output device that goes away, pauses the game and leaves it paused for
   Resume. Other route changes, such as a device arriving, don't interrupt play.
