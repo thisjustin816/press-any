@@ -2367,11 +2367,11 @@ works in library games and Quick Play, requires a frame, and leaves the game pau
 The screenshot is kept in library play in the Game's Captures with the Build and Save
 Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in Quick Play with the
 session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library.
-"Screenshot saved." then shows for eight seconds with **Share**, which pauses the game and opens the
-share sheet. If the screenshot can't be kept, the message says so and stays until it is shared or
-closed. A controller layout with no room for messages opens the share sheet at once.
-A shared screenshot is six times the game's size, 960×864 for a Game Boy game and 1440×960 for a Game
-Boy Advance one, with each pixel a sharp square. Captures keeps the original, which Share at Original
+"Screenshot saved." shows for eight seconds with **Share**, which pauses the game and opens the
+share sheet. With VoiceOver on, the message stays until the player shares or dismisses it.
+If the screenshot can't be kept, the message says so and stays until it is shared or closed. A controller layout with no room for messages opens the share sheet at once.
+Share enlarges each pixel to a sharp six-by-six square. A Game Boy screenshot shares at 960×864,
+or 1536×1344 with a Super Game Boy border on the 256×224 picture. Game Boy Advance shares at 1440×960. Captures keeps the original, which Share at Original
 Size shares from the screenshot there.
 **View Captures**, in a library game's Capture submenu, opens the Game's Captures over the paused
 game.

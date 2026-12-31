@@ -223,7 +223,8 @@ extension MenuScreenshots {
         press(row(starting: "Save States", in: saved))
         try record("play-from-state-1-list", in: saved)
         press(row(starting: "Save State,", in: saved))
-        _ = saved.buttons["Game Menu"].waitForExistence(timeout: 30)
+        XCTAssertTrue(saved.buttons["Game Menu"].waitForExistence(timeout: 30),
+                      "Opening the selected Save State should reach gameplay")
         try record("play-from-state-2-playing", in: saved)
         for (submenu, name) in [("Capture", "capture"), ("Link Cable", "link-cable"), ("Speed", "speed")] {
             let app = try launchJourney("play:sgb-packets.gb")
