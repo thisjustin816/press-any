@@ -872,6 +872,67 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(sheets, 1)
         XCTAssertNil(gameplay.noticeText)
         XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 1, "sharing keeps no second copy")
+
+        let camera = try pauseButton("Take Screenshot", in: gameplay)
+        camera.sendActions(for: .touchUpInside)
+        let captures = try container.printCaptures.captures(gameID: game.id)
+        XCTAssertEqual(captures.count, 2)
+        for capture in captures {
+            XCTAssertEqual(capture.buildID, context.buildID)
+            let data = try Data(contentsOf: container.screenshotCaptures.imageURL(for: capture))
+            XCTAssertEqual(UIImage(data: data)?.pngData(), image.pngData())
+        }
+        XCTAssertTrue(gameplay.isShowingPaused)
+        XCTAssertFalse(gameplay.isRunningFrames)
+    }
+
+    private func pauseButton(_ label: String, in gameplay: GameplayViewController) throws -> UIButton {
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        gameplay.view.layoutIfNeeded()
+        gameplay.view.layoutIfNeeded()
+        let buttons = gameplay.view.subviews.compactMap { $0 as? UIStackView }
+            .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
+        let button = try XCTUnwrap(buttons.first { $0.accessibilityLabel == label })
+        XCTAssertFalse(button.isHidden)
+        XCTAssertTrue(button.isEnabled)
+        XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+        return button
+    }
+
+    func testPauseRecordingResumesOnlyAfterStartAndStopsWithoutResuming() throws {
+        for fail in [true, false] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let recordings = GameplayRecordings(
+                destination: .init(fileURL: { _, _ in
+                    if fail { throw CocoaError(.fileWriteUnknown) }
+                    return url
+                }, keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"),
+                sampleRate: 48_000
+            )
+            defer {
+                recordings.finish()
+                try? FileManager.default.removeItem(at: url)
+            }
+            let (gameplay, _, _) = makeGameplay()
+            gameplay.recordings = recordings
+            _ = gameplay.prepareGameMenu()
+            let start = try pauseButton("Start Recording", in: gameplay)
+            start.sendActions(for: .touchUpInside)
+            XCTAssertEqual(gameplay.isShowingPaused, fail)
+            XCTAssertEqual(gameplay.isRunningFrames, !fail)
+            XCTAssertEqual(recordings.recordedNanoseconds != nil, !fail)
+            guard !fail else { continue }
+            start.sendActions(for: .touchUpInside)
+            XCTAssertNotNil(recordings.recordedNanoseconds)
+            _ = gameplay.prepareGameMenu()
+            let stop = try pauseButton("Stop Recording", in: gameplay)
+            stop.sendActions(for: .touchUpInside)
+            XCTAssertFalse(stop.isEnabled)
+            XCTAssertNil(recordings.finish(), "The queued stop already finished the recording")
+            XCTAssertTrue(gameplay.isShowingPaused)
+            XCTAssertFalse(gameplay.isRunningFrames)
+        }
     }
 
     func testAScreenshotThatCannotBeKeptCanStillBeShared() throws {

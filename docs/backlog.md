@@ -398,6 +398,8 @@ file format isn't imported.
 
 ### Screenshots, notes, debug context
 
+When the paused picture has room, **Take Screenshot** and **Start Recording** sit beside Resume. A screenshot keeps the game paused. Starting a recording resumes play. **Stop Recording** saves it and leaves the game paused. On narrow pictures or with large text, a play icon replaces the Resume label. The Capture menu remains available.
+
 Done: Take Screenshot in the game menu's Capture submenu keeps a clean native-size PNG from library
 games and Quick Play and offers Share, which enlarges it for the system share sheet, leaves gameplay
 paused and removes the temporary file after sharing. View Captures opens the Game's Captures over the

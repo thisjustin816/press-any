@@ -2359,6 +2359,8 @@ viewer are later.
 
 ### Screenshots, notes and debug context
 
+When the paused picture has room, **Take Screenshot** and **Start Recording** sit beside Resume. A screenshot keeps the game paused. Starting a recording resumes play. **Stop Recording** saves it and leaves the game paused. On narrow pictures or with large text, a play icon replaces the Resume label. The Capture menu remains available.
+
 The game menu's Capture submenu offers **Take Screenshot**: a PNG at the core frame's native size,
 with its current screen colors and no touch controls, menu, display filter or frame blending. It
 works in library games and Quick Play, requires a frame, and leaves the game paused until Resume.

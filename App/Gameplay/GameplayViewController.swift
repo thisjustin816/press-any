@@ -47,7 +47,11 @@ final class GameplayViewController: UIViewController {
     var nameNewStates: Bool
     private let launchMessage: String?
     private let pausedOverlay = UIButton(type: .system)
-    /// Rewind and Resume, centered on the picture together.
+    private let pauseCamera = UIButton(type: .system)
+    private let pauseRecord = UIButton(type: .system)
+    private var resumeWidth: NSLayoutConstraint?
+    private var finishingRecording = false
+    /// Centered on the held picture, outside the image passed to Capture.
     private let pausedControls = UIStackView()
     /// Center the paused overlay on the game picture, which stays visible behind it.
     private var pausedControlsCenterX: NSLayoutConstraint?
@@ -393,7 +397,7 @@ final class GameplayViewController: UIViewController {
     var isShowingPaused: Bool { !pausedOverlay.isHidden }
     /// Where the paused overlay sits, for tests.
     var pausedOverlayFrame: CGRect { pausedControls.frame }
-    /// The game picture's frame in the controller layout, for tests.
+    /// The game picture's frame in the controller layout.
     var gamePictureFrame: CGRect {
         let screen = touchControls.layout.screen
         return CGRect(x: screen.x, y: screen.y, width: screen.width, height: screen.height)
@@ -475,14 +479,35 @@ final class GameplayViewController: UIViewController {
         rewindButton.isHidden = true
         rewindButton.onHoldChanged = { [weak self] held in self?.setRewindHold(.button, held: held) }
         rewindButton.onTapped = { [weak self] in self?.showRewindHint() }
-        // Side by side, the two still fit the picture on the smallest iPhone at this size. A touch and
-        // hold shows them larger.
-        for button in [pausedOverlay, rewindButton] { button.maximumContentSizeCategory = .extraExtraExtraLarge }
-        pausedOverlay.showsLargeContentViewer = true
-        pausedOverlay.addInteraction(UILargeContentViewerInteraction())
-        pausedControls.addArrangedSubview(rewindButton)
-        pausedControls.addArrangedSubview(pausedOverlay)
-        pausedControls.spacing = 10
+        pauseCamera.accessibilityLabel = "Take Screenshot"
+        pauseCamera.accessibilityHint = "Captures the game picture and stays paused."
+        pauseCamera.addAction(UIAction { [weak self] _ in
+            guard let self, self.canResumeFromButtons, self.runtime.currentFrame != nil else { return }
+            self.takeScreenshot()
+        }, for: .touchUpInside)
+        pauseRecord.addAction(UIAction { [weak self] _ in self?.pauseRecordTapped() }, for: .touchUpInside)
+        pausedControls.alignment = .center
+        for button in [rewindButton, pausedOverlay, pauseCamera, pauseRecord] {
+            var config = button.configuration ?? .filled()
+            config.cornerStyle = .capsule
+            config.contentInsets = .zero
+            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+            if button === pauseCamera { config.image = UIImage(systemName: "camera.fill") }
+            button.configuration = config
+            button.isHidden = true
+            button.maximumContentSizeCategory = .extraExtraExtraLarge
+            button.showsLargeContentViewer = true
+            button.addInteraction(UILargeContentViewerInteraction())
+            pausedControls.addArrangedSubview(button)
+            let width = button.widthAnchor.constraint(equalToConstant: PauseControlLayout.diameter)
+            width.priority = UILayoutPriority(999) // A hidden stack item collapses to zero.
+            width.isActive = true
+            button.heightAnchor.constraint(equalToConstant: PauseControlLayout.diameter).isActive = true
+            if button === pausedOverlay { resumeWidth = width }
+        }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: GameplayViewController, _: UITraitCollection) in
+            self.updatePauseCapture()
+        }
         pausedControls.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(pausedControls)
         let centerX = pausedControls.centerXAnchor.constraint(equalTo: view.leadingAnchor)
@@ -907,6 +932,44 @@ final class GameplayViewController: UIViewController {
         )
     }
 
+    private func updatePauseCapture() {
+        guard !pausedOverlay.isHidden else {
+            pauseCamera.isHidden = true
+            pauseRecord.isHidden = true
+            return
+        }
+        let canRecord = recordings != nil && nearbyLink == nil
+        let layout = PauseControlLayout(
+            width: gamePictureFrame.width, largeText: traitCollection.preferredContentSizeCategory >= .extraExtraLarge,
+            rewind: !rewindButton.isHidden, recording: canRecord
+        )
+        pausedControls.spacing = layout.spacing
+        resumeWidth?.constant = layout.resumeWidth
+        pausedOverlay.configuration?.title = layout.compact ? nil : "Resume"
+        pausedOverlay.configuration?.imagePadding = layout.compact ? 0 : 8
+        pausedOverlay.largeContentTitle = "Resume Game"
+        pauseCamera.isHidden = !layout.fitsCapture
+        pauseCamera.isEnabled = runtime.currentFrame != nil
+        pauseRecord.isHidden = !layout.fitsCapture || !canRecord
+        pauseRecord.isEnabled = !finishingRecording
+        let active = recordings?.recordedNanoseconds != nil
+        pauseRecord.configuration?.image = UIImage(systemName: active ? "stop.circle" : "record.circle")
+        pauseRecord.accessibilityLabel = finishingRecording ? "Saving Recording" : (active ? "Stop Recording" : "Start Recording")
+        pauseRecord.accessibilityHint = active ? "Saves the recording and stays paused." : "Starts recording and resumes play."
+        pauseRecord.largeContentTitle = pauseRecord.accessibilityLabel
+        pauseCamera.largeContentTitle = pauseCamera.accessibilityLabel
+    }
+
+    private func pauseRecordTapped() {
+        guard canResumeFromButtons, nearbyLink == nil, !finishingRecording, let recordings else { return }
+        if recordings.recordedNanoseconds != nil {
+            stopRecording()
+        } else {
+            startRecording(includingRecent: false)
+            if recordings.recordedNanoseconds != nil { resumeTapped() }
+        }
+    }
+
     private func makeRecordingActions() -> [UIMenuElement] {
         guard let recordings else { return [] }
         guard nearbyLink == nil else {
@@ -940,7 +1003,7 @@ final class GameplayViewController: UIViewController {
     }
 
     private func startRecording(includingRecent: Bool) {
-        guard let recordings, recordings.recordedNanoseconds == nil else { return }
+        guard !finishingRecording, let recordings, recordings.recordedNanoseconds == nil else { return }
         do {
             try recordings.start(
                 includingRecent: includingRecent, limitNanoseconds: plusOwnership.recordingLimitNanoseconds,
@@ -966,6 +1029,7 @@ final class GameplayViewController: UIViewController {
     }
 
     private func beginRecordingIndicator() {
+        updatePauseCapture()
         updateRecordingIndicator()
         recordingIndicatorTimer?.invalidate()
         recordingIndicatorTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -974,7 +1038,9 @@ final class GameplayViewController: UIViewController {
     }
 
     private func stopRecording(atLimit: Bool = false) {
-        guard let recordings, recordings.recordedNanoseconds != nil else { return }
+        guard !finishingRecording, let recordings, recordings.recordedNanoseconds != nil else { return }
+        finishingRecording = true
+        updatePauseCapture()
         // Where Captures can open over the game, the logo keeps the recording's place while it
         // saves and then offers View there, rather than a banner squeezed beside the picture.
         if makeCapturesView != nil {
@@ -983,7 +1049,11 @@ final class GameplayViewController: UIViewController {
         }
         endRecordingIndicator()
         recordings.stop { [weak self] outcome in
-            MainActor.assumeIsolated { self?.showRecordingOutcome(outcome, atLimit: atLimit) }
+            MainActor.assumeIsolated {
+                self?.finishingRecording = false
+                self?.updatePauseCapture()
+                self?.showRecordingOutcome(outcome, atLimit: atLimit)
+            }
         }
     }
 
@@ -1850,6 +1920,7 @@ final class GameplayViewController: UIViewController {
             pausedControlsCenterX?.constant = screen.x + screen.width / 2
             pausedControlsCenterY?.constant = screen.y + screen.height / 2
             rewindBadgeBottom?.constant = screen.y + screen.height - 8
+            updatePauseCapture()
             placeNotices(for: layout)
         }
         placeMenuButtons(for: layout)
@@ -2108,6 +2179,7 @@ final class GameplayViewController: UIViewController {
 
     private func updateRewindButton() {
         rewindButton.isHidden = pausedOverlay.isHidden || activeRewindLength == .off
+        updatePauseCapture()
         if rewindButton.isHidden, rewindHolds.isEmpty { hideRewindBadge() }
     }
 
@@ -2130,7 +2202,7 @@ final class GameplayViewController: UIViewController {
         guard starts else { return }
         lastRewind = nil
         hideRewindBadge()
-        pausedOverlay.alpha = 0
+        for button in [pausedOverlay, pauseCamera, pauseRecord] { button.alpha = 0 }
         rewindsWhilePaused = !driver.isRunning
         driver.setRewinding(true)
         if rewindsWhilePaused { driver.start() }
@@ -2146,7 +2218,7 @@ final class GameplayViewController: UIViewController {
 
     private func stopRewinding() {
         if rewindsWhilePaused { driver.stop() } else { driver.setRewinding(false) }
-        pausedOverlay.alpha = 1
+        for button in [pausedOverlay, pauseCamera, pauseRecord] { button.alpha = 1 }
         hideRewindBadge()
         if let lastRewind {
             UIAccessibility.post(notification: .announcement, argument: RewindBadge.announcement(lastRewind))

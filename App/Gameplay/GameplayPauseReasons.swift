@@ -18,3 +18,18 @@ struct GameplayPauseReasons: Equatable {
     /// The paused overlay shows when it's the player's move to resume.
     var showsPausedOverlay: Bool { byPlayer || awaitingResume }
 }
+
+/// Keep a touch target for every visible action, even on an integer-scaled game picture.
+struct PauseControlLayout {
+    static let diameter = 46.0
+    let compact: Bool
+    let fitsCapture: Bool
+    var spacing: Double { compact ? 8 : 10 }
+    var resumeWidth: Double { compact ? Self.diameter : 118 }
+
+    init(width: Double, largeText: Bool, rewind: Bool, recording: Bool) {
+        let icons = 1 + (rewind ? 1 : 0) + (recording ? 1 : 0)
+        fitsCapture = width >= Self.diameter + Double(icons) * (Self.diameter + 8)
+        compact = largeText || width < 118 + Double(icons) * (Self.diameter + 10) + 12
+    }
+}
