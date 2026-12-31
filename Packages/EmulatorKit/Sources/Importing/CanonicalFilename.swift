@@ -167,7 +167,9 @@ extension FilenameMetadata {
             var reviewed = metadata
             // The source groups already carry their own credit. Only write changed values in
             // the reviewed portion, so an updated version cannot be attributed to the first layer.
-            if reviewed.versionString == buildMetadata.versionString { reviewed.versionString = nil }
+            if reviewed.versionString == buildMetadata.versionString, !explicitFields.contains(.versionString) {
+                reviewed.versionString = nil
+            }
             if reviewed.author == buildMetadata.author { reviewed.author = nil }
             if reviewed.translation == buildMetadata.translation { reviewed.translation = nil }
             if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }

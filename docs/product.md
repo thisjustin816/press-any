@@ -660,7 +660,8 @@ value differs from its current one, and keeps the source as You, because the ori
 isn't stored.
 
 - Balanced groups keep nested credits together. Conflicting tags leave that field unresolved.
-  When separately credited patches name different versions, Import Review leaves Version empty.
+  When separately credited patches name different versions, a separate Build version takes
+  precedence. Without one, Version stays empty across launches unless the player fills it in.
   The original groups stay intact on ROM export, including after a player supplies a Version.
   Incomplete groups keep the original name.
   Dates must be valid calendar days. Free-form variants stay with their version or date on export.
