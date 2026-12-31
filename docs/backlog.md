@@ -638,6 +638,8 @@ Done: Native timing authoritative; the Audio Filter gameplay preset value and 4 
 after shortfalls); frames run on the display refresh at native speed, up to 120 Hz, or 60 Hz in
 Low Power Mode or under heat.
 
+Game audio mutes during connected CallKit calls without changing the Sound setting.
+
 ### Privacy and telemetry
 
 | Status | Item | Target | Notes |
