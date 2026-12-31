@@ -5,6 +5,48 @@ import XCTest
 /// finds on it. `SHOTS=journeys` seeds a large library and runs only these. Like the other
 /// walkthroughs it goes on past a step that fails.
 extension MenuScreenshots {
+    /// SHOTS=journeys with the state-consent fixture runs just this check.
+    func testStateConsent() throws {
+        let fixture = try settings()
+        try XCTSkipUnless(fixture.gameROM == "mbc5-battery.gb")
+        continueAfterFailure = false
+        let app = try launch("game:mbc5-battery.gb", arguments: ["-SeedStateConsent"])
+        let profile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Main")).firstMatch
+        let alert = app.alerts["This save may not work with this Build"]
+        let cancel = alert.buttons["Cancel"]
+        let open = alert.buttons["Open State Anyway"]
+        let menu = app.buttons["Game Menu"]
+
+        func chooseState() {
+            press(profile)
+            press(row(starting: "Save States", in: app))
+            press(row(starting: "Save State,", in: app))
+        }
+
+        chooseState()
+        let presented = alert.waitForExistence(timeout: 15)
+        try record("state-consent", in: app, audits: false)
+        XCTAssertTrue(presented)
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(open.isHittable)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Japan Build", "undo the load"
+        )).firstMatch.exists)
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        try record("state-cancelled", in: app, audits: false)
+        XCTAssertTrue(profile.isHittable)
+        XCTAssertFalse(menu.exists)
+
+        chooseState()
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        open.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        try record("state-opened", in: app, audits: false)
+        XCTAssertTrue(app.staticTexts["State loaded."].exists)
+        XCTAssertTrue(app.buttons["Undo"].isHittable)
+    }
+
     /// Needs the empty library it runs on first.
     func testJourney1FirstLaunch() throws {
         continueAfterFailure = true

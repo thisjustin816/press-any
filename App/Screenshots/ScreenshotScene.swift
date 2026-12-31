@@ -243,10 +243,43 @@ enum ScreenshotSeeder {
         do {
             guard try container.repositories.games.fetchGames().isEmpty else { return }
             try seed(container, manifest: ScreenshotManifest.load())
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-SeedStateConsent") {
+                try seedStateConsent(container)
+            }
+            #endif
         } catch {
             ScreenshotScene.log("Screenshot seeding failed: \(error)")
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// Only in an empty screenshot library. Keep the battery older than the state so the
+    /// compatibility question is independent of the older-state confirmation.
+    private static func seedStateConsent(_ container: AppContainer) throws {
+        guard let context = try ScreenshotScene.launchContext(romFile: "mbc5-battery.gb", in: container) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let analysis = try container.importAnalyzer.analyzeROM(
+            at: ScreenshotScene.romURL("unimported/zgb-dmg.gb"), targetGameID: context.gameID
+        )
+        let writer = try container.importCommitter.commit(ROMImportPlan(
+            analysis: analysis, disposition: .addBuild(gameID: context.gameID),
+            buildDisplayName: "Japan Build", markAsBase: false
+        )).build
+        let session = container.makeEmulationSession(recordsLaunch: false)
+        _ = try session.start(context: context)
+        defer { try? session.stop(createAutoState: false, discardUnsaved: true) }
+        for _ in 0..<300 { _ = try session.stepFrame() }
+        var profile = try session.flushBattery()
+        try session.saveManualState()
+        profile.saveWrittenByBuildID = writer.id
+        try container.repositories.saveProfiles.updateSaveProfile(profile)
+        try container.repositories.builds.setSaveCompatibility(
+            between: writer.id, and: context.buildID, compatibility: .doesNotShareSaves
+        )
+    }
+    #endif
 
     /// The print the `print` scene shows: a picture drawn by `drawnSlip()`, saved to the Game's
     /// Captures as a print from the Build when the Game has none, then read back as Captures reads
