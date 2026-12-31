@@ -1025,10 +1025,10 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   the Build and Save Profile it was made with. The game resumes where the player left off and loads
   the state before its first frame, so the usual Undo goes back there. A state older than the save
   asks first, as in the game menu, and Cancel returns to the list; the newer save is kept as a copy.
-  A state made on other hardware says what it needs and doesn't open the game. Opening a state skips Ask and keeps a safe
-  resume point for Undo even with Never. If another Build’s save may be incompatible, the player
-  can cancel or open the state anyway. A failed load or Undo could use that save. Select shows checkboxes and a Delete (n)
-  bottom button for one confirmation across the selection. Pin and Unpin are in each row's
+  A state made on other hardware says what it needs and doesn't open the game.
+  Opening a state skips Ask and keeps a safe resume point for Undo even with Never. If another
+  Build’s save may be incompatible, the player can cancel or open the state anyway. A failed load
+  or Undo could use that save. Select shows checkboxes and a Delete (n) bottom button for one confirmation across the selection. Pin and Unpin are in each row's
   context menu and leading swipe. Pinned rows show a pin here, and the game menu's list marks
   them "Pinned" beside their date, keeping their pictures. A pin prevents automatic cleanup;
   deleting a pinned state still works. Crash-recovery checkpoints are hidden from both state
@@ -2369,10 +2369,11 @@ Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in 
 session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library.
 "Screenshot saved." shows for eight seconds with **Share**, which pauses the game and opens the
 share sheet. With VoiceOver on, the message stays until the player shares or dismisses it.
-If the screenshot can't be kept, the message says so and stays until it is shared or closed. A controller layout with no room for messages opens the share sheet at once.
+If the screenshot can't be kept, the message says so and stays until it is shared or closed.
+A controller layout with no room for messages opens the share sheet at once.
 Share enlarges each pixel to a sharp six-by-six square. A Game Boy screenshot shares at 960×864,
-or 1536×1344 with a Super Game Boy border on the 256×224 picture. Game Boy Advance shares at 1440×960. Captures keeps the original, which Share at Original
-Size shares from the screenshot there.
+or 1536×1344 with a Super Game Boy border on the 256×224 picture. Game Boy Advance shares at 1440×960.
+Captures keeps the original, available with Share at Original Size.
 **View Captures**, in a library game's Capture submenu, opens the Game's Captures over the paused
 game.
 The temporary PNG remains available until the system share sheet closes, then is removed. The

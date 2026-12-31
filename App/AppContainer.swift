@@ -1159,7 +1159,7 @@ struct PreparedLaunch {
     let context: LaunchContext
     let session: EmulationSession
     let policy: AutoResumePolicy
-    /// Nil when there is nothing safe to restore or the policy is `.never`.
+    /// Nil without a safe resume point, or for ordinary Play with Resume Games set to Never.
     let autoState: SaveState?
     /// The Auto State was made on hardware of another family than the game now runs on, so it
     /// can't resume and isn't offered.
