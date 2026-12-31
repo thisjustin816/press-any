@@ -1530,6 +1530,63 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertFalse(runtime.failedFrame)
     }
 
+    #if DEBUG
+    func testResumeDuringAnInterruptedCallAdvancesFramesSilentlyUntilTheLastCallEnds() throws {
+        for mode in [SoundMode.alwaysOn, .alwaysOff] {
+            let (gameplay, runtime, _) = makeGameplay(policy: .always)
+            let audio = gameplay.audioForTesting
+            audio.testCalls = []
+            gameplay.applySoundMode(mode)
+            let normal: Float = mode == .alwaysOff ? 0 : 1
+            XCTAssertEqual(audio.testMixerVolume, normal)
+
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+            ], until: !gameplay.isRunningFrames)
+            XCTAssertTrue(gameplay.isShowingPaused)
+            gameplay.sceneWillDeactivate()
+            gameplay.sceneDidEnterBackground()
+            let connected = GameAudioCall(connected: true, ended: false)
+            audio.testCalls = [connected]
+            XCTAssertFalse(gameplay.isRunningFrames)
+            gameplay.sceneDidActivate()
+            XCTAssertFalse(gameplay.isRunningFrames, "The original interruption still needs Resume")
+            XCTAssertEqual(audio.testMixerVolume, 0)
+
+            let frozen = runtime.frames
+            try pauseButton("Resume Game", in: gameplay).sendActions(for: .touchUpInside)
+            XCTAssertTrue(gameplay.isRunningFrames)
+            XCTAssertFalse(gameplay.isShowingPaused)
+            let deadline = Date().addingTimeInterval(2)
+            while runtime.frames == frozen, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            XCTAssertGreaterThan(runtime.frames, frozen)
+            XCTAssertFalse(runtime.failedFrame)
+            XCTAssertEqual(audio.testMixerVolume, 0)
+
+            audio.testCalls = [connected, connected]
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+            ])
+            audio.testCalls = [connected]
+            XCTAssertTrue(gameplay.isRunningFrames)
+            XCTAssertEqual(audio.testMixerVolume, 0)
+            audio.testCalls = []
+            XCTAssertEqual(audio.testMixerVolume, normal)
+            XCTAssertTrue(gameplay.isRunningFrames)
+
+            audio.testCalls = [connected]
+            gameplay.sceneDidEnterBackground()
+            audio.testCalls = []
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+            ])
+            XCTAssertFalse(gameplay.isRunningFrames, "Ending a call never starts a background game")
+        }
+    }
+    #endif
+
     func testHeadphonesComingOutPauseButOtherRouteChangesDoNot() {
         let (gameplay, runtime, _) = makeGameplay(policy: .always)
         postAudioNotification(AVAudioSession.routeChangeNotification, [

@@ -16,6 +16,9 @@ final class GameplayViewController: UIViewController {
     private let metalView = MTKView(frame: .zero)
     private let touchControls = TouchControllerView(frame: .zero)
     private let audio = AudioOutputEngine()
+    #if DEBUG
+    var audioForTesting: AudioOutputEngine { audio }
+    #endif
     private let controllerMonitor: PhysicalControllerMonitor
     private let rumble = RumbleRouter()
     private var printerConnected = false

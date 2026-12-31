@@ -75,8 +75,22 @@ final class AudioOutputEngine: NSObject, CXCallObserverDelegate, @unchecked Send
         refreshMixerVolume()
     }
 
+    #if DEBUG
+    var testCalls: [GameAudioCall]? {
+        didSet { refreshMixerVolume() }
+    }
+    var testMixerVolume: Float { engine.mainMixerNode.outputVolume }
+    #endif
+
+    private var currentCalls: [GameAudioCall] {
+        #if DEBUG
+        if let testCalls { return testCalls }
+        #endif
+        return callObserver.calls.map { GameAudioCall(connected: $0.hasConnected, ended: $0.hasEnded) }
+    }
+
     private func refreshMixerVolume() {
-        let calls = callObserver.calls.map { GameAudioCall(connected: $0.hasConnected, ended: $0.hasEnded) }
+        let calls = currentCalls
         engine.mainMixerNode.outputVolume = GameAudioCall.mixerVolume(for: soundMode, calls: calls)
     }
 
