@@ -848,7 +848,13 @@ final class GameplayLifecycleTests: XCTestCase {
         try container.repositories.games.insertGame(game)
         let context = LaunchContext(gameID: game.id, buildID: UUID(), saveProfileID: UUID())
         let (gameplay, runtime, _) = makeGameplay()
-        runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
+        let frame = EmulatorVideoFrame(
+            width: 160, height: 144,
+            bgra8888: Data((0..<(160 * 144 * 4)).map { UInt8(truncatingIfNeeded: $0) }),
+            emulatedNanoseconds: 1
+        )
+        runtime.captureFrame = frame
+        let expected = try XCTUnwrap(UIImage(data: PNGFrameEncoder().encode(frame)))
         gameplay.screenshots = .library(captures: container.screenshotCaptures, context: context)
         let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Take Screenshot" })
         XCTAssertEqual(share.subtitle, "Kept in the Game’s Captures")
@@ -880,7 +886,8 @@ final class GameplayLifecycleTests: XCTestCase {
         for capture in captures {
             XCTAssertEqual(capture.buildID, context.buildID)
             let data = try Data(contentsOf: container.screenshotCaptures.imageURL(for: capture))
-            XCTAssertEqual(UIImage(data: data)?.pngData(), image.pngData())
+            XCTAssertEqual(capture.saveProfileID, context.saveProfileID)
+            XCTAssertEqual(try XCTUnwrap(UIImage(data: data)).pngData(), expected.pngData())
         }
         XCTAssertTrue(gameplay.isShowingPaused)
         XCTAssertFalse(gameplay.isRunningFrames)
@@ -898,6 +905,49 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
         XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
         return button
+    }
+
+    func testPauseCaptureRowFitsThePictureAtRegularAndAccessibilitySizes() throws {
+        for (width, height) in [(375, 667), (402, 874)] {
+            let (gameplay, runtime, _) = makeGameplay()
+            gameplay.plus = .fixed(ownsPlus: true)
+            gameplay.recordings = GameplayRecordings(
+                destination: .init(fileURL: { _, _ in throw CocoaError(.fileWriteUnknown) },
+                                   keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"),
+                sampleRate: 48_000
+            )
+            runtime.captureFrame = EmulatorVideoFrame(
+                width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1
+            )
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+            window.rootViewController = gameplay
+            window.isHidden = false
+            defer { window.isHidden = true }
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                window.traitOverrides.preferredContentSizeCategory = category
+                _ = gameplay.prepareGameMenu()
+                window.layoutIfNeeded()
+                gameplay.view.layoutIfNeeded()
+                gameplay.view.layoutIfNeeded()
+                let buttons = gameplay.view.subviews.compactMap { $0 as? UIStackView }
+                    .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }.filter { !$0.isHidden }
+                XCTAssertEqual(buttons.compactMap(\.accessibilityLabel), [
+                    "Rewind", "Resume Game", "Take Screenshot", "Start Recording",
+                ])
+                let resume = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Resume Game" })
+                XCTAssertEqual(resume.configuration?.title, category.isAccessibilityCategory ? nil : "Resume")
+                XCTAssertNotNil(resume.configuration?.image)
+                var edge = gameplay.gamePictureFrame.minX
+                for button in buttons {
+                    let frame = button.convert(button.bounds, to: gameplay.view)
+                    XCTAssertTrue(gameplay.gamePictureFrame.contains(frame))
+                    XCTAssertGreaterThanOrEqual(frame.minX, edge)
+                    XCTAssertGreaterThanOrEqual(frame.width, 44)
+                    XCTAssertGreaterThanOrEqual(frame.height, 44)
+                    edge = frame.maxX
+                }
+            }
+        }
     }
 
     func testPauseRecordingResumesOnlyAfterStartAndStopsWithoutResuming() throws {
