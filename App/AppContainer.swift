@@ -638,11 +638,13 @@ final class AppContainer {
 
     /// Stops any running library session first, since its final battery flush decides whether
     /// the new context's Auto State is still safe to restore.
-    func prepareLaunch(context: LaunchContext) -> PreparedLaunch {
+    func prepareLaunch(context: LaunchContext, start: LaunchStart = .resumeGames) -> PreparedLaunch {
         stopActiveSession(createAutoState: true)
         let session = makeEmulationSession()
         let policy = session.autoResumePolicy(for: context)
-        let autoState = policy == .never ? nil : (try? session.resumableAutoState(for: context)) ?? nil
+        // A chosen state needs the safe resume point for Undo even when ordinary Play ignores it.
+        let keepResumePoint = policy != .never || start.chosenState != nil
+        let autoState = keepResumePoint ? (try? session.resumableAutoState(for: context)) : nil
         return PreparedLaunch(
             context: context, session: session, policy: policy, autoState: autoState,
             autoStateNeedsOtherHardware: autoState.flatMap(session.hardwareFamilyNeeded) != nil

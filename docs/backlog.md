@@ -339,7 +339,7 @@ states.
 |---|---|---|---|
 | done | Quick Save (one tap) | v1.0 | One replaceable Quick State per Build + Save Profile; Quick Load uses the existing load checks; rename, delete and restore in Save States |
 | done | Configurable fixed slots | v1.0 | App-only Off/3/5/10; replacement preserves name and pin; restore/reassign collisions become manual |
-| done | Unlimited named states | v1.0 | Optional Name New States prompt; play from, rename and delete in Save States |
+| done | Unlimited named states | v1.0 | Optional Name New States prompt; play from, rename and delete in Save States. Opening checks for risky saves and keeps safe Undo points even with Never |
 | done | Configurable automatic cleanup; pinned/favorited exempt | v1.0 | Manual All/10/25/50 to Recently Deleted; Auto 3/5/10 with Plus, or the latest one without, pruned permanently at each Auto State write; pins exempt and restored manual states pinned under a limit |
 | missing | State records cheat config; offer Restore Cheat Configuration | v2.0 |  |
 | missing | Per-Save-Profile autoresume override | v2.0 |  |

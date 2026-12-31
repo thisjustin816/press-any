@@ -1025,8 +1025,9 @@ migrate. Other variable maps (RGBDS `.sym`, GBDK `.noi`) are kept for later and 
   the Build and Save Profile it was made with. The game resumes where the player left off and loads
   the state before its first frame, so the usual Undo goes back there. A state older than the save
   asks first, as in the game menu, and Cancel returns to the list; the newer save is kept as a copy.
-  A state made on other hardware says what it needs and doesn't open the game. Resume Games' Ask
-  prompt and the check for another Build's save are skipped, since the state answers both. Select shows checkboxes and a Delete (n)
+  A state made on other hardware says what it needs and doesn't open the game. Opening a state skips Ask and keeps a safe
+  resume point for Undo even with Never. If another Build’s save may be incompatible, the player
+  can cancel or open the state anyway. A failed load or Undo could use that save. Select shows checkboxes and a Delete (n)
   bottom button for one confirmation across the selection. Pin and Unpin are in each row's
   context menu and leading swipe. Pinned rows show a pin here, and the game menu's list marks
   them "Pinned" beside their date, keeping their pictures. A pin prevents automatic cleanup;

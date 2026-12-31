@@ -47,6 +47,24 @@ final class SessionRestorationTests: XCTestCase {
         XCTAssertEqual(try AppContainer(rootURL: fixture.root).launchRestoration(), .library)
     }
 
+    func testNeverKeepsOnlyASafeUndoPointForAnExplicitState() throws {
+        let fixture = try makeLibrary()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let container = fixture.container
+        let context = fixture.context
+        try container.repositories.settings.set(AutoResumePolicy.never, key: SettingKey.autoResumePolicy.rawValue, scope: .app)
+        let auto = try insertState(.auto, in: container, context: context)
+        let start = LaunchStart.state(ChosenState(state: try insertState(.manual, in: container, context: context)))
+        XCTAssertNil(container.prepareLaunch(context: context).autoState)
+        let launch = container.prepareLaunch(context: context, start: start)
+        XCTAssertEqual(launch.policy, .never)
+        XCTAssertEqual(launch.autoState, auto)
+        var profile = try XCTUnwrap(container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID))
+        profile.modifiedAt = auto.createdAt.addingTimeInterval(1)
+        try container.repositories.saveProfiles.updateSaveProfile(profile)
+        XCTAssertNil(container.prepareLaunch(context: context, start: start).autoState)
+    }
+
     func testAReopenedSessionCarriesOnTheRecordingItWasMakingOnlyWhenItResumesFromItsAutoState() async throws {
         for resume in [true, false] {
             let fixture = try makeLibrary()

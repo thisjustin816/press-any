@@ -9,6 +9,11 @@ enum LaunchStart: Equatable {
     case resumeGames
     case startOver
     case state(ChosenState)
+
+    var chosenState: ChosenState? {
+        if case .state(let chosen) = self { return chosen }
+        return nil
+    }
 }
 
 /// A save state to open a game with.
@@ -44,6 +49,9 @@ struct RiskyLaunch {
     }
 
     var message: String {
+        if start.chosenState != nil {
+            return "“\(profileName)” was last saved by \(assessment.writtenBy?.displayName ?? "another Build"). If the state can’t load or you undo the load, the game may use this save. Cancel to keep it closed."
+        }
         if canMigrate {
             return [
                 "“\(profileName)” was last saved by \(assessment.writtenBy?.displayName ?? "another Build").",
