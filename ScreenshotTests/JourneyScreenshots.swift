@@ -43,7 +43,9 @@ extension MenuScreenshots {
         open.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         try record("state-opened", in: app, audits: false)
-        XCTAssertTrue(app.staticTexts["State loaded."].exists)
+        let loaded = "State loaded."
+        let firstLaunch = "\(loaded) Tap \(app.label) for the menu."
+        XCTAssertTrue(app.staticTexts[loaded].exists || app.staticTexts[firstLaunch].exists)
         XCTAssertTrue(app.buttons["Undo"].isHittable)
     }
 
