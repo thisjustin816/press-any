@@ -262,7 +262,7 @@ extension MenuScreenshots {
             sleep(6)
             press(menu)
             try record("paused\(gamepad ? "-gamepad" : "")-1-menu", in: app, audits: false)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            dismissGameMenu(in: app)
             try record("paused\(gamepad ? "-gamepad" : "")-2", in: app)
         }
     }
@@ -311,7 +311,7 @@ extension MenuScreenshots {
         func pause() {
             press(menu)
             XCTAssertTrue(row(starting: "Capture", in: app).waitForExistence(timeout: 5))
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            dismissGameMenu(in: app)
             XCTAssertTrue(resume.waitForExistence(timeout: 5))
             XCTAssertTrue(resume.isHittable)
         }
@@ -363,6 +363,16 @@ extension MenuScreenshots {
         let library = URL(fileURLWithPath: try settings().roms).appendingPathComponent("library-00.gb")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: library.path), "Run with SHOTS=journeys.")
         return try launch(scene, arguments: plus ? ["-GrantPlus", "YES"] : [])
+    }
+
+    private func dismissGameMenu(in app: XCUIApplication) {
+        let resume = app.buttons["Resume Game"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        // Aim at the picture above Resume, clear of the status bar and menu actions.
+        let frame = resume.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.minY - 32)).tap()
+        XCTAssertTrue(app.buttons["Close Game"].waitForNonExistence(timeout: 5))
     }
 
     private func row(starting title: String, in app: XCUIApplication) -> XCUIElement {
