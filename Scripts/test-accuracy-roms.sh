@@ -8,9 +8,9 @@
 # usage: Scripts/test-accuracy-roms.sh [--update]
 #   --update  rewrite the expected results instead of comparing with them
 #
-# Needs git, curl, Python 3, a C compiler, libpng, cmake and make for wla-dx, and RGBDS for the boot ROMs when
-# Packages/EmulatorKit/Sources/SameBoyAdapter/Resources/BootROMs has none. TEST_ROMS_DIR keeps the
-# fetched suites between runs.
+# Needs git, curl, Python 3, a C compiler, pkg-config and libpng, cmake and make for wla-dx, and RGBDS
+# for the boot ROMs when Packages/EmulatorKit/Sources/SameBoyAdapter/Resources/BootROMs has none.
+# TEST_ROMS_DIR keeps the fetched suites between runs.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +25,8 @@ EXPECTED="$ROOT_DIR/Scripts/tests/accuracy-expected.txt"
 CACHE="${TEST_ROMS_DIR:-${TMPDIR:-/tmp}/press-any-test-roms}"
 BUILD="${TMPDIR:-/tmp}/press-any-accuracy-build"
 CC="${CC:-cc}"
+png_flags=$(pkg-config --cflags --libs libpng)
+read -r -a png_args <<< "$png_flags"
 
 # The commits game-boy-test-roms v7.0 builds (github.com/c-sp/game-boy-test-roms, src/assemble.sh).
 BLARGG_COMMIT=c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
@@ -77,7 +79,7 @@ while IFS= read -r source; do
 done < <(find "$SAMEBOY/Core" -maxdepth 1 -name '*.c' -print | sort)
 "$CC" -std=gnu11 -D_GNU_SOURCE -DGB_INTERNAL -DGB_VERSION='"1.0.5"' -DGB_COPYRIGHT_YEAR='"2026"' -O2 \
   -I"$SAMEBOY" -I"$SAMEBOY/Core" -I"$BRIDGE/include" \
-  "$BRIDGE/SameBoyBridge.c" "$BRIDGE/SBGameBoyPrinter.c" "$ROOT_DIR/Scripts/tests/sameboy_test_roms.c" "${objects[@]}" -lm -lpng -o "$BUILD/run"
+  "$BRIDGE/SameBoyBridge.c" "$BRIDGE/SBGameBoyPrinter.c" "$ROOT_DIR/Scripts/tests/sameboy_test_roms.c" "${objects[@]}" -lm "${png_args[@]}" -o "$BUILD/run"
 
 # One line per run: model, mode, emulated seconds (with the boot ROM's few), ROM relative to $CACHE.
 {
