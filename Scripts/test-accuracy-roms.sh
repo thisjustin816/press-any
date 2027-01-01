@@ -8,7 +8,7 @@
 # usage: Scripts/test-accuracy-roms.sh [--update]
 #   --update  rewrite the expected results instead of comparing with them
 #
-# Needs git, curl, Python 3, a C compiler, cmake and make for wla-dx, and RGBDS for the boot ROMs when
+# Needs git, curl, Python 3, a C compiler, libpng, cmake and make for wla-dx, and RGBDS for the boot ROMs when
 # Packages/EmulatorKit/Sources/SameBoyAdapter/Resources/BootROMs has none. TEST_ROMS_DIR keeps the
 # fetched suites between runs.
 set -euo pipefail
@@ -77,7 +77,7 @@ while IFS= read -r source; do
 done < <(find "$SAMEBOY/Core" -maxdepth 1 -name '*.c' -print | sort)
 "$CC" -std=gnu11 -D_GNU_SOURCE -DGB_INTERNAL -DGB_VERSION='"1.0.5"' -DGB_COPYRIGHT_YEAR='"2026"' -O2 \
   -I"$SAMEBOY" -I"$SAMEBOY/Core" -I"$BRIDGE/include" \
-  "$BRIDGE/SameBoyBridge.c" "$BRIDGE/SBGameBoyPrinter.c" "$ROOT_DIR/Scripts/tests/sameboy_test_roms.c" "${objects[@]}" -lm -o "$BUILD/run"
+  "$BRIDGE/SameBoyBridge.c" "$BRIDGE/SBGameBoyPrinter.c" "$ROOT_DIR/Scripts/tests/sameboy_test_roms.c" "${objects[@]}" -lm -lpng -o "$BUILD/run"
 
 # One line per run: model, mode, emulated seconds (with the boot ROM's few), ROM relative to $CACHE.
 {
@@ -99,8 +99,7 @@ done < <(find "$SAMEBOY/Core" -maxdepth 1 -name '*.c' -print | sort)
       echo "dmg mooneye 123 $rom"
       echo "cgb mooneye 123 $rom"
     done
-  # vibe-gb-tests run in CGB mode only, for the time its manifest allows. A test that also expects
-  # a picture is judged on its serial line.
+  # vibe-gb-tests run in CGB mode only, for the time its manifest allows.
   python3 -I - "$CACHE/vibe/manifest.json" <<'PY'
 import json, sys
 for test in json.load(open(sys.argv[1]))["tests"]:
@@ -119,9 +118,50 @@ export -f run_one
 export BUILD BOOT_ROMS CACHE
 xargs -P "$(getconf _NPROCESSORS_ONLN)" -L 1 bash -c 'run_one "$@"' _ < "$BUILD/runs.txt" | sort > "$BUILD/results.txt"
 
+# Compare CGB-E with the release's CGB references (measured on B/C/D).
+# Keep the serial rows separate so a timing pass cannot hide a pixel failure.
+python3 -I - "$BUILD" "$CACHE/vibe" "$BOOT_ROMS/cgb_boot.bin" > "$BUILD/frames.txt" <<'PY'
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+build, suite, boot = map(Path, sys.argv[1:])
+ready = {
+    "ppu/oam_dma_frame_start_and_obj_fetch_pixels/verify": "C300",
+    "ppu/window_wx_trigger_timing/verify": "C200",
+}
+delta = build / "frames.rgb"
+size = 160 * 144 * 3
+for test in json.loads((suite / "manifest.json").read_text())["tests"]:
+    if test["result"] != "serial-and-framebuffer":
+        continue
+    expected = test["expected"]["CGB"]
+    pages = [expected, *expected.get("steps", [])]
+    command = [build / "run", "cgb", boot, "frames", str(test["timeout_seconds"]),
+               suite / test["rom"], ready[test["id"]], delta, suite / expected["framebuffer"]]
+    for step in pages[1:]:
+        command.extend([step["press"], suite / step["framebuffer"]])
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    data = delta.read_bytes()
+    if len(data) != size * len(pages):
+        raise SystemExit(f"Wrong framebuffer count for {test['id']}")
+    for index, page in enumerate(pages):
+        diff = data[index * size:(index + 1) * size]
+        result = "pass"
+        if any(diff):
+            # Hash the entire RGB difference so moving a bar or changing its color also fails.
+            count = sum(any(diff[i:i + 3]) for i in range(0, size, 3))
+            result = f"fail: {count} pixels differ, RGB XOR sha256 {hashlib.sha256(diff).hexdigest()}"
+        print(f"cgb-e vibe/{page['framebuffer']}: {result}")
+PY
+cat "$BUILD/frames.txt"
+LC_ALL=C sort -o "$BUILD/results.txt" "$BUILD/results.txt" "$BUILD/frames.txt"
+
 passed=$(grep -c ': pass$' "$BUILD/results.txt" || true)
 total=$(wc -l < "$BUILD/results.txt")
-echo "$passed of $total test ROM runs pass."
+echo "$passed of $total accuracy checks pass."
 
 if [[ "${1:-}" == "--update" ]]; then
   cp "$BUILD/results.txt" "$EXPECTED"
