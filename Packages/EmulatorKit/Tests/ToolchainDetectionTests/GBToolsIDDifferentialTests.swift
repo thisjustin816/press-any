@@ -23,7 +23,7 @@ final class GBToolsIDDifferentialTests: XCTestCase {
             let image = try Data(contentsOf: directory.appendingPathComponent(rom))
             for (strict, suffix) in [(false, "expected.txt"), (true, "expected-strict.txt")] {
                 let expected = try String(contentsOf: directory.appendingPathComponent("\(rom).\(suffix)"), encoding: .utf8)
-                let actual = render(GBToolsIDDetector(strictMode: strict).detect(image: image))
+                let actual = render(GBToolsIDDetector(strictMode: strict).upstreamComponents(image: image))
                 if actual != expected {
                     mismatches.append("\(rom) [\(suffix)]\n--- gbtoolsid\n\(expected)--- port\n\(actual)")
                 }
@@ -37,13 +37,13 @@ final class GBToolsIDDifferentialTests: XCTestCase {
     }
 
     /// gbtoolsid's default text output (display.c, render_entry_default) without the File: line.
-    private func render(_ report: ToolchainDetectionReport) -> String {
+    private func render(_ upstream: [DetectedToolchainComponent]) -> String {
         var lines: [String] = []
         let groups: [(String, ToolchainComponentKind)] = [
             ("Tools", .toolchain), ("Engine", .engine), ("Music", .musicDriver), ("SoundFX", .soundEffectsDriver),
         ]
         for (label, kind) in groups {
-            let components = report.components(of: kind)
+            let components = upstream.filter { $0.kind == kind }
             if components.isEmpty, kind == .toolchain {
                 lines.append("\(label): <unknown>")
             }
