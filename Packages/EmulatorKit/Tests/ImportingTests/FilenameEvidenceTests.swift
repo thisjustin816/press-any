@@ -61,7 +61,7 @@ final class FilenameEvidenceTests: XCTestCase {
             XCTAssertEqual(name, "Orbit (v\(version)) [Hack - Edited] \(credits).gb")
             let reopened = FilenameMetadataParser.parse(filename: name)
             XCTAssertEqual(reopened.buildMetadata.versionString, version)
-            XCTAssertEqual(reopened.buildMetadata.hackTitle, "Edited")
+            XCTAssertEqual(reopened.buildMetadata, edited)
         }
     }
 
@@ -98,13 +98,36 @@ final class FilenameEvidenceTests: XCTestCase {
                 fileExtension: "gb", title: "Orbit", metadata: edited))
             XCTAssertTrue(filename.hasSuffix("\(credits).gb"))
             let reopened = FilenameMetadataParser.parse(filename: filename)
-            XCTAssertEqual(reopened.buildMetadata.translation, language)
+            XCTAssertEqual(reopened.buildMetadata, edited)
             XCTAssertEqual(reopened.buildMetadata.versionString, "2")
             var changed = reopened.buildMetadata
             changed.region = "Japan"
             let second = try XCTUnwrap(reopened.filenamePreservingLayeredCredits(
                 fileExtension: "gb", title: "Orbit", metadata: changed))
             XCTAssertEqual(FilenameMetadataParser.parse(filename: second).buildMetadata.translation, language)
+        }
+    }
+
+    func testReopeningLayeredPatchKeepsBaseTitleAndAllReviewedFields() {
+        for first in ["Hack by Jane v1.2", "Space by Jane v1.2", "T+Eng1.2_Jane"] {
+            let groups = "[\(first)] [Readme] [Colors by Jean v1.3] [Readme]"
+            let original = "Orbit (v2) \(groups).ips"
+            var parsed = FilenameMetadataParser.parse(filename: original)
+            var fields = BuildNaming.patchMetadata(for: parsed)
+            let notes = parsed.unknownGroups
+            XCTAssertEqual(BuildNaming.patchFilename(
+                for: parsed, metadata: fields, fileExtension: "ips", fallbackTitle: "Orbit"), original)
+            fields.hackTitle = "Edited"
+            fields.translation = "Vietnamese"
+            for region in ["Japan", "USA"] {
+                fields.region = region
+                let name = BuildNaming.patchFilename(
+                    for: parsed, metadata: fields, fileExtension: "ips", fallbackTitle: "Orbit")
+                XCTAssertTrue(name.hasSuffix("\(groups).ips"))
+                parsed = FilenameMetadataParser.parse(filename: name)
+                XCTAssertEqual(parsed.buildMetadata, fields)
+                XCTAssertEqual(parsed.unknownGroups, notes)
+            }
         }
     }
 

@@ -186,8 +186,10 @@ extension FilenameMetadata {
             reviewed.hackTitle = nil
             reviewed.translation = nil
             if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
+            // After reopening a patch, the suggested title may name the hack instead of the base.
+            let base = title == suggestedTitle ? (buildMetadata.baseTitle ?? title) : title
             let name = FilenameMetadataParser.canonicalFilename(
-                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [], separateBuildVersion: true)
+                fileExtension: "", title: base, metadata: reviewed, unknownGroups: [], separateBuildVersion: true)
             let literals = includePatchNotes ? patchLiteralGroups : layeredCreditGroups
             stem = ([name] + edits + literals).joined(separator: " ")
         }
