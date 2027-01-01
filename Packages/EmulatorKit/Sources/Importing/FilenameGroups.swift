@@ -74,7 +74,7 @@ extension FilenameMetadataParser {
         var trailing: String?
 
         init(_ groups: [Group], legacy: Bool) {
-            let candidates = groups.map { recognize($0, legacy: legacy) }
+            var candidates = groups.map { recognize($0, legacy: legacy) }
             if legacy {
                 for (group, candidate) in zip(groups, candidates) {
                     if group.trailing && !candidate.recognized { trailing = group.text }
@@ -85,7 +85,14 @@ extension FilenameMetadataParser {
                 return
             }
             let creditIndices = groups.indices.filter { !groups[$0].trailing && candidates[$0].credit }
-            if creditIndices.count > 1 { layeredCreditIndices = creditIndices }
+            if creditIndices.count > 1 {
+                layeredCreditIndices = creditIndices
+                // A separate Build version belongs to the whole file. Leave the patch versions
+                // in their literal groups so they neither override nor weaken that evidence.
+                if candidates.contains(where: { !$0.credit && $0.values[.versionString] != nil }) {
+                    for index in creditIndices { candidates[index].values[.versionString] = nil }
+                }
+            }
             let creditVersions = Set(creditIndices.compactMap { candidates[$0].values[.versionString] })
             var firstCredit: Recognition?
             for (group, candidate) in zip(groups, candidates) {

@@ -15,6 +15,27 @@ final class FilenameEvidenceTests: XCTestCase {
         XCTAssertEqual(FilenameMetadataParser.parse(filename: "Orbit (USA) (USA).gb").buildMetadata.region, "USA")
     }
 
+    func testBuildVersionIsIndependentOfLayeredCredits() throws {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let original = FilenameMetadataParser.parse(filename: "Orbit \(credits).gb")
+        var edited = original.buildMetadata
+        edited.versionString = "1.3"
+        let name = try XCTUnwrap(original.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: edited))
+        XCTAssertEqual(name, "Orbit (v1.3) \(credits).gb")
+        for filename in [name, "Orbit \(credits) (v1.3).gb"] {
+            let parsed = FilenameMetadataParser.parse(filename: filename)
+            XCTAssertEqual(parsed.buildMetadata.versionString, "1.3")
+            XCTAssertEqual(parsed.confidence(for: .versionString), .high)
+            var changed = parsed.buildMetadata
+            changed.region = "Japan"
+            XCTAssertEqual(parsed.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: changed), "Orbit (Japan) (v1.3) \(credits).gb")
+        }
+        let conflict = FilenameMetadataParser.parse(filename: "Orbit (v2) (v3) \(credits).gb")
+        XCTAssertNil(conflict.buildMetadata.versionString)
+    }
+
     func testSeparateCreditsNeverSupplyEachOthersFields() {
         let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb"
         let result = FilenameMetadataParser.parse(filename: name)
