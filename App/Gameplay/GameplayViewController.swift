@@ -975,6 +975,11 @@ final class GameplayViewController: UIViewController {
 
     private func makeRecordingActions() -> [UIMenuElement] {
         guard let recordings else { return [] }
+        if finishingRecording {
+            return [UIAction(
+                title: "Saving Recording", image: UIImage(systemName: "stop.circle"), attributes: .disabled
+            ) { _ in }]
+        }
         guard nearbyLink == nil else {
             return [UIAction(
                 title: "Start Recording", subtitle: "Unplug the link cable to record",
@@ -2401,11 +2406,12 @@ final class GameplayViewController: UIViewController {
         guard !stopped, !halted else { return }
         cancelRewinding()
         defer {
+            // Stopping the driver can finish the first frame before the screenshot button appears.
+            updateRewindButton()
             updateCameraCapture()
             updateScreenAwake()
         }
         pausedOverlay.isHidden = !pauseReasons.showsPausedOverlay || layoutEditor != nil
-        updateRewindButton()
         if pauseReasons.shouldRun {
             guard !driver.isRunning else { return }
             resumeAudio()

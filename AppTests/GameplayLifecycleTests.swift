@@ -827,6 +827,8 @@ final class GameplayLifecycleTests: XCTestCase {
         }
         XCTAssertEqual(unavailable.count, 2)
         XCTAssertTrue(unavailable.allSatisfy { $0.attributes.contains(.disabled) })
+        let camera = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == "Take Screenshot" })
+        XCTAssertFalse(camera.isEnabled)
         runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
         let items = gameplay.prepareGameMenu()
         let share = try XCTUnwrap(items.allActions.first { $0.title == "Take Screenshot" })
@@ -893,18 +895,42 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertFalse(gameplay.isRunningFrames)
     }
 
+    private func pauseButtons(in gameplay: GameplayViewController) -> [UIButton] {
+        gameplay.view.subviews.compactMap { $0 as? UIStackView }
+            .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
+    }
+
     private func pauseButton(_ label: String, in gameplay: GameplayViewController) throws -> UIButton {
         gameplay.view.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
         gameplay.view.layoutIfNeeded()
         gameplay.view.layoutIfNeeded()
-        let buttons = gameplay.view.subviews.compactMap { $0 as? UIStackView }
-            .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
-        let button = try XCTUnwrap(buttons.first { $0.accessibilityLabel == label })
+        let button = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == label })
         XCTAssertFalse(button.isHidden)
         XCTAssertTrue(button.isEnabled)
         XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
         XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
         return button
+    }
+
+    func testPauseEnablesCaptureWhenTheFirstFrameArrivesDuringStop() throws {
+        let (gameplay, runtime, _) = makeGameplay()
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        gameplay.view.layoutIfNeeded()
+        runtime.captureFrame = EmulatorVideoFrame(
+            width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1
+        )
+        runtime.frameAvailable = { [weak gameplay] in gameplay?.isRunningFrames == false }
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNil(runtime.currentFrame)
+
+        let actions = gameplay.prepareGameMenu().allActions
+        // A later layout pass refreshes the shortcut and would hide a stale first presentation.
+        let camera = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == "Take Screenshot" })
+        XCTAssertFalse(camera.isHidden)
+        XCTAssertTrue(camera.isEnabled)
+        let menu = try XCTUnwrap(actions.first { $0.title == "Take Screenshot" })
+        XCTAssertFalse(menu.attributes.contains(.disabled))
+        XCTAssertFalse(gameplay.isRunningFrames)
     }
 
     func testPauseCaptureRowFitsThePictureAtRegularAndAccessibilitySizes() throws {
@@ -929,8 +955,7 @@ final class GameplayLifecycleTests: XCTestCase {
                 window.layoutIfNeeded()
                 gameplay.view.layoutIfNeeded()
                 gameplay.view.layoutIfNeeded()
-                let buttons = gameplay.view.subviews.compactMap { $0 as? UIStackView }
-                    .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }.filter { !$0.isHidden }
+                let buttons = pauseButtons(in: gameplay).filter { !$0.isHidden }
                 XCTAssertEqual(buttons.compactMap(\.accessibilityLabel), [
                     "Rewind", "Resume Game", "Take Screenshot", "Start Recording",
                 ])
@@ -980,6 +1005,11 @@ final class GameplayLifecycleTests: XCTestCase {
             stop.sendActions(for: .touchUpInside)
             XCTAssertFalse(stop.isEnabled)
             XCTAssertNil(recordings.finish(), "The queued stop already finished the recording")
+            // The recording queue has drained. Its completion is still waiting on the main queue.
+            let actions = gameplay.prepareGameMenu().allActions
+            let saving = try XCTUnwrap(actions.first { $0.title == "Saving Recording" })
+            XCTAssertTrue(saving.attributes.contains(.disabled))
+            XCTAssertFalse(actions.contains { $0.title.hasPrefix("Start Recording") || $0.title == "Stop Recording" })
             XCTAssertTrue(gameplay.isShowingPaused)
             XCTAssertFalse(gameplay.isRunningFrames)
         }
@@ -2036,7 +2066,8 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var failedFrame: Bool { lock.withLock { failed } }
     var frames: Int { lock.withLock { frameCount } }
     var captureFrame: EmulatorVideoFrame?
-    var currentFrame: EmulatorVideoFrame? { captureFrame }
+    var frameAvailable: () -> Bool = { true }
+    var currentFrame: EmulatorVideoFrame? { frameAvailable() ? captureFrame : nil }
     var playtimeSeconds: Double { 0 }
 
     func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
