@@ -15,6 +15,138 @@ final class FilenameEvidenceTests: XCTestCase {
         XCTAssertEqual(FilenameMetadataParser.parse(filename: "Orbit (USA) (USA).gb").buildMetadata.region, "USA")
     }
 
+    func testBuildVersionIsIndependentOfLayeredCredits() throws {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let original = FilenameMetadataParser.parse(filename: "Orbit \(credits).gb")
+        var edited = original.buildMetadata
+        edited.versionString = "1.3"
+        let name = try XCTUnwrap(original.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: edited))
+        XCTAssertEqual(name, "Orbit (v1.3) \(credits).gb")
+        for filename in [name, "Orbit \(credits) (v1.3).gb"] {
+            let parsed = FilenameMetadataParser.parse(filename: filename)
+            XCTAssertEqual(parsed.buildMetadata.versionString, "1.3")
+            XCTAssertEqual(parsed.confidence(for: .versionString), .high)
+            var changed = parsed.buildMetadata
+            changed.region = "Japan"
+            XCTAssertEqual(parsed.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: changed), "Orbit (Japan) (v1.3) \(credits).gb")
+        }
+        let conflict = FilenameMetadataParser.parse(filename: "Orbit (v2) (v3) \(credits).gb")
+        XCTAssertNil(conflict.buildMetadata.versionString)
+    }
+
+    func testTitleSuffixIsSeparateFromLayerVersions() {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let name = "Orbit v2 \(credits).gb"
+        let parsed = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(parsed.buildMetadata.versionString, "2")
+        XCTAssertEqual(parsed.confidence(for: .versionString), .high)
+        var changed = parsed.buildMetadata
+        changed.region = "Japan"
+        XCTAssertEqual(parsed.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: changed), "Orbit (Japan) (v2) \(credits).gb")
+        XCTAssertNil(FilenameMetadataParser.parse(filename: "Orbit v2 (v3) (v4) \(credits).gb").buildMetadata.versionString)
+    }
+
+    func testEditingALayeredHackTitleLeavesTheBuildVersionOutsideItsCredit() throws {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(credits).gb")
+        var edited = parsed.buildMetadata
+        edited.hackTitle = "Edited"
+        for version in ["2", "4"] {
+            edited.versionString = version
+            let name = try XCTUnwrap(parsed.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: edited))
+            XCTAssertEqual(name, "Orbit (v\(version)) [Hack - Edited] \(credits).gb")
+            let reopened = FilenameMetadataParser.parse(filename: name)
+            XCTAssertEqual(reopened.buildMetadata.versionString, version)
+            XCTAssertEqual(reopened.buildMetadata, edited)
+        }
+    }
+
+    func testOpenPatchPreservesBothCreditsAndSeparateVersion() {
+        let name = "Orbit (v2) [Hack by Jane v1.2] [Colors by Jean v1.3].ips"
+        let parsed = FilenameMetadataParser.parse(filename: name)
+        let metadata = BuildNaming.patchMetadata(for: parsed)
+        XCTAssertEqual(BuildNaming.patchFilename(
+            for: parsed, metadata: metadata, fileExtension: "ips", fallbackTitle: "Orbit"), name)
+        var edited = metadata
+        edited.versionString = "4"
+        XCTAssertEqual(BuildNaming.patchFilename(
+            for: parsed, metadata: edited, fileExtension: "ips", fallbackTitle: "Orbit"),
+            "Orbit (v4) [Hack by Jane v1.2] [Colors by Jean v1.3].ips")
+    }
+
+    func testOpenPatchKeepsUnknownGroupsInOrderAfterReview() {
+        let groups = "[Hack by Jane v1.2] [Readme] [Colors by Jean v1.3] [Readme]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(groups).ips")
+        var edited = BuildNaming.patchMetadata(for: parsed)
+        edited.region = "Japan"
+        XCTAssertEqual(BuildNaming.patchFilename(
+            for: parsed, metadata: edited, fileExtension: "ips", fallbackTitle: "Orbit"),
+            "Orbit (Japan) (v2) \(groups).ips")
+    }
+
+    func testLayeredTranslationEditsSurviveReopening() throws {
+        let credits = "[T+Eng1.2_Jane] [Colors by Jean v1.3]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(credits).gb")
+        for language in ["Vietnamese", "Fre"] {
+            var edited = parsed.buildMetadata
+            edited.translation = language
+            let filename = try XCTUnwrap(parsed.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: edited))
+            XCTAssertTrue(filename.hasSuffix("\(credits).gb"))
+            let reopened = FilenameMetadataParser.parse(filename: filename)
+            XCTAssertEqual(reopened.buildMetadata, edited)
+            XCTAssertEqual(reopened.buildMetadata.versionString, "2")
+            var changed = reopened.buildMetadata
+            changed.region = "Japan"
+            let second = try XCTUnwrap(reopened.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: changed))
+            XCTAssertEqual(FilenameMetadataParser.parse(filename: second).buildMetadata.translation, language)
+        }
+    }
+
+    func testReopeningLayeredPatchKeepsBaseTitleAndAllReviewedFields() {
+        for first in ["Hack by Jane v1.2", "Space by Jane v1.2", "T+Eng1.2_Jane"] {
+            let groups = "[\(first)] [Readme] [Colors by Jean v1.3] [Readme]"
+            let original = "Orbit (v2) \(groups).ips"
+            var parsed = FilenameMetadataParser.parse(filename: original)
+            var fields = BuildNaming.patchMetadata(for: parsed)
+            let notes = parsed.unknownGroups
+            XCTAssertEqual(BuildNaming.patchFilename(
+                for: parsed, metadata: fields, fileExtension: "ips", fallbackTitle: "Orbit"), original)
+            fields.author = "Alex"
+            fields.hackTitle = "Edited"
+            fields.translation = "Vietnamese"
+            for region in ["Japan", "USA"] {
+                fields.region = region
+                let name = BuildNaming.patchFilename(
+                    for: parsed, metadata: fields, fileExtension: "ips", fallbackTitle: "Orbit")
+                XCTAssertTrue(name.hasSuffix("\(groups).ips"))
+                parsed = FilenameMetadataParser.parse(filename: name)
+                XCTAssertEqual(parsed.buildMetadata, fields)
+                XCTAssertEqual(parsed.unknownGroups, notes)
+            }
+        }
+    }
+
+    func testReviewedAuthorOverridesTheFirstLayerOnlyForStructuredMetadata() {
+        let groups = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(groups).ips")
+        var edited = BuildNaming.patchMetadata(for: parsed)
+        edited.hackTitle = "Edited"
+        edited.author = "Alex"
+        let name = BuildNaming.patchFilename(
+            for: parsed, metadata: edited, fileExtension: "ips", fallbackTitle: "Orbit")
+        XCTAssertTrue(name.hasSuffix("\(groups).ips"))
+        let reopened = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(reopened.buildMetadata, edited)
+        XCTAssertEqual(reopened.confidence(for: .author), .high)
+        XCTAssertEqual(parsed.buildMetadata.author, "Jane")
+    }
+
     func testSeparateCreditsNeverSupplyEachOthersFields() {
         let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb"
         let result = FilenameMetadataParser.parse(filename: name)

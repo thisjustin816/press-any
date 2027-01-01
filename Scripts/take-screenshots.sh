@@ -37,6 +37,13 @@ appearance="${APPEARANCE:-light}"
 text_size="${TEXT_SIZE:-default}"
 import_rom="${IMPORT_ROM:-zgb-dmg.gb}"
 shots="${SHOTS:-listing}"
+# The state-consent fixture needs only its battery cartridge and a second synthetic Build.
+if [[ $shots == journeys && $roms == state-consent ]]; then
+  shots=state-consent
+  roms=mbc5-battery.gb
+  import_rom=zgb-dmg.gb
+  unset GAME_URL GAME_INPUT
+fi
 # Its import review shows a Game Boy Advance ROM.
 [[ $shots != version2 && $shots != journeys ]] || import_rom=gba-clock.gba
 derived_data="build/screenshots/DerivedData"
@@ -184,6 +191,11 @@ if shots == "version2":
     shot("library", 8, "library")
     tests = re.findall(r"func (testVersion2\w*)", open("ScreenshotTests/Version2Screenshots.swift").read())
     lines += [f"only\tPressAnyScreenshotTests/MenuScreenshots/{test}" for test in tests]
+    print("\n".join(lines))
+    sys.exit()
+if shots == "state-consent":
+    shot("first-launch", 6, "first-launch")
+    lines.append("only\tPressAnyScreenshotTests/MenuScreenshots/testStateConsent")
     print("\n".join(lines))
     sys.exit()
 if shots == "journeys":

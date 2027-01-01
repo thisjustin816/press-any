@@ -298,7 +298,10 @@ struct RootView: View {
                 get: { riskyLaunch != nil },
                 set: { if !$0 { riskyLaunch = nil } }
             ), presenting: riskyLaunch) { risky in
-                if risky.canMigrate {
+                if risky.start.chosenState != nil {
+                    // A state is tied to its profile. Copying or migrating would change that profile.
+                    Button("Open State Anyway", role: .destructive) { useSaveAnyway(risky) }
+                } else if risky.canMigrate {
                     Button(bootstrap.container?.plus.gate.label("Migrate a Copy", needsPlus: true) ?? "Migrate a Copy") {
                         chooseMigrateCopy(for: risky)
                     }
@@ -311,12 +314,7 @@ struct RootView: View {
                         Button("Always Use Saves Between These Builds") { alwaysUseSaves(for: risky) }
                             .accessibilityIdentifier("launch.alwaysUseSaves")
                     }
-                    Button("Use This Save Anyway", role: .destructive) {
-                        riskyLaunch = nil
-                        if let container = bootstrap.container {
-                            launch(risky.context, container: container, checkSave: false, start: risky.start)
-                        }
-                    }
+                    Button("Use This Save Anyway", role: .destructive) { useSaveAnyway(risky) }
                 }
                 Button("Cancel", role: .cancel) { riskyLaunch = nil }
             } message: { risky in
@@ -547,25 +545,16 @@ struct RootView: View {
         if let finished = container.finishPendingMigration(profileID: context.saveProfileID, includeWaiting: false) {
             notice = finished
         }
-        // A state holds its own Build's save, and loading it keeps a copy of a newer one.
-        let chosenState: ChosenState? = if case .state(let chosen) = launchStart { chosen } else { nil }
-        // A failed check never blocks play; it only withholds a warning it couldn't confirm.
-        if checkSave, chosenState == nil, let assessment = Self.launchAssessment(for: context, container: container), assessment.isRisky,
-           let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID) {
-            riskyLaunch = RiskyLaunch(
-                context: context, assessment: assessment, profileName: profile.displayName,
-                profileIsBuildSwitchCopy: profile.safetyCopyKind == .beforeSwitchingBuilds, start: launchStart,
-                canMigrate: Self.offersMigration(for: context, container: container),
-                buildsMissingMaps: Self.namesOfBuildsMissingMaps(for: context, container: container)
-            )
+        if checkSave, let warning = Self.saveWarning(for: context, start: launchStart, container: container) {
+            riskyLaunch = warning
             return
         }
         // A GB Studio Build keeps its own save from its first launch on; a failure only skips the pin.
         _ = try? container.pinGBStudioBuildToSave.execute(context)
-        let prepared = container.prepareLaunch(context: context)
+        let prepared = container.prepareLaunch(context: context, start: launchStart)
         if launchStart == .startOver {
             start(prepared, resume: false)
-        } else if let chosenState {
+        } else if let chosenState = launchStart.chosenState {
             // Resumes under the state, so undoing the load goes back to where the player left off.
             start(prepared, resume: true, from: chosenState)
         } else if prepared.autoState != nil, prepared.policy == .ask, !prepared.autoStateNeedsOtherHardware {
@@ -573,6 +562,29 @@ struct RootView: View {
         } else {
             start(prepared, resume: true)
         }
+    }
+
+    private func useSaveAnyway(_ risky: RiskyLaunch) {
+        riskyLaunch = nil
+        if let container = bootstrap.container {
+            launch(risky.context, container: container, checkSave: false, start: risky.start)
+        }
+    }
+
+    /// A chosen state can fail to load, or Undo can return to the underlying save.
+    static func saveWarning(for context: LaunchContext, start: LaunchStart, container: AppContainer) -> RiskyLaunch? {
+        guard let assessment = launchAssessment(for: context, container: container), assessment.isRisky,
+              let profile = try? container.repositories.saveProfiles.fetchSaveProfile(id: context.saveProfileID)
+        else { return nil }
+        var warning = RiskyLaunch(
+            context: context, assessment: assessment, profileName: profile.displayName,
+            profileIsBuildSwitchCopy: profile.safetyCopyKind == .beforeSwitchingBuilds, start: start
+        )
+        if start.chosenState == nil {
+            warning.canMigrate = offersMigration(for: context, container: container)
+            warning.buildsMissingMaps = namesOfBuildsMissingMaps(for: context, container: container)
+        }
+        return warning
     }
 
     /// The usual check, or for a save that records no writer, such as one imported as a file, the

@@ -212,11 +212,14 @@ final class ImportReviewViewModel: ObservableObject {
         ) {
             return name
         }
+        // With an unmatched delimiter the whole stem is both the title and the evidence.
+        let naming = analysis.filenameMetadata
+        let titleIncludesEvidence = title == naming.originalBaseName && naming.unknownGroups == [title]
         return FilenameMetadataParser.canonicalFilename(
             fileExtension: fileExtension,
             title: title,
             metadata: reviewedMetadata,
-            unknownGroups: analysis.filenameMetadata.unknownGroups
+            unknownGroups: titleIncludesEvidence ? [] : naming.unknownGroups
         )
     }
     var namingEvidence: String {

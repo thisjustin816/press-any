@@ -68,13 +68,14 @@ extension FilenameMetadataParser {
         var unknown: [String] = []
         var uncertainFields = Set<MetadataField>()
         var layeredCreditIndices: [Int] = []
+        var patchLiteralIndices: [Int] = []
         var preserveOriginal = false
         var isHack = false
         var describesModification = false
         var trailing: String?
 
-        init(_ groups: [Group], legacy: Bool) {
-            let candidates = groups.map { recognize($0, legacy: legacy) }
+        init(_ groups: [Group], legacy: Bool, hasTitleVersion: Bool) {
+            var candidates = groups.map { recognize($0, legacy: legacy) }
             if legacy {
                 for (group, candidate) in zip(groups, candidates) {
                     if group.trailing && !candidate.recognized { trailing = group.text }
@@ -85,7 +86,20 @@ extension FilenameMetadataParser {
                 return
             }
             let creditIndices = groups.indices.filter { !groups[$0].trailing && candidates[$0].credit }
-            if creditIndices.count > 1 { layeredCreditIndices = creditIndices }
+            if creditIndices.count > 1 {
+                // Preserve occurrences in source order, including repeated notes between credits.
+                layeredCreditIndices = creditIndices
+                patchLiteralIndices = groups.indices.filter {
+                    !groups[$0].trailing && (candidates[$0].credit || !candidates[$0].recognized)
+                }
+                // Explicit Build fields describe the whole file. Credits keep their own literal values.
+                for field in [MetadataField.versionString, .hackTitle, .translation, .author] {
+                    if (field == .versionString && hasTitleVersion)
+                        || candidates.contains(where: { !$0.credit && $0.values[field] != nil }) {
+                        for index in creditIndices { candidates[index].values[field] = nil }
+                    }
+                }
+            }
             let creditVersions = Set(creditIndices.compactMap { candidates[$0].values[.versionString] })
             var firstCredit: Recognition?
             for (group, candidate) in zip(groups, candidates) {

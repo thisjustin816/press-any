@@ -38,6 +38,21 @@ final class ImportReviewTests: XCTestCase {
         XCTAssertEqual(build.versionSortKey, BuildImportMetadata(versionString: "2.0").versionSortKey)
     }
 
+    func testMalformedFilenameIsShownOnce() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let name = "Orbit [Broken.gb"
+        let file = root.appendingPathComponent(name)
+        try Data(repeating: 0, count: 0x8000).write(to: file)
+        let coordinator = ImportCoordinator(analyzer: container.importAnalyzer, committer: container.importCommitter, assetStore: container.fileStore)
+        let review = ImportReviewViewModel(analysis: try coordinator.analyzeROM(at: file), games: [], coordinator: coordinator)
+
+        XCTAssertEqual(review.normalizedFilename, name)
+        review.version = "2"
+        XCTAssertEqual(review.normalizedFilename, "Orbit [Broken (v2).gb")
+    }
+
     func testLayeredFilenameLeavesVersionEmptyUntilThePlayerSuppliesIt() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

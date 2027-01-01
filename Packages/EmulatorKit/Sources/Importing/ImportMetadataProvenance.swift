@@ -56,7 +56,12 @@ extension ROMImportPlan {
         return MetadataField.allCases.filter { $0 != .title }.compactMap { field in
             let offeredValue = field == .displayName ? suggestedBuildDisplayName : offered.value(for: field)
             let value = field == .displayName ? buildDisplayName : metadata.value(for: field)
-            guard offeredValue != nil || value != nil else { return nil }
+            if offeredValue == nil && value == nil {
+                // Record an intentional blank only where the legacy startup pass would fill it.
+                guard field == .versionString, analysis.knownDump == nil,
+                      FilenameMetadataParser.maintenanceVersion(filename: analysis.originalFilename) != nil
+                else { return nil }
+            }
             let isPlayer = value != offeredValue
             let fromHeader = field == .revision && analysis.filenameMetadata.buildMetadata.revision == nil
                 && offeredValue != nil

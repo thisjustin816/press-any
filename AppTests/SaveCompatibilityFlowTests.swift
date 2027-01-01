@@ -50,6 +50,28 @@ final class SaveCompatibilityFlowTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testChosenStateWithMissingAssetRequiresConsentBeforeRiskyFallback() throws {
+        let fixture = try Fixture()
+        defer { fixture.removeFiles() }
+        let context = fixture.context
+        let state = SaveState(
+            id: UUID(), buildID: context.buildID, saveProfileID: context.saveProfileID,
+            core: .init(identifier: "sameboy", version: "1.0.3"), stateSerializationVersion: "test",
+            stateAssetID: UUID(), kind: .manual, playtimeSeconds: 0, createdAt: Date()
+        )
+        let start = LaunchStart.state(ChosenState(state: state))
+        let warning = try XCTUnwrap(RootView.saveWarning(for: context, start: start, container: fixture.container))
+        XCTAssertEqual(warning.context, context)
+        XCTAssertEqual(warning.start, start)
+        XCTAssertFalse(warning.canMigrate)
+        XCTAssertTrue(warning.message.contains("Japan Build"))
+        XCTAssertNil(fixture.container.activeSession)
+        var profile = fixture.profile
+        profile.saveWrittenByBuildID = context.buildID
+        try fixture.container.repositories.saveProfiles.updateSaveProfile(profile)
+        XCTAssertNil(RootView.saveWarning(for: context, start: start, container: fixture.container))
+    }
+
     func testAlwaysUseSavesPromptChoiceKeepsLaunchAndRecordsShare() throws {
         let fixture = try Fixture()
         defer { fixture.removeFiles() }

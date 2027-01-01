@@ -87,6 +87,27 @@ struct FillFilenameVersionsTests {
         #expect(rows.first { $0.field == .versionString }?.source == .filename)
     }
 
+    @Test("a new import keeps conflicting versions unresolved across launches")
+    func unresolvedImport() throws {
+        let harness = try ImportHarness.make()
+        defer { try? FileManager.default.removeItem(at: harness.root) }
+        let url = harness.external.appendingPathComponent("Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb")
+        try TestROM.make(title: "ORBIT").write(to: url)
+        let analysis = try harness.analyzer.analyzeROM(at: url, targetGameID: nil)
+        let result = try harness.committer.commit(ROMImportPlan(analysis: analysis,
+            disposition: .createGame(title: "Orbit"), buildDisplayName: analysis.filenameMetadata.suggestedBuildName,
+            markAsBase: false))
+        #expect(result.build.versionString == nil)
+        let rows = try harness.builds.fetchMetadataProvenance(ownerID: result.build.id)
+        #expect(rows.first { $0.field == .versionString }?.source == .filename)
+        let fill = FillFilenameVersions(builds: harness.builds, assets: harness.assets, knownDumps: nil)
+        for _ in 1...2 {
+            #expect(try fill.execute().isEmpty)
+            #expect(try harness.builds.fetchBuild(id: result.build.id) == result.build)
+            #expect(try harness.builds.fetchMetadataProvenance(ownerID: result.build.id) == rows)
+        }
+    }
+
     @Test("a Version the player cleared stays empty")
     func keepsClearedVersion() throws {
         let build = try add("Moon.Garden.v1.4.0.gbc")

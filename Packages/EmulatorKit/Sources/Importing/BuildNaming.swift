@@ -99,6 +99,17 @@ public enum BuildNaming {
         return metadata
     }
 
+    public static func patchFilename(
+        for naming: FilenameMetadata, metadata: BuildImportMetadata, fileExtension: String, fallbackTitle: String
+    ) -> String {
+        naming.filenamePreservingLayeredCredits(
+            fileExtension: fileExtension, title: naming.suggestedTitle, metadata: metadata, includePatchNotes: true
+        ) ?? FilenameMetadataParser.canonicalFilename(
+            fileExtension: fileExtension, title: metadata.hackTitle ?? fallbackTitle,
+            metadata: metadata, unknownGroups: naming.unknownGroups
+        )
+    }
+
     /// Whether a name still carries URL escapes such as `%20`, as names taken from shared files did
     /// before filenames were decoded.
     static func hasPercentEscapes(_ name: String) -> Bool {

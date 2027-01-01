@@ -10,7 +10,8 @@ extension FilenameMetadataParser {
         fileExtension: String,
         title: String,
         metadata: BuildImportMetadata,
-        unknownGroups: [String]
+        unknownGroups: [String],
+        separateBuildVersion: Bool = false
     ) -> String {
         let modified = isModification(metadata)
         // A hack without a recorded base is a hack of this title, so a hack title that repeats it
@@ -29,7 +30,10 @@ extension FilenameMetadataParser {
         if let language = metadata.language { groups.append("(\(noIntroLanguages(language)))") }
         if let revision = metadata.revision { groups.append("(Rev \(revision))") }
         if modified {
-            // The version and status belong to the hack, so they go with it, not with the base.
+            if separateBuildVersion, let version = metadata.versionString {
+                groups.append("(v\(version))")
+                metadata.versionString = nil
+            }
             groups += modificationGroups(for: metadata)
         } else {
             // No-Intro writes a date after the status, "(Beta) (2000-02-21)", which reads back as
@@ -157,7 +161,7 @@ extension FilenameMetadata {
     /// Layered credits describe separate patches. Keep their text with the exported file, even
     /// when the Build only has room to store a single structured author and version.
     public func filenamePreservingLayeredCredits(
-        fileExtension: String, title: String, metadata: BuildImportMetadata
+        fileExtension: String, title: String, metadata: BuildImportMetadata, includePatchNotes: Bool = false
     ) -> String? {
         guard !layeredCreditGroups.isEmpty else { return nil }
         let stem: String
@@ -167,14 +171,27 @@ extension FilenameMetadata {
             var reviewed = metadata
             // The source groups already carry their own credit. Only write changed values in
             // the reviewed portion, so an updated version cannot be attributed to the first layer.
-            if reviewed.versionString == buildMetadata.versionString { reviewed.versionString = nil }
-            if reviewed.author == buildMetadata.author { reviewed.author = nil }
-            if reviewed.translation == buildMetadata.translation { reviewed.translation = nil }
-            if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }
+            if reviewed.versionString == buildMetadata.versionString, !explicitFields.contains(.versionString) {
+                reviewed.versionString = nil
+            }
+            if reviewed.author == buildMetadata.author, !explicitFields.contains(.author) { reviewed.author = nil }
+            var edits: [String] = []
+            if let hack = reviewed.hackTitle, hack != buildMetadata.hackTitle || explicitFields.contains(.hackTitle) {
+                edits.append("[Hack - \(hack)]")
+            }
+            if let language = reviewed.translation,
+               language != buildMetadata.translation || explicitFields.contains(.translation) {
+                edits.append("[Translation - \(language)]")
+            }
+            reviewed.hackTitle = nil
+            reviewed.translation = nil
             if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
+            // After reopening a patch, the suggested title may name the hack instead of the base.
+            let base = title == suggestedTitle ? (buildMetadata.baseTitle ?? title) : title
             let name = FilenameMetadataParser.canonicalFilename(
-                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [])
-            stem = ([name] + layeredCreditGroups).joined(separator: " ")
+                fileExtension: "", title: base, metadata: reviewed, unknownGroups: [], separateBuildVersion: true)
+            let literals = includePatchNotes ? patchLiteralGroups : layeredCreditGroups
+            stem = ([name] + edits + literals).joined(separator: " ")
         }
         return fileExtension.isEmpty ? stem : "\(stem).\(fileExtension)"
     }

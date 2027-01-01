@@ -27,7 +27,6 @@ struct SharedPatchView: View {
     @State private var author = ""
     @State private var translation = ""
     @State private var status = ""
-    @State private var unknownGroups: [String] = []
     @State private var errorMessage: String?
     @State private var baseMismatchDetails = ""
     @State private var mismatchedBuild: Build?
@@ -124,7 +123,6 @@ struct SharedPatchView: View {
             author = metadata.author ?? ""
             translation = metadata.translation ?? ""
             status = metadata.status ?? ""
-            unknownGroups = naming.unknownGroups
             displayName = BuildNaming.patchBuildName(for: naming)
             suggestedBuildName = displayName
             do {
@@ -271,11 +269,10 @@ struct SharedPatchView: View {
     }
 
     private var normalizedFilename: String {
-        FilenameMetadataParser.canonicalFilename(
-            fileExtension: file.url.pathExtension.lowercased(),
-            title: hackTitle.isEmpty ? file.url.deletingPathExtension().lastPathComponent : hackTitle,
-            metadata: reviewedMetadata,
-            unknownGroups: unknownGroups
+        guard let naming else { return file.originalFilename }
+        return BuildNaming.patchFilename(
+            for: naming, metadata: reviewedMetadata, fileExtension: file.url.pathExtension.lowercased(),
+            fallbackTitle: file.url.deletingPathExtension().lastPathComponent
         )
     }
 
