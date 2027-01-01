@@ -118,6 +118,36 @@ final class GBToolsIDDetectorTests: XCTestCase {
         XCTAssertFalse(gba.flatMap(\.components).contains { $0.name == "SegWave" })
     }
 
+    /// Cases from SegWave's published marker format, `tests/marker/samples.json` in its repository.
+    func testSegWaveFollowsThePublishedMarkerFormat() {
+        let marker: [UInt8] = [0xD3, 0x53, 0xEB, 0x57, 0xFC, 0xED, 0, 1]
+        let end = blankImage().count
+        var cases: [(name: String, plants: [(offset: Int, bytes: [UInt8])], found: (offset: Int, version: String)?)] = [
+            ("the last eight bytes", [(end - 8, marker)], (end - 8, "0.1")),
+            ("the first byte of a bank", [(0x4000, marker)], (0x4000, "0.1")),
+            ("a later version", [(0x1234, Array(marker.prefix(6)) + [1, 0])], (0x1234, "1.0")),
+            ("right after a broken start", [(0x1234, [0xD3] + marker)], (0x1235, "0.1")),
+            ("after a near miss", [(0x1000, Array(marker.prefix(5)) + [0xEC, 0, 9]), (0x1234, marker)], (0x1234, "0.1")),
+            ("no marker", [], nil),
+            ("a version cut off by the end", [(end - 7, Array(marker.prefix(7)))], nil),
+            ("a byte missing", [(0x1234, Array(marker.prefix(3) + marker.dropFirst(4)))], nil),
+            ("a byte too many", [(0x1234, Array(marker.prefix(3) + [0] + marker.dropFirst(3)))], nil),
+            ("backward", [(0x1234, marker.reversed())], nil),
+        ]
+        for index in 0..<6 {
+            var broken = marker
+            broken[index] ^= 1
+            cases.append(("one bit wrong in byte \(index)", [(0x1234, broken)], nil))
+        }
+        for sample in cases {
+            var image = blankImage()
+            for (offset, bytes) in sample.plants { plant(&image, offset, bytes) }
+            let found = detect(image).components.filter { $0.name == "SegWave" }
+            XCTAssertEqual(found.map(\.version), sample.found.map { [$0.version] } ?? [], sample.name)
+            XCTAssertEqual(found.flatMap(\.evidence).map(\.offset), sample.found.map { [$0.offset] } ?? [], sample.name)
+        }
+    }
+
     // MARK: Helpers
 
     private func detect(_ image: [UInt8]) -> ToolchainDetectionReport {

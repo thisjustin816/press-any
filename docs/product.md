@@ -2286,8 +2286,9 @@ stored result. Each finding carries a version or range, evidence, and a confiden
 signatures: high for two or more, medium for one, low when inferred. Layers can coexist (GB
 Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed.
 
-Made With also identifies the SegWave library from its first complete marker in a GB or GBC
-image. The version describes the linked scheduler. The music driver has its own detection.
+It also finds the music library SegWave, which gbtoolsid doesn't know, by the eight-byte marker that
+the library writes into a ROM. The marker gives SegWave's version and says nothing about the music
+driver, so a game can show both. A game without the marker may still use SegWave.
 
 For GBA games it recognizes sound drivers. Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or
 m4a, and Maxmod (`*maxmod*`), common in homebrew, write a name into every ROM that has them. Other

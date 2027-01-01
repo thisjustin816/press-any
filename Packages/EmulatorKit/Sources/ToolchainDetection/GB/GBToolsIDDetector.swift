@@ -27,8 +27,8 @@ public struct GBToolsIDDetector: ToolchainDetector {
 
     public func detect(image: Data) -> ToolchainDetectionReport {
         var components = upstreamComponents(image: image)
-        if let scheduler = segWave(in: image) {
-            components.append(scheduler)
+        if let segWave = segWave(in: image) {
+            components.append(segWave)
         }
         return ToolchainDetectionReport(
             detector: Self.identifier,
@@ -38,7 +38,7 @@ public struct GBToolsIDDetector: ToolchainDetector {
         )
     }
 
-    /// Keep the C comparison independent of supplemental library markers.
+    /// What gbtoolsid itself finds, for the comparison with the C tool.
     func upstreamComponents(image: Data) -> [DetectedToolchainComponent] {
         let engine = GBToolsIDEngine(image: [UInt8](image))
         engine.detect(strictMode: strictMode)
@@ -52,7 +52,10 @@ public struct GBToolsIDDetector: ToolchainDetector {
         }
     }
 
-    /// The first complete marker identifies the linked scheduler independently of its driver.
+    /// SegWave writes eight bytes into every ROM that links any part of it: six that name it, then its
+    /// major and minor version. They can be at any offset, and the first place counts. They say
+    /// nothing about the music driver, which the engine above finds by itself. gbtoolsid doesn't
+    /// know them. Format: https://github.com/thisjustin816/segwave/blob/main/docs/marker.md
     private func segWave(in image: Data) -> DetectedToolchainComponent? {
         let prefix = Data([0xD3, 0x53, 0xEB, 0x57, 0xFC, 0xED])
         guard let match = image.range(of: prefix), image.endIndex - match.upperBound >= 2 else { return nil }
