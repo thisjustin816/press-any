@@ -2286,6 +2286,9 @@ stored result. Each finding carries a version or range, evidence, and a confiden
 signatures: high for two or more, medium for one, low when inferred. Layers can coexist (GB
 Studio over GBDK, with an audio driver). RGBDS detection isn't guaranteed.
 
+Made With also identifies the SegWave library from its first complete marker in a GB or GBC
+image. The version describes the linked scheduler. The music driver has its own detection.
+
 For GBA games it recognizes sound drivers. Nintendo's MusicPlayer2000 (`Smsh`), also called Sappy or
 m4a, and Maxmod (`*maxmod*`), common in homebrew, write a name into every ROM that has them. Other
 drivers with a name of their own, such as GAX with its version, Krawall and MusyX, are found by their

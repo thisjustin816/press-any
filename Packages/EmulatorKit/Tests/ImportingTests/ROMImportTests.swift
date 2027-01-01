@@ -180,6 +180,23 @@ final class ROMImportTests: XCTestCase {
         XCTAssertEqual(result.game.primaryTitle, "Rascal", "detection never names the Game")
     }
 
+    func testImportKeepsSegWaveAsLibraryEvidence() throws {
+        let harness = try ImportHarness.make()
+        var image = TestROM.make(title: "MEADOW")
+        image.replaceSubrange(0x4001..<0x4009, with: [0xD3, 0x53, 0xEB, 0x57, 0xFC, 0xED, 0, 2])
+        let url = try harness.writeExternalROM(image)
+        let analysis = try harness.analyzer.analyzeROM(at: url, targetGameID: nil)
+        let libraries = analysis.toolchainReports.flatMap { $0.components(of: .library) }
+        XCTAssertEqual(libraries.map(\.name), ["SegWave"])
+        XCTAssertEqual(libraries.first?.version, "0.2")
+        XCTAssertFalse(analysis.toolchainReports.isBuiltWithGBDK)
+        let result = try harness.committer.commit(ROMImportPlan(
+            analysis: analysis, disposition: .createGame(title: "Meadow"),
+            buildDisplayName: "Original", markAsBase: true
+        ))
+        XCTAssertEqual(try harness.toolchainReports.fetchReports(buildID: result.build.id), analysis.toolchainReports)
+    }
+
     func testAnUnrecognizedImageStoresAnEmptyReport() throws {
         let harness = try ImportHarness.make()
         let romURL = try harness.writeExternalROM(TestROM.make(title: "PLAIN"))
