@@ -2368,7 +2368,8 @@ The screenshot is kept in library play in the Game's Captures with the Build and
 Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in Quick Play with the
 session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library.
 "Screenshot saved." shows for eight seconds with **Share**, which pauses the game and opens the
-share sheet. With VoiceOver on, the message stays until the player shares or dismisses it.
+share sheet. With VoiceOver on, the message has no timeout. It stays until the
+player shares or dismisses it, or another notice such as a controller disconnect replaces it.
 If the screenshot can't be kept, the message says so and stays until it is shared or closed.
 A controller layout with no room for messages opens the share sheet at once.
 Share enlarges each pixel to a sharp six-by-six square. A Game Boy screenshot shares at 960×864,

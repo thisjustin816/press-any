@@ -36,6 +36,46 @@ final class FilenameEvidenceTests: XCTestCase {
         XCTAssertNil(conflict.buildMetadata.versionString)
     }
 
+    func testTitleSuffixIsSeparateFromLayerVersions() {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let name = "Orbit v2 \(credits).gb"
+        let parsed = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(parsed.buildMetadata.versionString, "2")
+        XCTAssertEqual(parsed.confidence(for: .versionString), .high)
+        var changed = parsed.buildMetadata
+        changed.region = "Japan"
+        XCTAssertEqual(parsed.filenamePreservingLayeredCredits(
+            fileExtension: "gb", title: "Orbit", metadata: changed), "Orbit (Japan) (v2) \(credits).gb")
+        XCTAssertNil(FilenameMetadataParser.parse(filename: "Orbit v2 (v3) (v4) \(credits).gb").buildMetadata.versionString)
+    }
+
+    func testEditingALayeredHackTitleLeavesTheBuildVersionOutsideItsCredit() throws {
+        let credits = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(credits).gb")
+        var edited = parsed.buildMetadata
+        edited.hackTitle = "Edited"
+        for version in ["2", "4"] {
+            edited.versionString = version
+            let name = try XCTUnwrap(parsed.filenamePreservingLayeredCredits(
+                fileExtension: "gb", title: "Orbit", metadata: edited))
+            XCTAssertEqual(name, "Orbit (v\(version)) [Edited] \(credits).gb")
+            XCTAssertEqual(FilenameMetadataParser.parse(filename: name).buildMetadata.versionString, version)
+        }
+    }
+
+    func testOpenPatchPreservesBothCreditsAndSeparateVersion() {
+        let name = "Orbit (v2) [Hack by Jane v1.2] [Colors by Jean v1.3].ips"
+        let parsed = FilenameMetadataParser.parse(filename: name)
+        let metadata = BuildNaming.patchMetadata(for: parsed)
+        XCTAssertEqual(BuildNaming.patchFilename(
+            for: parsed, metadata: metadata, fileExtension: "ips", fallbackTitle: "Orbit"), name)
+        var edited = metadata
+        edited.versionString = "4"
+        XCTAssertEqual(BuildNaming.patchFilename(
+            for: parsed, metadata: edited, fileExtension: "ips", fallbackTitle: "Orbit"),
+            "Orbit (v4) [Hack by Jane v1.2] [Colors by Jean v1.3].ips")
+    }
+
     func testSeparateCreditsNeverSupplyEachOthersFields() {
         let name = "Orbit [Hack by Jane v1.2] [Colors by Jean v1.3].gb"
         let result = FilenameMetadataParser.parse(filename: name)

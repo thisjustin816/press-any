@@ -295,7 +295,8 @@ public enum FilenameMetadataParser {
         if let text = trailingText(scan.remainder) {
             scan.groups.append(Group(text: text, parenthesized: true, trailing: true))
         }
-        let evidence = Resolution(scan.groups, legacy: legacy)
+        let suffixRange = title.range(of: #"(?i)\s+v"# + versionPattern + #"$"#, options: .regularExpression)
+        let evidence = Resolution(scan.groups, legacy: legacy, hasTitleVersion: suffixRange != nil)
         let isHack = evidence.isHack
         let describesModification = evidence.describesModification
         // A second decoding pass must not reinterpret an escaped literal percent sequence.
@@ -327,7 +328,7 @@ public enum FilenameMetadataParser {
         }
         // Homebrew releases commonly put an explicit numeric version at the end of the title.
         var cleanTitle: String
-        if let suffixRange = title.range(of: #"(?i)\s+v"# + versionPattern + #"$"#, options: .regularExpression) {
+        if let suffixRange {
             let suffix = title[suffixRange].trimmingCharacters(in: .whitespacesAndNewlines)
             let value = String(suffix.dropFirst())
             if let version, value != version {
@@ -432,6 +433,7 @@ public enum FilenameMetadataParser {
         )
         parsed.explicitFields = Set(evidence.values.keys).subtracting(evidence.uncertainFields)
         if !evidence.layeredCreditIndices.isEmpty {
+            if suffixRange != nil, version != nil { parsed.explicitFields.insert(.versionString) }
             let originalGroups = Scan(originalBase).groups
             parsed.layeredCreditGroups = evidence.layeredCreditIndices.map { originalGroups[$0].literal }
         }

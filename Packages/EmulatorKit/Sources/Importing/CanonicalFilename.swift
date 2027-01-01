@@ -10,7 +10,8 @@ extension FilenameMetadataParser {
         fileExtension: String,
         title: String,
         metadata: BuildImportMetadata,
-        unknownGroups: [String]
+        unknownGroups: [String],
+        separateBuildVersion: Bool = false
     ) -> String {
         let modified = isModification(metadata)
         // A hack without a recorded base is a hack of this title, so a hack title that repeats it
@@ -29,7 +30,10 @@ extension FilenameMetadataParser {
         if let language = metadata.language { groups.append("(\(noIntroLanguages(language)))") }
         if let revision = metadata.revision { groups.append("(Rev \(revision))") }
         if modified {
-            // The version and status belong to the hack, so they go with it, not with the base.
+            if separateBuildVersion, let version = metadata.versionString {
+                groups.append("(v\(version))")
+                metadata.versionString = nil
+            }
             groups += modificationGroups(for: metadata)
         } else {
             // No-Intro writes a date after the status, "(Beta) (2000-02-21)", which reads back as
@@ -175,7 +179,7 @@ extension FilenameMetadata {
             if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }
             if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
             let name = FilenameMetadataParser.canonicalFilename(
-                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [])
+                fileExtension: "", title: title, metadata: reviewed, unknownGroups: [], separateBuildVersion: true)
             stem = ([name] + layeredCreditGroups).joined(separator: " ")
         }
         return fileExtension.isEmpty ? stem : "\(stem).\(fileExtension)"

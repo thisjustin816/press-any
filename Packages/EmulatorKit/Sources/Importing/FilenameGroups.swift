@@ -73,7 +73,7 @@ extension FilenameMetadataParser {
         var describesModification = false
         var trailing: String?
 
-        init(_ groups: [Group], legacy: Bool) {
+        init(_ groups: [Group], legacy: Bool, hasTitleVersion: Bool) {
             var candidates = groups.map { recognize($0, legacy: legacy) }
             if legacy {
                 for (group, candidate) in zip(groups, candidates) {
@@ -89,7 +89,7 @@ extension FilenameMetadataParser {
                 layeredCreditIndices = creditIndices
                 // A separate Build version belongs to the whole file. Leave the patch versions
                 // in their literal groups so they neither override nor weaken that evidence.
-                if candidates.contains(where: { !$0.credit && $0.values[.versionString] != nil }) {
+                if hasTitleVersion || candidates.contains(where: { !$0.credit && $0.values[.versionString] != nil }) {
                     for index in creditIndices { candidates[index].values[.versionString] = nil }
                 }
             }
