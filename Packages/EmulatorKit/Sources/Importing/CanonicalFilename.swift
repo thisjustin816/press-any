@@ -174,7 +174,7 @@ extension FilenameMetadata {
             if reviewed.versionString == buildMetadata.versionString, !explicitFields.contains(.versionString) {
                 reviewed.versionString = nil
             }
-            if reviewed.author == buildMetadata.author { reviewed.author = nil }
+            if reviewed.author == buildMetadata.author, !explicitFields.contains(.author) { reviewed.author = nil }
             var edits: [String] = []
             if let hack = reviewed.hackTitle, hack != buildMetadata.hackTitle || explicitFields.contains(.hackTitle) {
                 edits.append("[Hack - \(hack)]")

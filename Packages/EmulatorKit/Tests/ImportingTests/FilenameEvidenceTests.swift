@@ -117,6 +117,7 @@ final class FilenameEvidenceTests: XCTestCase {
             let notes = parsed.unknownGroups
             XCTAssertEqual(BuildNaming.patchFilename(
                 for: parsed, metadata: fields, fileExtension: "ips", fallbackTitle: "Orbit"), original)
+            fields.author = "Alex"
             fields.hackTitle = "Edited"
             fields.translation = "Vietnamese"
             for region in ["Japan", "USA"] {
@@ -129,6 +130,21 @@ final class FilenameEvidenceTests: XCTestCase {
                 XCTAssertEqual(parsed.unknownGroups, notes)
             }
         }
+    }
+
+    func testReviewedAuthorOverridesTheFirstLayerOnlyForStructuredMetadata() {
+        let groups = "[Hack by Jane v1.2] [Colors by Jean v1.3]"
+        let parsed = FilenameMetadataParser.parse(filename: "Orbit (v2) \(groups).ips")
+        var edited = BuildNaming.patchMetadata(for: parsed)
+        edited.hackTitle = "Edited"
+        edited.author = "Alex"
+        let name = BuildNaming.patchFilename(
+            for: parsed, metadata: edited, fileExtension: "ips", fallbackTitle: "Orbit")
+        XCTAssertTrue(name.hasSuffix("\(groups).ips"))
+        let reopened = FilenameMetadataParser.parse(filename: name)
+        XCTAssertEqual(reopened.buildMetadata, edited)
+        XCTAssertEqual(reopened.confidence(for: .author), .high)
+        XCTAssertEqual(parsed.buildMetadata.author, "Jane")
     }
 
     func testSeparateCreditsNeverSupplyEachOthersFields() {

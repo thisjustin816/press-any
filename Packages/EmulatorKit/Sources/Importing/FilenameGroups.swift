@@ -93,7 +93,7 @@ extension FilenameMetadataParser {
                     !groups[$0].trailing && (candidates[$0].credit || !candidates[$0].recognized)
                 }
                 // Explicit Build fields describe the whole file. Credits keep their own literal values.
-                for field in [MetadataField.versionString, .hackTitle, .translation] {
+                for field in [MetadataField.versionString, .hackTitle, .translation, .author] {
                     if (field == .versionString && hasTitleVersion)
                         || candidates.contains(where: { !$0.credit && $0.values[field] != nil }) {
                         for index in creditIndices { candidates[index].values[field] = nil }
