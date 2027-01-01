@@ -1,17 +1,31 @@
 import AVFoundation
+import CallKit
 import EmulationCore
 import EmulatorDomain
 import Foundation
 import GameplayAudio
 import os
 
+/// Only connection state affects playback. A connected call on hold still counts.
+struct GameAudioCall {
+    let connected: Bool
+    let ended: Bool
+
+    static func mixerVolume(for mode: SoundMode, calls: [GameAudioCall]) -> Float {
+        if mode == .alwaysOff || calls.contains(where: { $0.connected && !$0.ended }) { return 0 }
+        return 1
+    }
+}
+
 /// Feeds game sound to an AVAudioSourceNode at SameBoy's configured 48 kHz, through a small
 /// buffer that grows when the device can't keep up (`AdaptiveAudioBuffer`).
-final class AudioOutputEngine: @unchecked Sendable {
+final class AudioOutputEngine: NSObject, CXCallObserverDelegate, @unchecked Sendable {
     /// The rate the core's samples come at.
     static let sampleRate = 48_000
 
     private let engine = AVAudioEngine()
+    private let callObserver = CXCallObserver()
+    private var soundMode = SoundMode.followSilentSwitch
     private let lock = NSLock()
     private var buffer = AdaptiveAudioBuffer()
     private var sourceNode: AVAudioSourceNode?
@@ -52,12 +66,39 @@ final class AudioOutputEngine: @unchecked Sendable {
         }
         // Ask for short hardware buffers, about 10 ms, to keep latency low.
         try? session.setPreferredIOBufferDuration(0.01)
-        engine.mainMixerNode.outputVolume = mode == .alwaysOff ? 0 : 1
+        soundMode = mode
+        refreshMixerVolume()
+    }
+
+    func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        // One call ending can leave another connected. Read the current list on the main queue.
+        refreshMixerVolume()
+    }
+
+    #if DEBUG
+    var testCalls: [GameAudioCall]? {
+        didSet { refreshMixerVolume() }
+    }
+    var testMixerVolume: Float { engine.mainMixerNode.outputVolume }
+    #endif
+
+    private var currentCalls: [GameAudioCall] {
+        #if DEBUG
+        if let testCalls { return testCalls }
+        #endif
+        return callObserver.calls.map { GameAudioCall(connected: $0.hasConnected, ended: $0.hasEnded) }
+    }
+
+    private func refreshMixerVolume() {
+        let calls = currentCalls
+        engine.mainMixerNode.outputVolume = GameAudioCall.mixerVolume(for: soundMode, calls: calls)
     }
 
     func start() throws {
         wantsRunning = true
         observeSystemChanges()
+        callObserver.setDelegate(self, queue: .main)
+        refreshMixerVolume()
         guard !engine.isRunning else { return }
         guard sourceNode == nil else {
             try engine.start()
@@ -165,12 +206,14 @@ final class AudioOutputEngine: @unchecked Sendable {
     }
 
     func resume() throws {
+        refreshMixerVolume()
         wantsRunning = true
         if !engine.isRunning { try engine.start() }
     }
 
     func stop() {
         wantsRunning = false
+        callObserver.setDelegate(nil, queue: nil)
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         engine.stop()
@@ -229,7 +272,9 @@ final class AudioOutputEngine: @unchecked Sendable {
     }
 
     private func restartIfWanted() {
-        guard wantsRunning, !engine.isRunning else { return }
+        guard wantsRunning else { return }
+        refreshMixerVolume()
+        guard !engine.isRunning else { return }
         try? engine.start()
     }
 }

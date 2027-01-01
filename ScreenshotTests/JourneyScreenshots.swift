@@ -262,7 +262,7 @@ extension MenuScreenshots {
             sleep(6)
             press(menu)
             try record("paused\(gamepad ? "-gamepad" : "")-1-menu", in: app, audits: false)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            dismissGameMenu(in: app)
             try record("paused\(gamepad ? "-gamepad" : "")-2", in: app)
         }
     }
@@ -299,6 +299,63 @@ extension MenuScreenshots {
         try record("quick-play-2-closed", in: app, audits: false)
     }
 
+    func testJourneyPauseCapture() throws {
+        continueAfterFailure = false
+        let app = try launchJourney("play:gbdk450-link.gbc", plus: true)
+        let menu = app.buttons["Game Menu"]
+        let resume = app.buttons["Resume Game"]
+        let camera = app.buttons["Take Screenshot"]
+        let start = app.buttons["Start Recording"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 60))
+
+        func pause() {
+            press(menu)
+            XCTAssertTrue(row(starting: "Capture", in: app).waitForExistence(timeout: 5))
+            dismissGameMenu(in: app)
+            XCTAssertTrue(resume.waitForExistence(timeout: 5))
+            XCTAssertTrue(resume.isHittable)
+        }
+
+        pause()
+        try record("pause-capture-1-controls", in: app)
+        var edge: CGFloat = 0
+        for button in [app.buttons["Rewind"], resume, camera, start] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.minX, edge)
+            edge = button.frame.maxX
+        }
+        press(camera)
+        XCTAssertTrue(resume.isHittable)
+        try record("pause-capture-2-screenshot", in: app, audits: false)
+        press(start)
+        XCTAssertFalse(resume.exists)
+        try record("pause-capture-3-playing", in: app, audits: false)
+        XCTAssertTrue((menu.value as? String)?.hasPrefix("Recording,") == true)
+        pause()
+        try record("pause-capture-4-stop", in: app, audits: false)
+        // A second Stop button belongs to the logo. Exercise the one beside Resume.
+        let stops = app.buttons.matching(NSPredicate(format: "label == 'Stop Recording'"))
+        let stop = try XCTUnwrap(stops.allElementsBoundByIndex.first {
+            abs($0.frame.midY - resume.frame.midY) < 2 && $0.frame.minX >= camera.frame.maxX
+        })
+        stop.tap()
+        XCTAssertTrue(app.buttons["View Recording"].waitForExistence(timeout: 10))
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isEnabled)
+        XCTAssertTrue(resume.isHittable)
+        try record("pause-capture-5-saved", in: app, audits: false)
+        press(menu)
+        press(row(starting: "Capture", in: app))
+        press(row(starting: "View Captures", in: app))
+        try record("pause-capture-6-gallery", in: app, audits: false)
+        for prefix in ["Screenshot,", "Recording,"] {
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix))
+                .firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+
     // MARK: - Steps
 
     /// Skips unless the run seeded the journeys' library.
@@ -306,6 +363,16 @@ extension MenuScreenshots {
         let library = URL(fileURLWithPath: try settings().roms).appendingPathComponent("library-00.gb")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: library.path), "Run with SHOTS=journeys.")
         return try launch(scene, arguments: plus ? ["-GrantPlus", "YES"] : [])
+    }
+
+    private func dismissGameMenu(in app: XCUIApplication) {
+        let resume = app.buttons["Resume Game"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        // Aim at the picture above Resume, clear of the status bar and menu actions.
+        let frame = resume.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.minY - 32)).tap()
+        XCTAssertTrue(app.buttons["Close Game"].waitForNonExistence(timeout: 5))
     }
 
     private func row(starting title: String, in app: XCUIApplication) -> XCUIElement {

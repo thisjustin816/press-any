@@ -827,6 +827,8 @@ final class GameplayLifecycleTests: XCTestCase {
         }
         XCTAssertEqual(unavailable.count, 2)
         XCTAssertTrue(unavailable.allSatisfy { $0.attributes.contains(.disabled) })
+        let camera = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == "Take Screenshot" })
+        XCTAssertFalse(camera.isEnabled)
         runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
         let items = gameplay.prepareGameMenu()
         let share = try XCTUnwrap(items.allActions.first { $0.title == "Take Screenshot" })
@@ -848,7 +850,13 @@ final class GameplayLifecycleTests: XCTestCase {
         try container.repositories.games.insertGame(game)
         let context = LaunchContext(gameID: game.id, buildID: UUID(), saveProfileID: UUID())
         let (gameplay, runtime, _) = makeGameplay()
-        runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1)
+        let frame = EmulatorVideoFrame(
+            width: 160, height: 144,
+            bgra8888: Data((0..<(160 * 144 * 4)).map { UInt8(truncatingIfNeeded: $0) }),
+            emulatedNanoseconds: 1
+        )
+        runtime.captureFrame = frame
+        let expected = try XCTUnwrap(UIImage(data: PNGFrameEncoder().encode(frame)))
         gameplay.screenshots = .library(captures: container.screenshotCaptures, context: context)
         let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Take Screenshot" })
         XCTAssertEqual(share.subtitle, "Kept in the Game’s Captures")
@@ -872,6 +880,139 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(sheets, 1)
         XCTAssertNil(gameplay.noticeText)
         XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 1, "sharing keeps no second copy")
+
+        let camera = try pauseButton("Take Screenshot", in: gameplay)
+        camera.sendActions(for: .touchUpInside)
+        let captures = try container.printCaptures.captures(gameID: game.id)
+        XCTAssertEqual(captures.count, 2)
+        for capture in captures {
+            XCTAssertEqual(capture.buildID, context.buildID)
+            let data = try Data(contentsOf: container.screenshotCaptures.imageURL(for: capture))
+            XCTAssertEqual(capture.saveProfileID, context.saveProfileID)
+            XCTAssertEqual(try XCTUnwrap(UIImage(data: data)).pngData(), expected.pngData())
+        }
+        XCTAssertTrue(gameplay.isShowingPaused)
+        XCTAssertFalse(gameplay.isRunningFrames)
+    }
+
+    private func pauseButtons(in gameplay: GameplayViewController) -> [UIButton] {
+        gameplay.view.subviews.compactMap { $0 as? UIStackView }
+            .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
+    }
+
+    private func pauseButton(_ label: String, in gameplay: GameplayViewController) throws -> UIButton {
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        gameplay.view.layoutIfNeeded()
+        gameplay.view.layoutIfNeeded()
+        let button = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == label })
+        XCTAssertFalse(button.isHidden)
+        XCTAssertTrue(button.isEnabled)
+        XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+        return button
+    }
+
+    func testPauseEnablesCaptureWhenTheFirstFrameArrivesDuringStop() throws {
+        let (gameplay, runtime, _) = makeGameplay()
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        gameplay.view.layoutIfNeeded()
+        runtime.captureFrame = EmulatorVideoFrame(
+            width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1
+        )
+        runtime.frameAvailable = { [weak gameplay] in gameplay?.isRunningFrames == false }
+        XCTAssertTrue(gameplay.isRunningFrames)
+        XCTAssertNil(runtime.currentFrame)
+
+        let actions = gameplay.prepareGameMenu().allActions
+        // A later layout pass refreshes the shortcut and would hide a stale first presentation.
+        let camera = try XCTUnwrap(pauseButtons(in: gameplay).first { $0.accessibilityLabel == "Take Screenshot" })
+        XCTAssertFalse(camera.isHidden)
+        XCTAssertTrue(camera.isEnabled)
+        let menu = try XCTUnwrap(actions.first { $0.title == "Take Screenshot" })
+        XCTAssertFalse(menu.attributes.contains(.disabled))
+        XCTAssertFalse(gameplay.isRunningFrames)
+    }
+
+    func testPauseCaptureRowFitsThePictureAtRegularAndAccessibilitySizes() throws {
+        for (width, height) in [(375, 667), (402, 874)] {
+            let (gameplay, runtime, _) = makeGameplay()
+            gameplay.plus = .fixed(ownsPlus: true)
+            gameplay.recordings = GameplayRecordings(
+                destination: .init(fileURL: { _, _ in throw CocoaError(.fileWriteUnknown) },
+                                   keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"),
+                sampleRate: 48_000
+            )
+            runtime.captureFrame = EmulatorVideoFrame(
+                width: 160, height: 144, bgra8888: Data(count: 160 * 144 * 4), emulatedNanoseconds: 1
+            )
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+            window.rootViewController = gameplay
+            window.isHidden = false
+            defer { window.isHidden = true }
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                window.traitOverrides.preferredContentSizeCategory = category
+                _ = gameplay.prepareGameMenu()
+                window.layoutIfNeeded()
+                gameplay.view.layoutIfNeeded()
+                gameplay.view.layoutIfNeeded()
+                let buttons = pauseButtons(in: gameplay).filter { !$0.isHidden }
+                XCTAssertEqual(buttons.compactMap(\.accessibilityLabel), [
+                    "Rewind", "Resume Game", "Take Screenshot", "Start Recording",
+                ])
+                let resume = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Resume Game" })
+                XCTAssertEqual(resume.configuration?.title, category.isAccessibilityCategory ? nil : "Resume")
+                XCTAssertNotNil(resume.configuration?.image)
+                var edge = gameplay.gamePictureFrame.minX
+                for button in buttons {
+                    let frame = button.convert(button.bounds, to: gameplay.view)
+                    XCTAssertTrue(gameplay.gamePictureFrame.contains(frame))
+                    XCTAssertGreaterThanOrEqual(frame.minX, edge)
+                    XCTAssertGreaterThanOrEqual(frame.width, 44)
+                    XCTAssertGreaterThanOrEqual(frame.height, 44)
+                    edge = frame.maxX
+                }
+            }
+        }
+    }
+
+    func testPauseRecordingResumesOnlyAfterStartAndStopsWithoutResuming() throws {
+        for fail in [true, false] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let recordings = GameplayRecordings(
+                destination: .init(fileURL: { _, _ in
+                    if fail { throw CocoaError(.fileWriteUnknown) }
+                    return url
+                }, keep: { _, _, _ in }, discard: { _ in }, keptMessage: "Kept"),
+                sampleRate: 48_000
+            )
+            defer {
+                recordings.finish()
+                try? FileManager.default.removeItem(at: url)
+            }
+            let (gameplay, _, _) = makeGameplay()
+            gameplay.recordings = recordings
+            _ = gameplay.prepareGameMenu()
+            let start = try pauseButton("Start Recording", in: gameplay)
+            start.sendActions(for: .touchUpInside)
+            XCTAssertEqual(gameplay.isShowingPaused, fail)
+            XCTAssertEqual(gameplay.isRunningFrames, !fail)
+            XCTAssertEqual(recordings.recordedNanoseconds != nil, !fail)
+            guard !fail else { continue }
+            start.sendActions(for: .touchUpInside)
+            XCTAssertNotNil(recordings.recordedNanoseconds)
+            _ = gameplay.prepareGameMenu()
+            let stop = try pauseButton("Stop Recording", in: gameplay)
+            stop.sendActions(for: .touchUpInside)
+            XCTAssertFalse(stop.isEnabled)
+            XCTAssertNil(recordings.finish(), "The queued stop already finished the recording")
+            // The recording queue has drained. Its completion is still waiting on the main queue.
+            let actions = gameplay.prepareGameMenu().allActions
+            let saving = try XCTUnwrap(actions.first { $0.title == "Saving Recording" })
+            XCTAssertTrue(saving.attributes.contains(.disabled))
+            XCTAssertFalse(actions.contains { $0.title.hasPrefix("Start Recording") || $0.title == "Stop Recording" })
+            XCTAssertTrue(gameplay.isShowingPaused)
+            XCTAssertFalse(gameplay.isRunningFrames)
+        }
     }
 
     func testAScreenshotThatCannotBeKeptCanStillBeShared() throws {
@@ -950,6 +1091,24 @@ final class GameplayLifecycleTests: XCTestCase {
         let gameplay = GameplayViewController(runtime: runtime, autoResumePolicy: policy, controllerMonitor: monitor)
         gameplay.loadViewIfNeeded()
         return (gameplay, runtime, monitor)
+    }
+
+    func testCallMuteUsesAllConnectedCallsAndTheLatestSoundChoice() {
+        let ringing = GameAudioCall(connected: false, ended: false)
+        let connected = GameAudioCall(connected: true, ended: false)
+        let ended = GameAudioCall(connected: true, ended: true)
+        for mode in SoundMode.allCases {
+            let normal: Float = mode == .alwaysOff ? 0 : 1
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: []), normal)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ringing]), normal)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [connected, connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ended, connected]), 0)
+            XCTAssertEqual(GameAudioCall.mixerVolume(for: mode, calls: [ended]), normal)
+        }
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOn, calls: [connected]), 0)
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOff, calls: [connected]), 0)
+        XCTAssertEqual(GameAudioCall.mixerVolume(for: .alwaysOff, calls: []), 0)
     }
 
     func testPresetAudioFilterChangesReachTheOpenGameWithoutRestarting() {
@@ -1401,6 +1560,63 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertFalse(runtime.failedFrame)
     }
 
+    #if DEBUG
+    func testResumeDuringAnInterruptedCallAdvancesFramesSilentlyUntilTheLastCallEnds() throws {
+        for mode in [SoundMode.alwaysOn, .alwaysOff] {
+            let (gameplay, runtime, _) = makeGameplay(policy: .always)
+            let audio = gameplay.audioForTesting
+            audio.testCalls = []
+            gameplay.applySoundMode(mode)
+            let normal: Float = mode == .alwaysOff ? 0 : 1
+            XCTAssertEqual(audio.testMixerVolume, normal)
+
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+            ], until: !gameplay.isRunningFrames)
+            XCTAssertTrue(gameplay.isShowingPaused)
+            gameplay.sceneWillDeactivate()
+            gameplay.sceneDidEnterBackground()
+            let connected = GameAudioCall(connected: true, ended: false)
+            audio.testCalls = [connected]
+            XCTAssertFalse(gameplay.isRunningFrames)
+            gameplay.sceneDidActivate()
+            XCTAssertFalse(gameplay.isRunningFrames, "The original interruption still needs Resume")
+            XCTAssertEqual(audio.testMixerVolume, 0)
+
+            let frozen = runtime.frames
+            try pauseButton("Resume Game", in: gameplay).sendActions(for: .touchUpInside)
+            XCTAssertTrue(gameplay.isRunningFrames)
+            XCTAssertFalse(gameplay.isShowingPaused)
+            let deadline = Date().addingTimeInterval(2)
+            while runtime.frames == frozen, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            XCTAssertGreaterThan(runtime.frames, frozen)
+            XCTAssertFalse(runtime.failedFrame)
+            XCTAssertEqual(audio.testMixerVolume, 0)
+
+            audio.testCalls = [connected, connected]
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+            ])
+            audio.testCalls = [connected]
+            XCTAssertTrue(gameplay.isRunningFrames)
+            XCTAssertEqual(audio.testMixerVolume, 0)
+            audio.testCalls = []
+            XCTAssertEqual(audio.testMixerVolume, normal)
+            XCTAssertTrue(gameplay.isRunningFrames)
+
+            audio.testCalls = [connected]
+            gameplay.sceneDidEnterBackground()
+            audio.testCalls = []
+            postAudioNotification(AVAudioSession.interruptionNotification, [
+                AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+            ])
+            XCTAssertFalse(gameplay.isRunningFrames, "Ending a call never starts a background game")
+        }
+    }
+    #endif
+
     func testHeadphonesComingOutPauseButOtherRouteChangesDoNot() {
         let (gameplay, runtime, _) = makeGameplay(policy: .always)
         postAudioNotification(AVAudioSession.routeChangeNotification, [
@@ -1850,7 +2066,8 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var failedFrame: Bool { lock.withLock { failed } }
     var frames: Int { lock.withLock { frameCount } }
     var captureFrame: EmulatorVideoFrame?
-    var currentFrame: EmulatorVideoFrame? { captureFrame }
+    var frameAvailable: () -> Bool = { true }
+    var currentFrame: EmulatorVideoFrame? { frameAvailable() ? captureFrame : nil }
     var playtimeSeconds: Double { 0 }
 
     func stepFrame(input: EmulatorInputState) throws -> EmulatorVideoFrame {
