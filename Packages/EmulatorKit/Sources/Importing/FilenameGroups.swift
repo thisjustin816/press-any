@@ -68,6 +68,7 @@ extension FilenameMetadataParser {
         var unknown: [String] = []
         var uncertainFields = Set<MetadataField>()
         var layeredCreditIndices: [Int] = []
+        var patchLiteralIndices: [Int] = []
         var preserveOriginal = false
         var isHack = false
         var describesModification = false
@@ -86,11 +87,17 @@ extension FilenameMetadataParser {
             }
             let creditIndices = groups.indices.filter { !groups[$0].trailing && candidates[$0].credit }
             if creditIndices.count > 1 {
+                // Preserve occurrences in source order, including repeated notes between credits.
                 layeredCreditIndices = creditIndices
-                // A separate Build version belongs to the whole file. Leave the patch versions
-                // in their literal groups so they neither override nor weaken that evidence.
-                if hasTitleVersion || candidates.contains(where: { !$0.credit && $0.values[.versionString] != nil }) {
-                    for index in creditIndices { candidates[index].values[.versionString] = nil }
+                patchLiteralIndices = groups.indices.filter {
+                    !groups[$0].trailing && (candidates[$0].credit || !candidates[$0].recognized)
+                }
+                // Explicit Build fields describe the whole file. Credits keep their own literal values.
+                for field in [MetadataField.versionString, .hackTitle, .translation] {
+                    if (field == .versionString && hasTitleVersion)
+                        || candidates.contains(where: { !$0.credit && $0.values[field] != nil }) {
+                        for index in creditIndices { candidates[index].values[field] = nil }
+                    }
                 }
             }
             let creditVersions = Set(creditIndices.compactMap { candidates[$0].values[.versionString] })

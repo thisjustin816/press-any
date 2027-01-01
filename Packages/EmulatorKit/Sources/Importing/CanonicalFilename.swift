@@ -161,7 +161,7 @@ extension FilenameMetadata {
     /// Layered credits describe separate patches. Keep their text with the exported file, even
     /// when the Build only has room to store a single structured author and version.
     public func filenamePreservingLayeredCredits(
-        fileExtension: String, title: String, metadata: BuildImportMetadata
+        fileExtension: String, title: String, metadata: BuildImportMetadata, includePatchNotes: Bool = false
     ) -> String? {
         guard !layeredCreditGroups.isEmpty else { return nil }
         let stem: String
@@ -175,12 +175,21 @@ extension FilenameMetadata {
                 reviewed.versionString = nil
             }
             if reviewed.author == buildMetadata.author { reviewed.author = nil }
-            if reviewed.translation == buildMetadata.translation { reviewed.translation = nil }
-            if reviewed.hackTitle == buildMetadata.hackTitle { reviewed.hackTitle = nil }
+            var edits: [String] = []
+            if let hack = reviewed.hackTitle, hack != buildMetadata.hackTitle || explicitFields.contains(.hackTitle) {
+                edits.append("[Hack - \(hack)]")
+            }
+            if let language = reviewed.translation,
+               language != buildMetadata.translation || explicitFields.contains(.translation) {
+                edits.append("[Translation - \(language)]")
+            }
+            reviewed.hackTitle = nil
+            reviewed.translation = nil
             if reviewed.baseTitle == buildMetadata.baseTitle { reviewed.baseTitle = nil }
             let name = FilenameMetadataParser.canonicalFilename(
                 fileExtension: "", title: title, metadata: reviewed, unknownGroups: [], separateBuildVersion: true)
-            stem = ([name] + layeredCreditGroups).joined(separator: " ")
+            let literals = includePatchNotes ? patchLiteralGroups : layeredCreditGroups
+            stem = ([name] + edits + literals).joined(separator: " ")
         }
         return fileExtension.isEmpty ? stem : "\(stem).\(fileExtension)"
     }

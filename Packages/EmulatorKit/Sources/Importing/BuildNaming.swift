@@ -103,7 +103,7 @@ public enum BuildNaming {
         for naming: FilenameMetadata, metadata: BuildImportMetadata, fileExtension: String, fallbackTitle: String
     ) -> String {
         naming.filenamePreservingLayeredCredits(
-            fileExtension: fileExtension, title: naming.suggestedTitle, metadata: metadata
+            fileExtension: fileExtension, title: naming.suggestedTitle, metadata: metadata, includePatchNotes: true
         ) ?? FilenameMetadataParser.canonicalFilename(
             fileExtension: fileExtension, title: metadata.hackTitle ?? fallbackTitle,
             metadata: metadata, unknownGroups: naming.unknownGroups

@@ -27,6 +27,7 @@ public struct FilenameMetadata: Equatable, Sendable {
     public let unknownGroups: [String]
     fileprivate(set) var explicitFields: Set<MetadataField> = []
     fileprivate(set) var layeredCreditGroups: [String] = []
+    fileprivate(set) var patchLiteralGroups: [String] = []
 
     public func confidence(for field: MetadataField) -> NamingSuggestionConfidence {
         if explicitFields.contains(field) { return .high }
@@ -435,6 +436,7 @@ public enum FilenameMetadataParser {
         if !evidence.layeredCreditIndices.isEmpty {
             if suffixRange != nil, version != nil { parsed.explicitFields.insert(.versionString) }
             let originalGroups = Scan(originalBase).groups
+            parsed.patchLiteralGroups = evidence.patchLiteralIndices.map { originalGroups[$0].literal }
             parsed.layeredCreditGroups = evidence.layeredCreditIndices.map { originalGroups[$0].literal }
         }
         return parsed
