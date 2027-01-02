@@ -9,10 +9,12 @@
 // mooneye: the test leaves 3, 5, 8, 13, 21, 34 in B, C, D, E, H and L when it passes, and 0x42 in
 //          all six when it fails (Mooneye Test Suite and SameSuite).
 // line:    the test sends one ASCII line over the serial port, ending in LF, that starts with PASS
-//          or FAIL (vibe-gb-tests). A test that also checks a picture is judged on its line alone.
+//          or FAIL (vibe-gb-tests). Pictures are checked separately.
+// frames: cgb <boot-rom> frames <seconds> <rom> <ready address> <delta file> <png> [<key> <png> ...]
 
 #include "SameBoyBridge.h"
 
+#include <png.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,9 +36,66 @@ static uint8_t *read_file(const char *path, size_t *size)
     return bytes;
 }
 
+// v1.0.0 gives a ready byte for each visual test. The serial verdict alone can
+// arrive before the picture settles, and a failing timing test still has a picture.
+static bool compare_frames(SBInstance *instance, uint64_t limit, int argc, char **argv)
+{
+    uint16_t address;
+    if (!strcmp(argv[6], "C200")) address = 0xc200;
+    else if (!strcmp(argv[6], "C300")) address = 0xc300;
+    else return false;
+
+    uint64_t elapsed = 0;
+    while (SBReadMemory(instance, address) != 0xa5) {
+        if (elapsed >= limit) return false;
+        elapsed += SBRunFrame(instance).emulated_nanoseconds;
+    }
+    SBRunFrame(instance);
+    SBFrameView frame = SBRunFrame(instance);
+    for (int i = 8; i < argc; i += 2) {
+        if (i > 8) {
+            SBInputState input = {0};
+            if (!strcmp(argv[i - 1], "Right")) input.right = true;
+            else if (!strcmp(argv[i - 1], "Down")) input.down = true;
+            else return false;
+            SBSetInput(instance, input);
+            for (int n = 0; n < 3; n++) SBRunFrame(instance);
+            SBSetInput(instance, (SBInputState){0});
+            for (int n = 0; n < 3; n++) frame = SBRunFrame(instance);
+        }
+
+        png_image image = {.version = PNG_IMAGE_VERSION};
+        uint8_t delta[160 * 144][3];
+        if (!png_image_begin_read_from_file(&image, argv[i])) return false;
+        image.format = PNG_FORMAT_RGB;
+        if (!frame.pixels || frame.width != 160 || frame.height != 144 ||
+            image.width != frame.width || image.height != frame.height) {
+            png_image_free(&image);
+            return false;
+        }
+        if (!png_image_finish_read(&image, NULL, delta, 0, NULL)) return false;
+        for (size_t p = 0; p < 160 * 144; p++) {
+            uint32_t pixel = frame.pixels[p];
+            delta[p][0] ^= pixel >> 16;
+            delta[p][1] ^= pixel >> 8;
+            delta[p][2] ^= pixel;
+        }
+        FILE *out = fopen(argv[7], i == 8 ? "wb" : "ab");
+        if (!out) return false;
+        bool written = fwrite(delta, 1, sizeof delta, out) == sizeof delta;
+        if (fclose(out) || !written) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 6) {
+    bool frames = argc > 3 && !strcmp(argv[3], "frames");
+    if (frames && (argc < 9 || argc % 2 == 0 || strcmp(argv[1], "cgb"))) {
+        fprintf(stderr, "usage: %s cgb <boot-rom> frames <seconds> <rom> <C200|C300> <delta> <png> [<key> <png> ...]\n", argv[0]);
+        return 2;
+    }
+    if (!frames && argc != 6) {
         fprintf(stderr, "usage: %s <dmg|cgb> <boot-rom> <blargg|mooneye|line> <seconds> <rom>\n", argv[0]);
         return 2;
     }
@@ -61,7 +120,14 @@ int main(int argc, char **argv)
     // The app always gives an answer, which must not change what a test ROM sees.
     static const uint8_t knock_answer[] = "PRESS ANY";
     SBSetKnockAnswer(instance, knock_answer, sizeof(knock_answer));
-    SBCaptureSerial(instance, blargg || line);
+    SBCaptureSerial(instance, blargg || line || frames);
+    if (frames) {
+        bool ok = compare_frames(instance, (uint64_t)(seconds * 1e9), argc, argv);
+        SBDestroy(instance);
+        free(boot);
+        free(rom);
+        return ok ? 0 : 1;
+    }
 
     char serial[8192] = {0};
     size_t serial_length = 0;
