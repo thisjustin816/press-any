@@ -372,6 +372,11 @@ extension MenuScreenshots {
             edge = button.frame.maxX
         }
         press(camera)
+        let share = app.buttons["gameMenu.shareScreenshot"]
+        XCTAssertTrue(share.waitForExistence(timeout: 3))
+        XCTAssertEqual(share.label, "Share Screenshot")
+        XCTAssertEqual(menu.value as? String, "Screenshot saved.")
+        XCTAssertFalse(app.staticTexts["Screenshot saved."].exists)
         XCTAssertTrue(resume.isHittable)
         try record("pause-capture-2-screenshot", in: app, audits: false)
         press(start)

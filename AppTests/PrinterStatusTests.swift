@@ -49,6 +49,16 @@ final class PrinterStatusTests: XCTestCase {
         XCTAssertEqual(status.state, .working("Receiving print…", page: nil))
     }
 
+    func testNewOutputBetweenActivityPollsRetiresThePreviousReadyMessage() async throws {
+        let status = PrinterStatus()
+        status.settleDelay = .milliseconds(10)
+        status.showReadyPrint()
+        status.printReceived()
+        XCTAssertEqual(status.state, .hidden)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(status.state, .ready)
+    }
+
     func testOpeningThePrintsCancelsAPendingReadyPrint() async throws {
         let status = PrinterStatus()
         status.settleDelay = .milliseconds(50)

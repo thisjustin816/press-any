@@ -9,6 +9,7 @@ struct GameMenuActivity: Equatable {
         case recordingSaving
         /// A recording in Captures, for a moment after it stops.
         case recordingSaved
+        case screenshotSaved
         case printing
         case printReady
         /// One of two linked games, for as long as the cable is in.
@@ -32,6 +33,10 @@ struct GameMenuActivity: Equatable {
     /// How many other activities are going on behind this one.
     var others = 0
 
+    var isCaptureConfirmation: Bool {
+        kind == .recordingSaved || kind == .screenshotSaved || kind == .printReady
+    }
+
     /// The button at the capsule's end that acts on the activity, if it has one.
     var action: Action? {
         switch kind {
@@ -43,6 +48,9 @@ struct GameMenuActivity: Equatable {
         case .recordingSaved:
             return Action(title: "View", image: nil, compactImage: "photo.on.rectangle", label: "View Recording",
                           identifier: "gameMenu.viewRecording", color: AppBrand.Colors.button)
+        case .screenshotSaved:
+            return Action(title: "Share", image: nil, compactImage: "square.and.arrow.up", label: "Share Screenshot",
+                          identifier: "gameMenu.shareScreenshot", color: AppBrand.Colors.button)
         case .printReady:
             return Action(title: "View", image: nil, compactImage: "doc.richtext", label: "View Print",
                           identifier: "printer.viewPrint", color: AppBrand.Colors.button)
@@ -152,13 +160,13 @@ final class GameMenuActivityFace: UIView {
         case .printing, .recordingSaving:
             mark.isHidden = true
             spinner.startAnimating()
-        case .recording, .recordingSaved, .printReady, .linked, .linkedNearby, .linkLost, .fastForward, .slowMotion:
+        case .recording, .recordingSaved, .screenshotSaved, .printReady, .linked, .linkedNearby, .linkLost, .fastForward, .slowMotion:
             spinner.stopAnimating()
-            let saved = activity.kind == .recordingSaved
+            let saved = activity.isCaptureConfirmation
             mark.isHidden = isCompact && !recording && !saved
             let symbol = switch activity.kind {
             case .recording: "circle.fill"
-            case .recordingSaved: "checkmark.circle.fill"
+            case .recordingSaved, .screenshotSaved, .printReady: "checkmark.circle.fill"
             case .linked, .linkedNearby: "cable.connector"
             case .linkLost: "exclamationmark.triangle.fill"
             case .fastForward: "forward.fill"

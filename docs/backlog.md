@@ -403,7 +403,8 @@ When the paused picture has room, **Take Screenshot** and **Start Recording** si
 Done: Take Screenshot in the game menu's Capture submenu keeps a clean native-size PNG from library
 games and Quick Play and offers Share, which enlarges it for the system share sheet, leaves gameplay
 paused and removes the temporary file after sharing. View Captures opens the Game's Captures over the
-paused game. Free.
+paused game. The Press Any button offers Share for screenshots and View for prints for five seconds
+each, after any recording status. Free.
 
 | Status | Item | Target | Notes |
 |---|---|---|---|

@@ -2374,11 +2374,11 @@ works in library games and Quick Play, requires a frame, and leaves the game pau
 The screenshot is kept in library play in the Game's Captures with the Build and Save
 Profile, which the item's subtitle "Kept in the Game’s Captures" says, and in Quick Play with the
 session ("Kept with this Quick Play"), moving to the Game's Captures on Add to Library.
-"Screenshot saved." shows for eight seconds with **Share**, which pauses the game and opens the
-share sheet. With VoiceOver on, the message has no timeout. It stays until the
-player shares or dismisses it, or another notice such as a controller disconnect replaces it.
-If the screenshot can't be kept, the message says so and stays until it is shared or closed.
-A controller layout with no room for messages opens the share sheet at once.
+The Press Any button shows **Screenshot saved** for five seconds. **Share** pauses the game and
+opens the share sheet for the latest screenshot. Taking another keeps both and restarts the timer.
+If the screenshot can't be kept, a separate message offers Share until the player shares or
+dismisses it or another notice replaces it. Only this failure opens the share sheet immediately
+on a controller layout with no room for messages.
 Share enlarges each pixel to a sharp six-by-six square. A Game Boy screenshot shares at 960×864,
 or 1536×1344 with a Super Game Boy border on the 256×224 picture. Game Boy Advance shares at 1440×960.
 Captures keeps the original, available with Share at Original Size.
@@ -2473,8 +2473,8 @@ Link Cable in the game menu has **Game Boy Printer** in library play and Quick P
 toggles the attachment for the current session; it starts connected. The game prints through its normal link-port
 commands. The logo shows **Receiving print...** and **Printing...** with a spinner while data is
 transferred and printed. When output arrives it shows **Print ready** and a **View** button, which
-opens the preview directly; the game keeps running until that button is tapped. Print ready stays
-until the print is viewed or the next one starts.
+opens the preview directly; the game keeps running until that button is tapped. Print ready clears after
+five seconds, when viewed or when another job starts. The print remains available in View Prints.
 **View Prints** in the game menu also opens the preview over the paused game. Closing the preview leaves the game paused until Resume.
 
 ### Activity on the logo
@@ -2482,7 +2482,10 @@ until the print is viewed or the next one starts.
 While something is going on, the wordmark logo on the controller turns into a dark capsule that
 shows it. The pink A from the wordmark stays at its start as a round key, and pressing anywhere on
 the capsule except its end button opens the game menu, as the logo does. The capsule shows a
-recording first, then the printer, or which of two linked games is on screen, then a link, a lost link and Fast Forward's or Slow Motion's speed, with **+1** when two are going on; the game menu shows both.
+recording first, then a screenshot, the printer, the active linked game, a link, a lost link and
+Fast Forward's or Slow Motion's speed. **+1** indicates another activity. The five-second timer
+starts when each confirmation reaches the front, so Stop Recording stays available. VoiceOver
+reads the status on the logo and identifies the separate Share Screenshot or View Print button.
 Where the logo is narrow, as in landscape, the capsule grows evenly on both sides into the free
 space around it, as far as the tighter side allows with 12 points to spare, so it stays centered
 where the logo is and never covers the game picture, its frame or a control. In Game Boy landscape

@@ -791,7 +791,7 @@ final class GameplayLifecycleTests: XCTestCase {
 
     /// A gameplay screen whose recording carries on from a file holding 150 frames, about 2.5
     /// seconds.
-    private func gameplayCarryingOnARecording(at url: URL) throws -> (GameplayViewController, GameplayRecordings) {
+    private func gameplayCarryingOnARecording(at url: URL, runtime: LifecycleRuntime = LifecycleRuntime()) throws -> (GameplayViewController, GameplayRecordings) {
         let recorder = GameplayRecorder(header: GameplayRecordingHeader(sampleRate: 48_000), recentNanoseconds: 0)
         var file = try recorder.start(includingRecent: false)
         for n in 0..<150 {
@@ -805,7 +805,7 @@ final class GameplayLifecycleTests: XCTestCase {
         try file.write(to: url)
 
         let gameplay = GameplayViewController(
-            runtime: LifecycleRuntime(), autoResumePolicy: .always,
+            runtime: runtime, autoResumePolicy: .always,
             controllerMonitor: PhysicalControllerMonitor(connectedControllers: { [] })
         )
         let recordings = GameplayRecordings(
@@ -861,6 +861,7 @@ final class GameplayLifecycleTests: XCTestCase {
         let share = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "Take Screenshot" })
         XCTAssertEqual(share.subtitle, "Kept in the Game’s Captures")
 
+        let previousNotice = gameplay.noticeText
         let button = UIButton(type: .system)
         button.addAction(share, for: .touchUpInside)
         button.sendActions(for: .touchUpInside)
@@ -870,20 +871,34 @@ final class GameplayLifecycleTests: XCTestCase {
         XCTAssertEqual(kept.first?.buildID, context.buildID)
         let image = try XCTUnwrap(UIImage(data: Data(contentsOf: container.screenshotCaptures.imageURL(for: XCTUnwrap(kept.first)))))
         XCTAssertEqual(image.size, CGSize(width: 160, height: 144))
-        XCTAssertEqual(gameplay.noticeText, "Screenshot saved.")
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let action = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+        XCTAssertEqual(logo.activity?.kind, .screenshotSaved)
+        XCTAssertEqual(logo.accessibilityValue, "Screenshot saved.")
+        XCTAssertEqual(action.accessibilityLabel, "Share Screenshot")
+        XCTAssertEqual(action.accessibilityIdentifier, "gameMenu.shareScreenshot")
+        XCTAssertFalse(action.isHidden)
+        XCTAssertEqual(gameplay.noticeText, previousNotice)
+        XCTAssertNil(gameplay.noticeAction)
         XCTAssertNil(gameplay.presentedViewController)
         XCTAssertTrue(gameplay.isShowingPaused)
 
         var sheets = 0
         gameplay.presentsShareSheet = { _ in sheets += 1 }
-        try XCTUnwrap(gameplay.noticeAction)()
+        action.sendActions(for: .touchUpInside)
+        XCTAssertNil(logo.activity)
+        XCTAssertNil(gameplay.captureTimer)
         XCTAssertEqual(sheets, 1)
-        XCTAssertNil(gameplay.noticeText)
+        XCTAssertEqual(gameplay.noticeText, previousNotice)
         XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 1, "sharing keeps no second copy")
 
         let camera = try pauseButton("Take Screenshot", in: gameplay)
         camera.sendActions(for: .touchUpInside)
         let captures = try container.printCaptures.captures(gameID: game.id)
+        XCTAssertEqual(logo.activity?.kind, .screenshotSaved)
+        XCTAssertNil(gameplay.noticeAction)
         XCTAssertEqual(captures.count, 2)
         for capture in captures {
             XCTAssertEqual(capture.buildID, context.buildID)
@@ -893,6 +908,84 @@ final class GameplayLifecycleTests: XCTestCase {
         }
         XCTAssertTrue(gameplay.isShowingPaused)
         XCTAssertFalse(gameplay.isRunningFrames)
+    }
+
+    func testRepeatedShotsAndAPrintEachGetTimeInTheLogoAfterRecording() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try AppContainer(rootURL: root)
+        let now = Date()
+        let game = Game(id: UUID(), primaryTitle: "Shots", systemFamily: "gameboy", createdAt: now, modifiedAt: now)
+        try container.repositories.games.insertGame(game)
+        let runtime = LifecycleRuntime()
+        runtime.captureFrame = EmulatorVideoFrame(width: 160, height: 144, bgra8888: Data(count: 92160), emulatedNanoseconds: 1)
+        let (gameplay, recordings) = try gameplayCarryingOnARecording(at: root.appendingPathComponent("clip.recording"), runtime: runtime)
+        defer { recordings.finish() }
+        gameplay.makeCapturesView = { AnyView(EmptyView()) }
+        gameplay.screenshots = .library(captures: container.screenshotCaptures,
+            context: LaunchContext(gameID: game.id, buildID: UUID(), saveProfileID: UUID()))
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 667, height: 375)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        let action = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuActivityActionButton }.first)
+        gameplay.takeScreenshot()
+        gameplay.printerStatus.showReadyPrint()
+        XCTAssertEqual(logo.activity?.kind, .recording)
+        XCTAssertEqual(logo.activity?.others, 2)
+        XCTAssertEqual(action.accessibilityLabel, "Stop Recording")
+        XCTAssertNil(gameplay.captureTimer)
+        action.sendActions(for: .touchUpInside)
+        let deadline = Date().addingTimeInterval(5)
+        while logo.activity?.kind == .recordingSaving, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertEqual(logo.activity?.kind, .recordingSaved)
+        try XCTUnwrap(gameplay.captureTimer).fire()
+        XCTAssertEqual(logo.activity?.kind, .screenshotSaved)
+        XCTAssertEqual(action.accessibilityLabel, "Share Screenshot")
+        let previous = try XCTUnwrap(gameplay.captureTimer)
+        gameplay.takeScreenshot()
+        XCTAssertFalse(previous.isValid)
+        let current = try XCTUnwrap(gameplay.captureTimer)
+        XCTAssertEqual(current.fireDate.timeIntervalSinceNow, 5, accuracy: 0.5)
+        current.fire()
+        XCTAssertEqual(logo.activity?.kind, .printReady)
+        XCTAssertEqual(action.accessibilityLabel, "View Print")
+        try XCTUnwrap(gameplay.captureTimer).fire()
+        XCTAssertNil(logo.activity)
+        XCTAssertNil(gameplay.captureTimer)
+        XCTAssertEqual(try container.printCaptures.captures(gameID: game.id).count, 2)
+    }
+
+    func testDriverOutputOffersViewInTheLogoAndKeepsThePrintAfterTimeout() throws {
+        let runtime = LifecycleRuntime()
+        runtime.printerAvailable = true
+        let page = try PrinterOutput(height: 8, luminance: Data(count: 1280), topMargin: 1, bottomMargin: 3, exposure: 64)
+        runtime.enqueuePrint(page)
+        let gameplay = GameplayViewController(runtime: runtime, autoResumePolicy: .always)
+        let kept = expectation(description: "The printer saved the page")
+        gameplay.prints = GameplayPrints(gameID: UUID()) { slip in
+            XCTAssertEqual(slip.sections, [page])
+            kept.fulfill()
+        }
+        gameplay.printerStatus.settleDelay = .milliseconds(10)
+        gameplay.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        gameplay.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(gameplay.view.subviews.compactMap { $0 as? GameMenuButton }.first)
+        wait(for: [kept], timeout: 3)
+        let deadline = Date().addingTimeInterval(2)
+        while logo.activity?.kind != .printReady, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertEqual(logo.accessibilityValue, "Print ready")
+        XCTAssertNotEqual(gameplay.noticeText, "Print ready")
+        XCTAssertNil(gameplay.presentedViewController)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        try XCTUnwrap(gameplay.captureTimer).fire()
+        XCTAssertNil(logo.activity)
+        XCTAssertTrue(gameplay.isRunningFrames)
+        let view = try XCTUnwrap(gameplay.prepareGameMenu().allActions.first { $0.title == "View Prints" })
+        XCTAssertFalse(view.attributes.contains(.disabled))
     }
 
     private func pauseButtons(in gameplay: GameplayViewController) -> [UIButton] {
@@ -1026,8 +1119,12 @@ final class GameplayLifecycleTests: XCTestCase {
             context: LaunchContext(gameID: UUID(), buildID: UUID(), saveProfileID: UUID())
         )
         gameplay.takeScreenshot()
+        XCTAssertNil(gameplay.captureTimer)
         XCTAssertEqual(gameplay.noticeText, "Couldn’t keep the screenshot. You can still share it.")
-        XCTAssertNotNil(gameplay.noticeAction)
+        var sheets = 0
+        gameplay.presentsShareSheet = { _ in sheets += 1 }
+        try XCTUnwrap(gameplay.noticeAction)()
+        XCTAssertEqual(sheets, 1)
     }
 
     func testTheCaptureMenuOpensTheGamesCaptures() throws {
@@ -2039,6 +2136,14 @@ private class LifecycleRuntime: GameplayRuntime, @unchecked Sendable {
     var hasCamera: Bool { cameraAvailable }
     var lightSensorAvailable = false
     var hasLightSensor: Bool { lightSensorAvailable }
+    private var paper: [PrinterOutput] = []
+    func enqueuePrint(_ page: PrinterOutput) { lock.withLock { paper.append(page) } }
+    func drainPrinterOutput() throws -> [PrinterOutput] {
+        lock.withLock {
+            defer { paper.removeAll() }
+            return paper
+        }
+    }
     var printerAvailable = false
     var supportsPrinter: Bool { printerAvailable }
     private(set) var sunlight: Sunlight?
