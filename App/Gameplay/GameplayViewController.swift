@@ -32,8 +32,10 @@ final class GameplayViewController: UIViewController {
     private var savedRecording: GameMenuActivity?
     /// The link to a nearby iPhone ended by itself, and the game menu hasn't been open since.
     private var linkLoss: GameMenuActivity?
-    private var savedRecordingTimer: Timer?
-    /// The printer, the recording and brief messages, placed from the controller layout.
+    private var savedScreenshot: (png: Data, takenAt: Date)?
+    private(set) var captureTimer: Timer?
+    private var timedCapture: GameMenuActivity.Kind?
+    /// Brief messages placed from the controller layout.
     private let notices = GameplayNoticeArea()
     private var noticesCenterX: NSLayoutConstraint?
     private var noticesTop: NSLayoutConstraint?
@@ -1022,8 +1024,6 @@ final class GameplayViewController: UIViewController {
             return
         }
         // The new recording takes the saved one's place in the logo without shrinking in between.
-        savedRecordingTimer?.invalidate()
-        savedRecordingTimer = nil
         savedRecording = nil
         beginRecordingIndicator()
     }
@@ -1052,7 +1052,6 @@ final class GameplayViewController: UIViewController {
         // Where Captures can open over the game, the logo keeps the recording's place while it
         // saves and then offers View there, rather than a banner squeezed beside the picture.
         if makeCapturesView != nil {
-            savedRecordingTimer?.invalidate()
             savedRecording = GameMenuActivity(kind: .recordingSaving, text: "Saving…", shortText: "Saving…", spokenText: "Saving recording")
         }
         endRecordingIndicator()
@@ -1089,7 +1088,7 @@ final class GameplayViewController: UIViewController {
         updateMenuActivity()
     }
 
-    /// The logo shows the recording first, then the printer, with a count of whatever else is
+    /// The logo shows the recording first, then the screenshot and printer, with a count of whatever else is
     /// going on. It grows into the space beside it when an activity appears and shrinks back
     /// when the last one ends.
     private func updateMenuActivity() {
@@ -1099,6 +1098,7 @@ final class GameplayViewController: UIViewController {
         logo.show(shown) { [self] in
             if changesSize { placeMenuButtons(for: touchControls.layout) }
         }
+        timeConfirmation(logo.isMenuActive ? nil : logo.activity)
     }
 
     private func currentMenuActivity() -> GameMenuActivity? {
@@ -1108,6 +1108,10 @@ final class GameplayViewController: UIViewController {
             activities.append(GameMenuActivity(kind: .recording, text: time, shortText: time, spokenText: "Recording, \(time)"))
         }
         if let savedRecording { activities.append(savedRecording) }
+        if savedScreenshot != nil {
+            activities.append(GameMenuActivity(kind: .screenshotSaved, text: "Screenshot saved", shortText: "Saved",
+                                               spokenText: "Screenshot saved."))
+        }
         switch printerStatus.state {
         case .hidden: break
         case .working(let text, let page):
@@ -1149,6 +1153,11 @@ final class GameplayViewController: UIViewController {
         case .recordingSaved:
             clearSavedRecording()
             showCaptures()
+        case .screenshotSaved:
+            guard let savedScreenshot, presentedViewController == nil else { return }
+            self.savedScreenshot = nil
+            updateMenuActivity()
+            shareScreenshot(savedScreenshot.png, takenAt: savedScreenshot.takenAt)
         case .printReady: showPrinterPrints()
         case .linked: finish(.switchGames)
         case .recordingSaving, .printing, .linkedNearby, .linkLost, .fastForward, .slowMotion: break
@@ -1276,20 +1285,22 @@ final class GameplayViewController: UIViewController {
             return showTransientMessage("Couldn’t take the screenshot.")
         }
         let takenAt = Date()
-        var message = "Screenshot saved."
-        // One that couldn't be kept is gone once its notice is, so that notice stays.
-        var seconds: TimeInterval? = 8
-        do {
-            try screenshots?.keep(png)
-        } catch {
-            message = "Couldn’t keep the screenshot. You can still share it."
-            seconds = nil
+        if let screenshots, (try? screenshots.keep(png)) != nil {
+            savedScreenshot = (png, takenAt)
+            UIAccessibility.post(notification: .announcement, argument: "Screenshot saved.")
+            if timedCapture == .screenshotSaved { timeConfirmation(nil) }
+            updateMenuActivity()
+            return
         }
-        // A layout with no room for the notice couldn't offer Share.
+        if savedScreenshot != nil {
+            savedScreenshot = nil
+            updateMenuActivity()
+        }
+        // This capture exists only in memory. Keep Share available until it is used or dismissed.
         guard !notices.isHidden else { return shareScreenshot(png, takenAt: takenAt) }
-        showTransientMessage(message, seconds: seconds, action: (title: "Share", image: "square.and.arrow.up", run: { [weak self] in
-            self?.shareScreenshot(png, takenAt: takenAt)
-        }))
+        showTransientMessage("Couldn’t keep the screenshot. You can still share it.", action: (
+            title: "Share", image: "square.and.arrow.up", run: { [weak self] in self?.shareScreenshot(png, takenAt: takenAt) }
+        ))
     }
 
     private func shareScreenshot(_ png: Data, takenAt: Date) {
@@ -1958,10 +1969,8 @@ final class GameplayViewController: UIViewController {
             button.menuElements = { [weak self] in self?.prepareGameMenu() ?? [] }
             button.onMenuDismissed = { [weak self] in
                 guard let self else { return }
-                if self.linkLoss != nil {
-                    self.linkLoss = nil
-                    self.updateMenuActivity()
-                }
+                self.linkLoss = nil
+                self.updateMenuActivity()
                 guard let exit = self.pendingExit else { return }
                 self.pendingExit = nil
                 self.finish(exit)
@@ -2761,15 +2770,32 @@ final class GameplayViewController: UIViewController {
         }
         UIAccessibility.post(notification: .announcement, argument: message)
         savedRecording = Self.savedRecordingActivity(atLimit: atLimit, message: message)
-        savedRecordingTimer?.invalidate()
-        savedRecordingTimer = Timer.scheduledTimer(withTimeInterval: Self.savedRecordingSeconds, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.clearSavedRecording() }
-        }
         updateMenuActivity()
     }
 
-    /// How long the logo offers View for a saved recording before the wordmark comes back.
-    static let savedRecordingSeconds: TimeInterval = 5
+    /// Count only the confirmation at the front. Recording ticks and layout passes must not
+    /// restart the clock, and a screenshot waiting behind Stop still gets its full five seconds.
+    private func timeConfirmation(_ activity: GameMenuActivity?) {
+        let kind = activity?.isCaptureConfirmation == true ? activity?.kind : nil
+        guard timedCapture != kind else { return }
+        captureTimer?.invalidate()
+        captureTimer = nil
+        timedCapture = kind
+        guard let kind else { return }
+        captureTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.timedCapture == kind else { return }
+                switch kind {
+                case .recordingSaved: self.clearSavedRecording()
+                case .screenshotSaved:
+                    self.savedScreenshot = nil
+                    self.updateMenuActivity()
+                case .printReady: self.printerStatus.dismissReadyPrint()
+                default: break
+                }
+            }
+        }
+    }
 
     static func savedRecordingActivity(atLimit: Bool, message: String) -> GameMenuActivity {
         let text = atLimit ? "Saved at \(recordingTime(PlusGate.freeRecordingNanoseconds))" : "Recording saved"
@@ -2777,8 +2803,6 @@ final class GameplayViewController: UIViewController {
     }
 
     private func clearSavedRecording() {
-        savedRecordingTimer?.invalidate()
-        savedRecordingTimer = nil
         guard savedRecording != nil else { return }
         savedRecording = nil
         updateMenuActivity()

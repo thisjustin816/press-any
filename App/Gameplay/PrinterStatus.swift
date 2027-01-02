@@ -27,6 +27,9 @@ final class PrinterStatus {
 
     /// A finished page arrived. The status turns to ready once no more pages follow.
     func printReceived(pages: Int = 1) {
+        // A complete page can arrive between activity polls. Retire the preceding job's
+        // confirmation before starting the new settle delay so its timeout cannot cancel this job.
+        if state == .ready { state = .hidden }
         pagesReceived += pages
         hasUnseenPrint = true
         if activity == .idle { scheduleReady() }
